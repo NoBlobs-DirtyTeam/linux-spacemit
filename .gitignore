@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Thalles Campagnani
+
+# Kernel build output (make O=...)
+/build/
+/build-*/
+/out/
+
+# Leftovers from applying patches
+*.orig
+*.rej
+
+# Logs
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors and desktop
+*~
+*.swp
+.vscode/
+.idea/
+.DS_Store
+
+# Local settings
+.claude/settings.local.json
