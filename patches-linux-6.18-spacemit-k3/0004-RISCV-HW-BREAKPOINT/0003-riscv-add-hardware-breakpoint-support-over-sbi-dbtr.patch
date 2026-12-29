@@ -1,0 +1,1684 @@
+riscv: add hardware breakpoint support over SBI DBTR
+
+Breakpoints are available to perf and, through ptrace, to debuggers.
+
+---
+ arch/riscv/Kconfig                     |   1 +
+ arch/riscv/include/asm/hw_breakpoint.h | 329 +++++++++++++++++++++
+ arch/riscv/include/asm/kdebug.h        |   3 +-
+ arch/riscv/include/asm/processor.h     |   4 +
+ arch/riscv/include/asm/sbi.h           |  29 ++
+ arch/riscv/include/uapi/asm/ptrace.h   |   9 +
+ arch/riscv/kernel/Makefile             |   1 +
+ arch/riscv/kernel/hw_breakpoint.c      | 817 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/kernel/process.c            |   5 +
+ arch/riscv/kernel/ptrace.c             | 278 ++++++++++++++++++
+ arch/riscv/kernel/traps.c              |   6 +
+ include/uapi/linux/elf.h               |   2 +
+ 12 files changed, 1483 insertions(+), 1 deletion(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index d3d88582902164f0936936d59e12bdc7c2b8b67a..bc147b7548c4667427a2f5b515849a1af99b8065 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -168,6 +168,7 @@ config RISCV
+ 	select HAVE_FUNCTION_ERROR_INJECTION
+ 	select HAVE_GCC_PLUGINS
+ 	select HAVE_GENERIC_VDSO if MMU
++	select HAVE_HW_BREAKPOINT if PERF_EVENTS
+ 	select HAVE_IRQ_TIME_ACCOUNTING
+ 	select HAVE_KERNEL_BZIP2 if !XIP_KERNEL && !EFI_ZBOOT
+ 	select HAVE_KERNEL_GZIP if !XIP_KERNEL && !EFI_ZBOOT
+diff --git a/arch/riscv/include/asm/hw_breakpoint.h b/arch/riscv/include/asm/hw_breakpoint.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..aec6e028b787b13149202abd3cae1d550110ba59
+--- /dev/null
++++ b/arch/riscv/include/asm/hw_breakpoint.h
+@@ -0,0 +1,329 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Copyright (C) 2026 Qualcomm Technologies, Inc.
++ */
++
++#ifndef __RISCV_HW_BREAKPOINT_H
++#define __RISCV_HW_BREAKPOINT_H
++
++struct task_struct;
++
++struct perf_event_attr;
++struct notifier_block;
++struct perf_event;
++struct pt_regs;
++
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++
++#include <uapi/linux/hw_breakpoint.h>
++
++#if __riscv_xlen == 64
++#define cpu_to_le cpu_to_le64
++#define le_to_cpu le64_to_cpu
++#elif __riscv_xlen == 32
++#define cpu_to_le cpu_to_le32
++#define le_to_cpu le32_to_cpu
++#else
++#error "Unexpected __riscv_xlen"
++#endif
++
++#define RV_DBTR_BIT(_prefix, _name)		\
++	RV_DBTR_##_prefix##_##_name##_BIT
++
++#define RV_DBTR_BIT_MASK(_prefix, _name)		\
++	RV_DBTR_##_prefix##_name##_BIT_MASK
++
++#define RV_DBTR_BIT_MASK_VAL(_prefix, _name, _width)	\
++	(((1UL << (_width)) - 1) << RV_DBTR_BIT(_prefix, _name))
++
++#define CLEAR_DBTR_BIT(_target, _prefix, _bit_name)	\
++	__clear_bit(RV_DBTR_BIT(_prefix, _bit_name), &(_target))
++
++#define SET_DBTR_BIT(_target, _prefix, _bit_name)	\
++	__set_bit(RV_DBTR_BIT(_prefix, _bit_name), &(_target))
++
++enum {
++	RV_DBTR_BP	= 0,
++	RV_DBTR_WP	= 1,
++};
++
++enum {
++	RV_DBTR_TRIG_NONE = 0,
++	RV_DBTR_TRIG_LEGACY,
++	RV_DBTR_TRIG_MCONTROL,
++	RV_DBTR_TRIG_ICOUNT,
++	RV_DBTR_TRIG_ITRIGGER,
++	RV_DBTR_TRIG_ETRIGGER,
++	RV_DBTR_TRIG_MCONTROL6,
++};
++
++/* Trigger Data 1 */
++enum {
++	RV_DBTR_BIT(TDATA1, DATA)   = 0,
++#if __riscv_xlen == 64
++	RV_DBTR_BIT(TDATA1, DMODE)  = 59,
++	RV_DBTR_BIT(TDATA1, TYPE)   = 60,
++#elif __riscv_xlen == 32
++	RV_DBTR_BIT(TDATA1, DMODE)  = 27,
++	RV_DBTR_BIT(TDATA1, TYPE)   = 28,
++#else
++	#error "Unknown __riscv_xlen"
++#endif
++};
++
++enum {
++#if __riscv_xlen == 64
++	RV_DBTR_BIT_MASK(TDATA1, DATA) = RV_DBTR_BIT_MASK_VAL(TDATA1, DATA, 59),
++#elif __riscv_xlen == 32
++	RV_DBTR_BIT_MASK(TDATA1, DATA) = RV_DBTR_BIT_MASK_VAL(TDATA1, DATA,  27),
++#else
++	#error "Unknown __riscv_xlen"
++#endif
++	RV_DBTR_BIT_MASK(TDAT1, DMODE) = RV_DBTR_BIT_MASK_VAL(TDATA1, DMODE, 1),
++	RV_DBTR_BIT_MASK(TDATA1, TYPE) = RV_DBTR_BIT_MASK_VAL(TDATA1, TYPE,  4),
++};
++
++/* MC - Match Control Type Register */
++enum {
++	RV_DBTR_BIT(MC, LOAD)     = 0,
++	RV_DBTR_BIT(MC, STORE)    = 1,
++	RV_DBTR_BIT(MC, EXEC)     = 2,
++	RV_DBTR_BIT(MC, U)        = 3,
++	RV_DBTR_BIT(MC, S)        = 4,
++	RV_DBTR_BIT(MC, RES2)     = 5,
++	RV_DBTR_BIT(MC, M)        = 6,
++	RV_DBTR_BIT(MC, MATCH)    = 7,
++	RV_DBTR_BIT(MC, CHAIN)    = 11,
++	RV_DBTR_BIT(MC, ACTION)   = 12,
++	RV_DBTR_BIT(MC, SIZELO)   = 16,
++	RV_DBTR_BIT(MC, TIMING)   = 18,
++	RV_DBTR_BIT(MC, SELECT)   = 19,
++	RV_DBTR_BIT(MC, HIT)      = 20,
++#if __riscv_xlen >= 64
++	RV_DBTR_BIT(MC, SIZEHI) = 21,
++#endif
++#if __riscv_xlen == 64
++	RV_DBTR_BIT(MC, MASKMAX) = 53,
++	RV_DBTR_BIT(MC, DMODE)   = 59,
++	RV_DBTR_BIT(MC, TYPE)    = 60,
++#elif __riscv_xlen == 32
++	RV_DBTR_BIT(MC, MASKMAX) = 21,
++	RV_DBTR_BIT(MC, DMODE)   = 27,
++	RV_DBTR_BIT(MC, TYPE)    = 28,
++#else
++	#error "Unknown riscv xlen"
++#endif
++};
++
++enum {
++	RV_DBTR_BIT_MASK(MC, LOAD) = RV_DBTR_BIT_MASK_VAL(MC, LOAD, 1),
++	RV_DBTR_BIT_MASK(MC, STORE) = RV_DBTR_BIT_MASK_VAL(MC, STORE, 1),
++	RV_DBTR_BIT_MASK(MC, EXEC) = RV_DBTR_BIT_MASK_VAL(MC, EXEC, 1),
++	RV_DBTR_BIT_MASK(MC, U) = RV_DBTR_BIT_MASK_VAL(MC, U, 1),
++	RV_DBTR_BIT_MASK(MC, S) = RV_DBTR_BIT_MASK_VAL(MC, S, 1),
++	RV_DBTR_BIT_MASK(MC, RES2) = RV_DBTR_BIT_MASK_VAL(MC, RES2, 1),
++	RV_DBTR_BIT_MASK(MC, M) = RV_DBTR_BIT_MASK_VAL(MC, M, 1),
++	RV_DBTR_BIT_MASK(MC, MATCH) = RV_DBTR_BIT_MASK_VAL(MC, MATCH, 4),
++	RV_DBTR_BIT_MASK(MC, CHAIN) = RV_DBTR_BIT_MASK_VAL(MC, CHAIN, 1),
++	RV_DBTR_BIT_MASK(MC, ACTION) = RV_DBTR_BIT_MASK_VAL(MC, ACTION, 4),
++	RV_DBTR_BIT_MASK(MC, SIZELO) = RV_DBTR_BIT_MASK_VAL(MC, SIZELO, 2),
++	RV_DBTR_BIT_MASK(MC, TIMING) = RV_DBTR_BIT_MASK_VAL(MC, TIMING, 1),
++	RV_DBTR_BIT_MASK(MC, SELECT) = RV_DBTR_BIT_MASK_VAL(MC, SELECT, 1),
++	RV_DBTR_BIT_MASK(MC, HIT) = RV_DBTR_BIT_MASK_VAL(MC, HIT, 1),
++#if __riscv_xlen >= 64
++	RV_DBTR_BIT_MASK(MC, SIZEHI) = RV_DBTR_BIT_MASK_VAL(MC, SIZEHI,  2),
++#endif
++	RV_DBTR_BIT_MASK(MC, MASKMAX) = RV_DBTR_BIT_MASK_VAL(MC, MASKMAX, 6),
++	RV_DBTR_BIT_MASK(MC, DMODE) = RV_DBTR_BIT_MASK_VAL(MC, DMODE, 1),
++	RV_DBTR_BIT_MASK(MC, TYPE) = RV_DBTR_BIT_MASK_VAL(MC, TYPE, 4),
++};
++
++/* MC6 - Match Control 6 Type Register */
++enum {
++	RV_DBTR_BIT(MC6, LOAD)    = 0,
++	RV_DBTR_BIT(MC6, STORE)   = 1,
++	RV_DBTR_BIT(MC6, EXEC)    = 2,
++	RV_DBTR_BIT(MC6, U)       = 3,
++	RV_DBTR_BIT(MC6, S)       = 4,
++	RV_DBTR_BIT(MC6, RES2)    = 5,
++	RV_DBTR_BIT(MC6, M)       = 6,
++	RV_DBTR_BIT(MC6, MATCH)   = 7,
++	RV_DBTR_BIT(MC6, CHAIN)   = 11,
++	RV_DBTR_BIT(MC6, ACTION)  = 12,
++	RV_DBTR_BIT(MC6, SIZE)    = 16,
++	RV_DBTR_BIT(MC6, TIMING)  = 20,
++	RV_DBTR_BIT(MC6, SELECT)  = 21,
++	RV_DBTR_BIT(MC6, HIT)     = 22,
++	RV_DBTR_BIT(MC6, VU)      = 23,
++	RV_DBTR_BIT(MC6, VS)      = 24,
++#if __riscv_xlen == 64
++	RV_DBTR_BIT(MC6, DMODE)   = 59,
++	RV_DBTR_BIT(MC6, TYPE)    = 60,
++#elif __riscv_xlen == 32
++	RV_DBTR_BIT(MC6, DMODE)   = 27,
++	RV_DBTR_BIT(MC6, TYPE)    = 28,
++#else
++	#error "Unknown riscv xlen"
++#endif
++};
++
++enum {
++	RV_DBTR_BIT_MASK(MC6, LOAD) = RV_DBTR_BIT_MASK_VAL(MC6, LOAD, 1),
++	RV_DBTR_BIT_MASK(MC6, STORE) = RV_DBTR_BIT_MASK_VAL(MC6, STORE,  1),
++	RV_DBTR_BIT_MASK(MC6, EXEC) = RV_DBTR_BIT_MASK_VAL(MC6, EXEC, 1),
++	RV_DBTR_BIT_MASK(MC6, U) = RV_DBTR_BIT_MASK_VAL(MC6, U, 1),
++	RV_DBTR_BIT_MASK(MC6, S) = RV_DBTR_BIT_MASK_VAL(MC6, S, 1),
++	RV_DBTR_BIT_MASK(MC6, RES2) = RV_DBTR_BIT_MASK_VAL(MC6, RES2, 1),
++	RV_DBTR_BIT_MASK(MC6, M) = RV_DBTR_BIT_MASK_VAL(MC6, M, 1),
++	RV_DBTR_BIT_MASK(MC6, MATCH) = RV_DBTR_BIT_MASK_VAL(MC6, MATCH, 4),
++	RV_DBTR_BIT_MASK(MC6, CHAIN) = RV_DBTR_BIT_MASK_VAL(MC6, CHAIN, 1),
++	RV_DBTR_BIT_MASK(MC6, ACTION) = RV_DBTR_BIT_MASK_VAL(MC6, ACTION, 4),
++	RV_DBTR_BIT_MASK(MC6, SIZE) = RV_DBTR_BIT_MASK_VAL(MC6, SIZE, 4),
++	RV_DBTR_BIT_MASK(MC6, TIMING) = RV_DBTR_BIT_MASK_VAL(MC6, TIMING, 1),
++	RV_DBTR_BIT_MASK(MC6, SELECT) = RV_DBTR_BIT_MASK_VAL(MC6, SELECT, 1),
++	RV_DBTR_BIT_MASK(MC6, HIT) = RV_DBTR_BIT_MASK_VAL(MC6, HIT, 1),
++	RV_DBTR_BIT_MASK(MC6, VU) = RV_DBTR_BIT_MASK_VAL(MC6, VU, 1),
++	RV_DBTR_BIT_MASK(MC6, VS) = RV_DBTR_BIT_MASK_VAL(MC6, VS, 1),
++#if __riscv_xlen == 64
++	RV_DBTR_BIT_MASK(MC6, DMODE) = RV_DBTR_BIT_MASK_VAL(MC6, DMODE, 1),
++	RV_DBTR_BIT_MASK(MC6, TYPE) = RV_DBTR_BIT_MASK_VAL(MC6, TYPE, 4),
++#elif __riscv_xlen == 32
++	RV_DBTR_BIT_MASK(MC6, DMODE) = RV_DBTR_BIT_MASK_VAL(MC6, DMODE, 1),
++	RV_DBTR_BIT_MASK(MC6, TYPE) = RV_DBTR_BIT_MASK_VAL(MC6, TYPE, 4),
++#else
++	#error "Unknown riscv xlen"
++#endif
++};
++
++#define RV_DBTR_SET_TDATA1_TYPE(_t1, _type)				\
++	({								\
++		typeof(_t1) (td1t1) = (_t1);				\
++		(td1t1) &= ~RV_DBTR_BIT_MASK(TDATA1, TYPE);		\
++		(td1t1) |= (((unsigned long)(_type)			\
++			     << RV_DBTR_BIT(TDATA1, TYPE))		\
++			    & RV_DBTR_BIT_MASK(TDATA1, TYPE));		\
++		(td1t1);						\
++	})
++
++#define RV_DBTR_SET_MC_TYPE(_t1, _type)				\
++	({							\
++		typeof(_t1) (mct1) = (_t1);			\
++		(mct1) &= ~RV_DBTR_BIT_MASK(MC, TYPE);		\
++		(mct1) |= (((unsigned long)(_type)		\
++			    << RV_DBTR_BIT(MC, TYPE))		\
++			   & RV_DBTR_BIT_MASK(MC, TYPE));	\
++		(mct1);						\
++	})
++
++#define RV_DBTR_SET_MC6_TYPE(_t1, _type)				\
++	({								\
++		typeof(_t1) (mc6t1) = (_t1);				\
++		(mc6t1) &= ~RV_DBTR_BIT_MASK(MC6, TYPE);		\
++		(mc6t1) |= (((unsigned long)(_type)			\
++			     << RV_DBTR_BIT(MC6, TYPE))			\
++			    & RV_DBTR_BIT_MASK(MC6, TYPE));		\
++		(mc6t1);						\
++	})
++
++#define RV_DBTR_SET_MC_EXEC_BIT(_t1)		\
++	SET_DBTR_BIT(_t1, MC, EXEC)
++
++#define RV_DBTR_SET_MC_LOAD_BIT(_t1)		\
++	SET_DBTR_BIT(_t1, MC, LOAD)
++
++#define RV_DBTR_SET_MC_STORE_BIT(_t1)		\
++	SET_DBTR_BIT(_t1, MC, STORE)
++
++#define RV_DBTR_SET_MC_SIZELO(_t1, _val)			\
++	({							\
++		typeof(_t1) (mcslt1) = (_t1);			\
++		mcslt1 &= ~RV_DBTR_BIT_MASK(MC, SIZELO);	\
++		mcslt1 |= (((_val) << RV_DBTR_BIT(MC, SIZELO))	\
++			   & RV_DBTR_BIT_MASK(MC, SIZELO));	\
++		(mcslt1);					\
++	})
++
++#define RV_DBTR_SET_MC_SIZEHI(_t1, _val)			\
++	({							\
++		typeof(_t1) (mcsht1) = (_t1);			\
++		mcsht1 &= ~RV_DBTR_BIT_MASK(MC, SIZEHI);	\
++		mcsht1 |= (((_val) << RV_DBTR_BIT(MC, SIZEHI))	\
++			    & RV_DBTR_BIT_MASK(MC, SIZEHI));	\
++		(mcsht1);					\
++	})
++
++#define RV_DBTR_SET_MC6_EXEC_BIT(_t1)		\
++	SET_DBTR_BIT(_t1, MC6, EXEC)
++
++#define RV_DBTR_SET_MC6_LOAD_BIT(_t1)		\
++	SET_DBTR_BIT(_t1, MC6, LOAD)
++
++#define RV_DBTR_SET_MC6_STORE_BIT(_t1)		\
++	SET_DBTR_BIT(_t1, MC6, STORE)
++
++#define RV_DBTR_SET_MC6_SIZE(_t1, _val)					\
++	({								\
++		typeof(_t1) (mc6szt1) = (_t1);				\
++		(mc6szt1) &= ~RV_DBTR_BIT_MASK(MC6, SIZE);		\
++		(mc6szt1) |= (((_val) << RV_DBTR_BIT(MC6, SIZE))	\
++			      & RV_DBTR_BIT_MASK(MC6, SIZE));		\
++		(mc6szt1);						\
++	})
++
++struct arch_hw_breakpoint {
++	unsigned long address;
++	unsigned long len;
++	unsigned int type;
++
++	/* Trigger configuration data */
++	unsigned long tdata1;
++	unsigned long tdata2;
++	unsigned long tdata3;
++};
++
++/* Maximum number of hardware breakpoints supported */
++#define HW_BP_NUM_MAX 32
++
++
++int hw_breakpoint_slots(int type);
++int arch_check_bp_in_kernelspace(struct arch_hw_breakpoint *hw);
++int hw_breakpoint_arch_parse(struct perf_event *bp,
++			     const struct perf_event_attr *attr,
++			     struct arch_hw_breakpoint *hw);
++int hw_breakpoint_exceptions_notify(struct notifier_block *unused,
++				    unsigned long val, void *data);
++
++void arch_enable_hw_breakpoint(struct perf_event *bp);
++void arch_update_hw_breakpoint(struct perf_event *bp);
++void arch_disable_hw_breakpoint(struct perf_event *bp);
++int arch_install_hw_breakpoint(struct perf_event *bp);
++void arch_uninstall_hw_breakpoint(struct perf_event *bp);
++void hw_breakpoint_pmu_read(struct perf_event *bp);
++void clear_ptrace_hw_breakpoint(struct task_struct *tsk);
++void flush_ptrace_hw_breakpoint(struct task_struct *tsk);
++
++#else
++
++static inline int hw_breakpoint_slots(int type)
++{
++	return 0;
++}
++
++static inline void clear_ptrace_hw_breakpoint(struct task_struct *tsk)
++{
++}
++
++static inline void arch_enable_hw_breakpoint(struct perf_event *bp)
++{
++}
++
++static inline void arch_update_hw_breakpoint(struct perf_event *bp)
++{
++}
++
++static inline void arch_disable_hw_breakpoint(struct perf_event *bp)
++{
++}
++
++#endif /* CONFIG_HAVE_HW_BREAKPOINT */
++#endif /* __RISCV_HW_BREAKPOINT_H */
+diff --git a/arch/riscv/include/asm/kdebug.h b/arch/riscv/include/asm/kdebug.h
+index 85ac00411f6ebfe999f6b7070d62cbc7743d11c6..53e989781aa14b428e805d7a06170b9f3ed950e9 100644
+--- a/arch/riscv/include/asm/kdebug.h
++++ b/arch/riscv/include/asm/kdebug.h
+@@ -6,7 +6,8 @@
+ enum die_val {
+ 	DIE_UNUSED,
+ 	DIE_TRAP,
+-	DIE_OOPS
++	DIE_OOPS,
++	DIE_DEBUG
+ };
+ 
+ #endif
+diff --git a/arch/riscv/include/asm/processor.h b/arch/riscv/include/asm/processor.h
+index da5426122d280b53b8ba8f764ea6f1b9f93ca994..d9c270ed1bb4d8f476037f24e1e7c911c1d8047d 100644
+--- a/arch/riscv/include/asm/processor.h
++++ b/arch/riscv/include/asm/processor.h
+@@ -7,6 +7,7 @@
+ #define _ASM_RISCV_PROCESSOR_H
+ 
+ #include <linux/const.h>
++#include <asm/hw_breakpoint.h>
+ #include <linux/cache.h>
+ #include <linux/prctl.h>
+ 
+@@ -122,6 +123,9 @@ struct thread_struct {
+ 	/* A forced icache flush is not needed if migrating to the previous cpu. */
+ 	unsigned int prev_cpu;
+ #endif
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++	struct perf_event *ptrace_bps[HW_BP_NUM_MAX];
++#endif
+ };
+ 
+ /* Whitelist the fstate from the task_struct for hardened usercopy */
+diff --git a/arch/riscv/include/asm/sbi.h b/arch/riscv/include/asm/sbi.h
+index ccc77a89b1e2215ab2a832c49c4186914a7f47ee..5725e0ca4dda3e62c29970e00b1415cb928f3592 100644
+--- a/arch/riscv/include/asm/sbi.h
++++ b/arch/riscv/include/asm/sbi.h
+@@ -37,6 +37,7 @@ enum sbi_ext_id {
+ 	SBI_EXT_NACL = 0x4E41434C,
+ 	SBI_EXT_FWFT = 0x46574654,
+ 	SBI_EXT_MPXY = 0x4D505859,
++	SBI_EXT_DBTR = 0x44425452,
+ 
+ 	/* Experimentals extensions must lie within this range */
+ 	SBI_EXT_EXPERIMENTAL_START = 0x08000000,
+@@ -505,6 +506,34 @@ enum sbi_mpxy_rpmi_attribute_id {
+ #define SBI_MPXY_CHAN_CAP_SEND_WITHOUT_RESP	BIT(4)
+ #define SBI_MPXY_CHAN_CAP_GET_NOTIFICATIONS	BIT(5)
+ 
++/* SBI debug triggers function IDs */
++enum sbi_ext_dbtr_fid {
++	SBI_EXT_DBTR_NUM_TRIGGERS = 0,
++	SBI_EXT_DBTR_SETUP_SHMEM,
++	SBI_EXT_DBTR_TRIG_READ,
++	SBI_EXT_DBTR_TRIG_INSTALL,
++	SBI_EXT_DBTR_TRIG_UPDATE,
++	SBI_EXT_DBTR_TRIG_UNINSTALL,
++	SBI_EXT_DBTR_TRIG_ENABLE,
++	SBI_EXT_DBTR_TRIG_DISABLE,
++};
++
++struct sbi_dbtr_data_msg {
++	unsigned long tstate;
++	unsigned long tdata1;
++	unsigned long tdata2;
++	unsigned long tdata3;
++};
++
++struct sbi_dbtr_id_msg {
++	unsigned long idx;
++};
++
++union sbi_dbtr_shmem_entry {
++	struct sbi_dbtr_data_msg data;
++	struct sbi_dbtr_id_msg id;
++};
++
+ /* SBI spec version fields */
+ #define SBI_SPEC_VERSION_DEFAULT	0x1
+ #define SBI_SPEC_VERSION_MAJOR_SHIFT	24
+diff --git a/arch/riscv/include/uapi/asm/ptrace.h b/arch/riscv/include/uapi/asm/ptrace.h
+index beff8df80ac9c36914bf75bf23de6ffff1b803f1..9709734ca8eb8bb040e9319d3d95cf3c9be99998 100644
+--- a/arch/riscv/include/uapi/asm/ptrace.h
++++ b/arch/riscv/include/uapi/asm/ptrace.h
+@@ -120,6 +120,15 @@ struct __riscv_v_regset_state {
+ 	char vreg[];
+ };
+ 
++struct __riscv_hwdebug_state {
++	__u64     dbg_info;
++	struct {
++		__u64 addr;
++		__u64 type;
++		__u64 len;
++	}       dbg_regs[16];
++};
++
+ /*
+  * According to spec: The number of bits in a single vector register,
+  * VLEN >= ELEN, which must be a power of 2, and must be no greater than
+diff --git a/arch/riscv/kernel/Makefile b/arch/riscv/kernel/Makefile
+index a01f6439d62b1a6a645765a135cb20ea85c84084..e9e6319b2c3e35a4f3b3c4342148f7309da48265 100644
+--- a/arch/riscv/kernel/Makefile
++++ b/arch/riscv/kernel/Makefile
+@@ -99,6 +99,7 @@ obj-$(CONFIG_DYNAMIC_FTRACE)	+= mcount-dyn.o
+ 
+ obj-$(CONFIG_PERF_EVENTS)	+= perf_callchain.o
+ obj-$(CONFIG_HAVE_PERF_REGS)	+= perf_regs.o
++obj-$(CONFIG_HAVE_HW_BREAKPOINT)	+= hw_breakpoint.o
+ obj-$(CONFIG_RISCV_SBI)		+= sbi.o sbi_ecall.o
+ ifeq ($(CONFIG_RISCV_SBI), y)
+ obj-$(CONFIG_SMP)		+= sbi-ipi.o
+diff --git a/arch/riscv/kernel/hw_breakpoint.c b/arch/riscv/kernel/hw_breakpoint.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..cce68f0ad653b4820b2c624a4181690348a88a2e
+--- /dev/null
++++ b/arch/riscv/kernel/hw_breakpoint.c
+@@ -0,0 +1,817 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (C) 2026 Qualcomm Technologies, Inc.
++ */
++
++#include <linux/hw_breakpoint.h>
++#include <linux/perf_event.h>
++#include <linux/spinlock.h>
++#include <linux/percpu.h>
++#include <linux/kdebug.h>
++#include <linux/bitops.h>
++#include <linux/cpu.h>
++#include <linux/cpuhotplug.h>
++
++#include <asm/sbi.h>
++#include <asm/insn.h>
++
++/* Registered per-cpu bp/wp */
++static DEFINE_PER_CPU(struct perf_event *, pcpu_hw_bp_events[HW_BP_NUM_MAX]);
++static DEFINE_PER_CPU(unsigned long, ecall_lock_flags);
++static DEFINE_PER_CPU(raw_spinlock_t, ecall_lock);
++
++/* Per-cpu shared memory between S and M mode */
++static union sbi_dbtr_shmem_entry __percpu *sbi_dbtr_shmem;
++
++/* number of debug triggers on this cpu . */
++static int dbtr_total_num __ro_after_init;
++static int dbtr_type __ro_after_init;
++static int dbtr_init __ro_after_init;
++
++#if __riscv_xlen == 64
++#define MEM_HI(_m)	0
++#define MEM_LO(_m)	((u64)(_m))
++#elif __riscv_xlen == 32
++#define MEM_HI(_m)	((u64)(_m) >> 32)
++#define MEM_LO(_m)	((u64)(_m) & 0xFFFFFFFFUL)
++#else
++#error "Unknown __riscv_xlen"
++#endif
++
++static int arch_smp_setup_sbi_shmem(unsigned int cpu)
++{
++	union sbi_dbtr_shmem_entry *dbtr_shmem;
++	unsigned long shmem_pa;
++	struct sbiret ret;
++	int rc = 0;
++
++	dbtr_shmem = per_cpu_ptr(sbi_dbtr_shmem, cpu);
++	if (!dbtr_shmem) {
++		pr_err("Invalid per-cpu shared memory for debug triggers\n");
++		return -ENODEV;
++	}
++
++	shmem_pa = __pa(dbtr_shmem);
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_SETUP_SHMEM,
++			MEM_LO(shmem_pa), MEM_HI(shmem_pa), 0, 0, 0, 0);
++
++	if (ret.error) {
++		switch (ret.error) {
++		case SBI_ERR_DENIED:
++			pr_warn("%s: Access denied for shared memory at %lx\n",
++				__func__, shmem_pa);
++			rc = -EPERM;
++			break;
++
++		case SBI_ERR_INVALID_PARAM:
++		case SBI_ERR_INVALID_ADDRESS:
++			pr_warn("%s: Invalid address parameter (%lu)\n",
++				__func__, ret.error);
++			rc = -EINVAL;
++			break;
++
++		case SBI_ERR_ALREADY_AVAILABLE:
++			pr_warn("%s: Shared memory is already set\n",
++				__func__);
++			rc = -EADDRINUSE;
++			break;
++
++		case SBI_ERR_FAILURE:
++			pr_err("%s: Internal sdtrig state error\n",
++			       __func__);
++			rc = -ENXIO;
++			break;
++
++		default:
++			pr_warn("%s: Unknown error %lu\n", __func__, ret.error);
++			rc = -ENXIO;
++			break;
++		}
++	}
++
++	pr_info("CPU %d: HW Breakpoint shared memory registered.\n", cpu);
++
++	return rc;
++}
++
++static int arch_smp_teardown_sbi_shmem(unsigned int cpu)
++{
++	struct sbiret ret;
++
++	/* Disable shared memory */
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_SETUP_SHMEM,
++			-1UL, -1UL, 0, 0, 0, 0);
++
++	if (ret.error) {
++		switch (ret.error) {
++		case SBI_ERR_DENIED:
++			pr_err("%s: Access denied for shared memory.\n",
++			       __func__);
++			break;
++
++		case SBI_ERR_INVALID_PARAM:
++		case SBI_ERR_INVALID_ADDRESS:
++			pr_err("%s: Invalid address parameter (%lu)\n",
++			       __func__, ret.error);
++			break;
++
++		case SBI_ERR_ALREADY_AVAILABLE:
++			pr_err("%s: Shared memory is already set\n",
++			       __func__);
++			break;
++		case SBI_ERR_FAILURE:
++			pr_err("%s: Internal sdtrig state error\n",
++			       __func__);
++			break;
++		default:
++			pr_err("%s: Unknown error %lu\n", __func__, ret.error);
++			break;
++		}
++	}
++
++	pr_warn("CPU %d: HW Breakpoint shared memory disabled.\n", cpu);
++
++	return 0;
++}
++
++static void init_sbi_dbtr(void)
++{
++	unsigned long tdata1;
++	struct sbiret ret;
++
++	if (sbi_probe_extension(SBI_EXT_DBTR) <= 0) {
++		pr_warn("%s: SBI_EXT_DBTR is not supported\n", __func__);
++		dbtr_total_num = 0;
++		goto done;
++	}
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_NUM_TRIGGERS,
++			0, 0, 0, 0, 0, 0);
++	if (ret.error) {
++		pr_warn("%s: Failed to detect triggers\n", __func__);
++		dbtr_total_num = 0;
++		goto done;
++	}
++
++	tdata1 = 0;
++	tdata1 = RV_DBTR_SET_TDATA1_TYPE(tdata1, RV_DBTR_TRIG_MCONTROL6);
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_NUM_TRIGGERS,
++			tdata1, 0, 0, 0, 0, 0);
++	if (ret.error) {
++		pr_warn("%s: failed to detect mcontrol6 triggers\n", __func__);
++	} else if (!ret.value) {
++		pr_warn("%s: type 6 triggers not available\n", __func__);
++	} else {
++		dbtr_total_num = ret.value;
++		dbtr_type = RV_DBTR_TRIG_MCONTROL6;
++		pr_warn("%s: mcontrol6 trigger available.\n", __func__);
++		goto done;
++	}
++
++	/* fallback to type 2 triggers if type 6 is not available */
++
++	tdata1 = 0;
++	tdata1 = RV_DBTR_SET_TDATA1_TYPE(tdata1, RV_DBTR_TRIG_MCONTROL);
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_NUM_TRIGGERS,
++			tdata1, 0, 0, 0, 0, 0);
++	if (ret.error) {
++		pr_warn("%s: failed to detect mcontrol triggers\n", __func__);
++	} else if (!ret.value) {
++		pr_warn("%s: type 2 triggers not available\n", __func__);
++	} else {
++		dbtr_total_num = ret.value;
++		dbtr_type = RV_DBTR_TRIG_MCONTROL;
++		goto done;
++	}
++
++done:
++	dbtr_init = 1;
++}
++
++int hw_breakpoint_slots(int type)
++{
++	/*
++	 * We can be called early, so don't rely on
++	 * static variables being initialised.
++	 */
++
++	if (!dbtr_init)
++		init_sbi_dbtr();
++
++	return dbtr_total_num;
++}
++
++int arch_check_bp_in_kernelspace(struct arch_hw_breakpoint *hw)
++{
++	unsigned int len;
++	unsigned long va;
++
++	va = hw->address;
++	len = hw->len;
++
++	return (va >= TASK_SIZE) && ((va + len - 1) >= TASK_SIZE);
++}
++
++static int rv_init_mcontrol_trigger(const struct perf_event_attr *attr,
++				    struct arch_hw_breakpoint *hw)
++{
++	switch (attr->bp_type) {
++	case HW_BREAKPOINT_X:
++		hw->type = RV_DBTR_BP;
++		RV_DBTR_SET_MC_EXEC_BIT(hw->tdata1);
++		break;
++	case HW_BREAKPOINT_R:
++		hw->type = RV_DBTR_WP;
++		RV_DBTR_SET_MC_LOAD_BIT(hw->tdata1);
++		break;
++	case HW_BREAKPOINT_W:
++		hw->type = RV_DBTR_WP;
++		RV_DBTR_SET_MC_STORE_BIT(hw->tdata1);
++		break;
++	case HW_BREAKPOINT_RW:
++		hw->type = RV_DBTR_WP;
++		RV_DBTR_SET_MC_LOAD_BIT(hw->tdata1);
++		RV_DBTR_SET_MC_STORE_BIT(hw->tdata1);
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	switch (attr->bp_len) {
++	case HW_BREAKPOINT_LEN_1:
++		hw->len = 1;
++		break;
++	case HW_BREAKPOINT_LEN_2:
++		hw->len = 2;
++		break;
++	case HW_BREAKPOINT_LEN_4:
++		hw->len = 4;
++		break;
++#if __riscv_xlen >= 64
++	case HW_BREAKPOINT_LEN_8:
++		hw->len = 8;
++		break;
++#endif
++	default:
++		return -EINVAL;
++	}
++
++	/* any size */
++	hw->tdata1 = RV_DBTR_SET_MC_SIZELO(hw->tdata1, 0);
++	hw->tdata1 = RV_DBTR_SET_MC_SIZEHI(hw->tdata1, 0);
++	hw->tdata1 = RV_DBTR_SET_MC_TYPE(hw->tdata1, RV_DBTR_TRIG_MCONTROL);
++
++	CLEAR_DBTR_BIT(hw->tdata1, MC, DMODE);
++	CLEAR_DBTR_BIT(hw->tdata1, MC, TIMING);
++	CLEAR_DBTR_BIT(hw->tdata1, MC, SELECT);
++	CLEAR_DBTR_BIT(hw->tdata1, MC, ACTION);
++	CLEAR_DBTR_BIT(hw->tdata1, MC, CHAIN);
++	CLEAR_DBTR_BIT(hw->tdata1, MC, MATCH);
++	CLEAR_DBTR_BIT(hw->tdata1, MC, M);
++
++	SET_DBTR_BIT(hw->tdata1, MC, S);
++	SET_DBTR_BIT(hw->tdata1, MC, U);
++
++	return 0;
++}
++
++static int rv_init_mcontrol6_trigger(const struct perf_event_attr *attr,
++				     struct arch_hw_breakpoint *hw)
++{
++	switch (attr->bp_type) {
++	case HW_BREAKPOINT_X:
++		hw->type = RV_DBTR_BP;
++		RV_DBTR_SET_MC6_EXEC_BIT(hw->tdata1);
++		break;
++	case HW_BREAKPOINT_R:
++		hw->type = RV_DBTR_WP;
++		RV_DBTR_SET_MC6_LOAD_BIT(hw->tdata1);
++		break;
++	case HW_BREAKPOINT_W:
++		hw->type = RV_DBTR_WP;
++		RV_DBTR_SET_MC6_STORE_BIT(hw->tdata1);
++		break;
++	case HW_BREAKPOINT_RW:
++		hw->type = RV_DBTR_WP;
++		RV_DBTR_SET_MC6_STORE_BIT(hw->tdata1);
++		RV_DBTR_SET_MC6_LOAD_BIT(hw->tdata1);
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	switch (attr->bp_len) {
++	case HW_BREAKPOINT_LEN_1:
++		hw->len = 1;
++		break;
++	case HW_BREAKPOINT_LEN_2:
++		hw->len = 2;
++		break;
++	case HW_BREAKPOINT_LEN_4:
++		hw->len = 4;
++		break;
++	case HW_BREAKPOINT_LEN_8:
++		hw->len = 8;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	/* any size */
++	hw->tdata1 = RV_DBTR_SET_MC6_SIZE(hw->tdata1, 0);
++	hw->tdata1 = RV_DBTR_SET_MC6_TYPE(hw->tdata1, RV_DBTR_TRIG_MCONTROL6);
++
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, DMODE);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, TIMING);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, SELECT);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, ACTION);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, CHAIN);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, MATCH);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, M);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, VS);
++	CLEAR_DBTR_BIT(hw->tdata1, MC6, VU);
++
++	SET_DBTR_BIT(hw->tdata1, MC6, S);
++	SET_DBTR_BIT(hw->tdata1, MC6, U);
++
++	return 0;
++}
++
++int hw_breakpoint_arch_parse(struct perf_event *bp,
++			     const struct perf_event_attr *attr,
++			     struct arch_hw_breakpoint *hw)
++{
++	int ret;
++
++	/* Breakpoint address */
++	hw->address = attr->bp_addr;
++	hw->tdata2 = attr->bp_addr;
++	hw->tdata3 = 0x0;
++
++	switch (dbtr_type) {
++	case RV_DBTR_TRIG_MCONTROL:
++		ret = rv_init_mcontrol_trigger(attr, hw);
++		break;
++	case RV_DBTR_TRIG_MCONTROL6:
++		ret = rv_init_mcontrol6_trigger(attr, hw);
++		break;
++	default:
++		pr_warn("unsupported trigger type\n");
++		ret = -EOPNOTSUPP;
++		break;
++	}
++
++	return ret;
++}
++
++/* Get effective address from epc load/store instruction */
++static unsigned long get_load_store_badaddr(struct pt_regs *regs, unsigned long *badaddr)
++{
++	int ret = -EINVAL;
++	unsigned long epc = regs->epc;
++	u32 insn;
++	int rs1, imm;
++	unsigned long rs1_val;
++
++	/* Read insnuction */
++	if (user_mode(regs)) {
++		if (__copy_from_user_inatomic(&insn, (void __user *)epc, sizeof(insn))) {
++			pr_err("Failed to read user insnuction at epc=0x%lx\n", epc);
++			return ret;
++		}
++	} else {
++		if (copy_from_kernel_nofault(&insn, (void *)epc, sizeof(insn))) {
++			pr_err("Failed to read kernel insnuction at epc=0x%lx\n", epc);
++			return ret;
++		}
++	}
++
++	static const unsigned int regs_offs[] = {
++		offsetof(struct pt_regs, epc),
++		offsetof(struct pt_regs, ra),
++		offsetof(struct pt_regs, sp),
++		offsetof(struct pt_regs, gp),
++		offsetof(struct pt_regs, tp),
++		offsetof(struct pt_regs, t0),
++		offsetof(struct pt_regs, t1),
++		offsetof(struct pt_regs, t2),
++		offsetof(struct pt_regs, s0),
++		offsetof(struct pt_regs, s1),
++		offsetof(struct pt_regs, a0),
++		offsetof(struct pt_regs, a1),
++		offsetof(struct pt_regs, a2),
++		offsetof(struct pt_regs, a3),
++		offsetof(struct pt_regs, a4),
++		offsetof(struct pt_regs, a5),
++		offsetof(struct pt_regs, a6),
++		offsetof(struct pt_regs, a7),
++		offsetof(struct pt_regs, s2),
++		offsetof(struct pt_regs, s3),
++		offsetof(struct pt_regs, s4),
++		offsetof(struct pt_regs, s5),
++		offsetof(struct pt_regs, s6),
++		offsetof(struct pt_regs, s7),
++		offsetof(struct pt_regs, s8),
++		offsetof(struct pt_regs, s9),
++		offsetof(struct pt_regs, s10),
++		offsetof(struct pt_regs, s11),
++		offsetof(struct pt_regs, t3),
++		offsetof(struct pt_regs, t4),
++		offsetof(struct pt_regs, t5),
++		offsetof(struct pt_regs, status),
++		offsetof(struct pt_regs, badaddr),
++		offsetof(struct pt_regs, cause),
++		offsetof(struct pt_regs, orig_a0),
++	};
++
++	/* Check if 32-bit insnuction */
++	if (INSN_LEN(insn) == 4) {
++		rs1 = RV_EXTRACT_RS1_REG(insn);
++
++		if ((insn & INSN_MASK_LB) == INSN_MATCH_LB ||
++		    (insn & INSN_MASK_LH) == INSN_MATCH_LH ||
++		    (insn & INSN_MASK_LW) == INSN_MATCH_LW ||
++		    (insn & INSN_MASK_LD) == INSN_MATCH_LD ||
++		    (insn & INSN_MASK_LBU) == INSN_MATCH_LBU ||
++		    (insn & INSN_MASK_LHU) == INSN_MATCH_LHU ||
++		    (insn & INSN_MASK_LWU) == INSN_MATCH_LWU) {
++			imm = IMM_I(insn);
++			rs1_val = regs_get_register(regs, regs_offs[rs1]);
++			*badaddr = rs1_val + imm;
++			ret = 0;
++		}
++
++		if ((insn & INSN_MASK_SB) == INSN_MATCH_SB ||
++		    (insn & INSN_MASK_SH) == INSN_MATCH_SH ||
++		    (insn & INSN_MASK_SW) == INSN_MATCH_SW ||
++		    (insn & INSN_MASK_SD) == INSN_MATCH_SD) {
++			imm = IMM_S(insn);
++			rs1_val = regs_get_register(regs, regs_offs[rs1]);
++			*badaddr = rs1_val + imm;
++			ret = 0;
++		}
++	} else {
++		/* C.LDSP */
++		if ((insn & INSN_MASK_C_LDSP) == INSN_MATCH_C_LDSP) {
++			imm = RVC_LDSP_IMM(insn);
++			*badaddr = regs->sp + imm;
++			ret = 0;
++		}
++
++		/* C.SDSP */
++		if ((insn & INSN_MASK_C_SDSP) == INSN_MATCH_C_SDSP) {
++			imm = RVC_SDSP_IMM(insn);
++			*badaddr = regs->sp + imm;
++			ret = 0;
++		}
++
++		/* C.LWSP */
++		if ((insn & INSN_MASK_C_LWSP) == INSN_MATCH_C_LWSP) {
++			imm = RVC_LWSP_IMM(insn);
++			*badaddr = regs->sp + imm;
++			ret = 0;
++		}
++
++		/* C.SWSP */
++		if ((insn & INSN_MASK_C_SWSP) == INSN_MATCH_C_SWSP) {
++			imm = RVC_SWSP_IMM(insn);
++			*badaddr = regs->sp + imm;
++			ret = 0;
++		}
++
++		rs1 = RVC_RS1S(insn);
++
++		/* C.LD, C.SD, C.FLD, C.SLD */
++		if ((insn & INSN_MASK_C_LD) == INSN_MATCH_C_LD ||
++		    (insn & INSN_MASK_C_SD) == INSN_MATCH_C_SD ||
++		    (insn & INSN_MASK_C_FLD) == INSN_MATCH_C_FLD ||
++		    (insn & INSN_MASK_C_FSD) == INSN_MATCH_C_FSD) {
++			imm = RVC_LD_IMM(insn);
++			rs1_val = regs_get_register(regs, regs_offs[rs1]);
++			*badaddr = rs1_val + imm;
++			ret = 0;
++		}
++
++		/* C.LW, C.SW, C.FLW, C.SLW */
++		if ((insn & INSN_MASK_C_LW) == INSN_MATCH_C_LW ||
++		    (insn & INSN_MASK_C_SW) == INSN_MATCH_C_SW ||
++		    (insn & INSN_MASK_C_FLW) == INSN_MATCH_C_FLW ||
++		    (insn & INSN_MASK_C_FSW) == INSN_MATCH_C_FSW) {
++			imm = RVC_LW_IMM(insn);
++			rs1_val = regs_get_register(regs, regs_offs[rs1]);
++			*badaddr = rs1_val + imm;
++			ret = 0;
++		}
++	}
++
++	return ret;
++}
++
++/*
++ * HW Breakpoint/watchpoint handler
++ */
++static int hw_breakpoint_handler(struct die_args *args)
++{
++	int ret = NOTIFY_DONE;
++	struct arch_hw_breakpoint *bp;
++	struct perf_event *event;
++	bool match;
++	unsigned long badaddr;
++	int i;
++
++	for (i = 0; i < dbtr_total_num; i++) {
++		event = this_cpu_read(pcpu_hw_bp_events[i]);
++		if (!event)
++			continue;
++
++		bp = counter_arch_bp(event);
++		switch (bp->type) {
++		/* Breakpoint */
++		case RV_DBTR_BP:
++			if (bp->address == args->regs->epc) {
++				perf_bp_event(event, args->regs);
++				ret = NOTIFY_STOP;
++			}
++			break;
++
++		/* Watchpoint */
++		case RV_DBTR_WP:
++			match = (bp->address == csr_read(CSR_STVAL));
++			if (!match) {
++				/* Hardware bug: When a breakpoint exception occurs
++				 * on an instruction load, or store, stval does not
++				 * contain the correct faulting virtual address.
++				 * So we can get the correct fault virtual address
++				 * by parsing the load/store instruction at the epc
++				 * address.
++				 */
++				if (!get_load_store_badaddr(args->regs, &badaddr))
++					match = (bp->address == badaddr);
++			}
++			if (match) {
++				perf_bp_event(event, args->regs);
++				ret = NOTIFY_STOP;
++			}
++			break;
++
++		default:
++			pr_warn("%s: Unknown type: %u\n", __func__, bp->type);
++			break;
++		}
++	}
++
++	return ret;
++}
++
++int hw_breakpoint_exceptions_notify(struct notifier_block *unused,
++				    unsigned long val, void *data)
++{
++	if (val != DIE_DEBUG)
++		return NOTIFY_DONE;
++
++	return hw_breakpoint_handler(data);
++}
++
++/* atomic: counter->ctx->lock is held */
++int arch_install_hw_breakpoint(struct perf_event *event)
++{
++	struct arch_hw_breakpoint *bp = counter_arch_bp(event);
++	union sbi_dbtr_shmem_entry *shmem = this_cpu_ptr(sbi_dbtr_shmem);
++	struct sbi_dbtr_data_msg *xmit;
++	struct sbi_dbtr_id_msg *recv;
++	struct perf_event **slot;
++	unsigned long idx;
++	struct sbiret ret;
++	int err = 0;
++
++	raw_spin_lock_irqsave(this_cpu_ptr(&ecall_lock),
++			      *this_cpu_ptr(&ecall_lock_flags));
++
++	xmit = &shmem->data;
++	recv = &shmem->id;
++	xmit->tdata1 = cpu_to_le(bp->tdata1);
++	xmit->tdata2 = cpu_to_le(bp->tdata2);
++	xmit->tdata3 = cpu_to_le(bp->tdata3);
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_TRIG_INSTALL,
++			1, 0, 0, 0, 0, 0);
++
++	if (ret.error) {
++		pr_warn("%s: failed to install trigger\n", __func__);
++		err = -EIO;
++		goto done;
++	}
++
++	idx = le_to_cpu(recv->idx);
++	if (idx >= dbtr_total_num) {
++		pr_warn("%s: invalid trigger index %lu\n", __func__, idx);
++		err = -EINVAL;
++		goto done;
++	}
++
++	slot = this_cpu_ptr(&pcpu_hw_bp_events[idx]);
++	if (*slot) {
++		pr_warn("%s: slot %lu is in use\n", __func__, idx);
++		err = -EBUSY;
++		goto done;
++	}
++
++	pr_debug("Trigger %lu installed at index 0x%lx\n", bp->tdata2, idx);
++
++	/* Save the event - to be looked up in handler */
++	*slot = event;
++
++done:
++	raw_spin_unlock_irqrestore(this_cpu_ptr(&ecall_lock),
++				   *this_cpu_ptr(&ecall_lock_flags));
++	return err;
++}
++
++/* atomic: counter->ctx->lock is held */
++void arch_uninstall_hw_breakpoint(struct perf_event *event)
++{
++	struct sbiret ret;
++	int i;
++
++	for (i = 0; i < dbtr_total_num; i++) {
++		struct perf_event **slot = this_cpu_ptr(&pcpu_hw_bp_events[i]);
++
++		if (*slot == event) {
++			*slot = NULL;
++			break;
++		}
++	}
++
++	if (i == dbtr_total_num) {
++		pr_warn("%s: Breakpoint not installed.\n", __func__);
++		return;
++	}
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_TRIG_UNINSTALL,
++			i, 1, 0, 0, 0, 0);
++	if (ret.error)
++		pr_warn("%s: Failed to uninstall trigger %d.\n", __func__, i);
++}
++
++void arch_enable_hw_breakpoint(struct perf_event *event)
++{
++	struct sbiret ret;
++	int i;
++	struct perf_event **slot;
++
++	for (i = 0; i < dbtr_total_num; i++) {
++		slot = this_cpu_ptr(&pcpu_hw_bp_events[i]);
++
++		if (*slot == event)
++			break;
++	}
++
++	if (i == dbtr_total_num) {
++		pr_warn("%s: Breakpoint not installed.\n", __func__);
++		return;
++	}
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_TRIG_ENABLE,
++			i, 1, 0, 0, 0, 0);
++
++	if (ret.error) {
++		pr_warn("%s: Failed to install trigger %d\n", __func__, i);
++		return;
++	}
++}
++EXPORT_SYMBOL_GPL(arch_enable_hw_breakpoint);
++
++void arch_update_hw_breakpoint(struct perf_event *event)
++{
++	struct arch_hw_breakpoint *bp = counter_arch_bp(event);
++	union sbi_dbtr_shmem_entry *shmem = this_cpu_ptr(sbi_dbtr_shmem);
++	struct sbi_dbtr_data_msg *xmit;
++	struct perf_event **slot;
++	struct sbiret ret;
++	int i;
++
++	for (i = 0; i < dbtr_total_num; i++) {
++		slot = this_cpu_ptr(&pcpu_hw_bp_events[i]);
++
++		if (*slot == event)
++			break;
++	}
++
++	if (i == dbtr_total_num) {
++		pr_warn("%s: Breakpoint not installed.\n", __func__);
++		return;
++	}
++
++	raw_spin_lock_irqsave(this_cpu_ptr(&ecall_lock),
++			      *this_cpu_ptr(&ecall_lock_flags));
++
++	xmit = &shmem->data;
++	xmit->tdata1 = cpu_to_le(bp->tdata1);
++	xmit->tdata2 = cpu_to_le(bp->tdata2);
++	xmit->tdata3 = cpu_to_le(bp->tdata3);
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_TRIG_UPDATE,
++			i, 1, 0, 0, 0, 0);
++	if (ret.error)
++		pr_warn("%s: Failed to update trigger %d.\n", __func__, i);
++
++	raw_spin_unlock_irqrestore(this_cpu_ptr(&ecall_lock),
++				   *this_cpu_ptr(&ecall_lock_flags));
++}
++EXPORT_SYMBOL_GPL(arch_update_hw_breakpoint);
++
++void arch_disable_hw_breakpoint(struct perf_event *event)
++{
++	struct sbiret ret;
++	int i;
++
++	for (i = 0; i < dbtr_total_num; i++) {
++		struct perf_event **slot = this_cpu_ptr(&pcpu_hw_bp_events[i]);
++
++		if (*slot == event)
++			break;
++	}
++
++	if (i == dbtr_total_num) {
++		pr_warn("%s: Breakpoint not installed.\n", __func__);
++		return;
++	}
++
++	ret = sbi_ecall(SBI_EXT_DBTR, SBI_EXT_DBTR_TRIG_DISABLE,
++			i, 1, 0, 0, 0, 0);
++
++	if (ret.error) {
++		pr_warn("%s: Failed to uninstall trigger %d.\n", __func__, i);
++		return;
++	}
++}
++EXPORT_SYMBOL_GPL(arch_disable_hw_breakpoint);
++
++void hw_breakpoint_pmu_read(struct perf_event *bp)
++{
++	/* TODO */
++}
++
++void clear_ptrace_hw_breakpoint(struct task_struct *tsk)
++{
++	memset(tsk->thread.ptrace_bps, 0, sizeof(tsk->thread.ptrace_bps));
++}
++
++void flush_ptrace_hw_breakpoint(struct task_struct *tsk)
++{
++	int i;
++	struct thread_struct *t = &tsk->thread;
++
++	for (i = 0; i < dbtr_total_num; i++) {
++		unregister_hw_breakpoint(t->ptrace_bps[i]);
++		t->ptrace_bps[i] = NULL;
++	}
++}
++
++static int __init arch_hw_breakpoint_init(void)
++{
++	unsigned int cpu;
++	int rc = 0;
++
++	for_each_possible_cpu(cpu)
++		raw_spin_lock_init(&per_cpu(ecall_lock, cpu));
++
++	if (!dbtr_init)
++		init_sbi_dbtr();
++
++	if (dbtr_total_num) {
++		pr_info("%s: total number of type %d triggers: %u\n",
++			__func__, dbtr_type, dbtr_total_num);
++	} else {
++		pr_info("%s: No hardware triggers available\n", __func__);
++		goto out;
++	}
++
++	/* Allocate per-cpu shared memory */
++	sbi_dbtr_shmem = __alloc_percpu(sizeof(*sbi_dbtr_shmem) * dbtr_total_num,
++					PAGE_SIZE);
++
++	if (!sbi_dbtr_shmem) {
++		pr_warn("%s: Failed to allocate shared memory.\n", __func__);
++		rc = -ENOMEM;
++		goto out;
++	}
++
++	/* Hotplug handler to register/unregister shared memory with SBI */
++	rc = cpuhp_setup_state(CPUHP_AP_ONLINE_DYN,
++			       "riscv/hw_breakpoint:prepare",
++			       arch_smp_setup_sbi_shmem,
++			       arch_smp_teardown_sbi_shmem);
++
++	if (rc < 0) {
++		pr_warn("%s: Failed to setup CPU hotplug state\n", __func__);
++		free_percpu(sbi_dbtr_shmem);
++		return rc;
++	}
++ out:
++	return rc;
++}
++arch_initcall(arch_hw_breakpoint_init);
+diff --git a/arch/riscv/kernel/process.c b/arch/riscv/kernel/process.c
+index 31a392993cb4521e035065a0e51c12a6c4b36f6f..71402a96af0ec2268ac3cfc37bf381d6ac2bcf83 100644
+--- a/arch/riscv/kernel/process.c
++++ b/arch/riscv/kernel/process.c
+@@ -188,6 +188,9 @@ void flush_thread(void)
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_SUPM))
+ 		envcfg_update_bits(current, ENVCFG_PMM, ENVCFG_PMM_PMLEN_0);
+ #endif
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++	flush_ptrace_hw_breakpoint(current);
++#endif
+ }
+ 
+ void arch_release_task_struct(struct task_struct *tsk)
+@@ -259,6 +262,8 @@ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
+ 	if (has_vector() || has_xtheadvector())
+ 		riscv_v_thread_alloc(p);
+ 	p->thread.sp = (unsigned long)childregs; /* kernel sp */
++	if (IS_ENABLED(CONFIG_HAVE_HW_BREAKPOINT))
++		clear_ptrace_hw_breakpoint(p);
+ 	return 0;
+ }
+ 
+diff --git a/arch/riscv/kernel/ptrace.c b/arch/riscv/kernel/ptrace.c
+index 32cd48a4cebb86065531761486ce7cc8e7412819..1d88dec825766345eda818333293e555ecc9ec1b 100644
+--- a/arch/riscv/kernel/ptrace.c
++++ b/arch/riscv/kernel/ptrace.c
+@@ -19,6 +19,7 @@
+ #include <linux/regset.h>
+ #include <linux/sched.h>
+ #include <linux/sched/task_stack.h>
++#include <linux/hw_breakpoint.h>
+ 
+ enum riscv_regset {
+ 	REGSET_X,
+@@ -31,6 +32,9 @@ enum riscv_regset {
+ #ifdef CONFIG_RISCV_ISA_SUPM
+ 	REGSET_TAGGED_ADDR_CTRL,
+ #endif
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++	REGSET_HW_BREAK,
++#endif
+ };
+ 
+ static int riscv_gpr_get(struct task_struct *target,
+@@ -118,7 +122,11 @@ static int riscv_vr_get(struct task_struct *target,
+ 	membuf_write(&to, &ptrace_vstate, sizeof(struct __riscv_v_regset_state));
+ 
+ 	/* Copy all the vector registers from vstate. */
++#ifdef CONFIG_SPACEMIT_HMP
++	return membuf_write(&to, vstate->datap, vstate->vlenb * 32);
++#else
+ 	return membuf_write(&to, vstate->datap, riscv_v_vsize);
++#endif
+ }
+ 
+ static int riscv_vr_set(struct task_struct *target,
+@@ -149,8 +157,13 @@ static int riscv_vr_set(struct task_struct *target,
+ 
+ 	/* Copy all the vector registers. */
+ 	pos = 0;
++#ifdef CONFIG_SPACEMIT_HMP
++	ret = user_regset_copyin(&pos, &count, &kbuf, &ubuf, vstate->datap,
++				 0, vstate->vlenb * 32);
++#else
+ 	ret = user_regset_copyin(&pos, &count, &kbuf, &ubuf, vstate->datap,
+ 				 0, riscv_v_vsize);
++#endif
+ 	return ret;
+ }
+ #endif
+@@ -184,6 +197,261 @@ static int tagged_addr_ctrl_set(struct task_struct *target,
+ }
+ #endif
+ 
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++static void ptrace_hbptriggered(struct perf_event *bp,
++				struct perf_sample_data *data,
++				struct pt_regs *regs)
++{
++	int i;
++	struct arch_hw_breakpoint *bkpt = counter_arch_bp(bp);
++
++	for (i = 0; i < HW_BP_NUM_MAX; i++)
++		if (current->thread.ptrace_bps[i] == bp)
++			break;
++
++	force_sig_ptrace_errno_trap(i, (void __user *)bkpt->address);
++}
++
++static int ptrace_hbp_get_resource_info(unsigned int note_type, u64 *info)
++{
++	u8 num;
++	u64 reg = 0;
++
++	num = hw_breakpoint_slots(note_type);
++
++	*info = reg | num;
++	return 0;
++}
++
++static int ptrace_hbp_get_addr(unsigned int note_type,
++			       struct task_struct *tsk,
++			       unsigned long idx, u64 *addr)
++{
++	struct perf_event *bp;
++
++	if (idx >= HW_BP_NUM_MAX)
++		return -EINVAL;
++
++	bp = tsk->thread.ptrace_bps[idx];
++
++	*addr = bp ? counter_arch_bp(bp)->address : 0;
++
++	return 0;
++}
++
++static int ptrace_hbp_get_type(unsigned int note_type,
++			       struct task_struct *tsk,
++			       unsigned long idx, u64 *type)
++{
++	struct perf_event *bp;
++
++	if (idx >= HW_BP_NUM_MAX)
++		return -EINVAL;
++
++	bp = tsk->thread.ptrace_bps[idx];
++
++	*type = bp ? counter_arch_bp(bp)->type : 0;
++
++	return 0;
++}
++
++static int ptrace_hbp_get_len(unsigned int note_type,
++			      struct task_struct *tsk,
++			      unsigned long idx, u64 *len)
++{
++	struct perf_event *bp;
++
++	if (idx >= HW_BP_NUM_MAX)
++		return -EINVAL;
++
++	bp = tsk->thread.ptrace_bps[idx];
++
++	*len = bp ? counter_arch_bp(bp)->len : 0;
++
++	return 0;
++}
++
++#define PTRACE_HBP_ADDR_SZ	sizeof(u64)
++#define PTRACE_HBP_TYPE_SZ	sizeof(u64)
++#define PTRACE_HBP_SIZE_SZ	sizeof(u64)
++
++static int hw_break_get(struct task_struct *target,
++			const struct user_regset *regset,
++			struct membuf to)
++{
++	u64 info;
++	u64 addr, type, len;
++	int ret, idx = 0;
++	unsigned int note_type = regset->core_note_type;
++
++	/* Resource info */
++	ret = ptrace_hbp_get_resource_info(note_type, &info);
++	if (ret)
++		return ret;
++
++	membuf_write(&to, &info, sizeof(info));
++	/* (addr, type, len) registers */
++	while (to.left) {
++		ret = ptrace_hbp_get_addr(note_type, target, idx, &addr);
++		if (ret)
++			return ret;
++
++		ret = ptrace_hbp_get_type(note_type, target, idx, &type);
++		if (ret)
++			return ret;
++
++		ret = ptrace_hbp_get_len(note_type, target, idx, &len);
++		if (ret)
++			return ret;
++
++		membuf_store(&to, addr);
++		membuf_store(&to, type);
++		membuf_store(&to, len);
++		idx++;
++	}
++
++	return 0;
++}
++
++static inline int hw_break_empty(u64 addr, u64 type, u64 size)
++{
++	/* TODO: for now adjusted to current riscv-gdb behavior */
++	return (!addr && !size);
++}
++
++static int ptrace_hbp_set(struct task_struct *target, u64 addr,
++			  u64 type, u64 size, int idx)
++{
++	struct perf_event *bp;
++	struct perf_event_attr attr;
++	u32 bp_type;
++	u64 bp_len;
++
++	if (!hw_break_empty(addr, type, size)) {
++		/* bp size: gdb to kernel */
++		switch (size) {
++		case 1:
++			bp_len = HW_BREAKPOINT_LEN_1;
++			break;
++		case 2:
++			bp_len = HW_BREAKPOINT_LEN_2;
++			break;
++		case 4:
++			bp_len = HW_BREAKPOINT_LEN_4;
++			break;
++		case 8:
++			bp_len = HW_BREAKPOINT_LEN_8;
++			break;
++		default:
++			pr_warn("%s: unsupported size: %llu\n", __func__, size);
++			return -EINVAL;
++		}
++
++		/* bp type: gdb to kernel */
++		switch (type) {
++		case 0:
++			bp_type = HW_BREAKPOINT_X;
++			break;
++		case 1:
++			bp_type = HW_BREAKPOINT_R;
++			break;
++		case 2:
++			bp_type = HW_BREAKPOINT_W;
++			break;
++		case 3:
++			bp_type = HW_BREAKPOINT_RW;
++			break;
++		default:
++			pr_warn("%s: unsupported type: %llu\n", __func__, type);
++			return -EINVAL;
++		}
++	}
++
++	bp = target->thread.ptrace_bps[idx];
++	if (bp) {
++		attr = bp->attr;
++
++		if (hw_break_empty(addr, type, size)) {
++			attr.disabled = 1;
++		} else {
++			attr.bp_addr = addr;
++			attr.bp_type = bp_type;
++			attr.bp_len = bp_len;
++			attr.disabled = 0;
++		}
++
++		return modify_user_hw_breakpoint(bp, &attr);
++	}
++
++	if (hw_break_empty(addr, type, size))
++		return 0;
++
++	ptrace_breakpoint_init(&attr);
++	attr.bp_addr = addr;
++	attr.bp_type = bp_type;
++	attr.bp_len = bp_len;
++
++	bp = register_user_hw_breakpoint(&attr, ptrace_hbptriggered,
++					 NULL, target);
++	if (IS_ERR(bp))
++		return PTR_ERR(bp);
++
++	target->thread.ptrace_bps[idx] = bp;
++	return 0;
++}
++
++static int hw_break_set(struct task_struct *target,
++			const struct user_regset *regset,
++			unsigned int pos, unsigned int count,
++			const void *kbuf, const void __user *ubuf)
++{
++	int ret, idx = 0, offset, limit;
++	u64 addr;
++	u64 type;
++	u64 size;
++
++	/* Resource info */
++	offset = offsetof(struct __riscv_hwdebug_state, dbg_regs);
++	user_regset_copyin_ignore(&pos, &count, &kbuf, &ubuf, 0, offset);
++
++	/* (addr, type, len) registers */
++	limit = regset->n * regset->size;
++	while (count && offset < limit) {
++		if (count < PTRACE_HBP_ADDR_SZ)
++			return -EINVAL;
++		ret = user_regset_copyin(&pos, &count, &kbuf, &ubuf, &addr,
++					 offset, offset + PTRACE_HBP_ADDR_SZ);
++		if (ret)
++			return ret;
++
++		offset += PTRACE_HBP_ADDR_SZ;
++
++		if (!count)
++			break;
++		ret = user_regset_copyin(&pos, &count, &kbuf, &ubuf, &type,
++					 offset, offset + PTRACE_HBP_TYPE_SZ);
++		if (ret)
++			return ret;
++
++		offset += PTRACE_HBP_TYPE_SZ;
++
++		ret = user_regset_copyin(&pos, &count, &kbuf, &ubuf, &size,
++					 offset, offset + PTRACE_HBP_SIZE_SZ);
++		if (ret)
++			return ret;
++
++		offset += PTRACE_HBP_SIZE_SZ;
++
++		ret = ptrace_hbp_set(target, addr, type, size, idx);
++		if (ret)
++			return ret;
++
++		idx++;
++	}
++
++	return 0;
++}
++#endif
+ static const struct user_regset riscv_user_regset[] = {
+ 	[REGSET_X] = {
+ 		USER_REGSET_NOTE_TYPE(PRSTATUS),
+@@ -224,6 +492,16 @@ static const struct user_regset riscv_user_regset[] = {
+ 		.set = tagged_addr_ctrl_set,
+ 	},
+ #endif
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++	[REGSET_HW_BREAK] = {
++		USER_REGSET_NOTE_TYPE(RISCV_HW_BREAK),
++		.n = sizeof(struct __riscv_hwdebug_state) / sizeof(u32),
++		.size = sizeof(u32),
++		.align = sizeof(u32),
++		.regset_get = hw_break_get,
++		.set = hw_break_set,
++	},
++#endif
+ };
+ 
+ static const struct user_regset_view riscv_user_native_view = {
+diff --git a/arch/riscv/kernel/traps.c b/arch/riscv/kernel/traps.c
+index e7e45cbb08999001fd0799aa36ce8c396cad69fd..2eaaf0dbe00e10e14b78647ca256220ef75f1697 100644
+--- a/arch/riscv/kernel/traps.c
++++ b/arch/riscv/kernel/traps.c
+@@ -290,6 +290,12 @@ void handle_break(struct pt_regs *regs)
+ 	if (probe_breakpoint_handler(regs))
+ 		return;
+ 
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++	if (notify_die(DIE_DEBUG, "EBREAK", regs, 0, regs->cause, SIGTRAP)
++	    == NOTIFY_STOP)
++		return;
++#endif
++
+ 	current->thread.bad_cause = regs->cause;
+ 
+ 	if (user_mode(regs))
+diff --git a/include/uapi/linux/elf.h b/include/uapi/linux/elf.h
+index 819ded2d39de2bfcfca3c25a52c8b8cd51a01c12..7a32073e0d6857f3aa6969baa114f4b223e1ed7b 100644
+--- a/include/uapi/linux/elf.h
++++ b/include/uapi/linux/elf.h
+@@ -545,6 +545,8 @@ typedef struct elf64_shdr {
+ #define NT_RISCV_VECTOR	0x901		/* RISC-V vector registers */
+ #define NN_RISCV_TAGGED_ADDR_CTRL "LINUX"
+ #define NT_RISCV_TAGGED_ADDR_CTRL 0x902	/* RISC-V tagged address control (prctl()) */
++#define NN_RISCV_HW_BREAK	"LINUX"
++#define NT_RISCV_HW_BREAK	0x903	/* RISC-V hardware breakpoint registers */
+ #define NN_LOONGARCH_CPUCFG	"LINUX"
+ #define NT_LOONGARCH_CPUCFG	0xa00	/* LoongArch CPU config registers */
+ #define NN_LOONGARCH_CSR	"LINUX"

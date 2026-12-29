@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] treewide: boot time tweaks, log noise and warning fixes
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (7):
+  c213e436c74e (zhangmeng) brtfs: fix compile warning
+  665899c6f067 (zhangmeng) firmware_loader: don't show error when try load fw failed
+  71c8fbc69b5f (goumin) Linux:To speed up the startup process by setting some modules to start in parallel.
+  31f393cf2e12 (goumin) Revert "Linux:To speed up the startup process by setting some modules to start in parallel."
+  8b8ec6e224d5 (goumin) Adjust the registration method of PCIe and INET drivers, and set raid6_select to start asynchronously by default.
+  bdc1a7e759de (lijuan) raid6: fix build warning
+  c5486bbc4608 (Lee Jones) leds: core: Omit set_brightness error message for a LED supporting hw trigger only
+---
+ drivers/base/firmware_loader/main.c |  2 +-
+ drivers/leds/led-core.c             | 19 +++++++++++++------
+ fs/btrfs/sysfs.c                    |  2 +-
+ lib/raid6/algos.c                   | 16 +++++++++++++++-
+ net/ipv4/af_inet.c                  |  2 +-
+ 5 files changed, 31 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/base/firmware_loader/main.c b/drivers/base/firmware_loader/main.c
+index 0b18c6b46e65d8f171bbcdcd579a75a3534f1e26..92ede9da2baf5b88632221e60f00f457b4b2982e 100644
+--- a/drivers/base/firmware_loader/main.c
++++ b/drivers/base/firmware_loader/main.c
+@@ -1241,7 +1241,7 @@ request_firmware_nowait(
+ 	fw_work->device = device;
+ 	fw_work->context = context;
+ 	fw_work->cont = cont;
+-	fw_work->opt_flags = FW_OPT_NOWAIT |
++	fw_work->opt_flags = FW_OPT_NOWAIT | FW_OPT_NO_WARN |
+ 		(uevent ? FW_OPT_UEVENT : FW_OPT_USERHELPER);
+ 
+ 	if (!uevent && fw_cache_is_setup(device, name)) {
+diff --git a/drivers/leds/led-core.c b/drivers/leds/led-core.c
+index 214ed81eb0e926cf8be1502395186c7d2bf6f0c1..60abd9078598373f87c960e3af389986252dcc19 100644
+--- a/drivers/leds/led-core.c
++++ b/drivers/leds/led-core.c
+@@ -117,15 +117,22 @@ static void led_timer_function(struct timer_list *t)
+ static void set_brightness_delayed_set_brightness(struct led_classdev *led_cdev,
+ 						  unsigned int value)
+ {
+-	int ret = 0;
++	int ret;
+ 
+ 	ret = __led_set_brightness(led_cdev, value);
+-	if (ret == -ENOTSUPP)
++	if (ret == -ENOTSUPP) {
+ 		ret = __led_set_brightness_blocking(led_cdev, value);
+-	if (ret < 0 &&
+-	    /* LED HW might have been unplugged, therefore don't warn */
+-	    !(ret == -ENODEV && (led_cdev->flags & LED_UNREGISTERING) &&
+-	    (led_cdev->flags & LED_HW_PLUGGABLE)))
++		if (ret == -ENOTSUPP)
++			/* No back-end support to set a fixed brightness value */
++			return;
++	}
++
++	/* LED HW might have been unplugged, therefore don't warn */
++	if (ret == -ENODEV && led_cdev->flags & LED_UNREGISTERING &&
++	    led_cdev->flags & LED_HW_PLUGGABLE)
++		return;
++
++	if (ret < 0)
+ 		dev_err(led_cdev->dev,
+ 			"Setting an LED's brightness failed (%d)\n", ret);
+ }
+diff --git a/fs/btrfs/sysfs.c b/fs/btrfs/sysfs.c
+index c9198723e4cb736bbef74a85171ac72010849476..d5c7081a2d71098e87989a24c34ca7937f0d5946 100644
+--- a/fs/btrfs/sysfs.c
++++ b/fs/btrfs/sysfs.c
+@@ -636,7 +636,7 @@ static const struct attribute_group btrfs_debug_feature_attr_group = {
+ 
+ #endif
+ 
+-static ssize_t btrfs_show_u64(u64 *value_ptr, spinlock_t *lock, char *buf)
++static noinline ssize_t btrfs_show_u64(u64 *value_ptr, spinlock_t *lock, char *buf)
+ {
+ 	u64 val;
+ 	if (lock)
+diff --git a/lib/raid6/algos.c b/lib/raid6/algos.c
+index 0ec534faf019bc966095f9cecf082720a834d412..a971774030f33b7f6045d1b0ca8e58e6b3756422 100644
+--- a/lib/raid6/algos.c
++++ b/lib/raid6/algos.c
+@@ -18,6 +18,9 @@
+ #else
+ #include <linux/module.h>
+ #include <linux/gfp.h>
++#include <linux/platform_device.h>
++#include <linux/of.h>
++#include <linux/async.h>
+ /* In .bss so it's zeroed */
+ const char raid6_empty_zero_page[PAGE_SIZE] __attribute__((aligned(256)));
+ EXPORT_SYMBOL(raid6_empty_zero_page);
+@@ -289,7 +292,18 @@ static void raid6_exit(void)
+ 	do { } while (0);
+ }
+ 
+-subsys_initcall(raid6_select_algo);
++static void __init raid6_select_algo_wrapper(void *data, long long unsigned int arg)
++{
++	raid6_select_algo();
++}
++
++static int __init raid6_select_algo_async_init(void)
++{
++	async_schedule(raid6_select_algo_wrapper, NULL);
++	return 0;
++}
++
++subsys_initcall(raid6_select_algo_async_init);
+ module_exit(raid6_exit);
+ MODULE_LICENSE("GPL");
+ MODULE_DESCRIPTION("RAID6 Q-syndrome calculations");
+diff --git a/net/ipv4/af_inet.c b/net/ipv4/af_inet.c
+index 3feff7f738a4879e26c31bbbd0811dcb7f939e23..1bb0eb1954255fc5e54bc5512f40bcb05f9960bd 100644
+--- a/net/ipv4/af_inet.c
++++ b/net/ipv4/af_inet.c
+@@ -2080,7 +2080,7 @@ out_unregister_tcp_proto:
+ 	goto out;
+ }
+ 
+-fs_initcall(inet_init);
++subsys_initcall(inet_init);
+ 
+ /* ------------------------------------------------------------------------ */
+ 

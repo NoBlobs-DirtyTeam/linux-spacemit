@@ -1,0 +1,472 @@
+riscv: dts: spacemit: describe keys and infrared on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts |  9 +++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 24 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 19 +++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 19 +++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                |  4 ++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      |  4 ++++
+ 23 files changed, 156 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index b64d4ce98ded506a77489cf9fa5e6f5a8d223c60..d0a11badb5247616ef687c4f623cb8a08647ba94 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -468,6 +468,10 @@ gpadc2_pins: gpadc2-pins {
+ 			};
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 0f65042e5c01c19a369561bee2b7befca39b9660..b682558824d91554bb629507c22ad883e0ddbc4d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -564,6 +564,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 053917e8f7da76f0b70b6def46e1aed36884d7f2..85d23bbadfa3f2d69ed5c7441502400680f63d42 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -462,6 +462,10 @@ pmic_pinctrl: pinctrl {
+ 			spacemit,npins = <6>;
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 			status = "disabled";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 60ea3c30e87d1fa22a313fc0242dec2d57d70d45..89e9f3b0a90014be11c110a1c05f757675a3260f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -616,6 +616,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 7fa7d430e20f416c998e91f44ecc5a78980fbb34..d37a90e678659e1601de28c3bc98043d51995418 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -138,6 +138,15 @@ vcc4v0_baseboard: vcc4v0-baseboard {
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	spacemit_lid:spacemit_lid {
++		compatible = "spacemit,k1x-lid";
++		pinctrl-names = "default";
++		pinctrl-0 = <&pinctrl_hall_wakeup>;
++		lid-gpios = <&gpio 74 0>;
++		interrupts-extended = <&gpio 74 1
++				&pinctrl 300>;
++	};
++
+ 	rf_pwrseq: rf-pwrseq {
+ 		compatible = "spacemit,rf-pwrseq";
+ 		status = "okay";
+@@ -530,6 +539,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 388cbe5c8a93710c1b38f774e752e2df46e4ff38..10f4166fa0137f511141e8e41a670bd52436c5eb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -500,6 +500,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 7e0bc8f4a589da332117947aa3107199431c4e6f..e44f3a74f96ea5db3f9a3ab2fcbda93b054b8ea7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -373,6 +373,10 @@ pmic_pinctrl: pinctrl {
+ 			spacemit,npins = <6>;
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index d370d8f7072699cd5506536d9f2b2acaeba3b35a..7131cebd7c14b56dc17256c2bd1ea875c393e071 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -218,6 +218,11 @@ usb2hub: usb2hub {
+ 		status = "disabled";
+ 	};
+ 
++	hall_sensor: hall-sensor {
++		compatible = "spacemit,hall-sensor-as1911";
++		detect-gpio = <&gpio 74 0>;
++	};
++
+ 	/*gpio_keys: gpio_keys {
+ 		compatible = "gpio-keys";
+ 
+@@ -625,6 +630,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 7497752281e063fe1c2a5ff5be5cbc509f6f2760..2484f55429733f5dbd918083b97750bdd14b9693 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -234,6 +234,26 @@ usb2hub: usb2hub {
+ 		status = "okay";
+ 	};
+ 
++	hall_sensor: hall-sensor {
++		compatible = "spacemit,hall-sensor-as1911";
++		detect-gpio = <&gpio 74 0>;
++	};
++
++	gpio_keys: gpio_keys {
++		compatible = "gpio-keys";
++
++		key0: volumeup {
++			label = "KEY0";
++			linux,code = <KEY_VOLUMEUP>;
++			gpios = <&gpio 70 GPIO_ACTIVE_LOW>;
++		};
++
++		key1: volumedown {
++			label = "KEY1";
++			linux,code = <KEY_VOLUMEDOWN>;
++			gpios = <&gpio 71 GPIO_ACTIVE_LOW>;
++		};
++	};
+ };
+ 
+ &uart0 {
+@@ -685,6 +705,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index 9ec89c3c6c99f4cfc660d48a2232579688cad184..eb5d81b380e1bd95bb0ebb5b80b6cebbdf9c18b6 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -568,6 +568,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 7371ee58570442c61d3bc84b8ccb880cdae1d306..405e046079720b58050d9caa8f32da7e0e753508 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -537,6 +537,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index af6b7d40fabcf35a13ee172523af3f145611dfd6..ff957d9f494e513c93f9b75214700a3eca99fb9d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -392,6 +392,10 @@ pmic_pinctrl: pinctrl {
+ 			spacemit,npins = <6>;
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 8eb51c39693041411fc07ec86ecb23b5654d9ae1..0568da2e259f07a0b45ecf7daaf171e0d38242a3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -549,6 +549,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 93fa5692ec7c524920329775b185ab45633085a5..dbe6c98e20fb90467726d3465f325bbeb5c068dd 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -168,6 +168,21 @@ bt_pwrseq: bt-pwrseq {
+ 	};
+ 
+ 
++	gpio_keys: gpio_keys {
++		compatible = "gpio-keys";
++
++		key0: volumeup {
++			label = "KEY0";
++			linux,code = <KEY_VOLUMEUP>;
++			gpios = <&gpio 70 GPIO_ACTIVE_LOW>;
++		};
++
++		key1: volumedown {
++			label = "KEY1";
++			linux,code = <KEY_VOLUMEDOWN>;
++			gpios = <&gpio 71 GPIO_ACTIVE_LOW>;
++		};
++	};
+ };
+ 
+ &uart0 {
+@@ -506,6 +521,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 7a36379583f0cafdaded8f9e6927a6aa65115a76..962599cf2a1806d62ec261a2afae4037673772ff 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -196,6 +196,21 @@ otg_ep: endpoint {
+ 		};
+ 	};
+ 
++	gpio_keys: gpio_keys {
++		compatible = "gpio-keys";
++
++		key0: volumeup {
++			label = "KEY0";
++			linux,code = <KEY_VOLUMEUP>;
++			gpios = <&gpio 70 GPIO_ACTIVE_LOW>;
++		};
++
++		key1: volumedown {
++			label = "KEY1";
++			linux,code = <KEY_VOLUMEDOWN>;
++			gpios = <&gpio 71 GPIO_ACTIVE_LOW>;
++		};
++	};
+ };
+ 
+ &uart0 {
+@@ -547,6 +562,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index deaa04bb780cde553d1ed4ce5e50c8d8588cb2e4..ed6fa00b2e55487b792e58487521a0abc4aaf400 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -513,6 +513,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 83b6c88b0c5f16a77eb00bcf3070f54e38320eac..385c34040b72290b2f86d4527467dbe68a3895be 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -524,6 +524,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index b293780bad1c591b9833703096fa8d0b0a74d08b..cd74dfe96b7f7788840274c9e2eb07eef1a24cd2 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -525,6 +525,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index efe8d0d7d4edd3d90799beb6192c389d319a325b..3e6e94eec012bbf135a18d3d74e748dae1cffd9a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -626,6 +626,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 1370cfa6b64bcbd6c30512fb534d3ad829475e1f..f80418a6c200b4ead67d8fd300972f2005dc9d5d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -547,6 +547,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index f85d30765be845857a57fe8aa305be1ee5095eba..30284c09c2345bf3da707ce2517ab677d45392b7 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -387,6 +387,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index c3111401f9f7b2db8fd85395e191de66ceca1d57..e7c75aae2e7c19520bed46278018df8a13cd6885 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -569,6 +569,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index e8a3b6869c2c564f01a73d1e3972f6ee879f96f9..b4dc2a4ce603fc00db74468759dd5c1d9665b080 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -547,6 +547,10 @@ pmic_pinctrl: pinctrl {
+  */
+ 		};
+ 
++		pwr_key: key {
++			compatible = "pmic,pwrkey,spm8821";
++		};
++
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};

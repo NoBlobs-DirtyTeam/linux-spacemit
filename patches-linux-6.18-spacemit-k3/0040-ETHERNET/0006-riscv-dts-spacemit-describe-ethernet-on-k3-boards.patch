@@ -1,0 +1,1333 @@
+riscv: dts: spacemit: describe Ethernet on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi |  36 ++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi             |  56 +++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dts            |  42 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi           |  17 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts        |  42 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts       |  42 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts     |  42 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts    |  20 ++++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts         |  42 +++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts               | 216 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts            | 232 ++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts            | 232 ++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts          |  68 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts         |  72 ++++++++++++
+ 14 files changed, 1159 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index 3a2453c734e216379133dbe2f985aa58183aef73..466bd318cce52bd0d0de36a0c12ad37bced24a67 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -281,7 +281,43 @@ &usb3_portd {
+ #endif
+ 
+ #ifdef FF_GMAC1
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac1_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&rgmii1>;
++	snps,reset-gpios = <&gpio 1 5 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <47>;
++	spacemit,rx-phase = <53>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			reg = <0x1>;
++			device_type = "ethernet-phy";
++		};
++	};
++};
+ #endif
++
+ &i2c0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c0_0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 06cee0bc3558ef2156039ce866ad4ca628c31f4f..4550a19983985b21f632f6869af8172d6aca61c6 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -616,6 +616,62 @@ cros_ec_pwm: pwm {
+ 	};
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac0_cfg>;
++
++	max-speed = <1000>;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac0_phy>;
++	snps,reset-gpios = <&gpio 0 15 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <73>;
++	spacemit,rx-phase = <61>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac0_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			realtek,link-poll;
++
++			wakeup-source;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <14 IRQ_TYPE_EDGE_FALLING>;
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dts b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+index 457c3672eb633c4b4cf6be310d1d8a7e2008ec01..11c43d601b61fba19c7d83a4cb189abc9942334b 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+@@ -53,6 +53,48 @@ edcdc1: edcdc1 {
+ 	};
+ };
+ 
++&eth1 {
++	phy-handle = <&gmac1_phy>;
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			realtek,link-poll;
++
++			wakeup-source;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <35 IRQ_TYPE_EDGE_FALLING>;
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &usb3_porta {
+ 	reset-on-resume;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 43489a278bfec6d8235b9cb16e267812a90a1cde..16c60849280906a41b2e26af2f4b5425b33231cb 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -420,6 +420,23 @@ &pcie4_rc {
+ 	status = "okay";
+ };
+ 
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac1_cfg>;
++
++	max-speed = <1000>;
++	phy-mode = "rgmii";
++	snps,reset-gpios = <&gpio 1 5 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <47>;
++	spacemit,rx-phase = <53>;
++
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+index bdcf15aa80fd9c3cf02239d3df7b96b1b79b3adb..ea9caa658fdeee9e72760d41fd250963ceae3f8a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -36,6 +36,48 @@ can2-0-pins {
+ 	};
+ };
+ 
++&eth1 {
++	phy-handle = <&gmac1_phy>;
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			realtek,link-poll;
++
++			wakeup-source;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <35 IRQ_TYPE_EDGE_FALLING>;
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &usb3_porta_u3phy {
+ 	lfps-iset-lvl = <3>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index c43d34827d092c4577f4b753dc483ff5761e4c59..8d529c7b82979e42e7d92245bd7b091776502266 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -79,6 +79,48 @@ &uart5 {
+ 	status = "okay";
+ };
+ 
++&eth1 {
++	phy-handle = <&gmac1_phy>;
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			realtek,link-poll;
++
++			wakeup-source;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <35 IRQ_TYPE_EDGE_FALLING>;
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &usb3_porta_u3phy {
+ 	lfps-iset-lvl = <3>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+index f195d4699653780d9fbf6c91b06402adfce28174..dcc804dd6ef46bb63a6eb3919c61f295c8b238b2 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+@@ -92,6 +92,48 @@ led-user-pins {
+ 	};
+ };
+ 
++&eth1 {
++	phy-handle = <&gmac1_phy>;
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			realtek,link-poll;
++
++			wakeup-source;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <35 IRQ_TYPE_EDGE_FALLING>;
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &pcie0_rc {
+ 	vpcie3v3-supply = <&pcie0_pwr_en>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 227f84b3a45a4eda63be0571ae4369512d67bc25..d70b12580c87cb122d17747e02bcced0c082b444 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -94,6 +94,26 @@ &usb3_porta {
+ 	/delete-property/ monitor-vbus;
+ };
+ 
++&eth1 {
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-handle = <&rgmii1>;
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			reg = <0x1>;
++			device_type = "ethernet-phy";
++		};
++	};
++};
++
+ &usb3_portb {
+ 	/* VL817 USB2.0 hub (4 ports) */
+ 	hub_2_0: hub@1 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+index 8878dc8854b69c29d7edf92d019b770bf2ce34ed..4d054fde3b1ddc3ef1ea6af34514c8de6f679ae2 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -108,6 +108,48 @@ edcdc1: edcdc1 {
+ 	};
+ };
+ 
++&eth1 {
++	phy-handle = <&gmac1_phy>;
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			realtek,link-poll;
++
++			wakeup-source;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <35 IRQ_TYPE_EDGE_FALLING>;
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &pcie0_rc {
+ 	vpcie3v3-supply = <&pcie0_pwr_en>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index c2dd5a1521add353e958e80f2779fb1fbab1bd3d..d8ad10dc34d5141c1d86bd2c67de112fb8b29c0d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -531,6 +531,222 @@ &ufshc {
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac0_cfg>;
++
++	max-speed = <1000>;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac0_phy>;
++	snps,reset-gpios = <&gpio 0 15 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <65>;
++	spacemit,rx-phase = <50>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac0_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac1_cfg>;
++
++	max-speed = <1000>;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac1_phy>;
++	snps,reset-gpios = <&gpio 1 5 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <58>;
++	spacemit,rx-phase = <70>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac2_cfg>;
++
++	max-speed = <1000>;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac2_phy>;
++	snps,reset-gpios = <&gpio 1 26 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <53>;
++	spacemit,rx-phase = <52>;
++
++	status = "disabled";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac2_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac3_cfg>;
++
++	max-speed = <1000>;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac3_phy>;
++	snps,reset-gpios = <&gpio 2 11 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <51>;
++	spacemit,rx-phase = <54>;
++
++	status = "disabled";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac3_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &phy0{
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index d0756a7da4ecbc12eba939a925641192713e9fe9..ae1b3e68acfe3002f8adc4b04ff291b6b62774ae 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -489,6 +489,238 @@ &ufshc {
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac0_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac0_phy>;
++	snps,reset-gpios = <&gpio 0 15 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <65>;
++	spacemit,rx-phase = <50>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac0_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac1_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac1_phy>;
++	snps,reset-gpios = <&gpio 1 5 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <58>;
++	spacemit,rx-phase = <70>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac2_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac2_phy>;
++	snps,reset-gpios = <&gpio 1 26 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <53>;
++	spacemit,rx-phase = <52>;
++
++	status = "disabled";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac2_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac3_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <4096>;
++	rx-fifo-depth = <4096>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac3_phy>;
++	snps,reset-gpios = <&gpio 2 11 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <51>;
++	spacemit,rx-phase = <54>;
++
++	status = "disabled";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac3_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &phy0{
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index d400039ceb5a4c953beca48fd76432bd4b87f85d..32f526bc8b90e1745870c89d6231e0aba223abe0 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -489,6 +489,238 @@ &ufshc {
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac0_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac0_phy>;
++	snps,reset-gpios = <&gpio 0 15 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <65>;
++	spacemit,rx-phase = <50>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac0_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac1_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac1_phy>;
++	snps,reset-gpios = <&gpio 1 5 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <58>;
++	spacemit,rx-phase = <70>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac1_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac2_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac2_phy>;
++	snps,reset-gpios = <&gpio 1 26 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <53>;
++	spacemit,rx-phase = <52>;
++
++	status = "disabled";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac2_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
++&eth3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac3_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <4096>;
++	rx-fifo-depth = <4096>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&gmac3_phy>;
++	snps,reset-gpios = <&gpio 2 11 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <51>;
++	spacemit,rx-phase = <54>;
++
++	status = "disabled";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		gmac3_phy: ethernet-phy@1 {
++			compatible = "ethernet-phy-id001c.c916",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <1>;
++			realtek,aldps-enable;
++			realtek,clkout-disable;
++			device_type = "ethernet-phy";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				led@1 {
++					reg = <1>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_GREEN>;
++					default-state = "keep";
++				};
++
++				led@2 {
++					reg = <2>;
++					function = LED_FUNCTION_LAN;
++					color = <LED_COLOR_ID_YELLOW>;
++					default-state = "keep";
++				};
++			};
++		};
++	};
++};
++
+ &phy0{
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index 8929cd131b58b6c428df31da374d116a84b15879..17bd60a09e4f743ec791537dcd484c4ed1b83851 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -111,6 +111,74 @@ &usb3_porta {
+ 	phy_type = "utmi_wide";
+ };
+ 
++&eth0 {
++	max-speed = <100>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&rgmii0>;
++	snps,reset-gpios = <&gpio 1 8 GPIO_ACTIVE_LOW>;
++
++	spacemit,wake-irq-enable;
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-reg;
++	spacemit,tx-phase = <0>;
++	spacemit,rx-phase = <0>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id0.11a", "ethernet-phy-ieee802.3-c22";
++			reg = <0x0>;
++
++			motorcomm,clk-out-frequency-hz = <125000000>;
++			motorcomm,keep-pll-enabled;
++			motorcomm,auto-sleep-disabled;
++		};
++	};
++};
++
++&eth3 {
++	max-speed = <100>;
++	tx-fifo-depth = <4096>;
++	rx-fifo-depth = <4096>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&rgmii3>;
++	snps,reset-gpios = <&gpio 2 16 GPIO_ACTIVE_LOW>;
++
++	spacemit,wake-irq-enable;
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-reg;
++	spacemit,tx-phase = <0>;
++	spacemit,rx-phase = <0>;
++
++	status = "disabled";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		rgmii3: phy@3 {
++			compatible = "ethernet-phy-id0.11a", "ethernet-phy-ieee802.3-c22";
++			reg = <0x0>;
++
++			motorcomm,clk-out-frequency-hz = <125000000>;
++			motorcomm,keep-pll-enabled;
++			motorcomm,auto-sleep-disabled;
++		};
++	};
++};
++
+ &sdcard {
+ 	bus-width = <4>;
+ 	broken-cd;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index 6a4f47de27bbc8097609b0a121560b4b8c469c47..1daaca1bcb7a89c8532eaafeddd0c1fd3d9dda10 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -369,6 +369,78 @@ &ufshc {
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac0_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&rgmii0>;
++	snps,reset-gpios = <&gpio 0 15 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <65>;
++	spacemit,rx-phase = <50>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			reg = <0x1>;
++			device_type = "ethernet-phy";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac1_cfg>;
++
++	max-speed = <1000>;
++	tx-fifo-depth = <8192>;
++	rx-fifo-depth = <8192>;
++	snps,tso;
++	snps,force_sf_dma_mode;
++	phy-mode = "rgmii";
++	phy-handle = <&rgmii1>;
++	snps,reset-gpios = <&gpio 1 5 GPIO_ACTIVE_LOW>;
++	snps,reset-delays-us = <0 20000 100000>;
++
++	spacemit,wake-irq-enable;
++
++	spacemit,clk-tuning-enable;
++	spacemit,clk-tuning-by-delayline;
++	spacemit,tx-phase = <58>;
++	spacemit,rx-phase = <70>;
++
++	status = "okay";
++
++	mdio {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			reg = <0x1>;
++			device_type = "ethernet-phy";
++		};
++	};
++};
++
+ &phy0{
+ 	status = "disabled";
+ };

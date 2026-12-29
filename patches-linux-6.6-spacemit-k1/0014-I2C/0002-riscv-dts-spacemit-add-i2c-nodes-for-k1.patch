@@ -1,0 +1,256 @@
+riscv: dts: spacemit: add I2C nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 218 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 218 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 04ef4c903e2850fc3a5992424f083b42404abaa2..b6a8c94ef8e37a895c8158bc89c0a0feab044fde 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -839,6 +839,129 @@ hdmi_adma: adma@C0883800 {
+ 			status = "ok";
+ 		};
+ 
++		i2c0: i2c@d4010800 {
++			compatible = "spacemit,k1x-i2c";
++			spacemit,adapter-id = <0>;
++			reg = <0x0 0xd4010800 0x0 0x38>;
++			/* usually i2c client has only 1 reg field */
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&intc>;
++			interrupts = <36>;
++			clocks = <&ccu CLK_TWSI0>;
++			resets = <&reset RESET_TWSI0>;
++			/*
++			dmas = <&pdma0 DMA_I2C0_RX 1
++				&pdma0 DMA_I2C0_TX 1>;
++			dma-names = "rx", "tx";
++			*/
++			spacemit,dma-disable;
++			/* spacemit,i2c-fast-mode; */
++			/* spacemit,i2c-high-mode; */
++			spacemit,i2c-master-code = /bits/ 8 <0x0e>;
++			spacemit,i2c-clk-rate = <32000000>;
++			spacemit,i2c-lcr = <0x82c469f>;
++			spacemit,i2c-wcr = <0x142a>;
++			/* apb clock: 26MHz or 52MHz */
++			spacemit,apb_clock = <52000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		i2c1: i2c@d4011000 {
++			compatible = "spacemit,k1x-i2c";
++			spacemit,adapter-id = <1>;
++			reg = <0x0 0xd4011000 0x0 0x38>;
++			/* usually i2c client has only 1 reg field */
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&intc>;
++			interrupts = <37>;
++			clocks = <&ccu CLK_TWSI1>;
++			resets = <&reset RESET_TWSI1>;
++			/*
++			dmas = <&pdma0 DMA_I2C1_RX 1
++				&pdma0 DMA_I2C1_TX 1>;
++			dma-names = "rx", "tx";
++			*/
++			spacemit,dma-disable;
++			/* spacemit,i2c-fast-mode; */
++			/* spacemit,i2c-high-mode; */
++			spacemit,i2c-master-code = /bits/ 8 <0x0e>;
++			spacemit,i2c-clk-rate = <32000000>;
++			spacemit,i2c-lcr = <0x82c469f>;
++			spacemit,i2c-wcr = <0x142a>;
++			/* apb clock: 26MHz or 52MHz */
++			spacemit,apb_clock = <52000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		i2c2: i2c@d4012000 {
++			compatible = "spacemit,k1x-i2c";
++			spacemit,adapter-id = <2>;
++			reg = <0x0 0xd4012000 0x0 0x38>;
++			/* usually i2c client has only 1 reg field */
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&intc>;
++			interrupts = <38>;
++			clocks = <&ccu CLK_TWSI2>;
++			resets = <&reset RESET_TWSI2>;
++			/*
++			dmas = <&pdma0 DMA_I2C2_RX 1
++				&pdma0 DMA_I2C2_TX 1>;
++			dma-names = "rx", "tx";
++			*/
++			spacemit,dma-disable;
++			/* spacemit,i2c-fast-mode; */
++			/* spacemit,i2c-high-mode; */
++			spacemit,i2c-master-code = /bits/ 8 <0x0e>;
++			spacemit,i2c-clk-rate = <32000000>;
++			spacemit,i2c-lcr = <0x82c469f>;
++			spacemit,i2c-wcr = <0x142a>;
++			/* apb clock: 26MHz or 52MHz */
++			spacemit,apb_clock = <52000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		i2c3: i2c@f0614000 {
++			compatible = "spacemit,k1x-i2c";
++			spacemit,adapter-id = <3>;
++			reg = <0x0 0xf0614000 0x0 0x38>;
++			/* usually i2c client has only 1 reg field */
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&intc>;
++			interrupts = <39>;
++			clocks = <&ccu CLK_SEC_TWSI3>;
++			resets = <&reset RESET_SEC_TWSI3>;
++			spacemit,dma-disable;
++			/* spacemit,i2c-fast-mode; */
++			/* spacemit,i2c-high-mode; */
++			spacemit,i2c-master-code = /bits/ 8 <0x0e>;
++			spacemit,i2c-clk-rate = <32000000>;
++			spacemit,i2c-lcr = <0x82c469f>;
++			spacemit,i2c-wcr = <0x142a>;
++			/* apb clock: 26MHz or 52MHz */
++			spacemit,apb_clock = <52000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
+ 		i2c4: i2c@d4012800 {
+ 			compatible = "spacemit,k1x-i2c";
+ 			spacemit,adapter-id = <4>;
+@@ -871,6 +994,38 @@ i2c4: i2c@d4012800 {
+ 			status = "disabled";
+ 		};
+ 
++		i2c5: i2c@d4013800 {
++			compatible = "spacemit,k1x-i2c";
++			spacemit,adapter-id = <5>;
++			reg = <0x0 0xd4013800 0x0 0x38>;
++			/* usually i2c client has only 1 reg field */
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&intc>;
++			interrupts = <41>;
++			clocks = <&ccu CLK_TWSI5>;
++			resets = <&reset RESET_TWSI5>;
++			/*
++			dmas = <&pdma0 DMA_I2C5_RX 1
++				&pdma0 DMA_I2C5_TX 1>;
++			dma-names = "rx", "tx";
++			*/
++			spacemit,dma-disable;
++			/* spacemit,i2c-fast-mode; */
++			/* spacemit,i2c-high-mode; */
++			spacemit,i2c-master-code = /bits/ 8 <0x0e>;
++			spacemit,i2c-clk-rate = <32000000>;
++			spacemit,i2c-lcr = <0x82c469f>;
++			spacemit,i2c-wcr = <0x142a>;
++			/* apb clock: 26MHz or 52MHz */
++			spacemit,apb_clock = <52000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
+ 		i2c6: i2c@d4018800 {
+ 			compatible = "spacemit,k1x-i2c";
+ 			spacemit,adapter-id = <6>;
+@@ -903,6 +1058,38 @@ i2c6: i2c@d4018800 {
+ 			status = "disabled";
+ 		};
+ 
++		i2c7: i2c@d401d000 {
++			compatible = "spacemit,k1x-i2c";
++			spacemit,adapter-id = <7>;
++			reg = <0x0 0xd401d000 0x0 0x38>;
++			/* usually i2c client has only 1 reg field */
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&intc>;
++			interrupts = <18>;
++			clocks = <&ccu CLK_TWSI7>;
++			resets = <&reset RESET_TWSI7>;
++			/*
++			dmas = <&pdma0 DMA_I2C7_RX 1
++				&pdma0 DMA_I2C7_TX 1>;
++			dma-names = "rx", "tx";
++			*/
++			spacemit,dma-disable;
++			/* spacemit,i2c-fast-mode; */
++			/* spacemit,i2c-high-mode; */
++			spacemit,i2c-master-code = /bits/ 8 <0x0e>;
++			spacemit,i2c-clk-rate = <32000000>;
++			spacemit,i2c-lcr = <0x82c469f>;
++			spacemit,i2c-wcr = <0x142a>;
++			/* apb clock: 26MHz or 52MHz */
++			spacemit,apb_clock = <52000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
+ 		i2c8: i2c@d401d800 {
+ 			compatible = "spacemit,k1x-i2c";
+ 			spacemit,adapter-id = <8>;
+@@ -936,6 +1123,37 @@ i2c8: i2c@d401d800 {
+ 		};
+ 
+ 
++		ri2c0: ri2c@c0887000 {
++			compatible = "spacemit,k1x-i2c-rcpu";
++			spacemit,adapter-id = <9>;
++			reg = <0x0 0xc0887000 0x0 0x38>;
++			/* usually i2c client has only 1 reg field */
++			#address-cells = <1>;
++			#size-cells = <0>;
++			clocks = <&ccu CLK_RCPU_I2C0>;
++			resets = <&reset RESET_RCPU_I2C0>;
++			/*
++			dmas = <&pdma0 DMA_I2C0_RX 1
++				&pdma0 DMA_I2C0_TX 1>;
++			dma-names = "rx", "tx";
++			*/
++			rcpu-i2c;
++			spacemit,dma-disable;
++			/* spacemit,i2c-fast-mode; */
++			/* spacemit,i2c-high-mode; */
++			spacemit,i2c-master-code = /bits/ 8 <0x0e>;
++			spacemit,i2c-clk-rate = <32000000>;
++			spacemit,i2c-lcr = <0x82c469f>;
++			spacemit,i2c-wcr = <0x142a>;
++			/* apb clock: 26MHz or 52MHz */
++			spacemit,apb_clock = <52000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "okay";
++		};
++
+ 		rpwm2: pwm@c0888300 {
+ 			compatible = "spacemit,k1x-pwm";
+ 			reg = <0x0 0xc0888300 0x0 0x10>;

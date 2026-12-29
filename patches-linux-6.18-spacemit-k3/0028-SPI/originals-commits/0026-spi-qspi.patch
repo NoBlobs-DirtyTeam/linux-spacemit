@@ -1,0 +1,3771 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] spi: spacemit: add K1/K3 SPI and QSPI support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (32):
+  334fe93edcd2 (goumin) QSPI:Add QSPI support for k2 fpga.
+  33c9d4fe8690 (goumin) Change filename and driver name for qspi.
+  408cdc11e1c8 (xiepeixin) spi: k3: add k3 upstream spi driver
+  9f55c4d7744d (xiepeixin) Kconfig: Makefile: defconfig: add spi driver
+  5b3fd9ecf9f0 (goumin) Delete qspi-test.o from the Makefile.
+  204d7017f5f3 (Zhang Meng) qspi: k1: replace spi_alloc_master with spi_alloc_host
+  fcf73c60e391 (Alex Elder) dt-bindings: spi: fsl-qspi: support SpacemiT K1
+  ba7398c716cd (Alex Elder) dt-bindings: spi: fsl-qspi: add optional resets
+  f1051c204155 (Alex Elder) spi: fsl-qspi: add optional reset support
+  a6cbb2657ca4 (Alex Elder) spi: fsl-qspi: switch predicates to bool
+  a309efc69a18 (Alex Elder) spi: fsl-qspi: add a clock disable quirk
+  6ead2ca23830 (Alex Elder) spi: fsl-qspi: introduce sfa_size devtype data
+  8eb26c7b3ca4 (Alex Elder) spi: fsl-qspi: support the SpacemiT K1 SoC
+  1fb1d1e5a9b9 (xiepeixin) qspi: k3: add compatible for k3
+  9000d7d39667 (Zhang Meng) qspi: k1: change file mode to 0644
+  143fa92569ae (xiepeixin) qspi: fix CS switch failure
+  99abf4ee8546 (xiepeixin) spi: support suspend and resume
+  2ecb54729135 (xiepeixin) qspi: support suspend and resume
+  a130512b3e31 (xiepeixin) Revert "spi: support suspend and resume"
+  de03d704b31b (xiepeixin) Revert "spi: k3: add k3 upstream spi driver"
+  98026d32583a (xiepeixin) Revert "Kconfig: Makefile: defconfig: add spi driver"
+  8a2614cb1d59 (Alex Elder) spi: dt-bindings: add SpacemiT K1 SPI support
+  a2ac64ee8194 (Alex Elder) spi: spacemit: introduce SpacemiT K1 SPI controller driver
+  1fe875ca075c (Guodong Xu) spi: spacemit: add u64 cast to NSEC_PER_SEC to avoid 32-bit overflow
+  27017d6d7075 (xiepeixin) spi: add k3's compatible string
+  fa8ff79e07ff (xiepeixin) spi: support suspend/resume
+  91130b7268c5 (Peixin Xie) qspi: use SET_SYSTEM_SLEEP_PM_OPS macro
+  cb1a76824a86 (Zhengyu He) spi: spacemit: Correct TX FIFO slot calculation
+  bd6aae4f5f4d (Zhengyu He) spi: spacemit: Correct TX FIFO slot calculation
+  2f251796c3f0 (Peixin Xie) spi: spacemit: add controller slave mode support
+  bca368fcc72a (Peixin Xie) spi: spacemit: add controller slave mode support
+  ce7d65065b8e (Peixin Xie) qspi: k3: support ACPI enumeration
+---
+ Documentation/devicetree/bindings/spi/fsl,spi-fsl-qspi.yaml |   21 +-
+ Documentation/devicetree/bindings/spi/spacemit,k1-spi.yaml  |   84 ++
+ drivers/spi/Kconfig                                         |   21 +-
+ drivers/spi/Makefile                                        |    2 +
+ drivers/spi/spi-fsl-qspi.c                                  |  210 +++-
+ drivers/spi/spi-k1-qspi.c                                   | 1765 +++++++++++++++++++++++++++++++
+ drivers/spi/spi-spacemit-k1.c                               | 1315 +++++++++++++++++++++++
+ 7 files changed, 3357 insertions(+), 61 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/spi/fsl,spi-fsl-qspi.yaml b/Documentation/devicetree/bindings/spi/fsl,spi-fsl-qspi.yaml
+index f2dd20370dbb3b3f06d7e3e402a5bfedf6a956f7..1d10cfbad86c741e1a1b829585b045fbe21da6ad 100644
+--- a/Documentation/devicetree/bindings/spi/fsl,spi-fsl-qspi.yaml
++++ b/Documentation/devicetree/bindings/spi/fsl,spi-fsl-qspi.yaml
+@@ -9,9 +9,6 @@ title: Freescale Quad Serial Peripheral Interface (QuadSPI)
+ maintainers:
+   - Han Xu <han.xu@nxp.com>
+ 
+-allOf:
+-  - $ref: spi-controller.yaml#
+-
+ properties:
+   compatible:
+     oneOf:
+@@ -22,6 +19,7 @@ properties:
+           - fsl,imx6ul-qspi
+           - fsl,ls1021a-qspi
+           - fsl,ls2080a-qspi
++          - spacemit,k1-qspi
+       - items:
+           - enum:
+               - fsl,ls1043a-qspi
+@@ -54,6 +52,11 @@ properties:
+       - const: qspi_en
+       - const: qspi
+ 
++  resets:
++    items:
++      - description: SoC QSPI reset
++      - description: SoC QSPI bus reset
++
+ required:
+   - compatible
+   - reg
+@@ -62,6 +65,18 @@ required:
+   - clocks
+   - clock-names
+ 
++allOf:
++  - $ref: spi-controller.yaml#
++  - if:
++      properties:
++        compatible:
++          not:
++            contains:
++              const: spacemit,k1-qspi
++    then:
++      properties:
++        resets: false
++
+ unevaluatedProperties: false
+ 
+ examples:
+diff --git a/Documentation/devicetree/bindings/spi/spacemit,k1-spi.yaml b/Documentation/devicetree/bindings/spi/spacemit,k1-spi.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e82c7f8d0b981fb5f8b13b663f78b052b731b164
+--- /dev/null
++++ b/Documentation/devicetree/bindings/spi/spacemit,k1-spi.yaml
+@@ -0,0 +1,84 @@
++# SPDX-License-Identifier: (GPL-2.0 OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/spi/spacemit,k1-spi.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: SpacemiT K1 SoC Serial Peripheral Interface (SPI)
++
++maintainers:
++  - Alex Elder <elder@kernel.org>
++
++description:
++  The SpacemiT K1 SoC implements a SPI controller that has two 32-entry
++  FIFOs, for transmit and receive.  Details are currently available in
++  section 18.2.1 of the K1 User Manual, found in the SpacemiT Keystone
++  K1 Documentation[1].  The controller transfers words using PIO.  DMA
++  transfers are supported as well, if both TX and RX DMA channels are
++  specified,
++
++  [1] https://developer.spacemit.com/documentation
++
++allOf:
++  - $ref: /schemas/spi/spi-controller.yaml#
++
++properties:
++  compatible:
++    const: spacemit,k1-spi
++
++  reg:
++    maxItems: 1
++
++  clocks:
++    items:
++      - description: Core clock
++      - description: Bus clock
++
++  clock-names:
++    items:
++      - const: core
++      - const: bus
++
++  resets:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  dmas:
++    items:
++      - description: RX DMA channel
++      - description: TX DMA channel
++
++  dma-names:
++    items:
++      - const: rx
++      - const: tx
++
++required:
++  - compatible
++  - reg
++  - clocks
++  - clock-names
++  - resets
++  - interrupts
++
++unevaluatedProperties: false
++
++examples:
++  - |
++
++    #include <dt-bindings/clock/spacemit,k1-syscon.h>
++    spi@d401c000 {
++        compatible = "spacemit,k1-spi";
++        reg = <0xd401c000 0x30>;
++        #address-cells = <1>;
++        #size-cells = <0>;
++        clocks = <&syscon_apbc CLK_SSP3>,
++                 <&syscon_apbc CLK_SSP3_BUS>;
++        clock-names = "core", "bus";
++        resets = <&syscon_apbc RESET_SSP3>;
++        interrupts = <55>;
++        dmas = <&pdma 20>, <&pdma 19>;
++        dma-names = "rx", "tx";
++    };
+diff --git a/drivers/spi/Kconfig b/drivers/spi/Kconfig
+index 1872f9d54a5cc98c9f76bf0070ea8a3569f4ddf3..f626ecaa06b8293bb53bc6c5eebdbbe09961a82f 100644
+--- a/drivers/spi/Kconfig
++++ b/drivers/spi/Kconfig
+@@ -346,6 +346,14 @@ config SPI_DAVINCI
+ 	help
+ 	  SPI master controller for DaVinci/DA8x/OMAP-L/AM1x SPI modules.
+ 
++config SPI_K1_QSPI
++	tristate "Spacemit k1 QSPI Controller"
++	depends on SPI_MEM
++	help
++	  This enables support for the Spacemit k1 and k3 QSPI controller in master mode.
++	  This controller does only support the high-level SPI memory interface
++	  and not support generic SPI messages.
++
+ config SPI_DESIGNWARE
+ 	tristate "DesignWare SPI controller core support"
+ 	imply SPI_MEM
+@@ -435,7 +443,8 @@ config SPI_FSL_LPSPI
+ 
+ config SPI_FSL_QUADSPI
+ 	tristate "Freescale QSPI controller"
+-	depends on ARCH_MXC || SOC_LS1021A || ARCH_LAYERSCAPE || COMPILE_TEST
++	depends on ARCH_MXC || SOC_LS1021A || ARCH_LAYERSCAPE || \
++		   ARCH_SPACEMIT || COMPILE_TEST
+ 	depends on HAS_IOMEM
+ 	help
+ 	  This enables support for the Quad SPI controller in master mode.
+@@ -1072,6 +1081,16 @@ config SPI_SG2044_NOR
+ 	  also supporting 3Byte address devices and 4Byte address
+ 	  devices.
+ 
++config SPI_SPACEMIT_K1
++	tristate "K1 SPI Controller"
++	depends on ARCH_SPACEMIT || COMPILE_TEST
++	depends on OF
++	select SPI_SLAVE
++	imply MMP_PDMA if ARCH_SPACEMIT
++	default m if ARCH_SPACEMIT
++	help
++	  Enable support for the SpacemiT K1 SPI controller.
++
+ config SPI_SPRD
+ 	tristate "Spreadtrum SPI controller"
+ 	depends on ARCH_SPRD || COMPILE_TEST
+diff --git a/drivers/spi/Makefile b/drivers/spi/Makefile
+index 1f7c06a3091d92f801c9c9a4cd0c553378c1d792..41ae87b5059c3cc870b331423cbbfc6c22557ecd 100644
+--- a/drivers/spi/Makefile
++++ b/drivers/spi/Makefile
+@@ -49,6 +49,7 @@ obj-$(CONFIG_SPI_COLDFIRE_QSPI)		+= spi-coldfire-qspi.o
+ obj-$(CONFIG_SPI_CS42L43)		+= spi-cs42l43.o
+ obj-$(CONFIG_SPI_DAVINCI)		+= spi-davinci.o
+ obj-$(CONFIG_SPI_DLN2)			+= spi-dln2.o
++obj-$(CONFIG_SPI_K1_QSPI)		+= spi-k1-qspi.o
+ obj-$(CONFIG_SPI_DESIGNWARE)		+= spi-dw.o
+ spi-dw-y				:= spi-dw-core.o
+ spi-dw-$(CONFIG_SPI_DW_DMA)		+= spi-dw-dma.o
+@@ -140,6 +141,7 @@ obj-$(CONFIG_SPI_SIFIVE)		+= spi-sifive.o
+ obj-$(CONFIG_SPI_SLAVE_MT27XX)          += spi-slave-mt27xx.o
+ obj-$(CONFIG_SPI_SN_F_OSPI)		+= spi-sn-f-ospi.o
+ obj-$(CONFIG_SPI_SG2044_NOR)	+= spi-sg2044-nor.o
++obj-$(CONFIG_SPI_SPACEMIT_K1)		+= spi-spacemit-k1.o
+ obj-$(CONFIG_SPI_SPRD)			+= spi-sprd.o
+ obj-$(CONFIG_SPI_SPRD_ADI)		+= spi-sprd-adi.o
+ obj-$(CONFIG_SPI_STM32) 		+= spi-stm32.o
+diff --git a/drivers/spi/spi-fsl-qspi.c b/drivers/spi/spi-fsl-qspi.c
+index c887abb028d7758f574587707d8328c1c0aad42b..75a0ea9664c0652e08affbe18d4d848401a9b01b 100644
+--- a/drivers/spi/spi-fsl-qspi.c
++++ b/drivers/spi/spi-fsl-qspi.c
+@@ -20,6 +20,7 @@
+  *
+  */
+ 
++#include <linux/acpi.h>
+ #include <linux/bitops.h>
+ #include <linux/clk.h>
+ #include <linux/completion.h>
+@@ -36,6 +37,8 @@
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_qos.h>
++#include <linux/property.h>
++#include <linux/reset.h>
+ #include <linux/sizes.h>
+ 
+ #include <linux/spi/spi.h>
+@@ -196,11 +199,17 @@
+  */
+ #define QUADSPI_QUIRK_USE_TDH_SETTING	BIT(5)
+ 
++/*
++ * Do not disable the "qspi" clock when changing its rate.
++ */
++#define QUADSPI_QUIRK_SKIP_CLK_DISABLE	BIT(6)
++
+ struct fsl_qspi_devtype_data {
+ 	unsigned int rxfifo;
+ 	unsigned int txfifo;
+ 	int invalid_mstrid;
+ 	unsigned int ahb_buf_size;
++	unsigned int sfa_size;
+ 	unsigned int quirks;
+ 	bool little_endian;
+ };
+@@ -261,47 +270,69 @@ static const struct fsl_qspi_devtype_data ls2080a_data = {
+ 	.little_endian = true,
+ };
+ 
++static const struct fsl_qspi_devtype_data spacemit_k1_data = {
++	.rxfifo = SZ_128,
++	.txfifo = SZ_256,
++	.ahb_buf_size = SZ_512,
++	.sfa_size = SZ_1K,
++	.invalid_mstrid = QUADSPI_BUFXCR_INVALID_MSTRID,
++	.quirks = QUADSPI_QUIRK_TKT253890 | QUADSPI_QUIRK_SKIP_CLK_DISABLE,
++	.little_endian = true,
++};
++
+ struct fsl_qspi {
+ 	void __iomem *iobase;
+ 	void __iomem *ahb_addr;
+ 	const struct fsl_qspi_devtype_data *devtype_data;
+ 	struct mutex lock;
+ 	struct completion c;
++	struct reset_control *resets;
+ 	struct clk *clk, *clk_en;
+ 	struct pm_qos_request pm_qos_req;
+ 	struct device *dev;
+ 	int selected;
+ 	u32 memmap_phy;
++	bool is_acpi;
+ };
+ 
+-static inline int needs_swap_endian(struct fsl_qspi *q)
++static bool needs_swap_endian(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_SWAP_ENDIAN;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_SWAP_ENDIAN);
+ }
+ 
+-static inline int needs_4x_clock(struct fsl_qspi *q)
++static bool needs_4x_clock(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_4X_INT_CLK;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_4X_INT_CLK);
+ }
+ 
+-static inline int needs_fill_txfifo(struct fsl_qspi *q)
++static bool needs_fill_txfifo(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_TKT253890;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_TKT253890);
+ }
+ 
+-static inline int needs_wakeup_wait_mode(struct fsl_qspi *q)
++static bool needs_wakeup_wait_mode(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_TKT245618;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_TKT245618);
+ }
+ 
+-static inline int needs_amba_base_offset(struct fsl_qspi *q)
++static bool needs_amba_base_offset(struct fsl_qspi *q)
+ {
+ 	return !(q->devtype_data->quirks & QUADSPI_QUIRK_BASE_INTERNAL);
+ }
+ 
+-static inline int needs_tdh_setting(struct fsl_qspi *q)
++static bool needs_tdh_setting(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_USE_TDH_SETTING;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_USE_TDH_SETTING);
++}
++
++static bool needs_clk_disable(struct fsl_qspi *q)
++{
++	return !(q->devtype_data->quirks & QUADSPI_QUIRK_SKIP_CLK_DISABLE);
++}
++
++static inline u32 fsl_qspi_get_sfa_size(struct fsl_qspi *q)
++{
++	return q->devtype_data->sfa_size ? : q->devtype_data->ahb_buf_size;
+ }
+ 
+ /*
+@@ -472,6 +503,9 @@ static int fsl_qspi_clk_prep_enable(struct fsl_qspi *q)
+ {
+ 	int ret;
+ 
++	if (q->is_acpi)
++		return 0;
++
+ 	ret = clk_prepare_enable(q->clk_en);
+ 	if (ret)
+ 		return ret;
+@@ -490,6 +524,9 @@ static int fsl_qspi_clk_prep_enable(struct fsl_qspi *q)
+ 
+ static void fsl_qspi_clk_disable_unprep(struct fsl_qspi *q)
+ {
++	if (q->is_acpi)
++		return;
++
+ 	if (needs_wakeup_wait_mode(q))
+ 		cpu_latency_qos_remove_request(&q->pm_qos_req);
+ 
+@@ -534,15 +571,20 @@ static void fsl_qspi_select_mem(struct fsl_qspi *q, struct spi_device *spi,
+ 	if (needs_4x_clock(q))
+ 		rate *= 4;
+ 
+-	fsl_qspi_clk_disable_unprep(q);
++	if (!q->is_acpi) {
++		if (needs_clk_disable(q))
++			fsl_qspi_clk_disable_unprep(q);
+ 
+-	ret = clk_set_rate(q->clk, rate);
+-	if (ret)
+-		return;
++		ret = clk_set_rate(q->clk, rate);
++		if (ret)
++			return;
+ 
+-	ret = fsl_qspi_clk_prep_enable(q);
+-	if (ret)
+-		return;
++		if (needs_clk_disable(q)) {
++			ret = fsl_qspi_clk_prep_enable(q);
++			if (ret)
++				return;
++		}
++	}
+ 
+ 	q->selected = spi_get_chipselect(spi, 0);
+ 
+@@ -552,7 +594,7 @@ static void fsl_qspi_select_mem(struct fsl_qspi *q, struct spi_device *spi,
+ static void fsl_qspi_read_ahb(struct fsl_qspi *q, const struct spi_mem_op *op)
+ {
+ 	memcpy_fromio(op->data.buf.in,
+-		      q->ahb_addr + q->selected * q->devtype_data->ahb_buf_size,
++		      q->ahb_addr + q->selected * fsl_qspi_get_sfa_size(q),
+ 		      op->data.nbytes);
+ }
+ 
+@@ -659,7 +701,7 @@ static int fsl_qspi_exec_op(struct spi_mem *mem, const struct spi_mem_op *op)
+ 		addr_offset = q->memmap_phy;
+ 
+ 	qspi_writel(q,
+-		    q->selected * q->devtype_data->ahb_buf_size + addr_offset,
++		    q->selected * fsl_qspi_get_sfa_size(q) + addr_offset,
+ 		    base + QUADSPI_SFAR);
+ 
+ 	qspi_writel(q, qspi_readl(q, base + QUADSPI_MCR) |
+@@ -722,19 +764,22 @@ static int fsl_qspi_default_setup(struct fsl_qspi *q)
+ {
+ 	void __iomem *base = q->iobase;
+ 	u32 reg, addr_offset = 0;
++	u32 sfa_size;
+ 	int ret;
+ 
+-	/* disable and unprepare clock to avoid glitch pass to controller */
+-	fsl_qspi_clk_disable_unprep(q);
++	if (!q->is_acpi) {
++		/* disable and unprepare clock to avoid glitch pass to controller */
++		fsl_qspi_clk_disable_unprep(q);
+ 
+-	/* the default frequency, we will change it later if necessary. */
+-	ret = clk_set_rate(q->clk, 66000000);
+-	if (ret)
+-		return ret;
++		/* the default frequency, we will change it later if necessary. */
++		ret = clk_set_rate(q->clk, 66000000);
++		if (ret)
++			return ret;
+ 
+-	ret = fsl_qspi_clk_prep_enable(q);
+-	if (ret)
+-		return ret;
++		ret = fsl_qspi_clk_prep_enable(q);
++		if (ret)
++			return ret;
++	}
+ 
+ 	/* Reset the module */
+ 	qspi_writel(q, QUADSPI_MCR_SWRSTSD_MASK | QUADSPI_MCR_SWRSTHD_MASK,
+@@ -780,17 +825,17 @@ static int fsl_qspi_default_setup(struct fsl_qspi *q)
+ 	 * In HW there can be a maximum of four chips on two buses with
+ 	 * two chip selects on each bus. We use four chip selects in SW
+ 	 * to differentiate between the four chips.
+-	 * We use ahb_buf_size for each chip and set SFA1AD, SFA2AD, SFB1AD,
+-	 * SFB2AD accordingly.
++	 *
++	 * By default we write the AHB buffer size to each chip, but
++	 * a different size can be specified with devtype_data->sfa_size.
++	 * The SFA1AD, SFA2AD, SFB1AD, and SFB2AD registers define the
++	 * top (end) of these four regions.
+ 	 */
+-	qspi_writel(q, q->devtype_data->ahb_buf_size + addr_offset,
+-		    base + QUADSPI_SFA1AD);
+-	qspi_writel(q, q->devtype_data->ahb_buf_size * 2 + addr_offset,
+-		    base + QUADSPI_SFA2AD);
+-	qspi_writel(q, q->devtype_data->ahb_buf_size * 3 + addr_offset,
+-		    base + QUADSPI_SFB1AD);
+-	qspi_writel(q, q->devtype_data->ahb_buf_size * 4 + addr_offset,
+-		    base + QUADSPI_SFB2AD);
++	sfa_size = q->devtype_data->sfa_size ? : q->devtype_data->ahb_buf_size;
++	qspi_writel(q, addr_offset + 1 * sfa_size, base + QUADSPI_SFA1AD);
++	qspi_writel(q, addr_offset + 2 * sfa_size, base + QUADSPI_SFA2AD);
++	qspi_writel(q, addr_offset + 3 * sfa_size, base + QUADSPI_SFB1AD);
++	qspi_writel(q, addr_offset + 4 * sfa_size, base + QUADSPI_SFB2AD);
+ 
+ 	q->selected = -1;
+ 
+@@ -818,7 +863,8 @@ static const char *fsl_qspi_get_name(struct spi_mem *mem)
+ 	 * mtd/spi-nor/fsl-quadspi.c, we set a custom name derived from the
+ 	 * platform_device of the controller.
+ 	 */
+-	if (of_get_available_child_count(q->dev->of_node) == 1)
++	if (q->dev->of_node &&
++	    of_get_available_child_count(q->dev->of_node) == 1)
+ 		return dev_name(q->dev);
+ 
+ 	name = devm_kasprintf(dev, GFP_KERNEL,
+@@ -857,7 +903,10 @@ static void fsl_qspi_cleanup(void *data)
+ {
+ 	struct fsl_qspi *q = data;
+ 
+-	fsl_qspi_clk_disable_unprep(q);
++	if (!q->is_acpi) {
++		reset_control_assert(q->resets);
++		fsl_qspi_clk_disable_unprep(q);
++	}
+ 
+ 	mutex_destroy(&q->lock);
+ }
+@@ -880,36 +929,53 @@ static int fsl_qspi_probe(struct platform_device *pdev)
+ 
+ 	q = spi_controller_get_devdata(ctlr);
+ 	q->dev = dev;
+-	q->devtype_data = of_device_get_match_data(dev);
++	q->is_acpi = has_acpi_companion(dev);
++	q->devtype_data = device_get_match_data(dev);
+ 	if (!q->devtype_data)
+ 		return -ENODEV;
+ 
+ 	platform_set_drvdata(pdev, q);
+ 
+ 	/* find the resources */
+-	q->iobase = devm_platform_ioremap_resource_byname(pdev, "QuadSPI");
++	if (q->is_acpi)
++		q->iobase = devm_platform_ioremap_resource(pdev, 0);
++	else
++		q->iobase = devm_platform_ioremap_resource_byname(pdev,
++								  "QuadSPI");
+ 	if (IS_ERR(q->iobase))
+ 		return PTR_ERR(q->iobase);
+ 
+-	res = platform_get_resource_byname(pdev, IORESOURCE_MEM,
+-					"QuadSPI-memory");
++	if (q->is_acpi)
++		res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
++	else
++		res = platform_get_resource_byname(pdev, IORESOURCE_MEM,
++						   "QuadSPI-memory");
+ 	if (!res)
+ 		return -EINVAL;
+ 	q->memmap_phy = res->start;
+-	/* Since there are 4 cs, map size required is 4 times ahb_buf_size */
++	/*
++	 * Since there are 4 cs, map size required is 4 times
++	 * sfa_size or ahb_buf_size
++	 */
+ 	q->ahb_addr = devm_ioremap(dev, q->memmap_phy,
+-				   (q->devtype_data->ahb_buf_size * 4));
++				   fsl_qspi_get_sfa_size(q) * 4);
+ 	if (!q->ahb_addr)
+ 		return -ENOMEM;
+ 
+-	/* find the clocks */
+-	q->clk_en = devm_clk_get(dev, "qspi_en");
+-	if (IS_ERR(q->clk_en))
+-		return PTR_ERR(q->clk_en);
++	if (!q->is_acpi) {
++		q->resets = devm_reset_control_array_get_optional_exclusive(dev);
++		if (IS_ERR(q->resets))
++			return PTR_ERR(q->resets);
+ 
+-	q->clk = devm_clk_get(dev, "qspi");
+-	if (IS_ERR(q->clk))
+-		return PTR_ERR(q->clk);
++		/* find the clocks */
++		q->clk_en = devm_clk_get(dev, "qspi_en");
++		if (IS_ERR(q->clk_en))
++			return PTR_ERR(q->clk_en);
++
++		q->clk = devm_clk_get(dev, "qspi");
++		if (IS_ERR(q->clk))
++			return PTR_ERR(q->clk);
++	}
+ 
+ 	mutex_init(&q->lock);
+ 
+@@ -923,6 +989,12 @@ static int fsl_qspi_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 
++	if (!q->is_acpi) {
++		ret = reset_control_deassert(q->resets);
++		if (ret)
++			return ret;
++	}
++
+ 	/* find the irq */
+ 	ret = platform_get_irq(pdev, 0);
+ 	if (ret < 0)
+@@ -938,7 +1010,7 @@ static int fsl_qspi_probe(struct platform_device *pdev)
+ 	ctlr->bus_num = -1;
+ 	ctlr->num_chipselect = 4;
+ 	ctlr->mem_ops = &fsl_qspi_mem_ops;
+-	ctlr->mem_caps = &fsl_qspi_mem_caps;
++	ctlr->mem_caps = q->is_acpi ? NULL : &fsl_qspi_mem_caps;
+ 
+ 	fsl_qspi_default_setup(q);
+ 
+@@ -957,15 +1029,31 @@ static int fsl_qspi_probe(struct platform_device *pdev)
+ 
+ static int fsl_qspi_suspend(struct device *dev)
+ {
++	struct fsl_qspi *q = dev_get_drvdata(dev);
++
++	fsl_qspi_disable(q);
++	fsl_qspi_clk_disable_unprep(q);
++
++	dev_info(dev, "successfully suspended\n");
++
+ 	return 0;
+ }
+ 
+ static int fsl_qspi_resume(struct device *dev)
+ {
+ 	struct fsl_qspi *q = dev_get_drvdata(dev);
++	int ret;
++
++	ret = fsl_qspi_clk_prep_enable(q);
++	if (ret) {
++		dev_err(dev, "failed to enable clock in resume\n");
++		return ret;
++	}
+ 
+ 	fsl_qspi_default_setup(q);
+ 
++	dev_info(dev, "successfully resumed\n");
++
+ 	return 0;
+ }
+ 
+@@ -976,19 +1064,27 @@ static const struct of_device_id fsl_qspi_dt_ids[] = {
+ 	{ .compatible = "fsl,imx6ul-qspi", .data = &imx6ul_data, },
+ 	{ .compatible = "fsl,ls1021a-qspi", .data = &ls1021a_data, },
+ 	{ .compatible = "fsl,ls2080a-qspi", .data = &ls2080a_data, },
++	{ .compatible = "spacemit,k1-qspi", .data = &spacemit_k1_data, },
++	{ .compatible = "spacemit,k3-qspi", .data = &spacemit_k1_data, },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, fsl_qspi_dt_ids);
+ 
++static const struct acpi_device_id fsl_qspi_acpi_ids[] = {
++	{ "SPMT0015", (kernel_ulong_t)&spacemit_k1_data },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(acpi, fsl_qspi_acpi_ids);
++
+ static const struct dev_pm_ops fsl_qspi_pm_ops = {
+-	.suspend	= fsl_qspi_suspend,
+-	.resume		= fsl_qspi_resume,
++	SET_SYSTEM_SLEEP_PM_OPS(fsl_qspi_suspend, fsl_qspi_resume)
+ };
+ 
+ static struct platform_driver fsl_qspi_driver = {
+ 	.driver = {
+ 		.name	= "fsl-quadspi",
+ 		.of_match_table = fsl_qspi_dt_ids,
++		.acpi_match_table = ACPI_PTR(fsl_qspi_acpi_ids),
+ 		.pm =   &fsl_qspi_pm_ops,
+ 	},
+ 	.probe          = fsl_qspi_probe,
+diff --git a/drivers/spi/spi-k1-qspi.c b/drivers/spi/spi-k1-qspi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5e2b8130068c11e5c4e9a32198fb6d821336fce
+--- /dev/null
++++ b/drivers/spi/spi-k1-qspi.c
+@@ -0,0 +1,1765 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit k1 qspi controller driver
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#include <linux/bitops.h>
++#include <linux/clk.h>
++#include <linux/completion.h>
++#include <linux/delay.h>
++#include <linux/dmaengine.h>
++#include <linux/dma-mapping.h>
++#include <linux/err.h>
++#include <linux/errno.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/jiffies.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/platform_device.h>
++#include <linux/pm_qos.h>
++#include <linux/pm_runtime.h>
++#include <linux/sizes.h>
++#include <linux/spi/spi.h>
++#include <linux/spi/spi-mem.h>
++#include <linux/reset.h>
++
++//#define K1_DUMP_QSPI_REG
++
++#define QSPI_WAIT_TIMEOUT		(300) /* ms */
++#define QSPI_AUTOSUSPEND_TIMEOUT	2000
++#define K1_MPMU_ACGR			0xd4051024
++
++/* QSPI PMUap register */
++#define PMUA_QSPI_CLK_RES_CTRL		0xd4282860
++#define QSPI_CLK_SEL(x)			((x) << 6)
++#define QSPI_CLK_SEL_MASK		GENMASK(8, 6)
++#define QSPI_CLK_EN			BIT(4)
++#define QSPI_BUS_CLK_EN			BIT(3)
++#define QSPI_CLK_RST			BIT(1)
++#define QSPI_BUS_RST			BIT(0)
++
++/* QSPI memory base */
++#define QSPI_AMBA_BASE			0xb8000000
++#define QSPI_FLASH_A1_BASE		QSPI_AMBA_BASE
++#define QSPI_FLASH_A1_TOP		(QSPI_FLASH_A1_BASE + 0x4000000)
++#define QSPI_FLASH_A2_BASE		QSPI_FLASH_A1_TOP
++#define QSPI_FLASH_A2_TOP		(QSPI_FLASH_A2_BASE + 0x100000)
++#define QSPI_FLASH_B1_BASE		QSPI_FLASH_A2_TOP
++#define QSPI_FLASH_B1_TOP		(QSPI_FLASH_B1_BASE + 0x100000)
++#define QSPI_FLASH_B2_BASE		QSPI_FLASH_B1_TOP
++#define QSPI_FLASH_B2_TOP		(QSPI_FLASH_B2_BASE + 0x100000)
++
++/* TX/RX/ABH buffer max */
++#define QSPI_RX_BUFF_MAX 		SZ_128
++#define QSPI_TX_BUFF_MAX 		SZ_256
++#define QSPI_TX_BUFF_POP_MIN 		16
++#define QSPI_AHB_BUFF_MAX_SIZE		SZ_512
++#define QSPI_TX_DMA_BURST 		SZ_16
++
++#define QSPI_WAIT_BIT_CLEAR		0
++#define QSPI_WAIT_BIT_SET		1
++
++/* QSPI Host Registers used by the driver */
++#define QSPI_MCR			0x00
++#define QSPI_MCR_ISD_MASK		GENMASK(19, 16)
++#define QSPI_MCR_MDIS_MASK		BIT(14)
++#define QSPI_MCR_CLR_TXF_MASK		BIT(11)
++#define QSPI_MCR_CLR_RXF_MASK		BIT(10)
++#define QSPI_MCR_DDR_EN_MASK		BIT(7)
++#define QSPI_MCR_END_CFG_MASK		GENMASK(3, 2)
++#define QSPI_MCR_SWRSTHD_MASK		BIT(1)
++#define QSPI_MCR_SWRSTSD_MASK		BIT(0)
++
++#define QSPI_TCR			0x04
++#define QSPI_IPCR			0x08
++#define QSPI_IPCR_SEQID(x)		((x) << 24)
++
++#define QSPI_FLSHCR			0x0c
++
++#define QSPI_BUF0CR			0x10
++#define QSPI_BUF1CR			0x14
++#define QSPI_BUF2CR			0x18
++#define QSPI_BUF3CR			0x1c
++#define QSPI_BUF3CR_ALLMST_MASK		BIT(31)
++#define QSPI_BUF3CR_ADATSZ(x)		((x) << 8)
++#define QSPI_BUF3CR_ADATSZ_MASK		GENMASK(15, 8)
++
++#define QSPI_BFGENCR			0x20
++#define QSPI_BFGENCR_SEQID(x)		((x) << 12)
++
++#define QSPI_SOCCR			0x24
++
++#define QSPI_BUF0IND			0x30
++#define QSPI_BUF1IND			0x34
++#define QSPI_BUF2IND			0x38
++
++#define QSPI_SFAR			0x100
++#define QSPI_SFACR			0x104
++
++#define QSPI_SMPR			0x108
++#define QSPI_SMPR_DDRSMP_MASK		GENMASK(18, 16)
++#define QSPI_SMPR_FSDLY_MASK		BIT(6)
++#define QSPI_SMPR_FSPHS_MASK		BIT(5)
++#define QSPI_SMPR_FSPHS_CLK		(416000000)
++#define QSPI_SMPR_HSENA_MASK		BIT(0)
++
++#define QSPI_RBSR			0x10c
++
++#define QSPI_RBCT			0x110
++#define QSPI_RBCT_WMRK_MASK		GENMASK(4, 0)
++#define QSPI_RBCT_RXBRD_MASK		BIT(8)
++
++#define QSPI_TBSR			0x150
++#define QSPI_TBDR			0x154
++#define QSPI_TBCT			0x158
++#define QSPI_TX_WMRK			(QSPI_TX_DMA_BURST / 4 - 1)
++
++#define QSPI_SR				0x15c
++#define QSPI_SR_BUSY			BIT(0)
++#define QSPI_SR_IP_ACC_MASK		BIT(1)
++#define QSPI_SR_AHB_ACC_MASK		BIT(2)
++#define QSPI_SR_TXFULL			BIT(27)
++
++#define QSPI_FR				0x160
++#define QSPI_FR_TFF_MASK		BIT(0)
++#define QSPI_FR_IPGEF			BIT(4)
++#define QSPI_FR_IPIEF			BIT(6)
++#define QSPI_FR_IPAEF			BIT(7)
++#define QSPI_FR_IUEF			BIT(11)
++#define QSPI_FR_ABOF			BIT(12)
++#define QSPI_FR_AIBSEF			BIT(13)
++#define QSPI_FR_AITEF			BIT(14)
++#define QSPI_FR_ABSEF			BIT(15)
++#define QSPI_FR_RBDF			BIT(16)
++#define QSPI_FR_RBOF			BIT(17)
++#define QSPI_FR_ILLINE			BIT(23)
++#define QSPI_FR_TBUF			BIT(26)
++#define QSPI_FR_TBFF			BIT(27)
++#define BUFFER_FR_FLAG			(QSPI_FR_ABOF| QSPI_FR_RBOF| \
++					QSPI_FR_TBUF)
++
++#define COMMAND_FR_FLAG			(QSPI_FR_ABSEF | QSPI_FR_AITEF | \
++					QSPI_FR_AIBSEF | QSPI_FR_IUEF | \
++					QSPI_FR_IPAEF |QSPI_FR_IPIEF | \
++					QSPI_FR_IPGEF)
++
++#define QSPI_RSER			0x164
++#define QSPI_RSER_TFIE			BIT(0)
++#define QSPI_RSER_IPGEIE		BIT(4)
++#define QSPI_RSER_IPIEIE		BIT(6)
++#define QSPI_RSER_IPAEIE		BIT(7)
++#define QSPI_RSER_IUEIE			BIT(11)
++#define QSPI_RSER_ABOIE			BIT(12)
++#define QSPI_RSER_AIBSIE		BIT(13)
++#define QSPI_RSER_AITIE			BIT(14)
++#define QSPI_RSER_ABSEIE		BIT(15)
++#define QSPI_RSER_RBDIE			BIT(16)
++#define QSPI_RSER_RBOIE			BIT(17)
++#define QSPI_RSER_RBDDE			BIT(21)
++#define QSPI_RSER_ILLINIE		BIT(23)
++#define QSPI_RSER_TBFDE			BIT(25)
++#define QSPI_RSER_TBUIE			BIT(26)
++#define QSPI_RSER_TBFIE			BIT(27)
++#define BUFFER_ERROR_INT		(QSPI_RSER_ABOIE| QSPI_RSER_RBOIE| \
++					QSPI_RSER_TBUIE)
++
++#define COMMAND_ERROR_INT		(QSPI_RSER_ABSEIE | QSPI_RSER_AITIE | \
++					QSPI_RSER_AIBSIE | QSPI_RSER_IUEIE | \
++					QSPI_RSER_IPAEIE |QSPI_RSER_IPIEIE | \
++					QSPI_RSER_IPGEIE)
++
++#define QSPI_SPNDST			0x168
++#define QSPI_SPTRCLR			0x16c
++#define QSPI_SPTRCLR_IPPTRC		BIT(8)
++#define QSPI_SPTRCLR_BFPTRC		BIT(0)
++
++#define QSPI_SFA1AD			0x180
++#define QSPI_SFA2AD			0x184
++#define QSPI_SFB1AD			0x188
++#define QSPI_SFB2AD			0x18c
++#define QSPI_DLPR			0x190
++#define QSPI_RBDR(x)			(0x200 + ((x) * 4))
++
++#define QSPI_LUTKEY			0x300
++#define QSPI_LUTKEY_VALUE		0x5af05af0
++
++#define QSPI_LCKCR			0x304
++#define QSPI_LCKER_LOCK			BIT(0)
++#define QSPI_LCKER_UNLOCK		BIT(1)
++
++#define QSPI_LUT_BASE			0x310
++/* 16Bytes per sequence */
++#define QSPI_LUT_REG(seqid, i)		(QSPI_LUT_BASE + (seqid) * 16 + (i) * 4)
++
++/*
++ * QSPI Sequence index.
++ * index 0 is preset at boot for AHB read,
++ * index 1 is used for other command.
++ */
++#define	SEQID_LUT_AHBREAD_ID		0
++#define	SEQID_LUT_SHARED_ID		1
++
++/* QSPI Instruction set for the LUT register */
++#define LUT_INSTR_STOP			0
++#define LUT_INSTR_CMD			1
++#define LUT_INSTR_ADDR			2
++#define LUT_INSTR_DUMMY			3
++#define LUT_INSTR_MODE			4
++#define LUT_INSTR_MODE2			5
++#define LUT_INSTR_MODE4			6
++#define LUT_INSTR_READ			7
++#define LUT_INSTR_WRITE			8
++#define LUT_INSTR_JMP_ON_CS		9
++#define LUT_INSTR_ADDR_DDR		10
++#define LUT_INSTR_MODE_DDR		11
++#define LUT_INSTR_MODE2_DDR		12
++#define LUT_INSTR_MODE4_DDR		13
++#define LUT_INSTR_READ_DDR		14
++#define LUT_INSTR_WRITE_DDR		15
++#define LUT_INSTR_DATA_LEARN		16
++
++/*
++ * The PAD definitions for LUT register.
++ *
++ * The pad stands for the number of IO lines [0:3].
++ * For example, the quad read needs four IO lines,
++ * so you should use LUT_PAD(4).
++ */
++#define LUT_PAD(x) (fls(x) - 1)
++
++/*
++ * One sequence must be consisted of 4 LUT enteries(16Bytes).
++ * LUT entries with the following register layout:
++ * b'31                                                                     b'0
++ *  ---------------------------------------------------------------------------
++ *  |INSTR1[15~10]|PAD1[9~8]|OPRND1[7~0] | INSTR0[15~10]|PAD0[9~8]|OPRND0[7~0]|
++ *  ---------------------------------------------------------------------------
++ */
++#define LUT_DEF(idx, ins, pad, opr)	\
++	((((ins) << 10) | ((pad) << 8) | (opr)) << (((idx) & 0x1) * 16))
++
++#define READ_FROM_CACHE_OP		0x03
++#define READ_FROM_CACHE_OP_Fast		0x0b
++#define READ_FROM_CACHE_OP_X2		0x3b
++#define READ_FROM_CACHE_OP_X4		0x6b
++#define READ_FROM_CACHE_OP_DUALIO	0xbb
++#define READ_FROM_CACHE_OP_QUADIO	0xeb
++#define READ_FROM_CACHE_OP_QUADIO_EXT	0xec
++
++u32 reg_offset_table[] = {
++	QSPI_MCR,	QSPI_TCR,	QSPI_IPCR,	QSPI_FLSHCR,
++	QSPI_BUF0CR,	QSPI_BUF1CR,	QSPI_BUF2CR,	QSPI_BUF3CR,
++	QSPI_BFGENCR,	QSPI_SOCCR,	QSPI_BUF0IND,	QSPI_BUF1IND,
++	QSPI_BUF2IND,	QSPI_SFAR,	QSPI_SFACR,	QSPI_SMPR,
++	QSPI_RBSR,	QSPI_RBCT,	QSPI_TBSR,	QSPI_TBDR,
++	QSPI_TBCT,	QSPI_SR,	QSPI_FR,	QSPI_RSER,
++	QSPI_SPNDST,	QSPI_SPTRCLR,	QSPI_SFA1AD,	QSPI_SFA2AD,
++	QSPI_SFB1AD,	QSPI_SFB2AD,	QSPI_DLPR,	QSPI_LUTKEY,
++	QSPI_LCKCR
++};
++
++/* k1 qspi host priv */
++struct k1_qspi {
++	struct device *dev;
++	struct spi_controller *ctrl;
++	void __iomem *io_map;
++	phys_addr_t io_phys;
++
++	void __iomem *ahb_map;
++	phys_addr_t memmap_base;
++	u32 memmap_size;
++
++	u32 sfa1ad;
++	u32 sfa2ad;
++	u32 sfb1ad;
++	u32 sfb2ad;
++
++	u32 pmuap_reg;
++	void __iomem *pmuap_addr;
++	u32 mpmu_acgr_reg;
++	void __iomem *mpmu_acgr;
++
++	u32 rx_buf_size;
++	u32 tx_buf_size;
++	u32 ahb_buf_size;
++	u32 ahb_read_enable;
++	u32 force_cmd_read;
++	u32 tx_unit_size;
++	u32 rx_unit_size;
++
++	u32 cmd_interrupt;
++	u32 fr_error_flag;
++
++	u32 tx_dma_enable;
++	u32 tx_wmrk;
++	struct dma_chan *tx_dma;
++	struct dma_slave_config tx_dma_cfg;
++
++	u32 rx_dma_enable;
++	struct dma_chan *rx_dma;
++
++	struct sg_table sgt;
++	struct completion dma_completion;
++
++	u32 cs_selected;
++	u32 max_hz;
++	u32 endian_xchg;
++	u32 dma_enable;
++
++	struct clk *clk, *bus_clk;
++	struct reset_control *resets;
++
++	struct completion cmd_completion;
++	struct mutex lock;
++	int selected;
++
++	u32 tx_underrun_err;
++	u32 rx_overflow_err;
++	u32 ahb_overflow_err;
++
++	u32 lpm_qos;
++};
++
++/* Forward declarations */
++static void qspi_init_ahbread(struct k1_qspi *qspi, int seq_id);
++static void qspi_dump_reg(struct k1_qspi *qspi);
++static int k1_qspi_tx_dma_exec(struct k1_qspi *qspi, const struct spi_mem_op *op);
++static int k1_qspi_rx_dma_exec(struct k1_qspi *qspi, dma_addr_t dma_dst, dma_addr_t dma_src, size_t len);
++
++enum qpsi_cs {
++	QSPI_CS_A1 = 0,
++	QSPI_CS_A2,
++	QSPI_CS_B1,
++	QSPI_CS_B2,
++	QSPI_CS_MAX,
++};
++#define QSPI_DEFAULT_CS		(QSPI_CS_A1)
++
++enum qpsi_mode {
++	QSPI_NORMAL_MODE = 0,
++	QSPI_DISABLE_MODE,
++	QSPI_STOP_MODE,
++};
++
++static ssize_t qspi_info_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct k1_qspi *t_qspi = dev_get_drvdata(dev);
++	return sprintf(buf, "%s: rx_dma_en=%d, rx_buf_size=0x%x, tx_dma_en=%d, tx_buf_size=0x%x,"
++				"ahb_read_enable=%d, ahb_buf_size=0x%x\n",
++				dev_name(dev),
++				t_qspi->rx_dma_enable, t_qspi->rx_buf_size,
++				t_qspi->tx_dma_enable, t_qspi->tx_buf_size,
++				t_qspi->ahb_read_enable, t_qspi->ahb_buf_size);
++}
++static DEVICE_ATTR_RO(qspi_info);
++
++static ssize_t qspi_err_resp_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct k1_qspi *t_qspi = dev_get_drvdata(dev);
++	return sprintf(buf, "%s: tx_underrun (%d), rx_overflow (%d), ahb_overflow (%d)\n",
++			dev_name(dev),
++			t_qspi->tx_underrun_err, t_qspi->rx_overflow_err, t_qspi->ahb_overflow_err);
++}
++static DEVICE_ATTR_RO(qspi_err_resp);
++
++static struct attribute *qspi_dev_attrs[] = {
++	&dev_attr_qspi_info.attr,
++	&dev_attr_qspi_err_resp.attr,
++	NULL,
++};
++
++static struct attribute_group qspi_dev_group = {
++	.name = "qspi_dev",
++	.attrs = qspi_dev_attrs,
++};
++
++static void qspi_writel(struct k1_qspi *qspi, u32 val, void __iomem *addr)
++{
++	if (qspi->endian_xchg)
++		iowrite32be(val, addr);
++	else
++		iowrite32(val, addr);
++}
++
++static u32 qspi_readl(struct k1_qspi *qspi, void __iomem *addr)
++{
++	if (qspi->endian_xchg)
++		return ioread32be(addr);
++	else
++		return ioread32(addr);
++}
++
++static int qspi_set_func_clk(struct k1_qspi *qspi)
++{
++	int ret = 0;
++
++	qspi->clk = devm_clk_get(qspi->dev, "qspi_clk");
++	if (IS_ERR_OR_NULL(qspi->clk)) {
++		dev_err(qspi->dev, "can not find the clock\n");
++		return -EINVAL;
++	}
++
++	qspi->bus_clk = devm_clk_get(qspi->dev, "qspi_bus_clk");
++	if (IS_ERR_OR_NULL(qspi->bus_clk)) {
++		dev_err(qspi->dev, "can not find the bus clock\n");
++		return -EINVAL;
++	}
++
++	ret = clk_set_rate(qspi->clk, qspi->max_hz);
++	if (ret) {
++		dev_err(qspi->dev, "fail to set clk, ret:%d\n", ret);
++		return ret;
++	}
++
++	ret = clk_prepare_enable(qspi->clk);
++	if (ret) {
++		dev_err(qspi->dev, "fail to enable clk, ret:%d\n", ret);
++		return ret;
++	}
++
++	clk_prepare_enable(qspi->bus_clk);
++
++	dev_dbg(qspi->dev, "bus clock %dHz, PMUap reg[0x%08x]:0x%08x\n",
++		qspi->max_hz, qspi->pmuap_reg, qspi_readl(qspi, qspi->pmuap_addr));
++
++	return 0;
++}
++
++static void qspi_config_mfp(struct k1_qspi *qspi)
++{
++	int cs = qspi->cs_selected;
++
++	/* TODO: only for FPGA */
++#if 0
++	void * __iomem mfpr_base = ioremap((phys_addr_t)0xd401e000, 0x200);
++	if (!mfpr_base) {
++		pr_err("%s: ioremap mfpr reg error.\n", __func__);
++		return;
++	}
++
++	if (cs == QSPI_CS_A1 || cs == QSPI_CS_A2) {
++		writel(0xa800, mfpr_base + 0x174); // QSPI_DAT3
++		writel(0xa800, mfpr_base + 0x170); // QSPI_DAT2
++		writel(0xa800, mfpr_base + 0x16C); // QSPI_DAT1
++		writel(0xa800, mfpr_base + 0x168); // QSPI_DAT0
++		writel(0xa800, mfpr_base + 0x17C); // QSPI_CLK
++		writel(0xc800, mfpr_base + 0x178); // QSPI_CS1
++		dev_err(qspi->dev, "config mfp for cs:[%d]\n", cs);
++	}
++#endif
++	dev_info(qspi->dev, "config mfp for cs:[%d]\n", cs);
++}
++
++static int k1_qspi_readl_poll_tout(struct k1_qspi *qspi, void __iomem *base,
++					u32 mask, u32 timeout_us, u8 wait_set)
++{
++	u32 reg;
++
++	if (qspi->endian_xchg)
++		mask = swab32(mask);
++
++	if (wait_set)
++		return readl_poll_timeout(base, reg, (reg & mask), 10, timeout_us);
++	else
++		return readl_poll_timeout(base, reg, !(reg & mask), 10, timeout_us);
++}
++
++static void qspi_reset(struct k1_qspi *qspi)
++{
++	uint32_t reg;
++	int err;
++
++	/* QSPI_SR[QSPI_SR_BUSY] must be 0 */
++	err = k1_qspi_readl_poll_tout(qspi, qspi->io_map + QSPI_SR,
++			QSPI_SR_BUSY, QSPI_WAIT_TIMEOUT*1000, QSPI_WAIT_BIT_CLEAR);
++	if (err) {
++		dev_err(qspi->dev, "failed to reset qspi host.\n");
++	} else {
++		/* qspi softreset first */
++		reg = qspi_readl(qspi, qspi->io_map + QSPI_MCR);
++		reg |= QSPI_MCR_SWRSTHD_MASK | QSPI_MCR_SWRSTSD_MASK;
++		qspi_writel(qspi, reg, qspi->io_map + QSPI_MCR);
++		reg = qspi_readl(qspi, qspi->io_map + QSPI_MCR);
++		if ((reg & 0x3) != 0x3)
++			dev_info(qspi->dev, "reset ignored 0x%x.\n", reg);
++
++		udelay(1);
++		reg &= ~(QSPI_MCR_SWRSTHD_MASK | QSPI_MCR_SWRSTSD_MASK);
++		qspi_writel(qspi, reg, qspi->io_map + QSPI_MCR);
++	}
++}
++
++
++static void qspi_enter_mode(struct k1_qspi *qspi, uint32_t mode)
++{
++	uint32_t mcr;
++
++	mcr = qspi_readl(qspi, qspi->io_map + QSPI_MCR);
++	if (mode == QSPI_NORMAL_MODE)
++		mcr &= ~QSPI_MCR_MDIS_MASK;
++	else if (mode == QSPI_DISABLE_MODE)
++		mcr |= QSPI_MCR_MDIS_MASK;
++	qspi_writel(qspi, mcr, qspi->io_map + QSPI_MCR);
++}
++
++static void qspi_write_sfar(struct k1_qspi *qspi, uint32_t val)
++{
++	int err;
++
++	/* QSPI_SR[IP_ACC] must be 0 */
++	err = k1_qspi_readl_poll_tout(qspi, qspi->io_map + QSPI_SR,
++			QSPI_SR_IP_ACC_MASK, QSPI_WAIT_TIMEOUT*1000, QSPI_WAIT_BIT_CLEAR);
++	if (err)
++		dev_err(qspi->dev, "failed to set QSPI_SFAR.\n");
++	else
++		qspi_writel(qspi, val, qspi->io_map + QSPI_SFAR);
++}
++
++/*
++ * IP Command Trigger could not be executed Error Flag may happen for write
++ * access to RBCT/SFAR register, need retry for these two register
++ */
++static void qspi_write_rbct(struct k1_qspi *qspi, uint32_t val)
++{
++	int err;
++
++	/* QSPI_SR[IP_ACC] must be 0 */
++	err = k1_qspi_readl_poll_tout(qspi, qspi->io_map + QSPI_SR,
++			QSPI_SR_IP_ACC_MASK, QSPI_WAIT_TIMEOUT*1000, QSPI_WAIT_BIT_CLEAR);
++	if (err)
++		dev_err(qspi->dev, "failed to set QSPI_RBCT.\n");
++	else
++		qspi_writel(qspi, val, qspi->io_map + QSPI_RBCT);
++}
++
++static void qspi_init_ahbread(struct k1_qspi *qspi, int seq_id)
++{
++	u32 buf_cfg = 0;
++
++	/* Disable BUF0~BUF1, use BUF3 for all masters */
++	qspi_writel(qspi, 0, qspi->io_map + QSPI_BUF0IND);
++	qspi_writel(qspi, 0, qspi->io_map + QSPI_BUF1IND);
++	qspi_writel(qspi, 0, qspi->io_map + QSPI_BUF2IND);
++
++	buf_cfg = QSPI_BUF3CR_ALLMST_MASK |
++			QSPI_BUF3CR_ADATSZ((qspi->ahb_buf_size / 8));
++
++	/* AHB Master port */
++	qspi_writel(qspi, 0xe, qspi->io_map + QSPI_BUF0CR);
++	qspi_writel(qspi, 0xe, qspi->io_map + QSPI_BUF1CR);
++	qspi_writel(qspi, 0xe, qspi->io_map + QSPI_BUF2CR);
++	qspi_writel(qspi, buf_cfg, qspi->io_map + QSPI_BUF3CR); // other masters
++
++	/* set AHB read sequence id */
++	qspi_writel(qspi, QSPI_BFGENCR_SEQID(seq_id), qspi->io_map + QSPI_BFGENCR);
++	dev_info(qspi->dev, "AHB buf size: %d\n", qspi->ahb_buf_size);
++}
++
++static void qspi_dump_reg(struct k1_qspi *qspi)
++{
++	u32 reg = 0;
++	void __iomem *base = qspi->io_map;
++	int i;
++
++	dev_notice(qspi->dev, "dump qspi host register:\n");
++	for (i = 0; i < ARRAY_SIZE(reg_offset_table); i++) {
++		if (i > 0 && (i % 4 == 0))
++			dev_notice(qspi->dev, "\n");
++		reg = qspi_readl(qspi, base + reg_offset_table[i]);
++		dev_notice(qspi->dev, "offset[0x%03x]:0x%08x\t\t",
++				reg_offset_table[i], reg);
++	}
++
++	dev_notice(qspi->dev, "\ndump AHB read LUT:\n");
++	for (i = 0; i < 4; i++) {
++		reg = qspi_readl(qspi, base + QSPI_LUT_REG(SEQID_LUT_AHBREAD_ID, i));
++		dev_notice(qspi->dev, "lut_reg[0x%03x]:0x%08x\t\t",
++				QSPI_LUT_REG(SEQID_LUT_AHBREAD_ID, i), reg);
++	}
++
++	dev_notice(qspi->dev, "\ndump shared LUT:\n");
++	for (i = 0; i < 4; i++) {
++		reg = qspi_readl(qspi, base + QSPI_LUT_REG(SEQID_LUT_SHARED_ID, i));
++		dev_notice(qspi->dev, "lut_reg[0x%03x]:0x%08x\t\t",
++				QSPI_LUT_REG(SEQID_LUT_SHARED_ID, i), reg);
++	}
++	dev_notice(qspi->dev, "\n");
++}
++
++/*
++ * If the slave device content being changed by Write/Erase, need to
++ * invalidate the AHB buffer. This can be achieved by doing the reset
++ * of controller after setting MCR0[SWRESET] bit.
++ */
++static inline void k1_qspi_invalid(struct k1_qspi *qspi)
++{
++	u32 reg;
++
++	reg = qspi_readl(qspi, qspi->io_map + QSPI_MCR);
++	reg |= QSPI_MCR_SWRSTHD_MASK | QSPI_MCR_SWRSTSD_MASK;
++	qspi_writel(qspi, reg, qspi->io_map + QSPI_MCR);
++
++	/*
++	 * The minimum delay : 1 AHB + 2 SFCK clocks.
++	 * Delay 1 us is enough.
++	 */
++	udelay(1);
++
++	reg &= ~(QSPI_MCR_SWRSTHD_MASK | QSPI_MCR_SWRSTSD_MASK);
++	qspi_writel(qspi, reg, qspi->io_map + QSPI_MCR);
++}
++
++static void k1_qspi_prepare_lut(struct k1_qspi *qspi,
++				const struct spi_mem_op *op, u32 seq_id)
++{
++	u32 lutval[4] = {0,};
++	int lutidx = 0;
++	int i;
++
++	/* qspi cmd */
++	lutval[0] |= LUT_DEF(lutidx, LUT_INSTR_CMD,
++			     LUT_PAD(op->cmd.buswidth),
++			     op->cmd.opcode);
++	lutidx++;
++
++	/* addr bytes */
++	if (op->addr.nbytes) {
++		lutval[lutidx / 2] |= LUT_DEF(lutidx, LUT_INSTR_ADDR,
++					      LUT_PAD(op->addr.buswidth),
++					      op->addr.nbytes * 8);
++		lutidx++;
++	}
++
++	/* dummy bytes, if needed */
++	if (op->dummy.nbytes) {
++		lutval[lutidx / 2] |= LUT_DEF(lutidx, LUT_INSTR_DUMMY,
++					      LUT_PAD(op->dummy.buswidth),
++					      op->dummy.nbytes * 8 /
++					      op->dummy.buswidth);
++		lutidx++;
++	}
++
++	/* read/write data bytes */
++	if (op->data.nbytes) {
++		lutval[lutidx / 2] |= LUT_DEF(lutidx,
++					      op->data.dir == SPI_MEM_DATA_IN ?
++					      LUT_INSTR_READ : LUT_INSTR_WRITE,
++					      LUT_PAD(op->data.buswidth),
++					      0);
++		lutidx++;
++	}
++
++	/* stop condition. */
++	lutval[lutidx / 2] |= LUT_DEF(lutidx, LUT_INSTR_STOP, 0, 0);
++
++	/* unlock LUT */
++	qspi_writel(qspi, QSPI_LUTKEY_VALUE, qspi->io_map + QSPI_LUTKEY);
++	qspi_writel(qspi, QSPI_LCKER_UNLOCK, qspi->io_map + QSPI_LCKCR);
++
++	/* fill LUT register */
++	for (i = 0; i < ARRAY_SIZE(lutval); i++)
++		qspi_writel(qspi, lutval[i], qspi->io_map + QSPI_LUT_REG(seq_id, i));
++
++	/* lock LUT */
++	qspi_writel(qspi, QSPI_LUTKEY_VALUE, qspi->io_map + QSPI_LUTKEY);
++	qspi_writel(qspi, QSPI_LCKER_LOCK, qspi->io_map + QSPI_LCKCR);
++
++	dev_dbg(qspi->dev, "opcode:0x%x, lut_reg[0:0x%x, 1:0x%x, 2:0x%x, 3:0x%x]\n",
++		op->cmd.opcode, lutval[0], lutval[1], lutval[2], lutval[3]);
++}
++
++static void k1_qspi_enable_interrupt(struct k1_qspi *qspi, u32 val)
++{
++	u32 resr = 0;
++
++	resr = qspi_readl(qspi, qspi->io_map + QSPI_RSER);
++	resr |= val;
++	qspi_writel(qspi, resr, qspi->io_map + QSPI_RSER);
++}
++
++static void k1_qspi_disable_interrupt(struct k1_qspi *qspi, u32 val)
++{
++	u32 resr = 0;
++
++	resr = qspi_readl(qspi, qspi->io_map + QSPI_RSER);
++	resr &= ~val;
++	qspi_writel(qspi, resr, qspi->io_map + QSPI_RSER);
++}
++
++static void k1_qspi_prepare_dma(struct k1_qspi *qspi)
++{
++	struct dma_slave_config dma_cfg;
++	struct device *dev = qspi->dev;
++	dma_cap_mask_t mask;
++
++	if (qspi->rx_dma_enable) {
++		/* RX DMA: DMA_MEMCPY type */
++		dma_cap_zero(mask);
++		dma_cap_set(DMA_MEMCPY, mask);
++		qspi->rx_dma = dma_request_chan_by_mask(&mask);
++		if (IS_ERR_OR_NULL(qspi->rx_dma)) {
++			dev_err(dev, "rx dma request channel failed\n");
++			qspi->rx_dma = NULL;
++			qspi->rx_dma_enable = 0;
++		} else {
++			dev_dbg(dev, "rx dma enable, channel:%d\n", qspi->rx_dma->chan_id);
++		}
++	}
++
++	if (qspi->tx_dma_enable) {
++		/* TX DMA: DMA_SLAVE type */
++		qspi->tx_dma = dma_request_slave_channel(dev, "tx-dma");
++		if (qspi->tx_dma) {
++			memset(&dma_cfg, 0, sizeof(struct dma_slave_config));
++			dma_cfg.direction = DMA_MEM_TO_DEV;
++			dma_cfg.dst_addr_width = DMA_SLAVE_BUSWIDTH_4_BYTES;
++			dma_cfg.dst_addr = qspi->io_phys + QSPI_TBDR - 4;
++			dma_cfg.dst_maxburst = QSPI_TX_DMA_BURST;
++			if (dmaengine_slave_config(qspi->tx_dma, &dma_cfg)) {
++				dev_err(dev, "tx dma slave config failed\n");
++				dma_release_channel(qspi->tx_dma);
++				qspi->tx_dma = NULL;
++				qspi->tx_dma_enable = 0;
++			} else {
++				dev_dbg(dev, "tx dma enable, channel:%d\n", qspi->tx_dma->chan_id);
++			}
++		} else {
++			qspi->tx_dma_enable = 0;
++		}
++	}
++
++	if (qspi->tx_dma || qspi->rx_dma)
++		init_completion(&qspi->dma_completion);
++}
++
++static void k1_qspi_dma_callback(void *arg)
++{
++	struct completion *dma_completion = arg;
++
++	complete(dma_completion);
++}
++
++static int k1_qspi_tx_dma_exec(struct k1_qspi *qspi,
++			const struct spi_mem_op *op)
++{
++	struct dma_async_tx_descriptor *desc;
++	enum dma_transfer_direction dma_dir;
++	dma_cookie_t cookie;
++	int err = 0;
++
++	if (!virt_addr_valid(op->data.buf.in) ||
++	    spi_controller_dma_map_mem_op_data(qspi->ctrl, op, &qspi->sgt)) {
++		dev_err(qspi->dev, "tx dma spi_controller_dma_map_mem_op_data error\n");
++		return -EIO;
++	}
++
++	dma_dir = DMA_MEM_TO_DEV;
++	desc = dmaengine_prep_slave_sg(qspi->tx_dma, qspi->sgt.sgl, qspi->sgt.nents,
++				       dma_dir, DMA_PREP_INTERRUPT);
++	if (!desc) {
++		dev_err(qspi->dev, "tx dma dmaengine_prep_slave_sg error\n");
++		err = -ENOMEM;
++		goto out;
++	}
++
++	reinit_completion(&qspi->dma_completion);
++	desc->callback = k1_qspi_dma_callback;
++	desc->callback_param = &qspi->dma_completion;
++
++	cookie = dmaengine_submit(desc);
++	err = dma_submit_error(cookie);
++	if (err) {
++		dev_err(qspi->dev, "tx dma dmaengine_submit error\n");
++		goto out;
++	}
++
++	dma_async_issue_pending(qspi->tx_dma);
++
++	return 0;
++out:
++	spi_controller_dma_unmap_mem_op_data(qspi->ctrl, op, &qspi->sgt);
++	return err;
++}
++
++static int k1_qspi_rx_dma_exec(struct k1_qspi *qspi, dma_addr_t dma_dst,
++			dma_addr_t dma_src, size_t len)
++{
++	dma_cookie_t cookie;
++	enum dma_ctrl_flags flags = DMA_CTRL_ACK | DMA_PREP_INTERRUPT;
++	struct dma_async_tx_descriptor *desc;
++	int ret;
++
++	desc = dmaengine_prep_dma_memcpy(qspi->rx_dma, dma_dst, dma_src, len, flags);
++	if (!desc) {
++		dev_err(qspi->dev, "dmaengine_prep_dma_memcpy error\n");
++		return -EIO;
++	}
++
++	reinit_completion(&qspi->dma_completion);
++	desc->callback = k1_qspi_dma_callback;
++	desc->callback_param = &qspi->dma_completion;
++	cookie = dmaengine_submit(desc);
++	ret = dma_submit_error(cookie);
++	if (ret) {
++		dev_err(qspi->dev, "dma_submit_error %d\n", cookie);
++		return -EIO;
++	}
++
++	dma_async_issue_pending(qspi->rx_dma);
++	ret = wait_for_completion_timeout(&qspi->dma_completion,
++					  msecs_to_jiffies(len));
++	if (ret <= 0) {
++		dmaengine_terminate_sync(qspi->rx_dma);
++		dev_err(qspi->dev, "DMA wait_for_completion_timeout\n");
++		return -ETIMEDOUT;
++	}
++
++	return 0;
++}
++
++static int k1_qspi_rx_dma_sg(struct k1_qspi *qspi, struct sg_table rx_sg,
++			       loff_t from)
++{
++	struct scatterlist *sg;
++	dma_addr_t dma_src = qspi->memmap_base + from;
++	dma_addr_t dma_dst;
++	int i, len, ret;
++
++	for_each_sg(rx_sg.sgl, sg, rx_sg.nents, i) {
++		dma_dst = sg_dma_address(sg);
++		len = sg_dma_len(sg);
++		dev_dbg(qspi->dev, "rx dma, dst:0x%pad, src:0x%pad, len:%d\n",
++			&dma_dst, &dma_src, len);
++		ret = k1_qspi_rx_dma_exec(qspi, dma_dst, dma_src, len);
++		if (ret)
++			return ret;
++		dma_src += len;
++	}
++
++	return 0;
++}
++
++static int k1_qspi_ahb_read(struct k1_qspi *qspi,
++				const struct spi_mem_op *op)
++{
++	int ret = 0;
++	u32 len = op->data.nbytes;
++	u32 from = op->addr.val;
++	struct sg_table sgt;
++
++	/* Read out the data directly from the AHB buffer. */
++	dev_dbg(qspi->dev, "ahb read %d bytes from address:0x%llx\n",
++				len, (qspi->memmap_base + op->addr.val));
++	if (from + len > qspi->memmap_size)
++		return -ENOTSUPP;
++
++	/* firstly try the DMA */
++	if (qspi->rx_dma_enable) {
++		if (virt_addr_valid(op->data.buf.in) &&
++		    !spi_controller_dma_map_mem_op_data(qspi->ctrl, op, &sgt)) {
++			ret = k1_qspi_rx_dma_sg(qspi, sgt, from);
++			spi_controller_dma_unmap_mem_op_data(qspi->ctrl, op, &sgt);
++		} else {
++			ret = -EIO;
++			dev_err(qspi->dev, "spi_controller_dma_map_mem_op_data error\n");
++		}
++
++		/* DMA completed */
++		if (!ret)
++			return 0;
++	}
++
++	if (qspi->rx_dma_enable && ret) {
++		dev_dbg(qspi->dev, "rx dma read fallback to memcpy read.\n");
++	}
++
++	if (!qspi->rx_dma_enable || (qspi->rx_dma_enable && ret)) {
++		memcpy(op->data.buf.in, (qspi->ahb_map + op->addr.val), len);
++	}
++
++	return 0;
++}
++
++static int k1_qspi_fill_txfifo(struct k1_qspi *qspi,
++				 const struct spi_mem_op *op)
++{
++	void __iomem *base = qspi->io_map;
++	int i;
++	u32 val;
++	u32 tbsr;
++	u32 wait_cnt;
++
++	if (!qspi->tx_dma_enable || (op->data.nbytes % QSPI_TX_BUFF_POP_MIN)) {
++		qspi->tx_wmrk = 0;
++		for (i = 0; i < ALIGN_DOWN(op->data.nbytes, 4); i += 4) {
++			memcpy(&val, op->data.buf.out + i, 4);
++			qspi_writel(qspi, val, base + QSPI_TBDR);
++		}
++
++		if (i < op->data.nbytes) {
++			memcpy(&val, op->data.buf.out + i, op->data.nbytes - i);
++			qspi_writel(qspi, val, base + QSPI_TBDR);
++		}
++
++		/*
++		 * There must be at least 128bit data available in TX FIFO
++		 * for any pop operation otherwise QSPI_FR[TBUF] will be set
++		 */
++		for (i = op->data.nbytes; i < ALIGN_DOWN(op->data.nbytes + (QSPI_TX_BUFF_POP_MIN - 1), QSPI_TX_BUFF_POP_MIN); i += 4) {
++			qspi_writel(qspi, 0, base + QSPI_TBDR);
++		}
++	} else {
++		/*
++		 * Note that the number of bytes per DMA loop is determined
++		 * by thee size of the QSPI_TBCT[WMRK].
++		 * bytes per DMA loop = (QSPI_TBCT[WMRK] + 1) * 4.
++		 * set QSPI_TX_WMRK as the TX watermark.
++		 */
++		qspi->tx_wmrk = QSPI_TX_WMRK;
++		qspi_writel(qspi, qspi->tx_wmrk, base + QSPI_TBCT);
++
++		/* config DMA channel and start */
++		if (k1_qspi_tx_dma_exec(qspi, op)) {
++			qspi->tx_wmrk = 0;
++			dev_err(qspi->dev, "failed to start tx dma\n");
++			return -EIO;
++		}
++		/* enable DMA request */
++		k1_qspi_enable_interrupt(qspi, QSPI_RSER_TBFDE);
++
++		/*
++		 * before trigger qspi to send data to external bus, TX bufer
++		 * need to have some data, or underrun error may happen.
++		 * DMA need some time to write data to TX buffer, so add
++		 * a delay here for this requirement.
++		 */
++		wait_cnt = 0;
++		tbsr = qspi_readl(qspi, base + QSPI_TBSR);
++		while (4 * (tbsr >> 16) < min_t(unsigned int, qspi->tx_buf_size, op->data.nbytes)) {
++			udelay(1);
++			tbsr = qspi_readl(qspi, base + QSPI_TBSR);
++			if (wait_cnt++ >= 100) {
++				msleep(100);
++				tbsr = qspi_readl(qspi, base + QSPI_TBSR);
++				if (4 * (tbsr >> 16) < min_t(unsigned int, qspi->tx_buf_size, op->data.nbytes)) {
++					dev_err(qspi->dev, "tx dma failed to fill txbuf\n");
++					/* disable all interrupts */
++					qspi_writel(qspi, 0, qspi->io_map + QSPI_RSER);
++					dmaengine_terminate_all(qspi->tx_dma);
++					spi_controller_dma_unmap_mem_op_data(qspi->ctrl, op, &qspi->sgt);
++					qspi->tx_wmrk = 0;
++
++					return -EIO;
++				} else {
++					break;
++				}
++			}
++		}
++	}
++
++	return 0;
++}
++
++static void k1_qspi_read_rxfifo(struct k1_qspi *qspi,
++			  const struct spi_mem_op *op)
++{
++	void __iomem *base = qspi->io_map;
++	int i;
++	u8 *buf = op->data.buf.in;
++	u32 val;
++
++	dev_dbg(qspi->dev, "ip read %d bytes\n", op->data.nbytes);
++	for (i = 0; i < ALIGN_DOWN(op->data.nbytes, 4); i += 4) {
++		val = qspi_readl(qspi, base + QSPI_RBDR(i / 4));
++		memcpy(buf + i, &val, 4);
++	}
++
++	if (i < op->data.nbytes) {
++		val = qspi_readl(qspi, base + QSPI_RBDR(i / 4));
++		memcpy(buf + i, &val, op->data.nbytes - i);
++	}
++}
++
++static irqreturn_t k1_qspi_irq_handler(int irq, void *dev_id)
++{
++	struct k1_qspi *qspi = dev_id;
++	u32 fr;
++
++	/* disable all interrupts */
++	qspi_writel(qspi, 0, qspi->io_map + QSPI_RSER);
++
++	fr = qspi_readl(qspi, qspi->io_map + QSPI_FR);
++	dev_dbg(qspi->dev, "QSPI_FR:0x%08x\n", fr);
++	/* check QSPI_FR error flag */
++	if (fr & (COMMAND_FR_FLAG | BUFFER_FR_FLAG)) {
++		qspi->fr_error_flag = fr & (COMMAND_FR_FLAG | BUFFER_FR_FLAG);
++
++		if (fr & QSPI_FR_IPGEF)
++			dev_err(qspi->dev, "IP command trigger during AHB grant\n");
++		if (fr & QSPI_FR_IPIEF)
++			dev_err(qspi->dev, "IP command trigger could not be executed\n");
++		if (fr & QSPI_FR_IPAEF)
++			dev_err(qspi->dev, "IP command trigger during AHB access\n");
++		if (fr & QSPI_FR_IUEF)
++			dev_err(qspi->dev, "IP command usage error\n");
++		if (fr & QSPI_FR_AIBSEF)
++			dev_err(qspi->dev, "AHB illegal burst size error\n");
++		if (fr & QSPI_FR_AITEF)
++			dev_err(qspi->dev, "AHB illegal trancaction error\n");
++		if (fr & QSPI_FR_ABSEF)
++			dev_err(qspi->dev, "AHB sequence error\n");
++
++		if (fr & QSPI_FR_TBUF) {
++			/* disable TBFDE interrupt */
++			k1_qspi_disable_interrupt(qspi, QSPI_RSER_TBFDE);
++			dev_err_ratelimited(qspi->dev, "TX buffer underrun\n");
++			qspi->tx_underrun_err++;
++		}
++		if (fr & QSPI_FR_RBOF) {
++			dev_err(qspi->dev, "RX buffer overflow\n");
++			qspi->rx_overflow_err++;
++		}
++		if (fr & QSPI_FR_ABOF) {
++			dev_err(qspi->dev, "AHB buffer overflow\n");
++			qspi->ahb_overflow_err++;
++		}
++	}
++
++	if (qspi->cmd_interrupt && (fr & (QSPI_FR_TFF_MASK | COMMAND_FR_FLAG | BUFFER_FR_FLAG)))
++		complete(&qspi->cmd_completion);
++
++	return IRQ_HANDLED;
++}
++
++static int k1_qspi_do_op(struct k1_qspi *qspi, const struct spi_mem_op *op)
++{
++	void __iomem *base = qspi->io_map;
++	int err = 0;
++	u32 mcr;
++
++	if (qspi->cmd_interrupt) {
++		k1_qspi_enable_interrupt(qspi, QSPI_RSER_TFIE | BUFFER_ERROR_INT | COMMAND_ERROR_INT);
++		init_completion(&qspi->cmd_completion);
++	}
++
++#ifdef K1_DUMP_QSPI_REG
++	/* dump reg if need */
++	qspi_dump_reg(qspi);
++#endif
++	/* trigger LUT */
++	qspi_writel(qspi, op->data.nbytes | QSPI_IPCR_SEQID(SEQID_LUT_SHARED_ID),
++		    base + QSPI_IPCR);
++
++	/* wait for the transaction complete */
++	if (qspi->cmd_interrupt) {
++		wait_for_completion(&qspi->cmd_completion);
++	} else {
++		err = k1_qspi_readl_poll_tout(qspi, base + QSPI_FR, QSPI_FR_TFF_MASK,
++						QSPI_WAIT_TIMEOUT*1000, QSPI_WAIT_BIT_SET);
++	}
++	if (err) {
++		dev_err(qspi->dev, "opcode:0x%x transaction abort, ret:%d, error flag:0x%08x\n",
++			op->cmd.opcode, err, qspi->fr_error_flag);
++		dev_err(qspi->dev, "pmuap[0x%08x]:0x%08x\n", qspi->pmuap_reg, qspi_readl(qspi, qspi->pmuap_addr));
++		dev_err(qspi->dev, "mpmu[0x%08x]:0x%08x\n", K1_MPMU_ACGR, qspi_readl(qspi, qspi->mpmu_acgr));
++		qspi_dump_reg(qspi);
++		goto tx_dma_unmap;
++	}
++
++	err = k1_qspi_readl_poll_tout(qspi, base + QSPI_SR, QSPI_SR_BUSY,
++					QSPI_WAIT_TIMEOUT*1000, QSPI_WAIT_BIT_CLEAR);
++	if (err) {
++		dev_err(qspi->dev, "opcode:0x%x busy timeout, ret:%d\n", op->cmd.opcode, err);
++		goto tx_dma_unmap;
++	}
++
++	/* read RX buffer for IP command read */
++	if (op->data.nbytes && op->data.dir == SPI_MEM_DATA_IN) {
++#ifdef K1_DUMP_QSPI_REG
++		qspi_dump_reg(qspi);
++#endif
++		k1_qspi_read_rxfifo(qspi, op);
++	}
++
++	if (qspi->fr_error_flag & QSPI_FR_TBUF) {
++		/* abort current dma transfer */
++		if (qspi->tx_dma_enable)
++			dmaengine_terminate_all(qspi->tx_dma);
++
++		/* clear TX buf */
++		mcr = qspi_readl(qspi, qspi->io_map + QSPI_MCR);
++		mcr |= QSPI_MCR_CLR_TXF_MASK ;
++		qspi_writel(qspi, mcr, qspi->io_map + QSPI_MCR);
++
++		/* reduce tx unit size and retry */
++		if (qspi->tx_dma_enable)
++			qspi->tx_unit_size = qspi->tx_buf_size;
++
++		err = -EAGAIN;
++	} else {
++		if (qspi->tx_dma_enable)
++			qspi->tx_unit_size = qspi->tx_buf_size;
++	}
++
++tx_dma_unmap:
++	if (qspi->tx_wmrk) {
++		/* disable TBFDE interrupt and dma unmap */
++		k1_qspi_disable_interrupt(qspi, QSPI_RSER_TBFDE);
++		spi_controller_dma_unmap_mem_op_data(qspi->ctrl, op, &qspi->sgt);
++		qspi->tx_wmrk = 0;
++	}
++
++	return err;
++}
++
++static void dump_spi_mem_op_info(struct k1_qspi *qspi,
++				const struct spi_mem_op *op)
++{
++	dev_dbg(qspi->dev, "cmd.opcode:0x%x\n", op->cmd.opcode);
++	dev_dbg(qspi->dev, "cmd.buswidth:%d\n", op->cmd.buswidth);
++	dev_dbg(qspi->dev, "addr.nbytes:%d,\n", op->addr.nbytes);
++	dev_dbg(qspi->dev, "addr.buswidth:%d\n", op->addr.buswidth);
++	dev_dbg(qspi->dev, "addr.val:0x%llx\n", op->addr.val);
++	dev_dbg(qspi->dev, "dummy.nbytes:%d\n", op->dummy.nbytes);
++	dev_dbg(qspi->dev, "dummy.buswidth:%d\n", op->dummy.buswidth);
++	dev_dbg(qspi->dev, "%s data.nbytes:%d\n",
++		(op->data.dir == SPI_MEM_DATA_IN) ? "read" :"write",
++		op->data.nbytes);
++	dev_dbg(qspi->dev, "data.buswidth:%d\n", op->data.buswidth);
++	dev_dbg(qspi->dev, "data.buf:0x%p\n", op->data.buf.in);
++}
++
++static int is_read_from_cache_opcode(u8 opcode)
++{
++	int ret;
++
++	ret = ((opcode == READ_FROM_CACHE_OP) ||
++		(opcode == READ_FROM_CACHE_OP_Fast) ||
++		(opcode == READ_FROM_CACHE_OP_X2) ||
++		(opcode == READ_FROM_CACHE_OP_X4) ||
++		(opcode == READ_FROM_CACHE_OP_DUALIO) ||
++		(opcode == READ_FROM_CACHE_OP_QUADIO) ||
++		(opcode == READ_FROM_CACHE_OP_QUADIO_EXT));
++
++	return ret;
++}
++
++static int k1_qspi_check_buswidth(struct k1_qspi *qspi, u8 width)
++{
++	switch (width) {
++	case 1:
++	case 2:
++	case 4:
++		return 0;
++	}
++
++	return -ENOTSUPP;
++}
++
++static bool k1_qspi_supports_op(struct spi_mem *mem,
++				 const struct spi_mem_op *op)
++{
++	struct k1_qspi *qspi = spi_controller_get_devdata(mem->spi->controller);
++	int ret;
++
++	mutex_lock(&qspi->lock);
++	ret = k1_qspi_check_buswidth(qspi, op->cmd.buswidth);
++
++	if (op->addr.nbytes)
++		ret |= k1_qspi_check_buswidth(qspi, op->addr.buswidth);
++
++	if (op->dummy.nbytes)
++		ret |= k1_qspi_check_buswidth(qspi, op->dummy.buswidth);
++
++	if (op->data.nbytes)
++		ret |= k1_qspi_check_buswidth(qspi, op->data.buswidth);
++
++	if (ret) {
++		mutex_unlock(&qspi->lock);
++		return false;
++	}
++
++	/* address bytes should be equal to or less than 4 bytes */
++	if (op->addr.nbytes > 4) {
++		mutex_unlock(&qspi->lock);
++		return false;
++	}
++
++	/* check controller TX/RX buffer limits and alignment */
++	if (op->data.dir == SPI_MEM_DATA_IN &&
++	    (op->data.nbytes > qspi->rx_unit_size ||
++	    (op->data.nbytes > qspi->rx_buf_size - 4 && !IS_ALIGNED(op->data.nbytes, 4)))) {
++		mutex_unlock(&qspi->lock);
++		return false;
++	}
++
++	if (op->data.dir == SPI_MEM_DATA_OUT && op->data.nbytes > qspi->tx_unit_size) {
++		mutex_unlock(&qspi->lock);
++		return false;
++	}
++
++	/*
++	 * If requested address value is greater than controller assigned
++	 * memory mapped space, return error as it didn't fit in the range.
++	 */
++	if ((op->addr.val >= qspi->memmap_size) && (op->data.dir == SPI_MEM_DATA_IN)
++		 && (qspi->ahb_read_enable && !qspi->force_cmd_read)) {
++		pr_err("k1_qspi_supports_op: addr.val:%lld greater than the map size\n", op->addr.val);
++		mutex_unlock(&qspi->lock);
++		return false;
++	}
++
++	/* number of dummy clock cycles should be <= 64 cycles */
++	if (op->dummy.buswidth &&
++	    (op->dummy.nbytes * 8 / op->dummy.buswidth > 64)) {
++		mutex_unlock(&qspi->lock);
++		return false;
++	}
++
++	mutex_unlock(&qspi->lock);
++	return true;
++}
++
++static const char *k1_qspi_get_name(struct spi_mem *mem)
++{
++
++	struct k1_qspi *qspi = spi_controller_get_devdata(mem->spi->controller);
++	struct device *dev = qspi->dev;
++	const char *name;
++
++	name = devm_kasprintf(dev, GFP_KERNEL,
++			      "%s-%d", dev_name(dev),
++			      *mem->spi->chip_select);
++
++	if (!name) {
++		dev_err(dev, "failed to get memory for custom flash name\n");
++		return ERR_PTR(-ENOMEM);
++	}
++
++	return name;
++}
++
++static int k1_qspi_exec_op(struct spi_mem *mem, const struct spi_mem_op *op)
++{
++	struct k1_qspi *qspi = spi_controller_get_devdata(mem->spi->controller);
++	int err = 0;
++	u32 mask;
++	u32 reg;
++	void __iomem *base;
++
++	base = qspi->io_map;
++
++	mutex_lock(&qspi->lock);
++
++	dump_spi_mem_op_info(qspi, op);
++
++	/* wait for controller being ready */
++	mask = QSPI_SR_BUSY | QSPI_SR_IP_ACC_MASK | QSPI_SR_AHB_ACC_MASK;
++	err = k1_qspi_readl_poll_tout(qspi, base + QSPI_SR, mask, QSPI_WAIT_TIMEOUT*1000, QSPI_WAIT_BIT_CLEAR);
++	if (err) {
++		dev_err(qspi->dev, "controller not ready!\n");
++		dev_err(qspi->dev, "pmuap[0x%08x]:0x%08x\n", qspi->pmuap_reg, qspi_readl(qspi, qspi->pmuap_addr));
++		dev_err(qspi->dev, "mpmu[0x%08x]:0x%08x\n", K1_MPMU_ACGR, qspi_readl(qspi, qspi->mpmu_acgr));
++		qspi_dump_reg(qspi);
++		mutex_unlock(&qspi->lock);
++		return err;
++	}
++
++	/* clear TX/RX buffer before transaction */
++	reg = qspi_readl(qspi, base + QSPI_MCR);
++	reg |= QSPI_MCR_CLR_TXF_MASK | QSPI_MCR_CLR_RXF_MASK;
++	qspi_writel(qspi, reg, base + QSPI_MCR);
++
++	/*
++	 * reset the sequence pointers whenever the sequence ID is changed by
++	 * updating the SEDID filed in QSPI_IPCR OR QSPI_BFGENCR.
++	 */
++	reg = qspi_readl(qspi, base + QSPI_SPTRCLR);
++	reg |= (QSPI_SPTRCLR_IPPTRC | QSPI_SPTRCLR_BFPTRC);
++	qspi_writel(qspi, reg, base + QSPI_SPTRCLR);
++
++	/* set the flash address into the QSPI_SFAR */
++	qspi_write_sfar(qspi, qspi->memmap_base + op->addr.val);
++
++	/* clear QSPI_FR before trigger LUT command */
++	reg = qspi_readl(qspi, base + QSPI_FR);
++	if (reg)
++		qspi_writel(qspi, reg, base + QSPI_FR);
++	qspi->fr_error_flag = 0;
++
++	/*
++	 * read page command 13h must be done by IP command.
++	 * read from cache through the AHB bus by accessing the mapped memory.
++	 * In all other cases we use IP commands to access the flash.
++	 */
++	if (op->data.nbytes > (qspi->rx_buf_size - 4) &&
++		op->data.dir == SPI_MEM_DATA_IN &&
++		(qspi->ahb_read_enable && !qspi->force_cmd_read) &&
++		is_read_from_cache_opcode(op->cmd.opcode)) {
++		k1_qspi_prepare_lut(qspi, op, SEQID_LUT_AHBREAD_ID);
++		err = k1_qspi_ahb_read(qspi, op);
++	} else {
++		/* IP command */
++		k1_qspi_prepare_lut(qspi, op, SEQID_LUT_SHARED_ID);
++		if (op->data.nbytes && op->data.dir == SPI_MEM_DATA_OUT) {
++			err = k1_qspi_fill_txfifo(qspi, op);
++		}
++		if (!err)
++			err = k1_qspi_do_op(qspi, op);
++	}
++
++	/* invalidate the data in the AHB buffer. */
++	k1_qspi_invalid(qspi);
++
++	mutex_unlock(&qspi->lock);
++
++	return err;
++}
++
++static int k1_qspi_adjust_op_size(struct spi_mem *mem, struct spi_mem_op *op)
++{
++	struct k1_qspi *qspi = spi_controller_get_devdata(mem->spi->controller);
++
++	mutex_lock(&qspi->lock);
++	if (op->data.dir == SPI_MEM_DATA_OUT) {
++		if (op->data.nbytes > qspi->tx_unit_size)
++			op->data.nbytes = qspi->tx_unit_size;
++	} else {
++		if (qspi->ahb_read_enable) {
++			if (op->addr.val + op->data.nbytes > qspi->memmap_size) {
++				if (op->addr.val + qspi->rx_buf_size <= qspi->memmap_size)
++					qspi->force_cmd_read = 0;
++				else
++					qspi->force_cmd_read = 1;
++				qspi->rx_unit_size = qspi->rx_buf_size;
++			} else {
++				qspi->force_cmd_read = 0;
++				qspi->rx_unit_size = SZ_4K;
++			}
++		}
++
++		if (op->data.nbytes > qspi->rx_unit_size)
++			op->data.nbytes = qspi->rx_unit_size;
++	}
++	mutex_unlock(&qspi->lock);
++
++	return 0;
++}
++
++static int k1_qspi_host_init(struct k1_qspi *qspi)
++{
++	void __iomem *base = qspi->io_map;
++	u32 reg;
++
++	qspi->resets = devm_reset_control_array_get_optional_exclusive(qspi->dev);
++	if (IS_ERR(qspi->resets)) {
++		dev_err(qspi->dev, "Failed to get qspi's resets\n");
++		return PTR_ERR(qspi->resets);
++	}
++
++	/* config mfp */
++	qspi_config_mfp(qspi);
++
++	reset_control_assert(qspi->resets);
++	/* set PMUap */
++	qspi_set_func_clk(qspi);
++	reset_control_deassert(qspi->resets);
++
++	/* rest qspi */
++	qspi_reset(qspi);
++
++	/* clock settings */
++	qspi_enter_mode(qspi, QSPI_DISABLE_MODE);
++
++	/* sampled by sfif_clk_b; half cycle delay; */
++	if (qspi->max_hz < (QSPI_SMPR_FSPHS_CLK >> 2))
++		qspi_writel(qspi, 0x0, base + QSPI_SMPR);
++	else
++		qspi_writel(qspi, QSPI_SMPR_FSPHS_MASK, base + QSPI_SMPR);
++
++	/* Fix wirte failure issue*/
++	qspi_writel(qspi, 0x8, base + QSPI_SOCCR);
++
++	/* set the default source address QSPI_AMBA_BASE*/
++	qspi_write_sfar(qspi, qspi->memmap_base);
++	qspi_writel(qspi, 0x0, base + QSPI_SFACR);
++
++	 /* config ahb read */
++	qspi_init_ahbread(qspi, SEQID_LUT_AHBREAD_ID);
++
++	/* set flash memory map */
++	qspi_writel(qspi, qspi->sfa1ad & 0xfffffc00, base + QSPI_SFA1AD);
++	qspi_writel(qspi, qspi->sfa2ad & 0xfffffc00, base + QSPI_SFA2AD);
++	qspi_writel(qspi, qspi->sfb1ad & 0xfffffc00, base + QSPI_SFB1AD);
++	qspi_writel(qspi, qspi->sfb2ad & 0xfffffc00, base + QSPI_SFB2AD);
++
++	/* ISD3FB, ISD2FB, ISD3FA, ISD2FA = 1; END_CFG=0x3 */
++	reg = qspi_readl(qspi, base + QSPI_MCR);
++	reg |= QSPI_MCR_END_CFG_MASK | QSPI_MCR_ISD_MASK;
++	qspi_writel(qspi, reg, base + QSPI_MCR);
++
++	/* Module enabled */
++	qspi_enter_mode(qspi, QSPI_NORMAL_MODE);
++
++	/* Read using the IP Bus registers QSPI_RBDR0 to QSPI_RBDR31*/
++	qspi_write_rbct(qspi, QSPI_RBCT_RXBRD_MASK);
++
++	/* clear all interrupt status */
++	qspi_writel(qspi, 0xffffffff, base + QSPI_FR);
++
++	dev_dbg(qspi->dev, "qspi host init done.\n");
++#ifdef K1_DUMP_QSPI_REG
++	qspi_dump_reg(qspi);
++#endif
++	return 0;
++}
++
++static const struct spi_controller_mem_ops k1_qspi_mem_ops = {
++	.adjust_op_size = k1_qspi_adjust_op_size,
++	.supports_op = k1_qspi_supports_op,
++	.exec_op = k1_qspi_exec_op,
++	.get_name = k1_qspi_get_name,
++};
++
++static int k1_qspi_probe(struct platform_device *pdev)
++{
++	struct spi_controller *ctlr;
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	struct k1_qspi *qspi;
++	struct resource *res;
++
++	int ret = 0;
++	u32 qspi_bus_num = 0;
++	int host_irq = 0;
++
++	ctlr = spi_alloc_host(&pdev->dev, sizeof(struct k1_qspi));
++	if (!ctlr)
++		return -ENOMEM;
++
++	ctlr->mode_bits = SPI_RX_DUAL | SPI_RX_QUAD | SPI_TX_DUAL | SPI_TX_QUAD ;
++	qspi = spi_controller_get_devdata(ctlr);
++	qspi->dev = dev;
++	qspi->ctrl = ctlr;
++
++	platform_set_drvdata(pdev, qspi);
++
++	/* get qspi frequency */
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-freq", &qspi->max_hz)) {
++		dev_err(dev, "failed to get qspi frequency\n");
++		goto err_put_ctrl;
++	}
++
++	/* get qspi register base address */
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "qspi-base");
++	qspi->io_map = devm_ioremap_resource(dev, res);
++	if (IS_ERR(qspi->io_map)) {
++		ret = PTR_ERR(qspi->io_map);
++		goto err_put_ctrl;
++	}
++	qspi->io_phys = res->start;
++
++	/* get qspi memory-map address */
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "qspi-mmap");
++	qspi->ahb_map = devm_ioremap_resource(dev, res);
++	if (IS_ERR(qspi->ahb_map)) {
++		ret = PTR_ERR(qspi->ahb_map);
++		goto err_put_ctrl;
++	}
++
++	qspi->memmap_base = res->start;
++	qspi->memmap_size = resource_size(res) - 1;
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-sfa1ad", &qspi->sfa1ad))
++		qspi->sfa1ad = QSPI_FLASH_A1_TOP;
++	else
++		qspi->sfa1ad += qspi->memmap_base;
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-sfa2ad", &qspi->sfa2ad))
++		qspi->sfa2ad = QSPI_FLASH_A2_TOP;
++	else
++		qspi->sfa2ad += qspi->sfa1ad;
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-sfb1ad", &qspi->sfb1ad))
++		qspi->sfb1ad = QSPI_FLASH_B1_TOP;
++	else
++		qspi->sfb1ad = qspi->sfa2ad;
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-sfb2ad", &qspi->sfb2ad))
++		qspi->sfb2ad = QSPI_FLASH_B2_TOP;
++	else
++		qspi->sfb2ad += qspi->sfb1ad;
++
++	dev_notice(dev, "k1_qspi_probe: memmap_base=0x%pa, memmap_size=0x%x\n",
++			&qspi->memmap_base, qspi->memmap_size);
++
++	host_irq = platform_get_irq(pdev, 0);
++	if (host_irq < 0) {
++		dev_err(dev, "invalid host irq:%d\n", host_irq);
++		goto err_put_ctrl;
++	}
++	ret = devm_request_irq(dev, host_irq, k1_qspi_irq_handler,
++				0, pdev->name, qspi);
++	if (ret) {
++		dev_err(dev, "failed to request irq:%d\n", ret);
++		goto err_put_ctrl;
++	}
++	init_completion(&qspi->cmd_completion);
++	dev_notice(qspi->dev, "k1_qspi_probe: host_irq:%d\n", host_irq);
++
++	/* map QSPI PMUap register address */
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-pmuap-reg", &qspi->pmuap_reg)) {
++		qspi->pmuap_reg = PMUA_QSPI_CLK_RES_CTRL;
++	}
++	qspi->pmuap_addr = ioremap(qspi->pmuap_reg, 4);
++
++	/* map QSPI MPMU ACGR register address */
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-mpmu-acgr-reg", &qspi->mpmu_acgr_reg)) {
++		qspi->mpmu_acgr_reg = K1_MPMU_ACGR;
++	}
++	qspi->mpmu_acgr = ioremap(qspi->mpmu_acgr_reg, 4);
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-rx-buf", &qspi->rx_buf_size)) {
++		qspi->rx_buf_size = QSPI_RX_BUFF_MAX;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-tx-buf", &qspi->tx_buf_size)) {
++		qspi->tx_buf_size = QSPI_TX_BUFF_MAX;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-ahb-buf", &qspi->ahb_buf_size)) {
++		qspi->ahb_buf_size = QSPI_AHB_BUFF_MAX_SIZE;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-ahb-enable", &qspi->ahb_read_enable)) {
++		qspi->ahb_read_enable = 0;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-interrupt", &qspi->cmd_interrupt)) {
++		qspi->cmd_interrupt = 1;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-endian-xchg", &qspi->endian_xchg)) {
++		qspi->endian_xchg = 0;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-cs", &qspi->cs_selected)) {
++		qspi->cs_selected = QSPI_DEFAULT_CS;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-tx-dma", &qspi->tx_dma_enable)) {
++		qspi->tx_dma_enable = 0;
++	}
++
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-rx-dma", &qspi->rx_dma_enable)) {
++		qspi->rx_dma_enable = 0;
++	}
++
++	k1_qspi_prepare_dma(qspi);
++	mutex_init(&qspi->lock);
++
++	/* set the qspi device default index */
++	if (of_property_read_u32(dev->of_node, "spacemit,qspi-id", &qspi_bus_num))
++		ctlr->bus_num = 0;
++	else
++		ctlr->bus_num = qspi_bus_num;
++	ctlr->num_chipselect = 1;
++	ctlr->mem_ops = &k1_qspi_mem_ops;
++
++	dev_dbg(dev, "k1_qspi_probe: rx_buf_size:%d, tx_buf_size:%d\n",
++			qspi->rx_buf_size, qspi->tx_buf_size);
++	dev_dbg(dev, "k1_qspi_probe: ahb_buf_size:%d, ahb_read:%d\n",
++			qspi->ahb_buf_size, qspi->ahb_read_enable);
++
++	if (qspi->tx_dma_enable)
++		qspi->tx_unit_size = qspi->tx_buf_size;
++	else
++		qspi->tx_unit_size = qspi->tx_buf_size;
++
++	if (qspi->ahb_read_enable)
++		qspi->rx_unit_size = SZ_4K;
++	else
++		qspi->rx_unit_size = qspi->rx_buf_size;
++	k1_qspi_host_init(qspi);
++
++	pm_runtime_get_noresume(&pdev->dev);
++	pm_runtime_use_autosuspend(&pdev->dev);
++	pm_runtime_set_autosuspend_delay(&pdev->dev, QSPI_AUTOSUSPEND_TIMEOUT);
++	pm_suspend_ignore_children(&pdev->dev, 1);
++	pm_runtime_enable(&pdev->dev);
++	pm_runtime_set_active(&pdev->dev);
++
++	ctlr->dev.of_node = np;
++	ctlr->dev.parent = &pdev->dev;
++	ctlr->use_gpio_descriptors = true;
++	ctlr->auto_runtime_pm = true;
++	ret = spi_register_controller(ctlr);
++	if (ret)
++		goto err_destroy_mutex;
++
++	pm_runtime_put_autosuspend(&pdev->dev);
++
++#ifdef CONFIG_SYSFS
++	ret = sysfs_create_group(&(pdev->dev.kobj),
++			(const struct attribute_group *)(&qspi_dev_group));
++	if (ret) {
++		dev_err(dev,
++			"failed to create attr group for qspi dev!\n");
++		goto err_destroy_mutex;
++	}
++#endif
++
++	return 0;
++
++err_destroy_mutex:
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++
++	mutex_destroy(&qspi->lock);
++	iounmap(qspi->pmuap_addr);
++
++err_put_ctrl:
++	spi_controller_put(ctlr);
++
++	dev_err(dev, "K1 QSPI probe failed\n");
++	return ret;
++}
++
++static void k1_qspi_remove(struct platform_device *pdev)
++{
++	struct k1_qspi *qspi = platform_get_drvdata(pdev);
++
++	pm_runtime_get_sync(&pdev->dev);
++
++	/* set disable mode */
++	qspi_writel(qspi, QSPI_MCR_MDIS_MASK, qspi->io_map + QSPI_MCR);
++	qspi_writel(qspi, 0x0, qspi->io_map + QSPI_RSER);
++
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++
++	if (qspi->tx_dma)
++		dma_release_channel(qspi->tx_dma);
++	if (qspi->rx_dma)
++		dma_release_channel(qspi->rx_dma);
++
++	mutex_destroy(&qspi->lock);
++	iounmap(qspi->pmuap_addr);
++
++	reset_control_assert(qspi->resets);
++	clk_disable_unprepare(qspi->clk);
++	clk_disable_unprepare(qspi->bus_clk);
++
++#ifdef CONFIG_SYSFS
++	sysfs_remove_group(&(pdev->dev.kobj),
++			(const struct attribute_group *)(&qspi_dev_group));
++#endif
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int k1_qspi_suspend(struct device *dev)
++{
++	int ret;
++	u32 sr;
++	struct k1_qspi *qspi = dev_get_drvdata(dev);
++
++	pm_runtime_get_sync(qspi->dev);
++
++	sr = qspi_readl(qspi, qspi->io_map + QSPI_SR);
++	if (sr & QSPI_SR_BUSY) {
++		dev_err(dev, "qspi busy with ongoing cmd\n");
++		return -EBUSY;
++	}
++
++	ret = pm_runtime_force_suspend(dev);
++	if (ret) {
++		dev_err(dev, "failed to suspend(ret:%d)\n", ret);
++		return ret;
++	}
++
++	return 0;
++}
++
++static int k1_qspi_resume(struct device *dev)
++{
++	int ret;
++
++	ret = pm_runtime_force_resume(dev);
++	if (ret) {
++		dev_err(dev, "failed to resume(ret:%d)\n", ret);
++		return ret;
++	}
++
++	pm_runtime_mark_last_busy(dev);
++	pm_runtime_put_autosuspend(dev);
++
++	return 0;
++}
++#endif
++
++#ifdef CONFIG_PM
++static int k1_qspi_runtime_suspend(struct device *dev)
++{
++	u32 sr;
++	struct k1_qspi *qspi = dev_get_drvdata(dev);
++
++	mutex_lock(&qspi->lock);
++	sr = qspi_readl(qspi, qspi->io_map + QSPI_SR);
++	if (sr & QSPI_SR_BUSY) {
++		dev_err(dev, "qspi busy with ongoing cmd\n");
++		mutex_unlock(&qspi->lock);
++		return -EBUSY;
++	}
++	qspi_enter_mode(qspi, QSPI_DISABLE_MODE);
++	mutex_unlock(&qspi->lock);
++
++	return 0;
++}
++
++static int k1_qspi_runtime_resume(struct device *dev)
++{
++	struct k1_qspi *qspi = dev_get_drvdata(dev);
++
++	qspi_enter_mode(qspi, QSPI_NORMAL_MODE);
++
++	return 0;
++}
++
++static const struct dev_pm_ops k1_qspi_pmops = {
++	SET_SYSTEM_SLEEP_PM_OPS(k1_qspi_suspend, k1_qspi_resume)
++	SET_RUNTIME_PM_OPS(k1_qspi_runtime_suspend,
++		k1_qspi_runtime_resume, NULL)
++};
++
++#define K1_QSPI_PMOPS (&k1_qspi_pmops)
++
++#else
++#define K1_QSPI_PMOPS NULL
++#endif
++
++static const struct of_device_id k1_qspi_dt_ids[] = {
++	{ .compatible = "spacemit,k1-qspi", },
++	{ .compatible = "spacemit,k3-qspi", },
++	{}
++};
++MODULE_DEVICE_TABLE(of, k1_qspi_dt_ids);
++
++static struct platform_driver spacemit_k1_qspi_driver = {
++	.driver = {
++		.name	= "spacemit-k1-qspi",
++		.of_match_table = k1_qspi_dt_ids,
++		.pm = K1_QSPI_PMOPS,
++	},
++	.probe          = k1_qspi_probe,
++	.remove		= k1_qspi_remove,
++};
++module_platform_driver(spacemit_k1_qspi_driver);
++
++MODULE_AUTHOR("Spacemit");
++MODULE_DESCRIPTION("Spacemit k1 qspi controller driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/spi/spi-spacemit-k1.c b/drivers/spi/spi-spacemit-k1.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e568f126a9c5ff29c24449841eafda9eb76b970
+--- /dev/null
++++ b/drivers/spi/spi-spacemit-k1.c
+@@ -0,0 +1,1315 @@
++// SPDX-License-Identifier: GPL-2.0
++//
++// SpacemiT K1 SPI controller driver
++//
++// Copyright (C) 2026, RISCstar Solutions Corporation
++// Copyright (C) 2023, SpacemiT Corporation
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/device.h>
++#include <linux/dma-mapping.h>
++#include <linux/dmaengine.h>
++#include <linux/interrupt.h>
++#include <linux/kernel.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <linux/scatterlist.h>
++#include <linux/sizes.h>
++#include <linux/spinlock.h>
++#include <linux/spi/spi.h>
++#include <linux/units.h>
++#include <linux/pm.h>
++
++#include "internals.h"
++
++/* This is the range of transfer rates supported by the K1 SoC */
++#define K1_SPI_MIN_SPEED_HZ		6250
++#define K1_SPI_MAX_SPEED_HZ		51200000
++
++#define K1_SPI_TARGET_TIMEOUT		0x40000
++
++/* DMA constraints */
++#define K1_SPI_DMA_ALIGNMENT		64
++#define K1_SPI_MAX_DMA_LEN		SZ_512K
++
++/* SSP Top Control Register */
++#define SSP_TOP_CTRL		0x00
++#define TOP_SSE				BIT(0)		/* Enable port */
++#define TOP_FRF_MASK			GENMASK(2, 1)	/* Frame format */
++#define TOP_FRF_MOTOROLA			0	/* Motorola SPI */
++#define TOP_SCLKDIR			BIT(3)		/* Receive clock */
++#define TOP_SFRMDIR			BIT(4)		/* Receive frame */
++#define TOP_DSS_MASK			GENMASK(9, 5)	/* Data size (1-32) */
++#define TOP_SPO				BIT(10)		/* Polarity: 0=low */
++#define TOP_SPH				BIT(11)		/* Half-cycle phase */
++#define TOP_LBM				BIT(12)		/* Loopback mode */
++#define TOP_TRAIL			BIT(13)		/* Trailing bytes */
++#define TOP_HOLD_FRAME_LOW		BIT(14)		/* Chip select */
++
++/* SSP FIFO Control Register */
++#define SSP_FIFO_CTRL		0x04
++#define FIFO_TFT_MASK			GENMASK(4, 0)	/* TX FIFO threshold */
++#define FIFO_RFT_MASK			GENMASK(9, 5)	/* RX FIFO threshold */
++#define FIFO_TSRE			BIT(10)		/* TX service request */
++#define FIFO_RSRE			BIT(11)		/* RX service request */
++
++/* SSP Interrupt Enable Register */
++#define SSP_INT_EN		0x08
++#define SSP_INT_EN_TINTE		BIT(1)		/* RX timeout */
++#define SSP_INT_EN_RIE			BIT(2)		/* RX FIFO */
++#define SSP_INT_EN_TIE			BIT(3)		/* TX FIFO */
++#define SSP_INT_EN_RIM			BIT(4)		/* RX FIFO overrun */
++#define SSP_INT_EN_TIM			BIT(5)		/* TX FIFO underrun */
++#define SSP_INT_EN_EBCEI		BIT(6)		/* Bit count error */
++
++/* TX interrupts, RX interrupts, and error interrupts */
++#define SSP_INT_EN_TX		SSP_INT_EN_TIE
++#define SSP_INT_EN_RX \
++		(SSP_INT_EN_TINTE | SSP_INT_EN_RIE)
++#define SSP_INT_EN_ERROR \
++		(SSP_INT_EN_RIM | SSP_INT_EN_TIM | SSP_INT_EN_EBCEI)
++
++/* SSP Time Out Register */
++#define SSP_TIMEOUT		0x0c
++#define SSP_TIMEOUT_MASK		GENMASK(23, 0)
++
++/* SSP Data Register */
++#define SSP_DATAR		0x10
++
++/* SSP Status Register */
++#define SSP_STATUS		0x14
++#define SSP_STATUS_BSY			BIT(0)		/* SPI/I2S busy */
++#define SSP_STATUS_TINT			BIT(3)		/* RX timeout interrupt */
++#define SSP_STATUS_TFS			BIT(5)		/* TX FIFO service */
++#define SSP_STATUS_TNF			BIT(6)		/* TX FIFO not full */
++#define SSP_STATUS_TFL			GENMASK(11, 7)	/* TX FIFO level */
++#define SSP_STATUS_TUR			BIT(12)		/* TX FIFO underrun */
++#define SSP_STATUS_RFS			BIT(13)		/* RX FIFO service */
++#define SSP_STATUS_RNE			BIT(14)		/* RX FIFO not empty */
++#define SSP_STATUS_RFL			GENMASK(19, 15)	/* RX FIFO level */
++#define SSP_STATUS_ROR			BIT(20)		/* RX FIFO overrun */
++#define SSP_STATUS_BCE			BIT(21)		/* Bit count error */
++
++/* Error status mask */
++#define SSP_STATUS_ERROR \
++		(SSP_STATUS_TUR | SSP_STATUS_ROR | SSP_STATUS_BCE)
++
++/* The FIFO sizes and thresholds are the same for RX and TX */
++#define K1_SPI_FIFO_SIZE	32
++#define K1_SPI_THRESH		(K1_SPI_FIFO_SIZE / 2)
++#define K1_SPI_TARGET_RX_THRESH	1
++#define K1_SPI_TARGET_TX_THRESH	8
++
++struct k1_spi_target_state {
++	spinlock_t lock;		/* Protects transfer state and teardown */
++	bool stopping;
++	u32 bytes;
++	unsigned int rx_resid;
++	unsigned int tx_resid;
++	struct spi_transfer *transfer;
++};
++
++struct k1_spi_driver_data {
++	struct spi_controller *host;
++	void __iomem *base;
++	phys_addr_t base_addr;
++	unsigned long bus_rate;
++	struct clk *clk;
++	struct clk *clk_bus;
++	u32 top_ctrl;
++	unsigned long rate;
++	int irq;
++
++	/* Current transfer information; not valid if message is null */
++	u32 bytes;			/* Bytes used for bits_per_word */
++	unsigned int rx_resid;		/* RX bytes left in transfer */
++	unsigned int tx_resid;		/* TX bytes left in transfer */
++	struct spi_transfer *transfer;	/* Current transfer */
++
++	bool dma_enabled;
++	struct k1_spi_target_state *target;
++};
++
++/* Set our registers to a known initial state */
++static void
++k1_spi_register_reset(struct k1_spi_driver_data *drv_data, bool initial)
++{
++	u32 val = 0;
++
++	writel(0, drv_data->base + SSP_TOP_CTRL);
++
++	if (initial) {
++		/*
++		 * The TX and RX FIFO thresholds are the same no matter
++		 * what the speed or bits per word, so we can just set
++		 * them once.  The thresholds are one more than the values
++		 * in the register.
++		 */
++		val = FIELD_PREP(FIFO_RFT_MASK, K1_SPI_THRESH - 1);
++		val |= FIELD_PREP(FIFO_TFT_MASK, K1_SPI_THRESH - 1);
++	}
++	writel(val, drv_data->base + SSP_FIFO_CTRL);
++
++	writel(0, drv_data->base + SSP_INT_EN);
++	writel(0, drv_data->base + SSP_TIMEOUT);
++
++	/* Clear any pending interrupt conditions */
++	writel(~0, drv_data->base + SSP_STATUS);
++}
++
++/*
++ * The client can call the setup function multiple times, and each call
++ * can specify a different SPI mode (and transfer speed).  Each transfer
++ * can specify its own speed though, and the core code ensures each
++ * transfer's speed is set to something nonzero and supported by both
++ * the controller and the device.  We just set the speed for each transfer.
++ */
++static int k1_spi_setup(struct spi_device *spi)
++{
++	struct k1_spi_driver_data *drv_data;
++	u32 val;
++
++	drv_data = spi_controller_get_devdata(spi->controller);
++
++	/*
++	 * Configure the message format for this device.  We only
++	 * support Motorola SPI format in master mode.
++	 */
++	val = FIELD_PREP(TOP_FRF_MASK, TOP_FRF_MOTOROLA);
++
++	/* Translate the mode into the value used to program the hardware. */
++	if (spi->mode & SPI_CPHA)
++		val |= TOP_SPH;		/* 1/2 cycle */
++	if (spi->mode & SPI_CPOL)
++		val |= TOP_SPO;		/* active low */
++	if (spi->mode & SPI_LOOP)
++		val |= TOP_LBM;		/* enable loopback */
++	writel(val, drv_data->base + SSP_TOP_CTRL);
++
++	return 0;
++}
++
++static int k1_spi_target_setup(struct spi_device *spi)
++{
++	struct k1_spi_driver_data *drv_data;
++	u32 val;
++
++	drv_data = spi_controller_get_devdata(spi->controller);
++
++	val = FIELD_PREP(TOP_FRF_MASK, TOP_FRF_MOTOROLA);
++	if (spi->mode & SPI_CPHA)
++		val |= TOP_SPH;
++	if (spi->mode & SPI_CPOL)
++		val |= TOP_SPO;
++	val |= TOP_SCLKDIR | TOP_SFRMDIR;
++	writel(val, drv_data->base + SSP_TOP_CTRL);
++
++	return 0;
++}
++
++static void k1_spi_cleanup(struct spi_device *spi)
++{
++	struct k1_spi_driver_data *drv_data;
++
++	drv_data = spi_controller_get_devdata(spi->controller);
++	k1_spi_register_reset(drv_data, false);
++}
++
++static bool k1_spi_can_dma(struct spi_controller *host, struct spi_device *spi,
++			   struct spi_transfer *transfer)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++	u32 burst_size;
++
++	if (!drv_data->dma_enabled)
++		return false;
++
++	if (transfer->len > SZ_2K)
++		return false;
++
++	/* Don't bother with DMA if we can't do even a single burst */
++	burst_size = K1_SPI_THRESH * spi_bpw_to_bytes(transfer->bits_per_word);
++
++	return transfer->len >= burst_size;
++}
++
++static void k1_spi_dma_callback(void *param)
++{
++	struct k1_spi_driver_data *drv_data = param;
++	u32 val;
++
++	val = readl(drv_data->base + SSP_FIFO_CTRL);
++	val &= ~(FIFO_TSRE | FIFO_RSRE);
++	writel(val, drv_data->base + SSP_FIFO_CTRL);
++
++	val = readl(drv_data->base + SSP_TOP_CTRL);
++	val &= ~TOP_TRAIL;
++	writel(val, drv_data->base + SSP_TOP_CTRL);
++
++	/* Check for any error conditions */
++	val = readl(drv_data->base + SSP_STATUS);
++	if (val & SSP_STATUS_ERROR)
++		drv_data->transfer->error |= SPI_TRANS_FAIL_IO;
++
++	/* Disable the port */
++	val = readl(drv_data->base + SSP_TOP_CTRL);
++	val &= ~TOP_SSE;
++	writel(val, drv_data->base + SSP_TOP_CTRL);
++
++	drv_data->transfer = NULL;
++
++	spi_finalize_current_transfer(drv_data->host);
++}
++
++/* Prepare a descriptor for TX or RX DMA */
++static struct dma_async_tx_descriptor *
++k1_spi_dma_prep(struct k1_spi_driver_data *drv_data,
++		struct spi_transfer *transfer, bool tx)
++{
++	phys_addr_t addr = drv_data->base_addr + SSP_DATAR;
++	u32 burst_size = K1_SPI_THRESH * drv_data->bytes;
++	struct dma_slave_config cfg = { };
++	enum dma_transfer_direction dir;
++	enum dma_slave_buswidth width;
++	struct dma_chan *chan;
++	struct sg_table *sgt;
++
++	switch (drv_data->bytes) {
++	case 1:
++		width = DMA_SLAVE_BUSWIDTH_1_BYTE;
++		break;
++	case 2:
++		width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++		break;
++	default: /* bytes == 4 */
++		width = DMA_SLAVE_BUSWIDTH_4_BYTES;
++		break;
++	}
++
++	if (tx) {
++		chan = drv_data->host->dma_tx;
++		sgt = &transfer->tx_sg;
++		dir = DMA_MEM_TO_DEV;
++
++		cfg.dst_addr = addr;
++		cfg.dst_addr_width = width;
++		cfg.dst_maxburst = burst_size;
++	} else {
++		chan = drv_data->host->dma_rx;
++		sgt = &transfer->rx_sg;
++		dir = DMA_DEV_TO_MEM;
++
++		cfg.src_addr = addr;
++		cfg.src_addr_width = width;
++		cfg.src_maxburst = burst_size;
++	}
++	cfg.direction = dir;
++
++	if (dmaengine_slave_config(chan, &cfg))
++		return NULL;
++
++	return dmaengine_prep_slave_sg(chan, sgt->sgl, sgt->nents, dir,
++				       DMA_PREP_INTERRUPT | DMA_CTRL_ACK);
++
++}
++
++static int k1_spi_dma_one(struct spi_controller *host, struct spi_device *spi,
++			  struct spi_transfer *transfer)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++	struct dma_async_tx_descriptor *desc;
++	u32 val;
++
++	/* Prepare the TX descriptor and submit it */
++	desc = k1_spi_dma_prep(drv_data, transfer, true);
++	if (!desc)
++		goto fallback;
++	dmaengine_submit(desc);
++
++	/* Prepare the RX descriptor and submit it */
++	desc = k1_spi_dma_prep(drv_data, transfer, false);
++	if (!desc)
++		goto fallback;
++
++	/* When RX is complete we also know TX has completed */
++	desc->callback = k1_spi_dma_callback;
++	desc->callback_param = drv_data;
++
++	dmaengine_submit(desc);
++
++	val = readl(drv_data->base + SSP_TOP_CTRL);
++	val |= TOP_TRAIL;		/* Trailing bytes handled by DMA */
++	writel(val, drv_data->base + SSP_TOP_CTRL);
++
++	val = readl(drv_data->base + SSP_FIFO_CTRL);
++	val |= FIFO_TSRE | FIFO_RSRE;
++	writel(val, drv_data->base + SSP_FIFO_CTRL);
++
++	/* Start RX first so we're ready the instant we start transmitting */
++	dma_async_issue_pending(host->dma_rx);
++	dma_async_issue_pending(host->dma_tx);
++
++	return 1;
++fallback:
++	transfer->error |= SPI_TRANS_FAIL_NO_START;
++
++	return -EAGAIN;
++}
++
++/* Flush the RX FIFO of any leftover data before processing a message */
++static int k1_spi_prepare_message(struct spi_controller *host,
++				  struct spi_message *message)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++	u32 val = readl(drv_data->base + SSP_STATUS);
++	u32 count;
++
++	/* If there's nothing in the FIFO, we're done */
++	if (!(val & SSP_STATUS_RNE))
++		return 0;
++
++	/* Read and discard what's there (one more than what the field says) */
++	count = FIELD_GET(SSP_STATUS_RFL, val) + 1;
++	do
++		(void)readl(drv_data->base + SSP_DATAR);
++	while (--count);
++
++	return 0;
++}
++
++/* Set logic level of chip select line (high=true means CS deasserted) */
++static void k1_spi_set_cs(struct spi_device *spi, bool high)
++{
++	struct k1_spi_driver_data *drv_data;
++	u32 val;
++
++	drv_data = spi_controller_get_devdata(spi->controller);
++
++	val = readl(drv_data->base + SSP_TOP_CTRL);
++	if (high)
++		val &= ~TOP_HOLD_FRAME_LOW;
++	else
++		val |= TOP_HOLD_FRAME_LOW;
++	writel(val, drv_data->base + SSP_TOP_CTRL);
++}
++
++/* Set the transfer speed; the SPI core code ensures it is supported */
++static int k1_spi_set_speed(struct k1_spi_driver_data *drv_data,
++			    struct spi_transfer *transfer)
++{
++	struct clk *clk = drv_data->clk;
++	u64 nsec_per_word;
++	u64 bus_ticks;
++	u32 timeout;
++	u32 val;
++	int ret;
++
++	ret = clk_set_rate(clk, transfer->speed_hz);
++	if (ret)
++		return ret;
++
++	drv_data->rate = clk_get_rate(clk);
++
++	/* No need for RX FIFO timeout if we're not receiving anything */
++	if (!transfer->rx_buf)
++		return 0;
++
++	/*
++	 * Compute the RX FIFO inactivity timeout value that should be used.
++	 * The inactivity timer restarts with each word that lands in the
++	 * FIFO.  If several "word transfer times" pass without any new data
++	 * in the RX FIFO, we might as well read what's there.
++	 *
++	 * The rate at which words land in the FIFO is determined by the
++	 * word size and the transfer rate.  One bit is transferred per
++	 * clock tick, and 8 (or 16 or 32) bits are transferred per word.
++	 *
++	 * So we can get word transfer time (in nanoseconds) from:
++	 *   nsec_per_tick = NSEC_PER_SEC / drv_data->rate;
++	 *   ticks_per_word = BITS_PER_BYTE * drv_data->bytes;
++	 * We do the divide last for better accuracy.
++	 */
++	nsec_per_word = (u64)NSEC_PER_SEC * BITS_PER_BYTE * drv_data->bytes;
++	nsec_per_word = DIV_ROUND_UP_ULL(nsec_per_word, drv_data->rate);
++
++	/*
++	 * The timeout (which we'll set to three word transfer times) is
++	 * expressed as a number of APB clock ticks.
++	 *   bus_ticks = 3 * nsec * (drv_data->bus_rate / NSEC_PER_SEC)
++	 */
++	bus_ticks = 3 * nsec_per_word * drv_data->bus_rate;
++	timeout = DIV_ROUND_UP_ULL(bus_ticks, NSEC_PER_SEC);
++
++	/* Set the RX timeout period (required for both DMA and PIO) */
++	val = FIELD_PREP(SSP_TIMEOUT_MASK, timeout);
++	writel(val, drv_data->base + SSP_TIMEOUT);
++
++	return 0;
++}
++
++static int k1_spi_transfer_one(struct spi_controller *host,
++			       struct spi_device *spi,
++			       struct spi_transfer *transfer)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++	u32 ctrl;
++	u32 val;
++	int ret;
++
++	/* Bits per word can change on a per-transfer basis */
++	drv_data->bytes = spi_bpw_to_bytes(transfer->bits_per_word);
++
++	/* Each transfer can also specify a different rate */
++	ret = k1_spi_set_speed(drv_data, transfer);
++	if (ret) {
++		dev_err(&host->dev,
++			"failed to set transfer speed: %d\n", ret);
++		return ret;
++	}
++
++	drv_data->rx_resid = transfer->len;
++	drv_data->tx_resid = transfer->len;
++
++	drv_data->transfer = transfer;
++
++	/* Clear any existing interrupt conditions */
++	writel(~0, drv_data->base + SSP_STATUS);
++
++	/* Set the data (word) size, and enable the port */
++	ctrl = readl(drv_data->base + SSP_TOP_CTRL);
++	ctrl &= ~TOP_DSS_MASK;
++	ctrl |= FIELD_PREP(TOP_DSS_MASK, transfer->bits_per_word - 1);
++	ctrl |= TOP_SSE;
++	writel(ctrl, drv_data->base + SSP_TOP_CTRL);
++
++	if (spi_xfer_is_dma_mapped(host, spi, transfer))
++		return k1_spi_dma_one(host, spi, transfer);
++
++	/* An interrupt will initiate the transfer */
++	val = SSP_INT_EN_TX | SSP_INT_EN_RX | SSP_INT_EN_ERROR;
++	writel(val, drv_data->base + SSP_INT_EN);
++
++	return 1;	/* We will call spi_finalize_current_transfer() */
++}
++
++static void
++k1_spi_handle_err(struct spi_controller *host, struct spi_message *message)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++
++	if (drv_data->dma_enabled) {
++		dmaengine_terminate_sync(host->dma_rx);
++		dmaengine_terminate_sync(host->dma_tx);
++	}
++}
++
++static void k1_spi_write_word(struct k1_spi_driver_data *drv_data)
++{
++	struct spi_transfer *transfer = drv_data->transfer;
++	u32 bytes = drv_data->bytes;
++	u32 val;
++
++	if (transfer->tx_buf) {
++		const void *buf;
++
++		buf = transfer->tx_buf + (transfer->len - drv_data->tx_resid);
++		if (bytes == 1)
++			val = *(u8 *)buf;
++		else if (bytes == 2)
++			val = *(u16 *)buf;
++		else	/* bytes == 4 */
++			val = *(u32 *)buf;
++	} else {
++		val = 0;	/* Null writer; write 1, 2, or 4 zero bytes */
++	}
++	/* Fill the next TX FIFO entry */
++	writel(val, drv_data->base + SSP_DATAR);
++
++	drv_data->tx_resid -= bytes;
++}
++
++/* The last-read status value is provided; we know SSP_STATUS_TNF is set */
++static bool k1_spi_write(struct k1_spi_driver_data *drv_data, u32 val)
++{
++	unsigned int count;
++
++	/* Get the number of free slots in the FIFO */
++	count = K1_SPI_FIFO_SIZE - FIELD_GET(SSP_STATUS_TFL, val);
++
++	/*
++	 * Limit how much we try to send at a time, to reduce the
++	 * chance the other side can overrun our RX FIFO.
++	 */
++	count = min3(count, K1_SPI_THRESH, drv_data->tx_resid / drv_data->bytes);
++	do
++		k1_spi_write_word(drv_data);
++	while (--count);
++
++	return !drv_data->tx_resid;
++}
++
++static void k1_spi_read_word(struct k1_spi_driver_data *drv_data)
++{
++	struct spi_transfer *transfer = drv_data->transfer;
++	u32 bytes = drv_data->bytes;
++	u32 val;
++
++	/* Consume the next RX FIFO entry */
++	val = readl(drv_data->base + SSP_DATAR);
++	if (transfer->rx_buf) {
++		void *buf;
++
++		buf = transfer->rx_buf + (transfer->len - drv_data->rx_resid);
++
++		if (bytes == 1)
++			*(u8 *)buf = val;
++		else if (bytes == 2)
++			*(u16 *)buf = val;
++		else	/* bytes == 4 */
++			*(u32 *)buf = val;
++	}	/* Otherwise null reader: discard the data */
++
++	drv_data->rx_resid -= bytes;
++}
++
++/* The last-read status value is provided; we know SSP_STATUS_RNE is set */
++static bool k1_spi_read(struct k1_spi_driver_data *drv_data, u32 val)
++{
++	do {
++		unsigned int count = FIELD_GET(SSP_STATUS_RFL, val) + 1;
++
++		/* Only read what we need */
++		count = min(count, drv_data->rx_resid / drv_data->bytes);
++		do
++			k1_spi_read_word(drv_data);
++		while (--count);
++
++		/* If there's no more to read, we're done */
++		if (!drv_data->rx_resid)
++			return true;
++
++		/* Check again in case more became available to read */
++		val = readl(drv_data->base + SSP_STATUS);
++		if (val & SSP_STATUS_RNE)
++			writel(SSP_STATUS_RNE, drv_data->base + SSP_STATUS);
++		else
++			return false;
++	} while (true);
++}
++
++static irqreturn_t k1_spi_ssp_isr(int irq, void *dev_id)
++{
++	struct k1_spi_driver_data *drv_data = dev_id;
++	u32 status;
++	u32 top_ctrl;
++
++	/* Get status and clear pending interrupts */
++	status = readl(drv_data->base + SSP_STATUS);
++	writel(status, drv_data->base + SSP_STATUS);
++
++	/* If no actionable status bits are set, this is not our interrupt */
++	if (!(status & (SSP_STATUS_ERROR | SSP_STATUS_TNF | SSP_STATUS_RNE)))
++		return IRQ_NONE;
++
++	/* Check for any error conditions first */
++	if (status & SSP_STATUS_ERROR) {
++		if (drv_data->transfer)
++			drv_data->transfer->error |= SPI_TRANS_FAIL_IO;
++		goto done;
++	}
++
++	/*
++	 * For SPI, bytes are transferred in both directions equally, and
++	 * RX always follows TX.  Start by writing if there is anything to
++	 * write, then read.  Once there's no more to read, we're done.
++	 */
++	if (drv_data->tx_resid && (status & SSP_STATUS_TNF)) {
++		/* If we finish writing, disable TX interrupts */
++		if (k1_spi_write(drv_data, status))
++			writel(SSP_INT_EN_RX | SSP_INT_EN_ERROR,
++			       drv_data->base + SSP_INT_EN);
++	}
++
++	/* We're not done unless we've read all that was requested */
++	if (drv_data->rx_resid) {
++		/* Read more if the FIFO is not empty */
++		if (status & SSP_STATUS_RNE)
++			if (k1_spi_read(drv_data, status))
++				goto done;
++
++		return IRQ_HANDLED;
++	}
++done:
++	/* Disable the port */
++	top_ctrl = readl(drv_data->base + SSP_TOP_CTRL);
++	top_ctrl &= ~TOP_SSE;
++	writel(top_ctrl, drv_data->base + SSP_TOP_CTRL);
++
++	/* Disable all interrupts */
++	writel(0, drv_data->base + SSP_INT_EN);
++
++	if (drv_data->transfer) {
++		drv_data->transfer = NULL;
++		spi_finalize_current_transfer(drv_data->host);
++	}
++
++	return IRQ_HANDLED;
++}
++
++static void k1_spi_target_stop_locked(struct k1_spi_driver_data *drv_data)
++{
++	u32 val;
++
++	writel(0, drv_data->base + SSP_INT_EN);
++
++	val = readl(drv_data->base + SSP_FIFO_CTRL);
++	val &= ~(FIFO_TSRE | FIFO_RSRE);
++	writel(val, drv_data->base + SSP_FIFO_CTRL);
++
++	val = readl(drv_data->base + SSP_TOP_CTRL);
++	val &= ~(TOP_SSE | TOP_TRAIL | TOP_HOLD_FRAME_LOW);
++	writel(val, drv_data->base + SSP_TOP_CTRL);
++}
++
++static void k1_spi_target_configure_fifo(struct k1_spi_driver_data *drv_data)
++{
++	u32 val;
++
++	val = FIELD_PREP(FIFO_RFT_MASK, K1_SPI_TARGET_RX_THRESH - 1);
++	val |= FIELD_PREP(FIFO_TFT_MASK, K1_SPI_TARGET_TX_THRESH - 1);
++	writel(val, drv_data->base + SSP_FIFO_CTRL);
++}
++
++static void k1_spi_target_flush_rx(struct k1_spi_driver_data *drv_data)
++{
++	while (readl(drv_data->base + SSP_STATUS) & SSP_STATUS_RNE)
++		readl(drv_data->base + SSP_DATAR);
++}
++
++static struct spi_transfer *
++k1_spi_target_detach_locked(struct k1_spi_driver_data *drv_data, int error)
++{
++	struct k1_spi_target_state *target = drv_data->target;
++	struct spi_transfer *transfer = target->transfer;
++
++	if (!transfer)
++		return NULL;
++
++	target->transfer = NULL;
++	if (error) {
++		transfer->error |= SPI_TRANS_FAIL_IO;
++		if (drv_data->host->cur_msg &&
++		    drv_data->host->cur_msg->status == -EINPROGRESS)
++			drv_data->host->cur_msg->status = error;
++	}
++
++	return transfer;
++}
++
++static void k1_spi_target_abort_transfer(struct k1_spi_driver_data *drv_data,
++					 int error)
++{
++	struct k1_spi_target_state *target = drv_data->target;
++	struct spi_transfer *transfer;
++	unsigned long flags;
++
++	spin_lock_irqsave(&target->lock, flags);
++	k1_spi_target_stop_locked(drv_data);
++	writel(0, drv_data->base + SSP_TIMEOUT);
++	k1_spi_target_flush_rx(drv_data);
++	writel(~0, drv_data->base + SSP_STATUS);
++	transfer = k1_spi_target_detach_locked(drv_data, error);
++	spin_unlock_irqrestore(&target->lock, flags);
++
++	synchronize_irq(drv_data->irq);
++
++	if (transfer)
++		spi_finalize_current_transfer(drv_data->host);
++}
++
++static int
++k1_spi_target_prepare_message(struct spi_controller *host,
++			      struct spi_message *message)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++	struct k1_spi_target_state *target = drv_data->target;
++	unsigned long flags;
++
++	if (!list_is_singular(&message->transfers)) {
++		dev_err(&message->spi->dev,
++			"target mode supports exactly one transfer per message\n");
++		return -EOPNOTSUPP;
++	}
++
++	spin_lock_irqsave(&target->lock, flags);
++	if (target->stopping) {
++		spin_unlock_irqrestore(&target->lock, flags);
++		return -ESHUTDOWN;
++	}
++	if (target->transfer) {
++		spin_unlock_irqrestore(&target->lock, flags);
++		return -EBUSY;
++	}
++
++	k1_spi_target_stop_locked(drv_data);
++	writel(0, drv_data->base + SSP_TIMEOUT);
++	k1_spi_target_configure_fifo(drv_data);
++	k1_spi_target_flush_rx(drv_data);
++	writel(~0, drv_data->base + SSP_STATUS);
++	spin_unlock_irqrestore(&target->lock, flags);
++
++	return 0;
++}
++
++static int
++k1_spi_target_unprepare_message(struct spi_controller *host,
++				struct spi_message *message)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++	struct k1_spi_target_state *target = drv_data->target;
++	unsigned long flags;
++
++	spin_lock_irqsave(&target->lock, flags);
++	k1_spi_target_stop_locked(drv_data);
++	writel(0, drv_data->base + SSP_TIMEOUT);
++	k1_spi_target_configure_fifo(drv_data);
++	k1_spi_target_flush_rx(drv_data);
++	writel(~0, drv_data->base + SSP_STATUS);
++	spin_unlock_irqrestore(&target->lock, flags);
++
++	return 0;
++}
++
++static void k1_spi_target_write_word(struct k1_spi_driver_data *drv_data)
++{
++	struct k1_spi_target_state *target = drv_data->target;
++	struct spi_transfer *transfer = target->transfer;
++	u32 bytes = target->bytes;
++	const void *buf;
++	u32 val;
++
++	if (transfer->tx_buf) {
++		buf = transfer->tx_buf + (transfer->len - target->tx_resid);
++		if (bytes == 1)
++			val = *(u8 *)buf;
++		else if (bytes == 2)
++			val = *(u16 *)buf;
++		else
++			val = *(u32 *)buf;
++	} else {
++		val = 0;
++	}
++
++	writel(val, drv_data->base + SSP_DATAR);
++	target->tx_resid -= bytes;
++}
++
++static bool k1_spi_target_write(struct k1_spi_driver_data *drv_data, u32 val)
++{
++	struct k1_spi_target_state *target = drv_data->target;
++	unsigned int count;
++
++	count = K1_SPI_FIFO_SIZE - FIELD_GET(SSP_STATUS_TFL, val);
++	count = min(count, target->tx_resid / target->bytes);
++	while (count--)
++		k1_spi_target_write_word(drv_data);
++
++	return !target->tx_resid;
++}
++
++static void k1_spi_target_read_word(struct k1_spi_driver_data *drv_data)
++{
++	struct k1_spi_target_state *target = drv_data->target;
++	struct spi_transfer *transfer = target->transfer;
++	u32 bytes = target->bytes;
++	void *buf;
++	u32 val;
++
++	val = readl(drv_data->base + SSP_DATAR);
++	if (transfer->rx_buf) {
++		buf = transfer->rx_buf + (transfer->len - target->rx_resid);
++		if (bytes == 1)
++			*(u8 *)buf = val;
++		else if (bytes == 2)
++			*(u16 *)buf = val;
++		else
++			*(u32 *)buf = val;
++	}
++
++	target->rx_resid -= bytes;
++}
++
++static bool k1_spi_target_read(struct k1_spi_driver_data *drv_data, u32 val)
++{
++	struct k1_spi_target_state *target = drv_data->target;
++	unsigned int count;
++
++	do {
++		count = FIELD_GET(SSP_STATUS_RFL, val) + 1;
++
++		count = min(count, target->rx_resid / target->bytes);
++		do
++			k1_spi_target_read_word(drv_data);
++		while (--count);
++
++		if (!target->rx_resid)
++			return true;
++
++		val = readl(drv_data->base + SSP_STATUS);
++		if (val & SSP_STATUS_RNE)
++			writel(SSP_STATUS_RNE, drv_data->base + SSP_STATUS);
++		else
++			return false;
++	} while (true);
++}
++
++static int k1_spi_target_transfer_one(struct spi_controller *host,
++				      struct spi_device *spi,
++				      struct spi_transfer *transfer)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++	struct k1_spi_target_state *target = drv_data->target;
++	unsigned long flags;
++	u32 ctrl;
++	u32 val;
++
++	spin_lock_irqsave(&target->lock, flags);
++	if (target->stopping) {
++		spin_unlock_irqrestore(&target->lock, flags);
++		return -ESHUTDOWN;
++	}
++	if (target->transfer) {
++		spin_unlock_irqrestore(&target->lock, flags);
++		return -EBUSY;
++	}
++
++	target->bytes = spi_bpw_to_bytes(transfer->bits_per_word);
++	target->rx_resid = transfer->len;
++	target->tx_resid = transfer->len;
++	target->transfer = transfer;
++
++	k1_spi_target_stop_locked(drv_data);
++	k1_spi_target_configure_fifo(drv_data);
++	k1_spi_target_flush_rx(drv_data);
++	writel(~0, drv_data->base + SSP_STATUS);
++	writel(FIELD_PREP(SSP_TIMEOUT_MASK, K1_SPI_TARGET_TIMEOUT),
++	       drv_data->base + SSP_TIMEOUT);
++
++	ctrl = readl(drv_data->base + SSP_TOP_CTRL);
++	ctrl &= ~(TOP_SSE | TOP_DSS_MASK | TOP_HOLD_FRAME_LOW | TOP_TRAIL);
++	ctrl |= FIELD_PREP(TOP_DSS_MASK, transfer->bits_per_word - 1);
++	ctrl |= TOP_SCLKDIR | TOP_SFRMDIR;
++	writel(ctrl, drv_data->base + SSP_TOP_CTRL);
++	/* Hardware discards DATAR writes while SSE is clear. */
++	writel(ctrl | TOP_SSE, drv_data->base + SSP_TOP_CTRL);
++
++	val = readl(drv_data->base + SSP_STATUS);
++	if (target->tx_resid && (val & SSP_STATUS_TNF))
++		k1_spi_target_write(drv_data, val);
++
++	val = SSP_INT_EN_TINTE | SSP_INT_EN_RIE |
++	      SSP_INT_EN_RIM | SSP_INT_EN_TIM | SSP_INT_EN_EBCEI;
++	if (target->tx_resid)
++		val |= SSP_INT_EN_TIE;
++	writel(val, drv_data->base + SSP_INT_EN);
++	spin_unlock_irqrestore(&target->lock, flags);
++
++	return 1;
++}
++
++static u32 k1_spi_target_irq_pending(u32 status, u32 int_en)
++{
++	u32 pending = 0;
++
++	if (int_en & SSP_INT_EN_TINTE)
++		pending |= status & SSP_STATUS_TINT;
++	if (int_en & SSP_INT_EN_RIE)
++		pending |= status & SSP_STATUS_RFS;
++	if (int_en & SSP_INT_EN_TIE)
++		pending |= status & SSP_STATUS_TFS;
++	if (int_en & SSP_INT_EN_RIM)
++		pending |= status & SSP_STATUS_ROR;
++	if (int_en & SSP_INT_EN_TIM)
++		pending |= status & SSP_STATUS_TUR;
++	if (int_en & SSP_INT_EN_EBCEI)
++		pending |= status & SSP_STATUS_BCE;
++
++	return pending;
++}
++
++static irqreturn_t k1_spi_target_isr(int irq, void *dev_id)
++{
++	struct k1_spi_driver_data *drv_data = dev_id;
++	struct k1_spi_target_state *target = drv_data->target;
++	struct spi_transfer *transfer = NULL;
++	unsigned long flags;
++	u32 int_en;
++	u32 pending;
++	u32 status;
++	int error = 0;
++
++	spin_lock_irqsave(&target->lock, flags);
++
++	int_en = readl(drv_data->base + SSP_INT_EN);
++	status = readl(drv_data->base + SSP_STATUS);
++	pending = k1_spi_target_irq_pending(status, int_en);
++	if (!pending) {
++		spin_unlock_irqrestore(&target->lock, flags);
++		return IRQ_NONE;
++	}
++
++	writel(pending, drv_data->base + SSP_STATUS);
++
++	if (!target->transfer) {
++		k1_spi_target_stop_locked(drv_data);
++		spin_unlock_irqrestore(&target->lock, flags);
++		return IRQ_HANDLED;
++	}
++
++	if (pending & (SSP_STATUS_TUR | SSP_STATUS_ROR | SSP_STATUS_BCE)) {
++		error = -EIO;
++		goto done;
++	}
++
++	if (target->rx_resid && (status & SSP_STATUS_RNE) &&
++	    k1_spi_target_read(drv_data, status))
++		goto done;
++
++	status = readl(drv_data->base + SSP_STATUS);
++	if (target->tx_resid && (status & SSP_STATUS_TNF))
++		k1_spi_target_write(drv_data, status);
++
++	int_en = SSP_INT_EN_TINTE | SSP_INT_EN_RIE |
++		 SSP_INT_EN_RIM | SSP_INT_EN_TIM | SSP_INT_EN_EBCEI;
++	if (target->tx_resid)
++		int_en |= SSP_INT_EN_TIE;
++	writel(int_en, drv_data->base + SSP_INT_EN);
++
++	spin_unlock_irqrestore(&target->lock, flags);
++	return IRQ_HANDLED;
++
++done:
++	k1_spi_target_stop_locked(drv_data);
++	transfer = k1_spi_target_detach_locked(drv_data, error);
++	spin_unlock_irqrestore(&target->lock, flags);
++
++	if (transfer)
++		spi_finalize_current_transfer(drv_data->host);
++
++	return IRQ_HANDLED;
++}
++
++static void
++k1_spi_target_handle_err(struct spi_controller *host,
++			 struct spi_message *message)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++
++	k1_spi_target_abort_transfer(drv_data, message->status ?: -EIO);
++}
++
++static int k1_spi_target_abort(struct spi_controller *host)
++{
++	struct k1_spi_driver_data *drv_data = spi_controller_get_devdata(host);
++
++	k1_spi_target_abort_transfer(drv_data, -EINTR);
++
++	return 0;
++}
++
++static int
++k1_spi_dma_setup(struct k1_spi_driver_data *drv_data, struct device *dev)
++{
++	struct spi_controller *host = drv_data->host;
++	struct dma_chan *chan;
++
++	chan = dma_request_chan(dev, "tx");
++	if (IS_ERR(chan))
++		return PTR_ERR(chan);
++	host->dma_tx = chan;
++
++	chan = dma_request_chan(dev, "rx");
++	if (IS_ERR(chan)) {
++		dma_release_channel(host->dma_tx);
++		host->dma_tx = NULL;
++		return PTR_ERR(chan);
++	}
++	host->dma_rx = chan;
++
++	drv_data->dma_enabled = true;
++
++	return 0;
++}
++
++static void k1_spi_dma_cleanup(struct device *dev, void *res)
++{
++	struct k1_spi_driver_data **ptr = res;
++	struct k1_spi_driver_data *drv_data = *ptr;
++	struct spi_controller *host = drv_data->host;
++
++	if (!drv_data->dma_enabled)
++		return;
++
++	drv_data->dma_enabled = false;
++
++	dma_release_channel(host->dma_rx);
++	host->dma_rx = NULL;
++	dma_release_channel(host->dma_tx);
++	host->dma_tx = NULL;
++}
++
++static int
++devm_k1_spi_dma_setup(struct k1_spi_driver_data *drv_data, struct device *dev)
++{
++	struct k1_spi_driver_data **ptr;
++	int ret;
++
++	if (!IS_ENABLED(CONFIG_MMP_PDMA)) {
++		dev_info(dev, "DMA not available; using PIO\n");
++		return 0;
++	}
++
++	ptr = devres_alloc(k1_spi_dma_cleanup, sizeof(*ptr), GFP_KERNEL);
++	if (!ptr)
++		return -ENOMEM;
++
++	ret = k1_spi_dma_setup(drv_data, dev);
++	if (ret) {
++		devres_free(ptr);
++		return ret;
++	}
++
++	*ptr = drv_data;
++	devres_add(dev, ptr);
++
++	return 0;
++}
++
++static int k1_spi_probe(struct platform_device *pdev)
++{
++	struct k1_spi_driver_data *drv_data;
++	struct device *dev = &pdev->dev;
++	struct reset_control *reset;
++	struct spi_controller *host;
++	struct resource *iores;
++	irq_handler_t irq_handler;
++	bool slave_mode;
++	size_t priv_size;
++	int ret;
++
++	slave_mode = of_property_read_bool(dev_of_node(dev), "spi-slave");
++
++	if (slave_mode && !IS_ENABLED(CONFIG_SPI_SLAVE))
++		return dev_err_probe(dev, -EOPNOTSUPP,
++				     "target mode requires CONFIG_SPI_SLAVE\n");
++
++	priv_size = sizeof(*drv_data);
++	if (slave_mode) {
++		priv_size += sizeof(*drv_data->target);
++		host = devm_spi_alloc_target(dev, priv_size);
++	} else {
++		host = devm_spi_alloc_host(dev, priv_size);
++	}
++	if (!host)
++		return -ENOMEM;
++
++	drv_data = spi_controller_get_devdata(host);
++	drv_data->host = host;
++	if (slave_mode) {
++		drv_data->target = (void *)(drv_data + 1);
++		spin_lock_init(&drv_data->target->lock);
++	}
++
++	platform_set_drvdata(pdev, drv_data);
++
++	if (!slave_mode) {
++		ret = devm_k1_spi_dma_setup(drv_data, dev);
++		if (ret == -EPROBE_DEFER)
++			return ret;
++		if (ret)
++			dev_warn(dev,
++				 "DMA setup failed (%d), falling back to PIO\n",
++				 ret);
++	}
++
++	drv_data->base = devm_platform_get_and_ioremap_resource(pdev, 0,
++								&iores);
++	if (IS_ERR(drv_data->base))
++		return dev_err_probe(dev, PTR_ERR(drv_data->base),
++				     "error mapping memory\n");
++	drv_data->base_addr = iores->start;
++
++	drv_data->clk_bus = devm_clk_get_enabled(dev, "bus");
++	if (IS_ERR(drv_data->clk_bus))
++		return dev_err_probe(dev, PTR_ERR(drv_data->clk_bus),
++				     "error getting/enabling bus clock\n");
++	drv_data->bus_rate = clk_get_rate(drv_data->clk_bus);
++
++	drv_data->clk = devm_clk_get_enabled(dev, "core");
++	if (IS_ERR(drv_data->clk))
++		return dev_err_probe(dev, PTR_ERR(drv_data->clk),
++				     "error getting/enabling core clock\n");
++
++	reset = devm_reset_control_get_exclusive_deasserted(dev, NULL);
++	if (IS_ERR(reset))
++		return dev_err_probe(dev, PTR_ERR(reset),
++				     "error getting/deasserting reset\n");
++
++	k1_spi_register_reset(drv_data, true);
++
++	drv_data->irq = platform_get_irq(pdev, 0);
++	if (drv_data->irq < 0)
++		return dev_err_probe(dev, drv_data->irq, "error getting IRQ\n");
++
++	irq_handler = slave_mode ? k1_spi_target_isr : k1_spi_ssp_isr;
++	ret = devm_request_irq(dev, drv_data->irq, irq_handler,
++			       IRQF_SHARED, dev_name(dev), drv_data);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "error requesting IRQ\n");
++
++	/* Initialize the host structure, then register it */
++	host->dev.of_node = dev_of_node(dev);
++	host->dev.parent = dev;
++	host->num_chipselect = 1;
++	host->bits_per_word_mask = SPI_BPW_RANGE_MASK(4, 32);
++
++	if (slave_mode) {
++		host->mode_bits = SPI_CPOL | SPI_CPHA;
++		host->flags = 0;
++		host->setup = k1_spi_target_setup;
++		host->prepare_message = k1_spi_target_prepare_message;
++		host->unprepare_message = k1_spi_target_unprepare_message;
++		host->transfer_one = k1_spi_target_transfer_one;
++		host->handle_err = k1_spi_target_handle_err;
++		host->target_abort = k1_spi_target_abort;
++	} else {
++		if (drv_data->dma_enabled)
++			host->dma_alignment = K1_SPI_DMA_ALIGNMENT;
++		host->mode_bits = SPI_CPOL | SPI_CPHA | SPI_LOOP;
++		host->min_speed_hz = K1_SPI_MIN_SPEED_HZ;
++		host->max_speed_hz = K1_SPI_MAX_SPEED_HZ;
++		host->flags = SPI_CONTROLLER_MUST_RX | SPI_CONTROLLER_MUST_TX;
++		host->max_dma_len = K1_SPI_MAX_DMA_LEN;
++
++		host->setup = k1_spi_setup;
++		host->cleanup = k1_spi_cleanup;
++		host->can_dma = k1_spi_can_dma;
++		host->prepare_message = k1_spi_prepare_message;
++		host->set_cs = k1_spi_set_cs;
++		host->transfer_one = k1_spi_transfer_one;
++		host->handle_err = k1_spi_handle_err;
++	}
++
++	ret = devm_spi_register_controller(dev, host);
++	if (ret)
++		dev_err(dev, "error registering controller\n");
++
++	return ret;
++}
++
++static void k1_spi_target_set_stopping(struct k1_spi_driver_data *drv_data,
++				       bool stopping)
++{
++	struct k1_spi_target_state *target = drv_data->target;
++	unsigned long flags;
++
++	spin_lock_irqsave(&target->lock, flags);
++	target->stopping = stopping;
++	spin_unlock_irqrestore(&target->lock, flags);
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int k1_spi_suspend(struct device *dev)
++{
++	struct k1_spi_driver_data *drv_data = dev_get_drvdata(dev);
++	int ret;
++
++	if (drv_data->target) {
++		k1_spi_target_set_stopping(drv_data, true);
++		k1_spi_target_abort_transfer(drv_data, -ESHUTDOWN);
++	}
++
++	ret = spi_controller_suspend(drv_data->host);
++	if (ret) {
++		if (drv_data->target)
++			k1_spi_target_set_stopping(drv_data, false);
++		dev_err(dev, "spi_controller_suspend failed\n");
++		return ret;
++	}
++
++	drv_data->top_ctrl = readl(drv_data->base + SSP_TOP_CTRL);
++
++	k1_spi_register_reset(drv_data, false);
++	clk_disable_unprepare(drv_data->clk);
++	clk_disable_unprepare(drv_data->clk_bus);
++
++	dev_dbg(dev, "successfully suspended\n");
++
++	return 0;
++}
++
++static int k1_spi_resume(struct device *dev)
++{
++	struct k1_spi_driver_data *drv_data = dev_get_drvdata(dev);
++	int ret;
++
++	clk_prepare_enable(drv_data->clk_bus);
++	clk_prepare_enable(drv_data->clk);
++
++	k1_spi_register_reset(drv_data, true);
++	writel(drv_data->top_ctrl, drv_data->base + SSP_TOP_CTRL);
++
++	if (drv_data->target)
++		k1_spi_target_set_stopping(drv_data, false);
++
++	ret = spi_controller_resume(drv_data->host);
++	if (ret) {
++		if (drv_data->target)
++			k1_spi_target_set_stopping(drv_data, true);
++		dev_err(dev, "failed to resume SPI controller\n");
++	}
++
++	dev_dbg(dev, "successfully resumed\n");
++
++	return ret;
++}
++
++static const struct dev_pm_ops k1_spi_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(k1_spi_suspend, k1_spi_resume)
++};
++#endif
++
++static void k1_spi_remove(struct platform_device *pdev)
++{
++	struct k1_spi_driver_data *drv_data = platform_get_drvdata(pdev);
++
++	if (drv_data->target) {
++		k1_spi_target_set_stopping(drv_data, true);
++		k1_spi_target_abort_transfer(drv_data, -ESHUTDOWN);
++	}
++}
++
++static const struct of_device_id k1_spi_dt_ids[] = {
++	{ .compatible = "spacemit,k1-spi", },
++	{ .compatible = "spacemit,k3-spi", },
++	{}
++};
++MODULE_DEVICE_TABLE(of, k1_spi_dt_ids);
++
++static struct platform_driver k1_spi_driver = {
++	.probe = k1_spi_probe,
++	.remove = k1_spi_remove,
++	.driver = {
++		.name		= "k1-spi",
++		.of_match_table	= k1_spi_dt_ids,
++#ifdef CONFIG_PM_SLEEP
++		.pm		= &k1_spi_pm_ops,
++#endif
++	},
++};
++module_platform_driver(k1_spi_driver);
++
++MODULE_DESCRIPTION("SpacemiT K1 SPI controller driver");
++MODULE_LICENSE("GPL");

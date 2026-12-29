@@ -1,0 +1,57 @@
+riscv: configs: enable PCIe on K1
+
+---
+ arch/riscv/configs/k1-pro_fpga_1x4_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_2x2_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_defconfig     | 1 +
+ arch/riscv/configs/k1-pro_verify_defconfig   | 1 +
+ 4 files changed, 4 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+index d89abbe12eb4bd3f396b31b92caddbe741afd5e1..d59e4d7e2287a0bcb35f6e0a5dac0922bc7beb1c 100644
+--- a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+@@ -60,6 +60,7 @@ CONFIG_RFKILL=y
+ CONFIG_FAILOVER=y
+ # CONFIG_ETHTOOL_NETLINK is not set
+ CONFIG_PCI=y
++CONFIG_PCIE_SPACEMIT=y
+ CONFIG_DEVTMPFS=y
+ CONFIG_DEVTMPFS_MOUNT=y
+ CONFIG_ARM_SCMI_PROTOCOL=m
+diff --git a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+index d89abbe12eb4bd3f396b31b92caddbe741afd5e1..d59e4d7e2287a0bcb35f6e0a5dac0922bc7beb1c 100644
+--- a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+@@ -60,6 +60,7 @@ CONFIG_RFKILL=y
+ CONFIG_FAILOVER=y
+ # CONFIG_ETHTOOL_NETLINK is not set
+ CONFIG_PCI=y
++CONFIG_PCIE_SPACEMIT=y
+ CONFIG_DEVTMPFS=y
+ CONFIG_DEVTMPFS_MOUNT=y
+ CONFIG_ARM_SCMI_PROTOCOL=m
+diff --git a/arch/riscv/configs/k1-pro_fpga_defconfig b/arch/riscv/configs/k1-pro_fpga_defconfig
+index e390b9592b11876158207f3b018cd9440408bf4a..8ed54c7e7e93720bc6044cf255fba554b1c40373 100644
+--- a/arch/riscv/configs/k1-pro_fpga_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_defconfig
+@@ -57,6 +57,7 @@ CONFIG_RFKILL=y
+ CONFIG_FAILOVER=y
+ # CONFIG_ETHTOOL_NETLINK is not set
+ CONFIG_PCI=y
++CONFIG_PCIE_SPACEMIT=y
+ CONFIG_DEVTMPFS=y
+ CONFIG_DEVTMPFS_MOUNT=y
+ CONFIG_ARM_SCMI_PROTOCOL=m
+diff --git a/arch/riscv/configs/k1-pro_verify_defconfig b/arch/riscv/configs/k1-pro_verify_defconfig
+index a588e35b6bbbc4c46d753eb8ea288d3ddb384b13..418f9be8b9c1117dbabcbd7ddf214bafe4c66e87 100644
+--- a/arch/riscv/configs/k1-pro_verify_defconfig
++++ b/arch/riscv/configs/k1-pro_verify_defconfig
+@@ -57,6 +57,7 @@ CONFIG_RFKILL=y
+ CONFIG_FAILOVER=y
+ # CONFIG_ETHTOOL_NETLINK is not set
+ CONFIG_PCI=y
++CONFIG_PCIE_SPACEMIT=y
+ CONFIG_DEVTMPFS=y
+ CONFIG_DEVTMPFS_MOUNT=y
+ CONFIG_ARM_SCMI_PROTOCOL=m

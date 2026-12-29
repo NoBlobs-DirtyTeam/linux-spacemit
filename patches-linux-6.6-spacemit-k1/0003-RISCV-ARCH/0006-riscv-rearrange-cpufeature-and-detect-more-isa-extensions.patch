@@ -1,0 +1,1557 @@
+riscv: rearrange cpufeature and detect more ISA extensions
+
+Backport of the hwcap.h/cpufeature.h split and of the parsing of many extensions.
+It also carries the detection of the K1 AI cores and enables Zicbom in user mode.
+
+---
+ arch/riscv/Kconfig                  | 138 ++++++++++++-
+ arch/riscv/Makefile                 |  12 ++
+ arch/riscv/include/asm/cpufeature.h | 115 ++++++++++-
+ arch/riscv/include/asm/csr.h        |   6 +
+ arch/riscv/include/asm/elf.h        |   2 +-
+ arch/riscv/include/asm/hwcap.h      | 148 +++++---------
+ arch/riscv/include/asm/pgtable.h    |   1 +
+ arch/riscv/include/asm/switch_to.h  |   2 +-
+ arch/riscv/kernel/cpufeature.c      | 595 ++++++++++++++++++++++++++++++++++++++------------------
+ arch/riscv/kernel/smpboot.c         |   6 +-
+ arch/riscv/kvm/aia.c                |   2 +-
+ arch/riscv/kvm/main.c               |   2 +-
+ arch/riscv/kvm/tlb.c                |   2 +-
+ arch/riscv/kvm/vcpu_fp.c            |   2 +-
+ arch/riscv/kvm/vcpu_onereg.c        |   2 +-
+ arch/riscv/kvm/vcpu_vector.c        |   2 +-
+ drivers/perf/riscv_pmu_sbi.c        |   2 +-
+ 17 files changed, 736 insertions(+), 303 deletions(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index f2ef531342a973905e72737b37e565019d98719c..f5ed247299e1c5b386dfdbef3587910409e096e7 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -47,6 +47,9 @@ config RISCV
+ 	select ARCH_SUPPORTS_CFI_CLANG
+ 	select ARCH_SUPPORTS_DEBUG_PAGEALLOC if MMU
+ 	select ARCH_SUPPORTS_HUGETLBFS if MMU
++	# LLD >= 14: https://github.com/llvm/llvm-project/issues/50505
++	select ARCH_SUPPORTS_LTO_CLANG if LLD_VERSION >= 140000
++	select ARCH_SUPPORTS_LTO_CLANG_THIN if LLD_VERSION >= 140000
+ 	select ARCH_SUPPORTS_PAGE_TABLE_CHECK if MMU
+ 	select ARCH_SUPPORTS_PER_VMA_LOCK if MMU
+ 	select ARCH_SUPPORTS_SHADOW_CALL_STACK if HAVE_SHADOW_CALL_STACK
+@@ -65,7 +68,7 @@ config RISCV
+ 	select CLINT_TIMER if !MMU
+ 	select CLONE_BACKWARDS
+ 	select COMMON_CLK
+-	select CPU_PM if CPU_IDLE || HIBERNATION
++	select CPU_PM if CPU_IDLE || HIBERNATION || SUSPEND
+ 	select EDAC_SUPPORT
+ 	select FRAME_POINTER if PERF_EVENTS || (FUNCTION_TRACER && !DYNAMIC_FTRACE)
+ 	select GENERIC_ARCH_TOPOLOGY
+@@ -121,7 +124,7 @@ config RISCV
+ 	select HAVE_EBPF_JIT if MMU
+ 	select HAVE_FUNCTION_ARG_ACCESS_API
+ 	select HAVE_FUNCTION_ERROR_INJECTION
+-	select HAVE_GCC_PLUGINS
++	# select HAVE_GCC_PLUGINS
+ 	select HAVE_GENERIC_VDSO if MMU && 64BIT
+ 	select HAVE_IRQ_TIME_ACCOUNTING
+ 	select HAVE_KPROBES if !XIP_KERNEL
+@@ -163,7 +166,9 @@ config RISCV
+ 	select THREAD_INFO_IN_TASK
+ 	select TRACE_IRQFLAGS_SUPPORT
+ 	select UACCESS_MEMCPY if !MMU
+-	select ZONE_DMA32 if 64BIT
++	select ZONE_DMA32 if 64BIT && !SOC_SPACEMIT_K1PRO
++	select ARCH_SUSPEND_POSSIBLE
++	select ARCH_HIBERNATION_POSSIBLE
+ 
+ config CLANG_SUPPORTS_DYNAMIC_FTRACE
+ 	def_bool CC_IS_CLANG
+@@ -227,6 +232,19 @@ config KASAN_SHADOW_OFFSET
+ 	default 0xdfffffff00000000 if 64BIT
+ 	default 0xffffffff if 32BIT
+ 
++config ARCH_FORCE_MAX_ORDER
++	int "Order of maximal physically contiguous allocations"
++	default "11"
++	help
++	  The kernel page allocator limits the size of maximal physically
++	  contiguous allocations. The limit is called MAX_ORDER and it
++	  defines the maximal power of two of number of pages that can be
++	  allocated as a single contiguous block. This option allows
++	  overriding the default setting when ability to allocate very
++	  large blocks of physically contiguous memory is required.
++
++	  Don't change if unsure.
++
+ config ARCH_FLATMEM_ENABLE
+ 	def_bool !NUMA
+ 
+@@ -529,6 +547,28 @@ config RISCV_ISA_V_DEFAULT_ENABLE
+ 
+ 	  If you don't know what to do here, say Y.
+ 
++config RISCV_ISA_V_UCOPY_THRESHOLD
++	int "Threshold size for vectorized user copies"
++	depends on RISCV_ISA_V
++	default 768
++	help
++	  Prefer using vectorized copy_to_user()/copy_from_user() when the
++	  workload size exceeds this value.
++
++config RISCV_ISA_V_PREEMPTIVE
++	bool "Run kernel-mode Vector with kernel preemption"
++	depends on PREEMPTION
++	depends on RISCV_ISA_V
++	default y
++	help
++	  Usually, in-kernel SIMD routines are run with preemption disabled.
++	  Functions which envoke long running SIMD thus must yield core's
++	  vector unit to prevent blocking other tasks for too long.
++
++	  This config allows kernel to run SIMD without explicitly disable
++	  preemption. Enabling this config will result in higher memory
++	  consumption due to the allocation of per-task's kernel Vector context.
++
+ config RISCV_ISA_ZAWRS
+ 	bool "Zawrs extension support for more efficient busy waiting"
+ 	depends on RISCV_ALTERNATIVE
+@@ -550,6 +590,18 @@ config TOOLCHAIN_HAS_ZBB
+ 	depends on LLD_VERSION >= 150000 || LD_VERSION >= 23900
+ 	depends on AS_HAS_OPTION_ARCH
+ 
++config RISCV_ISA_ZBA
++	bool "Zba extension support for bit manipulation instructions"
++	default y
++	help
++	   Add support for enabling optimisations in the kernel when the Zba
++	   extension is detected at boot.
++
++	   The Zba extension provides instructions to accelerate the generation
++	   of addresses that index into arrays of basic data types.
++
++	   If you don't know what to do here, say Y.
++
+ config RISCV_ISA_ZBB
+ 	bool "Zbb extension support for bit manipulation instructions"
+ 	depends on TOOLCHAIN_HAS_ZBB
+@@ -566,6 +618,31 @@ config RISCV_ISA_ZBB
+ 
+ 	   If you don't know what to do here, say Y.
+ 
++config RISCV_ISA_ZBC
++	bool "Zbc extension support for carry-less multiplication instructions"
++	depends on MMU
++	depends on RISCV_ALTERNATIVE
++	default y
++	help
++	   Adds support to dynamically detect the presence of the Zbc
++	   extension (carry-less multiplication) and enable its usage.
++
++	   The Zbc extension could accelerate CRC (cyclic redundancy check)
++	   calculations.
++
++	   If you don't know what to do here, say Y.
++
++config RISCV_ISA_ZBS
++	bool "Zbs extension support for single-bit instructions"
++	depends on MMU
++	depends on RISCV_ALTERNATIVE
++	default y
++	help
++	   Adds support to dynamically detect the presence of the Zbs
++	   extension (single-bit) and enable its usage.
++
++	   If you don't know what to do here, say Y.
++
+ config RISCV_ISA_ZICBOM
+ 	bool "Zicbom extension support for non-coherent DMA operation"
+ 	depends on MMU
+@@ -596,6 +673,18 @@ config RISCV_ISA_ZICBOZ
+ 
+ 	   If you don't know what to do here, say Y.
+ 
++config RISCV_ISA_ZICOND
++	bool "Zicond extension support for conditional arithmetic and conditional-select/move operations"
++	depends on MMU
++	depends on RISCV_ALTERNATIVE
++	default y
++	help
++	   Adds support to dynamically detect the presence of the Zicond
++	   extension and enable its usage.
++
++	   If you don't know what to do here, say Y.
++
++
+ config TOOLCHAIN_HAS_ZIHINTPAUSE
+ 	bool
+ 	default y
+@@ -658,6 +747,15 @@ config THREAD_SIZE_ORDER
+ 	  Specify the Pages of thread stack size (from 4KB to 64KB), which also
+ 	  affects irq stack size, which is equal to thread stack size.
+ 
++choice
++	prompt "Unaligned Accesses Support"
++	default RISCV_PROBE_UNALIGNED_ACCESS
++	help
++	  This determines the level of support for unaligned accesses. This
++	  information is used by the kernel to perform optimizations. It is also
++	  exposed to user space via the hwprobe syscall. The hardware will be
++	  probed at boot by default.
++
+ config RISCV_PROBE_UNALIGNED_ACCESS
+ 	bool "Probe for hardware unaligned access support"
+ 	select RISCV_MISALIGNED
+@@ -669,6 +767,36 @@ config RISCV_PROBE_UNALIGNED_ACCESS
+ 	  system, the kernel will emulate the unaligned accesses to preserve the
+ 	  UABI.
+ 
++config RISCV_EMULATED_UNALIGNED_ACCESS
++	bool "Emulate unaligned access where system support is missing"
++	select RISCV_MISALIGNED
++	help
++	  If unaligned memory accesses trap into the kernel as they are not
++	  supported by the system, the kernel will emulate the unaligned
++	  accesses to preserve the UABI. When the underlying system does support
++	  unaligned accesses, the unaligned accesses are assumed to be slow.
++
++config RISCV_SLOW_UNALIGNED_ACCESS
++	bool "Assume the system supports slow unaligned memory accesses"
++	depends on NONPORTABLE
++	help
++	  Assume that the system supports slow unaligned memory accesses. The
++	  kernel and userspace programs may not be able to run at all on systems
++	  that do not support unaligned memory accesses.
++
++config RISCV_EFFICIENT_UNALIGNED_ACCESS
++	bool "Assume the system supports fast unaligned memory accesses"
++	depends on NONPORTABLE
++	select HAVE_EFFICIENT_UNALIGNED_ACCESS
++	help
++	  Assume that the system supports fast unaligned memory accesses. When
++	  enabled, this option improves the performance of the kernel on such
++	  systems. However, the kernel and userspace programs will run much more
++	  slowly, or will not be able to run at all, on systems that do not
++	  support efficient unaligned memory accesses.
++
++endchoice
++
+ endmenu # "Platform type"
+ 
+ menu "Kernel features"
+@@ -931,6 +1059,10 @@ config PORTABLE
+ 	select MMU
+ 	select OF
+ 
++config ARCH_SUSPEND_POSSIBLE
++	depends on SOC_SPACEMIT
++	def_bool y
++
+ menu "Power management options"
+ 
+ source "kernel/power/Kconfig"
+diff --git a/arch/riscv/Makefile b/arch/riscv/Makefile
+index a74be78678eb0bcabf3d9571669a125401adb64d..c9704cf3873ad9100c4ba5b9c8c264a8029221d3 100644
+--- a/arch/riscv/Makefile
++++ b/arch/riscv/Makefile
+@@ -51,6 +51,11 @@ ifndef CONFIG_AS_IS_LLVM
+ 	KBUILD_CFLAGS += -Wa,-mno-relax
+ 	KBUILD_AFLAGS += -Wa,-mno-relax
+ endif
++# LLVM has an issue with target-features and LTO: https://github.com/llvm/llvm-project/issues/59350
++# Ensure it is aware of linker relaxation with LTO, otherwise relocations may
++# be incorrect: https://github.com/llvm/llvm-project/issues/65090
++else ifeq ($(CONFIG_LTO_CLANG),y)
++	KBUILD_LDFLAGS += -mllvm -mattr=+c -mllvm -mattr=+relax
+ endif
+ endif
+ 
+@@ -64,6 +69,11 @@ riscv-march-$(CONFIG_ARCH_RV64I)	:= rv64ima
+ riscv-march-$(CONFIG_FPU)		:= $(riscv-march-y)fd
+ riscv-march-$(CONFIG_RISCV_ISA_C)	:= $(riscv-march-y)c
+ riscv-march-$(CONFIG_RISCV_ISA_V)	:= $(riscv-march-y)v
++riscv-march-$(CONFIG_RISCV_ISA_ZBA)	:= $(riscv-march-y)_zba
++riscv-march-$(CONFIG_RISCV_ISA_ZBB)	:= $(riscv-march-y)_zbb
++riscv-march-$(CONFIG_RISCV_ISA_ZBC)	:= $(riscv-march-y)_zbc
++riscv-march-$(CONFIG_RISCV_ISA_ZBS)	:= $(riscv-march-y)_zbs
++riscv-march-$(CONFIG_RISCV_ISA_ZICOND)	:= $(riscv-march-y)_zicond
+ 
+ ifdef CONFIG_TOOLCHAIN_NEEDS_OLD_ISA_SPEC
+ KBUILD_CFLAGS += -Wa,-misa-spec=2.2
+@@ -108,7 +118,9 @@ KBUILD_AFLAGS_MODULE += $(call as-option,-Wa$(comma)-mno-relax)
+ # unaligned accesses.  While unaligned accesses are explicitly allowed in the
+ # RISC-V ISA, they're emulated by machine mode traps on all extant
+ # architectures.  It's faster to have GCC emit only aligned accesses.
++ifneq ($(CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS),y)
+ KBUILD_CFLAGS += $(call cc-option,-mstrict-align)
++endif
+ 
+ ifeq ($(CONFIG_STACKPROTECTOR_PER_TASK),y)
+ prepare: stack_protector_prepare
+diff --git a/arch/riscv/include/asm/cpufeature.h b/arch/riscv/include/asm/cpufeature.h
+index 13b7d35648a9c53d25c724badf65f42345a9ff72..3b85bba4c7011c2f91ce28ec5f2fcffc6cd57a1b 100644
+--- a/arch/riscv/include/asm/cpufeature.h
++++ b/arch/riscv/include/asm/cpufeature.h
+@@ -7,7 +7,10 @@
+ #define _ASM_CPUFEATURE_H
+ 
+ #include <linux/bitmap.h>
++#include <linux/jump_label.h>
+ #include <asm/hwcap.h>
++#include <asm/alternative-macros.h>
++#include <asm/errno.h>
+ 
+ /*
+  * These are probed via a device_initcall(), via either the SBI or directly
+@@ -25,12 +28,118 @@ struct riscv_isainfo {
+ 
+ DECLARE_PER_CPU(struct riscv_cpuinfo, riscv_cpuinfo);
+ 
+-DECLARE_PER_CPU(long, misaligned_access_speed);
+-
+ /* Per-cpu ISA extensions. */
+ extern struct riscv_isainfo hart_isa[NR_CPUS];
+ 
+-void check_unaligned_access(int cpu);
+ void riscv_user_isa_enable(void);
+ 
++#if defined(CONFIG_RISCV_MISALIGNED)
++bool check_unaligned_access_emulated_all_cpus(void);
++void unaligned_emulation_finish(void);
++bool unaligned_ctl_available(void);
++DECLARE_PER_CPU(long, misaligned_access_speed);
++#else
++static inline bool unaligned_ctl_available(void)
++{
++	return false;
++}
++#endif
++#if defined(CONFIG_RISCV_PROBE_UNALIGNED_ACCESS)
++DECLARE_STATIC_KEY_FALSE(fast_unaligned_access_speed_key);
++static __always_inline bool has_fast_unaligned_accesses(void)
++{
++	return static_branch_likely(&fast_unaligned_access_speed_key);
++}
++#else
++static __always_inline bool has_fast_unaligned_accesses(void)
++{
++	if (IS_ENABLED(CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS))
++		return true;
++	else
++		return false;
++}
++#endif
++unsigned long riscv_get_elf_hwcap(void);
++
++struct riscv_isa_ext_data {
++	const unsigned int id;
++	const char *name;
++	const char *property;
++	const unsigned int *subset_ext_ids;
++	const unsigned int subset_ext_size;
++	int (*validate)(const struct riscv_isa_ext_data *data, const unsigned long *isa_bitmap);
++};
++
++extern const struct riscv_isa_ext_data riscv_isa_ext[];
++extern const size_t riscv_isa_ext_count;
++extern bool riscv_isa_fallback;
++
++unsigned long riscv_isa_extension_base(const unsigned long *isa_bitmap);
++
++bool __riscv_isa_extension_available(const unsigned long *isa_bitmap, unsigned int bit);
++#define riscv_isa_extension_available(isa_bitmap, ext)	\
++	__riscv_isa_extension_available(isa_bitmap, RISCV_ISA_EXT_##ext)
++
++static __always_inline bool
++riscv_has_extension_likely(const unsigned long ext)
++{
++	compiletime_assert(ext < RISCV_ISA_EXT_MAX,
++			   "ext must be < RISCV_ISA_EXT_MAX");
++
++	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE)) {
++		asm goto(
++		ALTERNATIVE("j	%l[l_no]", "nop", 0, %[ext], 1)
++		:
++		: [ext] "i" (ext)
++		:
++		: l_no);
++	} else {
++		if (!__riscv_isa_extension_available(NULL, ext))
++			goto l_no;
++	}
++
++	return true;
++l_no:
++	return false;
++}
++
++static __always_inline bool
++riscv_has_extension_unlikely(const unsigned long ext)
++{
++	compiletime_assert(ext < RISCV_ISA_EXT_MAX,
++			   "ext must be < RISCV_ISA_EXT_MAX");
++
++	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE)) {
++		asm goto(
++		ALTERNATIVE("nop", "j	%l[l_yes]", 0, %[ext], 1)
++		:
++		: [ext] "i" (ext)
++		:
++		: l_yes);
++	} else {
++		if (__riscv_isa_extension_available(NULL, ext))
++			goto l_yes;
++	}
++
++	return false;
++l_yes:
++	return true;
++}
++
++static __always_inline bool riscv_cpu_has_extension_likely(int cpu, const unsigned long ext)
++{
++	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE) && riscv_has_extension_likely(ext))
++		return true;
++
++	return __riscv_isa_extension_available(hart_isa[cpu].isa, ext);
++}
++
++static __always_inline bool riscv_cpu_has_extension_unlikely(int cpu, const unsigned long ext)
++{
++	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE) && riscv_has_extension_unlikely(ext))
++		return true;
++
++	return __riscv_isa_extension_available(hart_isa[cpu].isa, ext);
++}
++
+ #endif
+diff --git a/arch/riscv/include/asm/csr.h b/arch/riscv/include/asm/csr.h
+index 4b61a033fd33df2d208f8f3b68aa1e4c93d9b22d..5680b373b3af44da2e01573039655b24fb019651 100644
+--- a/arch/riscv/include/asm/csr.h
++++ b/arch/riscv/include/asm/csr.h
+@@ -394,6 +394,12 @@
+ #define CSR_VTYPE		0xc21
+ #define CSR_VLENB		0xc22
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++/* TCM enable register */
++#define CSR_TCMCFG		0x5db
++#define TCM_EN			_AC(0x00000001, UL) /* TCM Access Enable */
++#endif
++
+ #ifdef CONFIG_RISCV_M_MODE
+ # define CSR_STATUS	CSR_MSTATUS
+ # define CSR_IE		CSR_MIE
+diff --git a/arch/riscv/include/asm/elf.h b/arch/riscv/include/asm/elf.h
+index b3b2dfbdf945efa2adfbc1f022979986ace2b983..06c236bfab53b323491ce6ae3bbdbbbcd6206318 100644
+--- a/arch/riscv/include/asm/elf.h
++++ b/arch/riscv/include/asm/elf.h
+@@ -14,7 +14,7 @@
+ #include <asm/auxvec.h>
+ #include <asm/byteorder.h>
+ #include <asm/cacheinfo.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ 
+ /*
+  * These are used to set parameters in the core dumps.
+diff --git a/arch/riscv/include/asm/hwcap.h b/arch/riscv/include/asm/hwcap.h
+index e215d3399a179115f01119d1c793af56997c0ec5..b18b202ca141a0907b988580d4dd49fa39fdbe8b 100644
+--- a/arch/riscv/include/asm/hwcap.h
++++ b/arch/riscv/include/asm/hwcap.h
+@@ -8,25 +8,16 @@
+ #ifndef _ASM_RISCV_HWCAP_H
+ #define _ASM_RISCV_HWCAP_H
+ 
+-#include <asm/alternative-macros.h>
+-#include <asm/errno.h>
+-#include <linux/bits.h>
+ #include <uapi/asm/hwcap.h>
+ 
+ #define RISCV_ISA_EXT_a		('a' - 'a')
+-#define RISCV_ISA_EXT_b		('b' - 'a')
+ #define RISCV_ISA_EXT_c		('c' - 'a')
+ #define RISCV_ISA_EXT_d		('d' - 'a')
+ #define RISCV_ISA_EXT_f		('f' - 'a')
+ #define RISCV_ISA_EXT_h		('h' - 'a')
+ #define RISCV_ISA_EXT_i		('i' - 'a')
+-#define RISCV_ISA_EXT_j		('j' - 'a')
+-#define RISCV_ISA_EXT_k		('k' - 'a')
+ #define RISCV_ISA_EXT_m		('m' - 'a')
+-#define RISCV_ISA_EXT_p		('p' - 'a')
+ #define RISCV_ISA_EXT_q		('q' - 'a')
+-#define RISCV_ISA_EXT_s		('s' - 'a')
+-#define RISCV_ISA_EXT_u		('u' - 'a')
+ #define RISCV_ISA_EXT_v		('v' - 'a')
+ 
+ /*
+@@ -58,8 +49,55 @@
+ #define RISCV_ISA_EXT_ZICSR		40
+ #define RISCV_ISA_EXT_ZIFENCEI		41
+ #define RISCV_ISA_EXT_ZIHPM		42
+-
+-#define RISCV_ISA_EXT_MAX		64
++#define RISCV_ISA_EXT_SMSTATEEN		43
++#define RISCV_ISA_EXT_ZICOND		44
++#define RISCV_ISA_EXT_ZBC		45
++#define RISCV_ISA_EXT_ZBKB		46
++#define RISCV_ISA_EXT_ZBKC		47
++#define RISCV_ISA_EXT_ZBKX		48
++#define RISCV_ISA_EXT_ZKND		49
++#define RISCV_ISA_EXT_ZKNE		50
++#define RISCV_ISA_EXT_ZKNH		51
++#define RISCV_ISA_EXT_ZKR		52
++#define RISCV_ISA_EXT_ZKSED		53
++#define RISCV_ISA_EXT_ZKSH		54
++#define RISCV_ISA_EXT_ZKT		55
++#define RISCV_ISA_EXT_ZVBB		56
++#define RISCV_ISA_EXT_ZVBC		57
++#define RISCV_ISA_EXT_ZVKB		58
++#define RISCV_ISA_EXT_ZVKG		59
++#define RISCV_ISA_EXT_ZVKNED		60
++#define RISCV_ISA_EXT_ZVKNHA		61
++#define RISCV_ISA_EXT_ZVKNHB		62
++#define RISCV_ISA_EXT_ZVKSED		63
++#define RISCV_ISA_EXT_ZVKSH		64
++#define RISCV_ISA_EXT_ZVKT		65
++#define RISCV_ISA_EXT_ZFH		66
++#define RISCV_ISA_EXT_ZFHMIN		67
++#define RISCV_ISA_EXT_ZIHINTNTL		68
++#define RISCV_ISA_EXT_ZVFH		69
++#define RISCV_ISA_EXT_ZVFHMIN		70
++#define RISCV_ISA_EXT_ZFA		71
++#define RISCV_ISA_EXT_ZTSO		72
++#define RISCV_ISA_EXT_ZACAS		73
++#define RISCV_ISA_EXT_XANDESPMU		74
++#define RISCV_ISA_EXT_ZVE32X		75
++#define RISCV_ISA_EXT_ZVE32F		76
++#define RISCV_ISA_EXT_ZVE64X		77
++#define RISCV_ISA_EXT_ZVE64F		78
++#define RISCV_ISA_EXT_ZVE64D		79
++#define RISCV_ISA_EXT_ZIMOP		80
++#define RISCV_ISA_EXT_ZCA		81
++#define RISCV_ISA_EXT_ZCB		82
++#define RISCV_ISA_EXT_ZCD		83
++#define RISCV_ISA_EXT_ZCF		84
++#define RISCV_ISA_EXT_ZCMOP		85
++#define RISCV_ISA_EXT_ZAWRS		86
++
++#define RISCV_ISA_EXT_XLINUXENVCFG	127
++
++#define RISCV_ISA_EXT_MAX		128
++#define RISCV_ISA_EXT_INVALID		U32_MAX
+ 
+ #ifdef CONFIG_RISCV_M_MODE
+ #define RISCV_ISA_EXT_SxAIA		RISCV_ISA_EXT_SMAIA
+@@ -67,92 +105,4 @@
+ #define RISCV_ISA_EXT_SxAIA		RISCV_ISA_EXT_SSAIA
+ #endif
+ 
+-#ifndef __ASSEMBLY__
+-
+-#include <linux/jump_label.h>
+-#include <asm/cpufeature.h>
+-
+-unsigned long riscv_get_elf_hwcap(void);
+-
+-struct riscv_isa_ext_data {
+-	const unsigned int id;
+-	const char *name;
+-	const char *property;
+-};
+-
+-extern const struct riscv_isa_ext_data riscv_isa_ext[];
+-extern const size_t riscv_isa_ext_count;
+-extern bool riscv_isa_fallback;
+-
+-unsigned long riscv_isa_extension_base(const unsigned long *isa_bitmap);
+-
+-#define riscv_isa_extension_mask(ext) BIT_MASK(RISCV_ISA_EXT_##ext)
+-
+-bool __riscv_isa_extension_available(const unsigned long *isa_bitmap, int bit);
+-#define riscv_isa_extension_available(isa_bitmap, ext)	\
+-	__riscv_isa_extension_available(isa_bitmap, RISCV_ISA_EXT_##ext)
+-
+-static __always_inline bool
+-riscv_has_extension_likely(const unsigned long ext)
+-{
+-	compiletime_assert(ext < RISCV_ISA_EXT_MAX,
+-			   "ext must be < RISCV_ISA_EXT_MAX");
+-
+-	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE)) {
+-		asm goto(
+-		ALTERNATIVE("j	%l[l_no]", "nop", 0, %[ext], 1)
+-		:
+-		: [ext] "i" (ext)
+-		:
+-		: l_no);
+-	} else {
+-		if (!__riscv_isa_extension_available(NULL, ext))
+-			goto l_no;
+-	}
+-
+-	return true;
+-l_no:
+-	return false;
+-}
+-
+-static __always_inline bool
+-riscv_has_extension_unlikely(const unsigned long ext)
+-{
+-	compiletime_assert(ext < RISCV_ISA_EXT_MAX,
+-			   "ext must be < RISCV_ISA_EXT_MAX");
+-
+-	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE)) {
+-		asm goto(
+-		ALTERNATIVE("nop", "j	%l[l_yes]", 0, %[ext], 1)
+-		:
+-		: [ext] "i" (ext)
+-		:
+-		: l_yes);
+-	} else {
+-		if (__riscv_isa_extension_available(NULL, ext))
+-			goto l_yes;
+-	}
+-
+-	return false;
+-l_yes:
+-	return true;
+-}
+-
+-static __always_inline bool riscv_cpu_has_extension_likely(int cpu, const unsigned long ext)
+-{
+-	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE) && riscv_has_extension_likely(ext))
+-		return true;
+-
+-	return __riscv_isa_extension_available(hart_isa[cpu].isa, ext);
+-}
+-
+-static __always_inline bool riscv_cpu_has_extension_unlikely(int cpu, const unsigned long ext)
+-{
+-	if (IS_ENABLED(CONFIG_RISCV_ALTERNATIVE) && riscv_has_extension_unlikely(ext))
+-		return true;
+-
+-	return __riscv_isa_extension_available(hart_isa[cpu].isa, ext);
+-}
+-#endif
+-
+ #endif /* _ASM_RISCV_HWCAP_H */
+diff --git a/arch/riscv/include/asm/pgtable.h b/arch/riscv/include/asm/pgtable.h
+index 6bad65d1645c6c52d67206495a9312cec53c6442..fdc4d57023a395d5e36d0b78e9f09b76235578c3 100644
+--- a/arch/riscv/include/asm/pgtable.h
++++ b/arch/riscv/include/asm/pgtable.h
+@@ -292,6 +292,7 @@ static inline pte_t pud_pte(pud_t pud)
+ }
+ 
+ #ifdef CONFIG_RISCV_ISA_SVNAPOT
++#include <asm/cpufeature.h>
+ 
+ static __always_inline bool has_svnapot(void)
+ {
+diff --git a/arch/riscv/include/asm/switch_to.h b/arch/riscv/include/asm/switch_to.h
+index a727be723c5610f9ce2bc42de6f4dd2987c7536c..f90d8e42f3c7911908ec1f5f19929ab5ba67ff3a 100644
+--- a/arch/riscv/include/asm/switch_to.h
++++ b/arch/riscv/include/asm/switch_to.h
+@@ -9,7 +9,7 @@
+ #include <linux/jump_label.h>
+ #include <linux/sched/task_stack.h>
+ #include <asm/vector.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ #include <asm/processor.h>
+ #include <asm/ptrace.h>
+ #include <asm/csr.h>
+diff --git a/arch/riscv/kernel/cpufeature.c b/arch/riscv/kernel/cpufeature.c
+index 5615b358df020396aa6c03b86cd2ea94b959679c..5c4c0e7e4f145007404f96c0ef715356da75be21 100644
+--- a/arch/riscv/kernel/cpufeature.c
++++ b/arch/riscv/kernel/cpufeature.c
+@@ -8,6 +8,8 @@
+ 
+ #include <linux/acpi.h>
+ #include <linux/bitmap.h>
++#include <linux/cpu.h>
++#include <linux/cpuhotplug.h>
+ #include <linux/ctype.h>
+ #include <linux/log2.h>
+ #include <linux/memory.h>
+@@ -18,20 +20,13 @@
+ #include <asm/cacheflush.h>
+ #include <asm/cpufeature.h>
+ #include <asm/hwcap.h>
+-#include <asm/hwprobe.h>
+ #include <asm/patch.h>
+ #include <asm/processor.h>
+ #include <asm/sbi.h>
+ #include <asm/vector.h>
+ 
+-#include "copy-unaligned.h"
+-
+ #define NUM_ALPHA_EXTS ('z' - 'a' + 1)
+ 
+-#define MISALIGNED_ACCESS_JIFFIES_LG2 1
+-#define MISALIGNED_BUFFER_SIZE 0x4000
+-#define MISALIGNED_COPY_SIZE ((MISALIGNED_BUFFER_SIZE / 2) - 0x80)
+-
+ unsigned long elf_hwcap __read_mostly;
+ 
+ /* Host ISA bitmap */
+@@ -40,9 +35,6 @@ static DECLARE_BITMAP(riscv_isa, RISCV_ISA_EXT_MAX) __read_mostly;
+ /* Per-cpu ISA extensions. */
+ struct riscv_isainfo hart_isa[NR_CPUS];
+ 
+-/* Performance information */
+-DEFINE_PER_CPU(long, misaligned_access_speed);
+-
+ /**
+  * riscv_isa_extension_base() - Get base extension word
+  *
+@@ -69,7 +61,7 @@ EXPORT_SYMBOL_GPL(riscv_isa_extension_base);
+  *
+  * NOTE: If isa_bitmap is NULL then Host ISA bitmap will be used.
+  */
+-bool __riscv_isa_extension_available(const unsigned long *isa_bitmap, int bit)
++bool __riscv_isa_extension_available(const unsigned long *isa_bitmap, unsigned int bit)
+ {
+ 	const unsigned long *bmap = (isa_bitmap) ? isa_bitmap : riscv_isa;
+ 
+@@ -80,38 +72,244 @@ bool __riscv_isa_extension_available(const unsigned long *isa_bitmap, int bit)
+ }
+ EXPORT_SYMBOL_GPL(__riscv_isa_extension_available);
+ 
+-static bool riscv_isa_extension_check(int id)
++struct cpumask	ai_cpu_mask;
++void ai_core_mask_get(void)
+ {
+-	switch (id) {
+-	case RISCV_ISA_EXT_ZICBOM:
+-		if (!riscv_cbom_block_size) {
+-			pr_err("Zicbom detected in ISA string, disabling as no cbom-block-size found\n");
+-			return false;
+-		} else if (!is_power_of_2(riscv_cbom_block_size)) {
+-			pr_err("Zicbom disabled as cbom-block-size present, but is not a power-of-2\n");
+-			return false;
++	struct device_node *node;
++	const char *cpu_ai;
++	unsigned long hartid;
++	int rc;
++
++	cpumask_clear(&ai_cpu_mask);
++
++	for_each_of_cpu_node(node) {
++		rc = riscv_of_processor_hartid(node, &hartid);
++		if (rc < 0)
++			continue;
++
++		if (of_property_read_string(node, "cpu-ai", &cpu_ai)) {
++			continue;
+ 		}
+-		return true;
+-	case RISCV_ISA_EXT_ZICBOZ:
+-		if (!riscv_cboz_block_size) {
+-			pr_err("Zicboz detected in ISA string, but no cboz-block-size found\n");
+-			return false;
+-		} else if (!is_power_of_2(riscv_cboz_block_size)) {
+-			pr_err("cboz-block-size present, but is not a power-of-2\n");
+-			return false;
++
++		if(!strcmp(cpu_ai, "true")) {
++			cpumask_set_cpu(hartid, &ai_cpu_mask);
+ 		}
+-		return true;
+ 	}
+ 
+-	return true;
+ }
+ 
+-#define __RISCV_ISA_EXT_DATA(_name, _id) {	\
+-	.name = #_name,				\
+-	.property = #_name,			\
+-	.id = _id,				\
++static int riscv_ext_zicbom_validate(const struct riscv_isa_ext_data *data,
++				     const unsigned long *isa_bitmap)
++{
++	if (!riscv_cbom_block_size) {
++		pr_err("Zicbom detected in ISA string, disabling as no cbom-block-size found\n");
++		return -EINVAL;
++	}
++	if (!is_power_of_2(riscv_cbom_block_size)) {
++		pr_err("Zicbom disabled as cbom-block-size present, but is not a power-of-2\n");
++		return -EINVAL;
++	}
++	return 0;
++}
++
++static int riscv_ext_zicboz_validate(const struct riscv_isa_ext_data *data,
++				     const unsigned long *isa_bitmap)
++{
++	if (!riscv_cboz_block_size) {
++		pr_err("Zicboz detected in ISA string, disabling as no cboz-block-size found\n");
++		return -EINVAL;
++	}
++	if (!is_power_of_2(riscv_cboz_block_size)) {
++		pr_err("Zicboz disabled as cboz-block-size present, but is not a power-of-2\n");
++		return -EINVAL;
++	}
++	return 0;
++}
++
++#define _RISCV_ISA_EXT_DATA(_name, _id, _subset_exts, _subset_exts_size, _validate) {	\
++	.name = #_name,									\
++	.property = #_name,								\
++	.id = _id,									\
++	.subset_ext_ids = _subset_exts,							\
++	.subset_ext_size = _subset_exts_size,						\
++	.validate = _validate								\
++}
++
++#define __RISCV_ISA_EXT_DATA(_name, _id) _RISCV_ISA_EXT_DATA(_name, _id, NULL, 0, NULL)
++#define __RISCV_ISA_EXT_DATA_VALIDATE(_name, _id, _validate) \
++			_RISCV_ISA_EXT_DATA(_name, _id, NULL, 0, _validate)
++
++/* Used to declare pure "lasso" extension (Zk for instance) */
++#define __RISCV_ISA_EXT_BUNDLE(_name, _bundled_exts) \
++	_RISCV_ISA_EXT_DATA(_name, RISCV_ISA_EXT_INVALID, _bundled_exts, \
++			    ARRAY_SIZE(_bundled_exts), NULL)
++
++/* Used to declare extensions that are a superset of other extensions (Zvbb for instance) */
++#define __RISCV_ISA_EXT_SUPERSET(_name, _id, _sub_exts) \
++	_RISCV_ISA_EXT_DATA(_name, _id, _sub_exts, ARRAY_SIZE(_sub_exts), NULL)
++#define __RISCV_ISA_EXT_SUPERSET_VALIDATE(_name, _id, _sub_exts, _validate) \
++	_RISCV_ISA_EXT_DATA(_name, _id, _sub_exts, ARRAY_SIZE(_sub_exts), _validate)
++
++static int riscv_ext_zca_depends(const struct riscv_isa_ext_data *data,
++				 const unsigned long *isa_bitmap)
++{
++	if (__riscv_isa_extension_available(isa_bitmap, RISCV_ISA_EXT_ZCA))
++		return 0;
++
++	return -EPROBE_DEFER;
++}
++static int riscv_ext_zcd_validate(const struct riscv_isa_ext_data *data,
++				  const unsigned long *isa_bitmap)
++{
++	if (__riscv_isa_extension_available(isa_bitmap, RISCV_ISA_EXT_ZCA) &&
++	    __riscv_isa_extension_available(isa_bitmap, RISCV_ISA_EXT_d))
++		return 0;
++
++	return -EPROBE_DEFER;
++}
++
++static int riscv_ext_zcf_validate(const struct riscv_isa_ext_data *data,
++				  const unsigned long *isa_bitmap)
++{
++	if (IS_ENABLED(CONFIG_64BIT))
++		return -EINVAL;
++
++	if (__riscv_isa_extension_available(isa_bitmap, RISCV_ISA_EXT_ZCA) &&
++	    __riscv_isa_extension_available(isa_bitmap, RISCV_ISA_EXT_f))
++		return 0;
++
++	return -EPROBE_DEFER;
+ }
+ 
++static const unsigned int riscv_zk_bundled_exts[] = {
++	RISCV_ISA_EXT_ZBKB,
++	RISCV_ISA_EXT_ZBKC,
++	RISCV_ISA_EXT_ZBKX,
++	RISCV_ISA_EXT_ZKND,
++	RISCV_ISA_EXT_ZKNE,
++	RISCV_ISA_EXT_ZKR,
++	RISCV_ISA_EXT_ZKT,
++};
++
++static const unsigned int riscv_zkn_bundled_exts[] = {
++	RISCV_ISA_EXT_ZBKB,
++	RISCV_ISA_EXT_ZBKC,
++	RISCV_ISA_EXT_ZBKX,
++	RISCV_ISA_EXT_ZKND,
++	RISCV_ISA_EXT_ZKNE,
++	RISCV_ISA_EXT_ZKNH,
++};
++
++static const unsigned int riscv_zks_bundled_exts[] = {
++	RISCV_ISA_EXT_ZBKB,
++	RISCV_ISA_EXT_ZBKC,
++	RISCV_ISA_EXT_ZKSED,
++	RISCV_ISA_EXT_ZKSH
++};
++
++#define RISCV_ISA_EXT_ZVKN	\
++	RISCV_ISA_EXT_ZVKNED,	\
++	RISCV_ISA_EXT_ZVKNHB,	\
++	RISCV_ISA_EXT_ZVKB,	\
++	RISCV_ISA_EXT_ZVKT
++
++static const unsigned int riscv_zvkn_bundled_exts[] = {
++	RISCV_ISA_EXT_ZVKN
++};
++
++static const unsigned int riscv_zvknc_bundled_exts[] = {
++	RISCV_ISA_EXT_ZVKN,
++	RISCV_ISA_EXT_ZVBC
++};
++
++static const unsigned int riscv_zvkng_bundled_exts[] = {
++	RISCV_ISA_EXT_ZVKN,
++	RISCV_ISA_EXT_ZVKG
++};
++
++#define RISCV_ISA_EXT_ZVKS	\
++	RISCV_ISA_EXT_ZVKSED,	\
++	RISCV_ISA_EXT_ZVKSH,	\
++	RISCV_ISA_EXT_ZVKB,	\
++	RISCV_ISA_EXT_ZVKT
++
++static const unsigned int riscv_zvks_bundled_exts[] = {
++	RISCV_ISA_EXT_ZVKS
++};
++
++static const unsigned int riscv_zvksc_bundled_exts[] = {
++	RISCV_ISA_EXT_ZVKS,
++	RISCV_ISA_EXT_ZVBC
++};
++
++static const unsigned int riscv_zvksg_bundled_exts[] = {
++	RISCV_ISA_EXT_ZVKS,
++	RISCV_ISA_EXT_ZVKG
++};
++
++static const unsigned int riscv_zvbb_exts[] = {
++	RISCV_ISA_EXT_ZVKB
++};
++
++#define RISCV_ISA_EXT_ZVE64F_IMPLY_LIST	\
++	RISCV_ISA_EXT_ZVE64X,		\
++	RISCV_ISA_EXT_ZVE32F,		\
++	RISCV_ISA_EXT_ZVE32X
++
++#define RISCV_ISA_EXT_ZVE64D_IMPLY_LIST	\
++	RISCV_ISA_EXT_ZVE64F,		\
++	RISCV_ISA_EXT_ZVE64F_IMPLY_LIST
++
++#define RISCV_ISA_EXT_V_IMPLY_LIST	\
++	RISCV_ISA_EXT_ZVE64D,		\
++	RISCV_ISA_EXT_ZVE64D_IMPLY_LIST
++
++static const unsigned int riscv_zve32f_exts[] = {
++	RISCV_ISA_EXT_ZVE32X
++};
++
++static const unsigned int riscv_zve64f_exts[] = {
++	RISCV_ISA_EXT_ZVE64F_IMPLY_LIST
++};
++
++static const unsigned int riscv_zve64d_exts[] = {
++	RISCV_ISA_EXT_ZVE64D_IMPLY_LIST
++};
++
++static const unsigned int riscv_v_exts[] = {
++	RISCV_ISA_EXT_V_IMPLY_LIST
++};
++
++static const unsigned int riscv_zve64x_exts[] = {
++	RISCV_ISA_EXT_ZVE32X,
++	RISCV_ISA_EXT_ZVE64X
++};
++
++/*
++ * While the [ms]envcfg CSRs were not defined until version 1.12 of the RISC-V
++ * privileged ISA, the existence of the CSRs is implied by any extension which
++ * specifies [ms]envcfg bit(s). Hence, we define a custom ISA extension for the
++ * existence of the CSR, and treat it as a subset of those other extensions.
++ */
++static const unsigned int riscv_xlinuxenvcfg_exts[] = {
++	RISCV_ISA_EXT_XLINUXENVCFG
++};
++
++/*
++ * Zc* spec states that:
++ * - C always implies Zca
++ * - C+F implies Zcf (RV32 only)
++ * - C+D implies Zcd
++ *
++ * These extensions will be enabled and then validated depending on the
++ * availability of F/D RV32.
++ */
++static const unsigned int riscv_c_exts[] = {
++	RISCV_ISA_EXT_ZCA,
++	RISCV_ISA_EXT_ZCF,
++	RISCV_ISA_EXT_ZCD,
++};
++
+ /*
+  * The canonical order of ISA extension names in the ISA string is defined in
+  * Chapter 27 of the RISC-V Instruction Set Manual Volume I Unprivileged ISA
+@@ -159,24 +357,74 @@ const struct riscv_isa_ext_data riscv_isa_ext[] = {
+ 	__RISCV_ISA_EXT_DATA(f, RISCV_ISA_EXT_f),
+ 	__RISCV_ISA_EXT_DATA(d, RISCV_ISA_EXT_d),
+ 	__RISCV_ISA_EXT_DATA(q, RISCV_ISA_EXT_q),
+-	__RISCV_ISA_EXT_DATA(c, RISCV_ISA_EXT_c),
+-	__RISCV_ISA_EXT_DATA(b, RISCV_ISA_EXT_b),
+-	__RISCV_ISA_EXT_DATA(k, RISCV_ISA_EXT_k),
+-	__RISCV_ISA_EXT_DATA(j, RISCV_ISA_EXT_j),
+-	__RISCV_ISA_EXT_DATA(p, RISCV_ISA_EXT_p),
+-	__RISCV_ISA_EXT_DATA(v, RISCV_ISA_EXT_v),
++	__RISCV_ISA_EXT_SUPERSET(c, RISCV_ISA_EXT_c, riscv_c_exts),
++	__RISCV_ISA_EXT_SUPERSET(v, RISCV_ISA_EXT_v, riscv_v_exts),
+ 	__RISCV_ISA_EXT_DATA(h, RISCV_ISA_EXT_h),
+-	__RISCV_ISA_EXT_DATA(zicbom, RISCV_ISA_EXT_ZICBOM),
+-	__RISCV_ISA_EXT_DATA(zicboz, RISCV_ISA_EXT_ZICBOZ),
++	__RISCV_ISA_EXT_SUPERSET_VALIDATE(zicbom, RISCV_ISA_EXT_ZICBOM, riscv_xlinuxenvcfg_exts,
++					  riscv_ext_zicbom_validate),
++	__RISCV_ISA_EXT_SUPERSET_VALIDATE(zicboz, RISCV_ISA_EXT_ZICBOZ, riscv_xlinuxenvcfg_exts,
++					  riscv_ext_zicboz_validate),
+ 	__RISCV_ISA_EXT_DATA(zicntr, RISCV_ISA_EXT_ZICNTR),
++	__RISCV_ISA_EXT_DATA(zicond, RISCV_ISA_EXT_ZICOND),
+ 	__RISCV_ISA_EXT_DATA(zicsr, RISCV_ISA_EXT_ZICSR),
+ 	__RISCV_ISA_EXT_DATA(zifencei, RISCV_ISA_EXT_ZIFENCEI),
++	__RISCV_ISA_EXT_DATA(zihintntl, RISCV_ISA_EXT_ZIHINTNTL),
+ 	__RISCV_ISA_EXT_DATA(zihintpause, RISCV_ISA_EXT_ZIHINTPAUSE),
+ 	__RISCV_ISA_EXT_DATA(zihpm, RISCV_ISA_EXT_ZIHPM),
++	__RISCV_ISA_EXT_DATA(zimop, RISCV_ISA_EXT_ZIMOP),
++	__RISCV_ISA_EXT_DATA(zacas, RISCV_ISA_EXT_ZACAS),
++	__RISCV_ISA_EXT_DATA(zawrs, RISCV_ISA_EXT_ZAWRS),
++	__RISCV_ISA_EXT_DATA(zfa, RISCV_ISA_EXT_ZFA),
++	__RISCV_ISA_EXT_DATA(zfh, RISCV_ISA_EXT_ZFH),
++	__RISCV_ISA_EXT_DATA(zfhmin, RISCV_ISA_EXT_ZFHMIN),
++	__RISCV_ISA_EXT_DATA(zca, RISCV_ISA_EXT_ZCA),
++	__RISCV_ISA_EXT_DATA_VALIDATE(zcb, RISCV_ISA_EXT_ZCB, riscv_ext_zca_depends),
++	__RISCV_ISA_EXT_DATA_VALIDATE(zcd, RISCV_ISA_EXT_ZCD, riscv_ext_zcd_validate),
++	__RISCV_ISA_EXT_DATA_VALIDATE(zcf, RISCV_ISA_EXT_ZCF, riscv_ext_zcf_validate),
++	__RISCV_ISA_EXT_DATA_VALIDATE(zcmop, RISCV_ISA_EXT_ZCMOP, riscv_ext_zca_depends),
+ 	__RISCV_ISA_EXT_DATA(zba, RISCV_ISA_EXT_ZBA),
+ 	__RISCV_ISA_EXT_DATA(zbb, RISCV_ISA_EXT_ZBB),
++	__RISCV_ISA_EXT_DATA(zbc, RISCV_ISA_EXT_ZBC),
++	__RISCV_ISA_EXT_DATA(zbkb, RISCV_ISA_EXT_ZBKB),
++	__RISCV_ISA_EXT_DATA(zbkc, RISCV_ISA_EXT_ZBKC),
++	__RISCV_ISA_EXT_DATA(zbkx, RISCV_ISA_EXT_ZBKX),
+ 	__RISCV_ISA_EXT_DATA(zbs, RISCV_ISA_EXT_ZBS),
++	__RISCV_ISA_EXT_BUNDLE(zk, riscv_zk_bundled_exts),
++	__RISCV_ISA_EXT_BUNDLE(zkn, riscv_zkn_bundled_exts),
++	__RISCV_ISA_EXT_DATA(zknd, RISCV_ISA_EXT_ZKND),
++	__RISCV_ISA_EXT_DATA(zkne, RISCV_ISA_EXT_ZKNE),
++	__RISCV_ISA_EXT_DATA(zknh, RISCV_ISA_EXT_ZKNH),
++	__RISCV_ISA_EXT_DATA(zkr, RISCV_ISA_EXT_ZKR),
++	__RISCV_ISA_EXT_BUNDLE(zks, riscv_zks_bundled_exts),
++	__RISCV_ISA_EXT_DATA(zkt, RISCV_ISA_EXT_ZKT),
++	__RISCV_ISA_EXT_DATA(zksed, RISCV_ISA_EXT_ZKSED),
++	__RISCV_ISA_EXT_DATA(zksh, RISCV_ISA_EXT_ZKSH),
++	__RISCV_ISA_EXT_DATA(ztso, RISCV_ISA_EXT_ZTSO),
++	__RISCV_ISA_EXT_SUPERSET(zvbb, RISCV_ISA_EXT_ZVBB, riscv_zvbb_exts),
++	__RISCV_ISA_EXT_DATA(zvbc, RISCV_ISA_EXT_ZVBC),
++	__RISCV_ISA_EXT_SUPERSET(zve32f, RISCV_ISA_EXT_ZVE32F, riscv_zve32f_exts),
++	__RISCV_ISA_EXT_DATA(zve32x, RISCV_ISA_EXT_ZVE32X),
++	__RISCV_ISA_EXT_SUPERSET(zve64d, RISCV_ISA_EXT_ZVE64D, riscv_zve64d_exts),
++	__RISCV_ISA_EXT_SUPERSET(zve64f, RISCV_ISA_EXT_ZVE64F, riscv_zve64f_exts),
++	__RISCV_ISA_EXT_SUPERSET(zve64x, RISCV_ISA_EXT_ZVE64X, riscv_zve64x_exts),
++	__RISCV_ISA_EXT_DATA(zvfh, RISCV_ISA_EXT_ZVFH),
++	__RISCV_ISA_EXT_DATA(zvfhmin, RISCV_ISA_EXT_ZVFHMIN),
++	__RISCV_ISA_EXT_DATA(zvkb, RISCV_ISA_EXT_ZVKB),
++	__RISCV_ISA_EXT_DATA(zvkg, RISCV_ISA_EXT_ZVKG),
++	__RISCV_ISA_EXT_BUNDLE(zvkn, riscv_zvkn_bundled_exts),
++	__RISCV_ISA_EXT_BUNDLE(zvknc, riscv_zvknc_bundled_exts),
++	__RISCV_ISA_EXT_DATA(zvkned, RISCV_ISA_EXT_ZVKNED),
++	__RISCV_ISA_EXT_BUNDLE(zvkng, riscv_zvkng_bundled_exts),
++	__RISCV_ISA_EXT_DATA(zvknha, RISCV_ISA_EXT_ZVKNHA),
++	__RISCV_ISA_EXT_DATA(zvknhb, RISCV_ISA_EXT_ZVKNHB),
++	__RISCV_ISA_EXT_BUNDLE(zvks, riscv_zvks_bundled_exts),
++	__RISCV_ISA_EXT_BUNDLE(zvksc, riscv_zvksc_bundled_exts),
++	__RISCV_ISA_EXT_DATA(zvksed, RISCV_ISA_EXT_ZVKSED),
++	__RISCV_ISA_EXT_DATA(zvksh, RISCV_ISA_EXT_ZVKSH),
++	__RISCV_ISA_EXT_BUNDLE(zvksg, riscv_zvksg_bundled_exts),
++	__RISCV_ISA_EXT_DATA(zvkt, RISCV_ISA_EXT_ZVKT),
+ 	__RISCV_ISA_EXT_DATA(smaia, RISCV_ISA_EXT_SMAIA),
++	__RISCV_ISA_EXT_DATA(smstateen, RISCV_ISA_EXT_SMSTATEEN),
+ 	__RISCV_ISA_EXT_DATA(ssaia, RISCV_ISA_EXT_SSAIA),
+ 	__RISCV_ISA_EXT_DATA(sscofpmf, RISCV_ISA_EXT_SSCOFPMF),
+ 	__RISCV_ISA_EXT_DATA(sstc, RISCV_ISA_EXT_SSTC),
+@@ -187,8 +435,93 @@ const struct riscv_isa_ext_data riscv_isa_ext[] = {
+ 
+ const size_t riscv_isa_ext_count = ARRAY_SIZE(riscv_isa_ext);
+ 
+-static void __init riscv_parse_isa_string(unsigned long *this_hwcap, struct riscv_isainfo *isainfo,
+-					  unsigned long *isa2hwcap, const char *isa)
++static void riscv_isa_set_ext(const struct riscv_isa_ext_data *ext, unsigned long *bitmap)
++{
++	if (ext->id != RISCV_ISA_EXT_INVALID)
++		set_bit(ext->id, bitmap);
++
++	for (int i = 0; i < ext->subset_ext_size; i++) {
++		if (ext->subset_ext_ids[i] != RISCV_ISA_EXT_INVALID)
++			set_bit(ext->subset_ext_ids[i], bitmap);
++	}
++}
++
++static const struct riscv_isa_ext_data *riscv_get_isa_ext_data(unsigned int ext_id)
++{
++	for (int i = 0; i < riscv_isa_ext_count; i++) {
++		if (riscv_isa_ext[i].id == ext_id)
++			return &riscv_isa_ext[i];
++	}
++
++	return NULL;
++}
++
++/*
++ * "Resolve" a source ISA bitmap into one that matches kernel configuration as
++ * well as correct extension dependencies. Some extensions depends on specific
++ * kernel configuration to be usable (V needs CONFIG_RISCV_ISA_V for instance)
++ * and this function will actually validate all the extensions provided in
++ * source_isa into the resolved_isa based on extensions validate() callbacks.
++ */
++static void __init riscv_resolve_isa(unsigned long *source_isa,
++				     unsigned long *resolved_isa, unsigned long *this_hwcap,
++				     unsigned long *isa2hwcap)
++{
++	bool loop;
++	const struct riscv_isa_ext_data *ext;
++	DECLARE_BITMAP(prev_resolved_isa, RISCV_ISA_EXT_MAX);
++	int max_loop_count = riscv_isa_ext_count, ret;
++	unsigned int bit;
++
++	do {
++		loop = false;
++		if (max_loop_count-- < 0) {
++			pr_err("Failed to reach a stable ISA state\n");
++			return;
++		}
++		bitmap_copy(prev_resolved_isa, resolved_isa, RISCV_ISA_EXT_MAX);
++		for_each_set_bit(bit, source_isa, RISCV_ISA_EXT_MAX) {
++			ext = riscv_get_isa_ext_data(bit);
++			if (!ext)
++				continue;
++
++			if (ext->validate) {
++				ret = ext->validate(ext, resolved_isa);
++				if (ret == -EPROBE_DEFER) {
++					loop = true;
++					continue;
++				} else if (ret) {
++					/* Disable the extension entirely */
++					clear_bit(ext->id, source_isa);
++					continue;
++				}
++			}
++
++			set_bit(ext->id, resolved_isa);
++			/* No need to keep it in source isa now that it is enabled */
++			clear_bit(ext->id, source_isa);
++
++			/* Single letter extensions get set in hwcap */
++			if (ext->id < RISCV_ISA_EXT_BASE)
++				*this_hwcap |= isa2hwcap[ext->id];
++		}
++	} while (loop && memcmp(prev_resolved_isa, resolved_isa, sizeof(prev_resolved_isa)));
++}
++
++static void __init match_isa_ext(const char *name, const char *name_end, unsigned long *bitmap)
++{
++	for (int i = 0; i < riscv_isa_ext_count; i++) {
++		const struct riscv_isa_ext_data *ext = &riscv_isa_ext[i];
++
++		if ((name_end - name == strlen(ext->name)) &&
++		    !strncasecmp(name, ext->name, name_end - name)) {
++			riscv_isa_set_ext(ext, bitmap);
++			break;
++		}
++	}
++}
++
++static void __init riscv_parse_isa_string(const char *isa, unsigned long *bitmap)
+ {
+ 	/*
+ 	 * For all possible cpus, we have already validated in
+@@ -201,15 +534,16 @@ static void __init riscv_parse_isa_string(unsigned long *this_hwcap, struct risc
+ 	while (*isa) {
+ 		const char *ext = isa++;
+ 		const char *ext_end = isa;
+-		bool ext_long = false, ext_err = false;
++		bool ext_err = false;
+ 
+ 		switch (*ext) {
+ 		case 's':
+ 			/*
+-			 * Workaround for invalid single-letter 's' & 'u'(QEMU).
++			 * Workaround for invalid single-letter 's' & 'u' (QEMU).
+ 			 * No need to set the bit in riscv_isa as 's' & 'u' are
+-			 * not valid ISA extensions. It works until multi-letter
+-			 * extension starting with "Su" appears.
++			 * not valid ISA extensions. It works unless the first
++			 * multi-letter extension in the ISA string begins with
++			 * "Su" and is not prefixed with an underscore.
+ 			 */
+ 			if (ext[-1] != '_' && ext[1] == 'u') {
+ 				++isa;
+@@ -240,7 +574,6 @@ static void __init riscv_parse_isa_string(unsigned long *this_hwcap, struct risc
+ 			 * character itself while eliminating the extensions version number.
+ 			 * A simple re-increment solves this problem.
+ 			 */
+-			ext_long = true;
+ 			for (; *isa && *isa != '_'; ++isa)
+ 				if (unlikely(!isalnum(*isa)))
+ 					ext_err = true;
+@@ -318,29 +651,10 @@ static void __init riscv_parse_isa_string(unsigned long *this_hwcap, struct risc
+ 		if (*isa == '_')
+ 			++isa;
+ 
+-#define SET_ISA_EXT_MAP(name, bit)						\
+-		do {								\
+-			if ((ext_end - ext == strlen(name)) &&			\
+-			     !strncasecmp(ext, name, strlen(name)) &&		\
+-			     riscv_isa_extension_check(bit))			\
+-				set_bit(bit, isainfo->isa);			\
+-		} while (false)							\
+-
+ 		if (unlikely(ext_err))
+ 			continue;
+-		if (!ext_long) {
+-			int nr = tolower(*ext) - 'a';
+ 
+-			if (riscv_isa_extension_check(nr)) {
+-				*this_hwcap |= isa2hwcap[nr];
+-				set_bit(nr, isainfo->isa);
+-			}
+-		} else {
+-			for (int i = 0; i < riscv_isa_ext_count; i++)
+-				SET_ISA_EXT_MAP(riscv_isa_ext[i].name,
+-						riscv_isa_ext[i].id);
+-		}
+-#undef SET_ISA_EXT_MAP
++		match_isa_ext(ext, ext_end, bitmap);
+ 	}
+ }
+ 
+@@ -367,6 +681,7 @@ static void __init riscv_fill_hwcap_from_isa_string(unsigned long *isa2hwcap)
+ 	for_each_possible_cpu(cpu) {
+ 		struct riscv_isainfo *isainfo = &hart_isa[cpu];
+ 		unsigned long this_hwcap = 0;
++		DECLARE_BITMAP(source_isa, RISCV_ISA_EXT_MAX) = { 0 };
+ 
+ 		if (acpi_disabled) {
+ 			node = of_cpu_device_node_get(cpu);
+@@ -389,7 +704,7 @@ static void __init riscv_fill_hwcap_from_isa_string(unsigned long *isa2hwcap)
+ 			}
+ 		}
+ 
+-		riscv_parse_isa_string(&this_hwcap, isainfo, isa2hwcap, isa);
++		riscv_parse_isa_string(isa, source_isa);
+ 
+ 		/*
+ 		 * These ones were as they were part of the base ISA when the
+@@ -397,10 +712,10 @@ static void __init riscv_fill_hwcap_from_isa_string(unsigned long *isa2hwcap)
+ 		 * unconditionally where `i` is in riscv,isa on DT systems.
+ 		 */
+ 		if (acpi_disabled) {
+-			set_bit(RISCV_ISA_EXT_ZICSR, isainfo->isa);
+-			set_bit(RISCV_ISA_EXT_ZIFENCEI, isainfo->isa);
+-			set_bit(RISCV_ISA_EXT_ZICNTR, isainfo->isa);
+-			set_bit(RISCV_ISA_EXT_ZIHPM, isainfo->isa);
++			set_bit(RISCV_ISA_EXT_ZICSR, source_isa);
++			set_bit(RISCV_ISA_EXT_ZIFENCEI, source_isa);
++			set_bit(RISCV_ISA_EXT_ZICNTR, source_isa);
++			set_bit(RISCV_ISA_EXT_ZIHPM, source_isa);
+ 		}
+ 
+ 		/*
+@@ -413,9 +728,11 @@ static void __init riscv_fill_hwcap_from_isa_string(unsigned long *isa2hwcap)
+ 		 */
+ 		if (acpi_disabled && boot_vendorid == THEAD_VENDOR_ID && boot_archid == 0x0) {
+ 			this_hwcap &= ~isa2hwcap[RISCV_ISA_EXT_v];
+-			clear_bit(RISCV_ISA_EXT_v, isainfo->isa);
++			clear_bit(RISCV_ISA_EXT_v, source_isa);
+ 		}
+ 
++		riscv_resolve_isa(source_isa, isainfo->isa, &this_hwcap, isa2hwcap);
++
+ 		/*
+ 		 * All "okay" hart should have same isa. Set HWCAP based on
+ 		 * common capabilities of every "okay" hart, in case they don't
+@@ -444,6 +761,7 @@ static int __init riscv_fill_hwcap_from_ext_list(unsigned long *isa2hwcap)
+ 		unsigned long this_hwcap = 0;
+ 		struct device_node *cpu_node;
+ 		struct riscv_isainfo *isainfo = &hart_isa[cpu];
++		DECLARE_BITMAP(source_isa, RISCV_ISA_EXT_MAX) = { 0 };
+ 
+ 		cpu_node = of_cpu_device_node_get(cpu);
+ 		if (!cpu_node) {
+@@ -457,20 +775,17 @@ static int __init riscv_fill_hwcap_from_ext_list(unsigned long *isa2hwcap)
+ 		}
+ 
+ 		for (int i = 0; i < riscv_isa_ext_count; i++) {
+-			if (of_property_match_string(cpu_node, "riscv,isa-extensions",
+-						     riscv_isa_ext[i].property) < 0)
+-				continue;
++			const struct riscv_isa_ext_data *ext = &riscv_isa_ext[i];
+ 
+-			if (!riscv_isa_extension_check(riscv_isa_ext[i].id))
++			if (of_property_match_string(cpu_node, "riscv,isa-extensions",
++						     ext->property) < 0)
+ 				continue;
+ 
+-			/* Only single letter extensions get set in hwcap */
+-			if (strnlen(riscv_isa_ext[i].name, 2) == 1)
+-				this_hwcap |= isa2hwcap[riscv_isa_ext[i].id];
+-
+-			set_bit(riscv_isa_ext[i].id, isainfo->isa);
++			riscv_isa_set_ext(ext, source_isa);
+ 		}
+ 
++		riscv_resolve_isa(source_isa, isainfo->isa, &this_hwcap, isa2hwcap);
++
+ 		of_node_put(cpu_node);
+ 
+ 		/*
+@@ -540,8 +855,14 @@ void __init riscv_fill_hwcap(void)
+ 		elf_hwcap &= ~COMPAT_HWCAP_ISA_F;
+ 	}
+ 
+-	if (elf_hwcap & COMPAT_HWCAP_ISA_V) {
++	if (__riscv_isa_extension_available(NULL, RISCV_ISA_EXT_ZVE32X)) {
++		/*
++		 * This cannot fail when called on the boot hart
++		 */
+ 		riscv_v_setup_vsize();
++	}
++
++	if (elf_hwcap & COMPAT_HWCAP_ISA_V) {
+ 		/*
+ 		 * ISA string in device tree might have 'v' flag, but
+ 		 * CONFIG_RISCV_ISA_V is disabled in kernel.
+@@ -576,111 +897,13 @@ unsigned long riscv_get_elf_hwcap(void)
+ 	return hwcap;
+ }
+ 
+-void check_unaligned_access(int cpu)
+-{
+-	u64 start_cycles, end_cycles;
+-	u64 word_cycles;
+-	u64 byte_cycles;
+-	int ratio;
+-	unsigned long start_jiffies, now;
+-	struct page *page;
+-	void *dst;
+-	void *src;
+-	long speed = RISCV_HWPROBE_MISALIGNED_SLOW;
+-
+-	/* We are already set since the last check */
+-	if (per_cpu(misaligned_access_speed, cpu) != RISCV_HWPROBE_MISALIGNED_UNKNOWN)
+-		return;
+-
+-	page = alloc_pages(GFP_NOWAIT, get_order(MISALIGNED_BUFFER_SIZE));
+-	if (!page) {
+-		pr_warn("Can't alloc pages to measure memcpy performance");
+-		return;
+-	}
+-
+-	/* Make an unaligned destination buffer. */
+-	dst = (void *)((unsigned long)page_address(page) | 0x1);
+-	/* Unalign src as well, but differently (off by 1 + 2 = 3). */
+-	src = dst + (MISALIGNED_BUFFER_SIZE / 2);
+-	src += 2;
+-	word_cycles = -1ULL;
+-	/* Do a warmup. */
+-	__riscv_copy_words_unaligned(dst, src, MISALIGNED_COPY_SIZE);
+-	preempt_disable();
+-	start_jiffies = jiffies;
+-	while ((now = jiffies) == start_jiffies)
+-		cpu_relax();
+-
+-	/*
+-	 * For a fixed amount of time, repeatedly try the function, and take
+-	 * the best time in cycles as the measurement.
+-	 */
+-	while (time_before(jiffies, now + (1 << MISALIGNED_ACCESS_JIFFIES_LG2))) {
+-		start_cycles = get_cycles64();
+-		/* Ensure the CSR read can't reorder WRT to the copy. */
+-		mb();
+-		__riscv_copy_words_unaligned(dst, src, MISALIGNED_COPY_SIZE);
+-		/* Ensure the copy ends before the end time is snapped. */
+-		mb();
+-		end_cycles = get_cycles64();
+-		if ((end_cycles - start_cycles) < word_cycles)
+-			word_cycles = end_cycles - start_cycles;
+-	}
+-
+-	byte_cycles = -1ULL;
+-	__riscv_copy_bytes_unaligned(dst, src, MISALIGNED_COPY_SIZE);
+-	start_jiffies = jiffies;
+-	while ((now = jiffies) == start_jiffies)
+-		cpu_relax();
+-
+-	while (time_before(jiffies, now + (1 << MISALIGNED_ACCESS_JIFFIES_LG2))) {
+-		start_cycles = get_cycles64();
+-		mb();
+-		__riscv_copy_bytes_unaligned(dst, src, MISALIGNED_COPY_SIZE);
+-		mb();
+-		end_cycles = get_cycles64();
+-		if ((end_cycles - start_cycles) < byte_cycles)
+-			byte_cycles = end_cycles - start_cycles;
+-	}
+-
+-	preempt_enable();
+-
+-	/* Don't divide by zero. */
+-	if (!word_cycles || !byte_cycles) {
+-		pr_warn("cpu%d: rdtime lacks granularity needed to measure unaligned access speed\n",
+-			cpu);
+-
+-		goto out;
+-	}
+-
+-	if (word_cycles < byte_cycles)
+-		speed = RISCV_HWPROBE_MISALIGNED_FAST;
+-
+-	ratio = div_u64((byte_cycles * 100), word_cycles);
+-	pr_info("cpu%d: Ratio of byte access time to unaligned word access is %d.%02d, unaligned accesses are %s\n",
+-		cpu,
+-		ratio / 100,
+-		ratio % 100,
+-		(speed == RISCV_HWPROBE_MISALIGNED_FAST) ? "fast" : "slow");
+-
+-	per_cpu(misaligned_access_speed, cpu) = speed;
+-
+-out:
+-	__free_pages(page, get_order(MISALIGNED_BUFFER_SIZE));
+-}
+-
+-static int check_unaligned_access_boot_cpu(void)
+-{
+-	check_unaligned_access(0);
+-	return 0;
+-}
+-
+-arch_initcall(check_unaligned_access_boot_cpu);
+-
+ void riscv_user_isa_enable(void)
+ {
+ 	if (riscv_cpu_has_extension_unlikely(smp_processor_id(), RISCV_ISA_EXT_ZICBOZ))
+ 		csr_set(CSR_ENVCFG, ENVCFG_CBZE);
++
++	if (riscv_isa_extension_available(NULL, ZICBOM))
++		csr_set(CSR_SENVCFG, ENVCFG_CBCFE | (ENVCFG_CBIE_FLUSH << ENVCFG_CBIE_SHIFT));
+ }
+ 
+ #ifdef CONFIG_RISCV_ALTERNATIVE
+diff --git a/arch/riscv/kernel/smpboot.c b/arch/riscv/kernel/smpboot.c
+index d1b0a6fc3adfc740f89af3b85883bf2ea82af4ec..d5d8b40a3546bc2745bf577c5f5c9c0b1c40924f 100644
+--- a/arch/riscv/kernel/smpboot.c
++++ b/arch/riscv/kernel/smpboot.c
+@@ -26,9 +26,9 @@
+ #include <linux/sched/task_stack.h>
+ #include <linux/sched/mm.h>
+ 
++#include <asm/cacheflush.h>
+ #include <asm/cpufeature.h>
+ #include <asm/cpu_ops.h>
+-#include <asm/cpufeature.h>
+ #include <asm/irq.h>
+ #include <asm/mmu_context.h>
+ #include <asm/numa.h>
+@@ -247,8 +247,7 @@ asmlinkage __visible void smp_callin(void)
+ 	riscv_ipi_enable();
+ 
+ 	numa_add_cpu(curr_cpuid);
+-	set_cpu_online(curr_cpuid, 1);
+-	check_unaligned_access(curr_cpuid);
++	set_cpu_online(curr_cpuid, true);
+ 
+ 	if (has_vector()) {
+ 		if (riscv_v_setup_vsize())
+@@ -261,6 +260,7 @@ asmlinkage __visible void smp_callin(void)
+ 	 * Remote TLB flushes are ignored while the CPU is offline, so emit
+ 	 * a local TLB flush right now just in case.
+ 	 */
++	local_flush_icache_all();
+ 	local_flush_tlb_all();
+ 	complete(&cpu_running);
+ 	/*
+diff --git a/arch/riscv/kvm/aia.c b/arch/riscv/kvm/aia.c
+index be133090306455691f090a4250679071cc2917fd..a8051bb76d00cfe6146654df074e177c3bc5e3f5 100644
+--- a/arch/riscv/kvm/aia.c
++++ b/arch/riscv/kvm/aia.c
+@@ -14,7 +14,7 @@
+ #include <linux/kvm_host.h>
+ #include <linux/percpu.h>
+ #include <linux/spinlock.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ #include <asm/kvm_aia_imsic.h>
+ 
+ struct aia_hgei_control {
+diff --git a/arch/riscv/kvm/main.c b/arch/riscv/kvm/main.c
+index 4c03be30387566206383a78b9f84f62011b26fe4..6ef221a37b2d207f5ff09d8581c59f4642d639de 100644
+--- a/arch/riscv/kvm/main.c
++++ b/arch/riscv/kvm/main.c
+@@ -11,7 +11,7 @@
+ #include <linux/module.h>
+ #include <linux/kvm_host.h>
+ #include <asm/csr.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ #include <asm/sbi.h>
+ 
+ long kvm_arch_dev_ioctl(struct file *filp,
+diff --git a/arch/riscv/kvm/tlb.c b/arch/riscv/kvm/tlb.c
+index 44bc324aeeb08d824804fd1138e4ab2b0d5e2d8e..23c0e82b5103cdd950b2da266258260292c0cea5 100644
+--- a/arch/riscv/kvm/tlb.c
++++ b/arch/riscv/kvm/tlb.c
+@@ -12,7 +12,7 @@
+ #include <linux/kvm_host.h>
+ #include <asm/cacheflush.h>
+ #include <asm/csr.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ #include <asm/insn-def.h>
+ 
+ #define has_svinval()	riscv_has_extension_unlikely(RISCV_ISA_EXT_SVINVAL)
+diff --git a/arch/riscv/kvm/vcpu_fp.c b/arch/riscv/kvm/vcpu_fp.c
+index 08ba48a395aa2a232bd00755f02355e6770d0ee7..030904d82b583e1ce3f4e44cdabe4e61e708e616 100644
+--- a/arch/riscv/kvm/vcpu_fp.c
++++ b/arch/riscv/kvm/vcpu_fp.c
+@@ -11,7 +11,7 @@
+ #include <linux/err.h>
+ #include <linux/kvm_host.h>
+ #include <linux/uaccess.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ 
+ #ifdef CONFIG_FPU
+ void kvm_riscv_vcpu_fp_reset(struct kvm_vcpu *vcpu)
+diff --git a/arch/riscv/kvm/vcpu_onereg.c b/arch/riscv/kvm/vcpu_onereg.c
+index 0e5853186365e27b2db8b6b3571018df2cdfd668..3f2a0bc754a4292b465324e571efe45331ca9a16 100644
+--- a/arch/riscv/kvm/vcpu_onereg.c
++++ b/arch/riscv/kvm/vcpu_onereg.c
+@@ -13,7 +13,7 @@
+ #include <linux/uaccess.h>
+ #include <linux/kvm_host.h>
+ #include <asm/cacheflush.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ #include <asm/kvm_vcpu_vector.h>
+ #include <asm/vector.h>
+ 
+diff --git a/arch/riscv/kvm/vcpu_vector.c b/arch/riscv/kvm/vcpu_vector.c
+index 3c99400c024b135ff86d6f59798e72b20ff7f458..c4e2c327527754bac0a99b2ab392b1606555233b 100644
+--- a/arch/riscv/kvm/vcpu_vector.c
++++ b/arch/riscv/kvm/vcpu_vector.c
+@@ -11,7 +11,7 @@
+ #include <linux/err.h>
+ #include <linux/kvm_host.h>
+ #include <linux/uaccess.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ #include <asm/kvm_vcpu_vector.h>
+ #include <asm/vector.h>
+ 
+diff --git a/drivers/perf/riscv_pmu_sbi.c b/drivers/perf/riscv_pmu_sbi.c
+index 6b826e7d9dd443a1ddb149ef6c3760f135629d0b..bf05b5df3573391fa5d59e274aa77769b610122a 100644
+--- a/drivers/perf/riscv_pmu_sbi.c
++++ b/drivers/perf/riscv_pmu_sbi.c
+@@ -22,7 +22,7 @@
+ 
+ #include <asm/errata_list.h>
+ #include <asm/sbi.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ 
+ #define SYSCTL_NO_USER_ACCESS	0
+ #define SYSCTL_USER_ACCESS	1

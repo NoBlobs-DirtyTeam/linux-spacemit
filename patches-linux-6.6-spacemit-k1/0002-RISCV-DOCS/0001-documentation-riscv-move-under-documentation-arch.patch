@@ -1,0 +1,2415 @@
+Documentation: riscv: move under Documentation/arch
+
+Includes the hwprobe documentation updates that go with the riscv arch backports.
+
+---
+ Documentation/arch/index.rst                                    |   2 +-
+ Documentation/arch/riscv/acpi.rst                               |  10 ++
+ Documentation/arch/riscv/boot-image-header.rst                  |  59 ++++++++
+ Documentation/arch/riscv/boot.rst                               | 169 ++++++++++++++++++++++
+ Documentation/arch/riscv/features.rst                           |   3 +
+ Documentation/arch/riscv/hwprobe.rst                            | 210 ++++++++++++++++++++++++++++
+ Documentation/arch/riscv/index.rst                              |  24 ++++
+ Documentation/arch/riscv/patch-acceptance.rst                   |  59 ++++++++
+ Documentation/arch/riscv/uabi.rst                               |  48 +++++++
+ Documentation/arch/riscv/vector.rst                             | 140 +++++++++++++++++++
+ Documentation/arch/riscv/vm-layout.rst                          | 157 +++++++++++++++++++++
+ Documentation/maintainer/maintainer-entry-profile.rst           |   2 +-
+ Documentation/process/index.rst                                 |   2 +-
+ Documentation/riscv/acpi.rst                                    |  10 --
+ Documentation/riscv/boot-image-header.rst                       |  59 --------
+ Documentation/riscv/boot.rst                                    | 169 ----------------------
+ Documentation/riscv/features.rst                                |   3 -
+ Documentation/riscv/hwprobe.rst                                 |  98 -------------
+ Documentation/riscv/index.rst                                   |  24 ----
+ Documentation/riscv/patch-acceptance.rst                        |  59 --------
+ Documentation/riscv/uabi.rst                                    |  48 -------
+ Documentation/riscv/vector.rst                                  | 140 -------------------
+ Documentation/riscv/vm-layout.rst                               | 157 ---------------------
+ Documentation/translations/it_IT/riscv/patch-acceptance.rst     |   2 +-
+ Documentation/translations/zh_CN/arch/index.rst                 |   2 +-
+ .../translations/zh_CN/arch/riscv/boot-image-header.rst         |  69 +++++++++
+ Documentation/translations/zh_CN/arch/riscv/index.rst           |  30 ++++
+ .../translations/zh_CN/arch/riscv/patch-acceptance.rst          |  33 +++++
+ Documentation/translations/zh_CN/arch/riscv/vm-layout.rst       | 104 ++++++++++++++
+ .../translations/zh_CN/maintainer/maintainer-entry-profile.rst  |   2 +-
+ Documentation/translations/zh_CN/riscv/boot-image-header.rst    |  69 ---------
+ Documentation/translations/zh_CN/riscv/index.rst                |  30 ----
+ Documentation/translations/zh_CN/riscv/patch-acceptance.rst     |  33 -----
+ Documentation/translations/zh_CN/riscv/vm-layout.rst            | 104 --------------
+ MAINTAINERS                                                     |   2 +-
+ 35 files changed, 1122 insertions(+), 1010 deletions(-)
+
+diff --git a/Documentation/arch/index.rst b/Documentation/arch/index.rst
+index 84b80255b851663c39cb75630307313e6beec85a..f4794117e56b42d75c86583daba2f6431c92d52a 100644
+--- a/Documentation/arch/index.rst
++++ b/Documentation/arch/index.rst
+@@ -20,7 +20,7 @@ implementation.
+    openrisc/index
+    parisc/index
+    ../powerpc/index
+-   ../riscv/index
++   riscv/index
+    s390/index
+    sh/index
+    sparc/index
+diff --git a/Documentation/arch/riscv/acpi.rst b/Documentation/arch/riscv/acpi.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..9870a282815b2f8840b002c094512c6244e36b65
+--- /dev/null
++++ b/Documentation/arch/riscv/acpi.rst
+@@ -0,0 +1,10 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++==============
++ACPI on RISC-V
++==============
++
++The ISA string parsing rules for ACPI are defined by `Version ASCIIDOC
++Conversion, 12/2022 of the RISC-V specifications, as defined by tag
++"riscv-isa-release-1239329-2023-05-23" (commit 1239329
++) <https://github.com/riscv/riscv-isa-manual/releases/tag/riscv-isa-release-1239329-2023-05-23>`_
+diff --git a/Documentation/arch/riscv/boot-image-header.rst b/Documentation/arch/riscv/boot-image-header.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..df2ffc173e803ee2ba4a7b3b3e5d08b9371d686a
+--- /dev/null
++++ b/Documentation/arch/riscv/boot-image-header.rst
+@@ -0,0 +1,59 @@
++=================================
++Boot image header in RISC-V Linux
++=================================
++
++:Author: Atish Patra <atish.patra@wdc.com>
++:Date:   20 May 2019
++
++This document only describes the boot image header details for RISC-V Linux.
++
++The following 64-byte header is present in decompressed Linux kernel image::
++
++	u32 code0;		  /* Executable code */
++	u32 code1;		  /* Executable code */
++	u64 text_offset;	  /* Image load offset, little endian */
++	u64 image_size;		  /* Effective Image size, little endian */
++	u64 flags;		  /* kernel flags, little endian */
++	u32 version;		  /* Version of this header */
++	u32 res1 = 0;		  /* Reserved */
++	u64 res2 = 0;		  /* Reserved */
++	u64 magic = 0x5643534952; /* Magic number, little endian, "RISCV" */
++	u32 magic2 = 0x05435352;  /* Magic number 2, little endian, "RSC\x05" */
++	u32 res3;		  /* Reserved for PE COFF offset */
++
++This header format is compliant with PE/COFF header and largely inspired from
++ARM64 header. Thus, both ARM64 & RISC-V header can be combined into one common
++header in future.
++
++Notes
++=====
++
++- This header is also reused to support EFI stub for RISC-V. EFI specification
++  needs PE/COFF image header in the beginning of the kernel image in order to
++  load it as an EFI application. In order to support EFI stub, code0 is replaced
++  with "MZ" magic string and res3(at offset 0x3c) points to the rest of the
++  PE/COFF header.
++
++- version field indicate header version number
++
++	==========  =============
++	Bits 0:15   Minor version
++	Bits 16:31  Major version
++	==========  =============
++
++  This preserves compatibility across newer and older version of the header.
++  The current version is defined as 0.2.
++
++- The "magic" field is deprecated as of version 0.2.  In a future
++  release, it may be removed.  This originally should have matched up
++  with the ARM64 header "magic" field, but unfortunately does not.
++  The "magic2" field replaces it, matching up with the ARM64 header.
++
++- In current header, the flags field has only one field.
++
++	=====  ====================================
++	Bit 0  Kernel endianness. 1 if BE, 0 if LE.
++	=====  ====================================
++
++- Image size is mandatory for boot loader to load kernel image. Booting will
++  fail otherwise.
+diff --git a/Documentation/arch/riscv/boot.rst b/Documentation/arch/riscv/boot.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..6077b587a842eb4f90a5405a864990a25d7d0c25
+--- /dev/null
++++ b/Documentation/arch/riscv/boot.rst
+@@ -0,0 +1,169 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++===============================================
++RISC-V Kernel Boot Requirements and Constraints
++===============================================
++
++:Author: Alexandre Ghiti <alexghiti@rivosinc.com>
++:Date: 23 May 2023
++
++This document describes what the RISC-V kernel expects from bootloaders and
++firmware, and also the constraints that any developer must have in mind when
++touching the early boot process. For the purposes of this document, the
++``early boot process`` refers to any code that runs before the final virtual
++mapping is set up.
++
++Pre-kernel Requirements and Constraints
++=======================================
++
++The RISC-V kernel expects the following of bootloaders and platform firmware:
++
++Register state
++--------------
++
++The RISC-V kernel expects:
++
++  * ``$a0`` to contain the hartid of the current core.
++  * ``$a1`` to contain the address of the devicetree in memory.
++
++CSR state
++---------
++
++The RISC-V kernel expects:
++
++  * ``$satp = 0``: the MMU, if present, must be disabled.
++
++Reserved memory for resident firmware
++-------------------------------------
++
++The RISC-V kernel must not map any resident memory, or memory protected with
++PMPs, in the direct mapping, so the firmware must correctly mark those regions
++as per the devicetree specification and/or the UEFI specification.
++
++Kernel location
++---------------
++
++The RISC-V kernel expects to be placed at a PMD boundary (2MB aligned for rv64
++and 4MB aligned for rv32). Note that the EFI stub will physically relocate the
++kernel if that's not the case.
++
++Hardware description
++--------------------
++
++The firmware can pass either a devicetree or ACPI tables to the RISC-V kernel.
++
++The devicetree is either passed directly to the kernel from the previous stage
++using the ``$a1`` register, or when booting with UEFI, it can be passed using the
++EFI configuration table.
++
++The ACPI tables are passed to the kernel using the EFI configuration table. In
++this case, a tiny devicetree is still created by the EFI stub. Please refer to
++"EFI stub and devicetree" section below for details about this devicetree.
++
++Kernel entry
++------------
++
++On SMP systems, there are 2 methods to enter the kernel:
++
++- ``RISCV_BOOT_SPINWAIT``: the firmware releases all harts in the kernel, one hart
++  wins a lottery and executes the early boot code while the other harts are
++  parked waiting for the initialization to finish. This method is mostly used to
++  support older firmwares without SBI HSM extension and M-mode RISC-V kernel.
++- ``Ordered booting``: the firmware releases only one hart that will execute the
++  initialization phase and then will start all other harts using the SBI HSM
++  extension. The ordered booting method is the preferred booting method for
++  booting the RISC-V kernel because it can support CPU hotplug and kexec.
++
++UEFI
++----
++
++UEFI memory map
++~~~~~~~~~~~~~~~
++
++When booting with UEFI, the RISC-V kernel will use only the EFI memory map to
++populate the system memory.
++
++The UEFI firmware must parse the subnodes of the ``/reserved-memory`` devicetree
++node and abide by the devicetree specification to convert the attributes of
++those subnodes (``no-map`` and ``reusable``) into their correct EFI equivalent
++(refer to section "3.5.4 /reserved-memory and UEFI" of the devicetree
++specification v0.4-rc1).
++
++RISCV_EFI_BOOT_PROTOCOL
++~~~~~~~~~~~~~~~~~~~~~~~
++
++When booting with UEFI, the EFI stub requires the boot hartid in order to pass
++it to the RISC-V kernel in ``$a1``. The EFI stub retrieves the boot hartid using
++one of the following methods:
++
++- ``RISCV_EFI_BOOT_PROTOCOL`` (**preferred**).
++- ``boot-hartid`` devicetree subnode (**deprecated**).
++
++Any new firmware must implement ``RISCV_EFI_BOOT_PROTOCOL`` as the devicetree
++based approach is deprecated now.
++
++Early Boot Requirements and Constraints
++=======================================
++
++The RISC-V kernel's early boot process operates under the following constraints:
++
++EFI stub and devicetree
++-----------------------
++
++When booting with UEFI, the devicetree is supplemented (or created) by the EFI
++stub with the same parameters as arm64 which are described at the paragraph
++"UEFI kernel support on ARM" in Documentation/arch/arm/uefi.rst.
++
++Virtual mapping installation
++----------------------------
++
++The installation of the virtual mapping is done in 2 steps in the RISC-V kernel:
++
++1. ``setup_vm()`` installs a temporary kernel mapping in ``early_pg_dir`` which
++   allows discovery of the system memory. Only the kernel text/data are mapped
++   at this point. When establishing this mapping, no allocation can be done
++   (since the system memory is not known yet), so ``early_pg_dir`` page table is
++   statically allocated (using only one table for each level).
++
++2. ``setup_vm_final()`` creates the final kernel mapping in ``swapper_pg_dir``
++   and takes advantage of the discovered system memory to create the linear
++   mapping. When establishing this mapping, the kernel can allocate memory but
++   cannot access it directly (since the direct mapping is not present yet), so
++   it uses temporary mappings in the fixmap region to be able to access the
++   newly allocated page table levels.
++
++For ``virt_to_phys()`` and ``phys_to_virt()`` to be able to correctly convert
++direct mapping addresses to physical addresses, they need to know the start of
++the DRAM. This happens after step 1, right before step 2 installs the direct
++mapping (see ``setup_bootmem()`` function in arch/riscv/mm/init.c). Any usage of
++those macros before the final virtual mapping is installed must be carefully
++examined.
++
++Devicetree mapping via fixmap
++-----------------------------
++
++As the ``reserved_mem`` array is initialized with virtual addresses established
++by ``setup_vm()``, and used with the mapping established by
++``setup_vm_final()``, the RISC-V kernel uses the fixmap region to map the
++devicetree. This ensures that the devicetree remains accessible by both virtual
++mappings.
++
++Pre-MMU execution
++-----------------
++
++A few pieces of code need to run before even the first virtual mapping is
++established. These are the installation of the first virtual mapping itself,
++patching of early alternatives and the early parsing of the kernel command line.
++That code must be very carefully compiled as:
++
++- ``-fno-pie``: This is needed for relocatable kernels which use ``-fPIE``,
++  since otherwise, any access to a global symbol would go through the GOT which
++  is only relocated virtually.
++- ``-mcmodel=medany``: Any access to a global symbol must be PC-relative to
++  avoid any relocations to happen before the MMU is setup.
++- *all* instrumentation must also be disabled (that includes KASAN, ftrace and
++  others).
++
++As using a symbol from a different compilation unit requires this unit to be
++compiled with those flags, we advise, as much as possible, not to use external
++symbols.
+diff --git a/Documentation/arch/riscv/features.rst b/Documentation/arch/riscv/features.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..36e90144adabd18b2dce8f25ae9e5887dd66bd37
+--- /dev/null
++++ b/Documentation/arch/riscv/features.rst
+@@ -0,0 +1,3 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++.. kernel-feat:: features riscv
+diff --git a/Documentation/arch/riscv/hwprobe.rst b/Documentation/arch/riscv/hwprobe.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..39a77b4f968d4ab07927dc730980bb120ca645f7
+--- /dev/null
++++ b/Documentation/arch/riscv/hwprobe.rst
+@@ -0,0 +1,210 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++RISC-V Hardware Probing Interface
++---------------------------------
++
++The RISC-V hardware probing interface is based around a single syscall, which
++is defined in <asm/hwprobe.h>::
++
++    struct riscv_hwprobe {
++        __s64 key;
++        __u64 value;
++    };
++
++    long sys_riscv_hwprobe(struct riscv_hwprobe *pairs, size_t pair_count,
++                           size_t cpusetsize, cpu_set_t *cpus,
++                           unsigned int flags);
++
++The arguments are split into three groups: an array of key-value pairs, a CPU
++set, and some flags. The key-value pairs are supplied with a count. Userspace
++must prepopulate the key field for each element, and the kernel will fill in the
++value if the key is recognized. If a key is unknown to the kernel, its key field
++will be cleared to -1, and its value set to 0. The CPU set is defined by
++CPU_SET(3) with size ``cpusetsize`` bytes. For value-like keys (eg. vendor,
++arch, impl), the returned value will only be valid if all CPUs in the given set
++have the same value. Otherwise -1 will be returned. For boolean-like keys, the
++value returned will be a logical AND of the values for the specified CPUs.
++Usermode can supply NULL for ``cpus`` and 0 for ``cpusetsize`` as a shortcut for
++all online CPUs. The currently supported flags are:
++
++* :c:macro:`RISCV_HWPROBE_WHICH_CPUS`: This flag basically reverses the behavior
++  of sys_riscv_hwprobe().  Instead of populating the values of keys for a given
++  set of CPUs, the values of each key are given and the set of CPUs is reduced
++  by sys_riscv_hwprobe() to only those which match each of the key-value pairs.
++  How matching is done depends on the key type.  For value-like keys, matching
++  means to be the exact same as the value.  For boolean-like keys, matching
++  means the result of a logical AND of the pair's value with the CPU's value is
++  exactly the same as the pair's value.  Additionally, when ``cpus`` is an empty
++  set, then it is initialized to all online CPUs which fit within it, i.e. the
++  CPU set returned is the reduction of all the online CPUs which can be
++  represented with a CPU set of size ``cpusetsize``.
++
++All other flags are reserved for future compatibility and must be zero.
++
++On success 0 is returned, on failure a negative error code is returned.
++
++The following keys are defined:
++
++* :c:macro:`RISCV_HWPROBE_KEY_MVENDORID`: Contains the value of ``mvendorid``,
++  as defined by the RISC-V privileged architecture specification.
++
++* :c:macro:`RISCV_HWPROBE_KEY_MARCHID`: Contains the value of ``marchid``, as
++  defined by the RISC-V privileged architecture specification.
++
++* :c:macro:`RISCV_HWPROBE_KEY_MIMPLID`: Contains the value of ``mimplid``, as
++  defined by the RISC-V privileged architecture specification.
++
++* :c:macro:`RISCV_HWPROBE_KEY_BASE_BEHAVIOR`: A bitmask containing the base
++  user-visible behavior that this kernel supports.  The following base user ABIs
++  are defined:
++
++  * :c:macro:`RISCV_HWPROBE_BASE_BEHAVIOR_IMA`: Support for rv32ima or
++    rv64ima, as defined by version 2.2 of the user ISA and version 1.10 of the
++    privileged ISA, with the following known exceptions (more exceptions may be
++    added, but only if it can be demonstrated that the user ABI is not broken):
++
++    * The ``fence.i`` instruction cannot be directly executed by userspace
++      programs (it may still be executed in userspace via a
++      kernel-controlled mechanism such as the vDSO).
++
++* :c:macro:`RISCV_HWPROBE_KEY_IMA_EXT_0`: A bitmask containing the extensions
++  that are compatible with the :c:macro:`RISCV_HWPROBE_BASE_BEHAVIOR_IMA`:
++  base system behavior.
++
++  * :c:macro:`RISCV_HWPROBE_IMA_FD`: The F and D extensions are supported, as
++    defined by commit cd20cee ("FMIN/FMAX now implement
++    minimumNumber/maximumNumber, not minNum/maxNum") of the RISC-V ISA manual.
++
++  * :c:macro:`RISCV_HWPROBE_IMA_C`: The C extension is supported, as defined
++    by version 2.2 of the RISC-V ISA manual.
++
++  * :c:macro:`RISCV_HWPROBE_IMA_V`: The V extension is supported, as defined by
++    version 1.0 of the RISC-V Vector extension manual.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZBA`: The Zba address generation extension is
++       supported, as defined in version 1.0 of the Bit-Manipulation ISA
++       extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZBB`: The Zbb extension is supported, as defined
++       in version 1.0 of the Bit-Manipulation ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZBS`: The Zbs extension is supported, as defined
++       in version 1.0 of the Bit-Manipulation ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZBC` The Zbc extension is supported, as defined
++       in version 1.0 of the Bit-Manipulation ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZBKB` The Zbkb extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZBKC` The Zbkc extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZBKX` The Zbkx extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZKND` The Zknd extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZKNE` The Zkne extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZKNH` The Zknh extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZKSED` The Zksed extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZKSH` The Zksh extension is supported, as
++       defined in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZKT` The Zkt extension is supported, as defined
++       in version 1.0 of the Scalar Crypto ISA extensions.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVBB`: The Zvbb extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVBC`: The Zvbc extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKB`: The Zvkb extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKG`: The Zvkg extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKNED`: The Zvkned extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKNHA`: The Zvknha extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKNHB`: The Zvknhb extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKSED`: The Zvksed extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKSH`: The Zvksh extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVKT`: The Zvkt extension is supported as
++       defined in version 1.0 of the RISC-V Cryptography Extensions Volume II.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZFH`: The Zfh extension version 1.0 is supported
++       as defined in the RISC-V ISA manual.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZFHMIN`: The Zfhmin extension version 1.0 is
++       supported as defined in the RISC-V ISA manual.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZIHINTNTL`: The Zihintntl extension version 1.0
++       is supported as defined in the RISC-V ISA manual.
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVFH`: The Zvfh extension is supported as
++       defined in the RISC-V Vector manual starting from commit e2ccd0548d6c
++       ("Remove draft warnings from Zvfh[min]").
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZVFHMIN`: The Zvfhmin extension is supported as
++       defined in the RISC-V Vector manual starting from commit e2ccd0548d6c
++       ("Remove draft warnings from Zvfh[min]").
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZFA`: The Zfa extension is supported as
++       defined in the RISC-V ISA manual starting from commit 056b6ff467c7
++       ("Zfa is ratified").
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZTSO`: The Ztso extension is supported as
++       defined in the RISC-V ISA manual starting from commit 5618fb5a216b
++       ("Ztso is now ratified.")
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZACAS`: The Zacas extension is supported as
++       defined in the Atomic Compare-and-Swap (CAS) instructions manual starting
++       from commit 5059e0ca641c ("update to ratified").
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZICOND`: The Zicond extension is supported as
++       defined in the RISC-V Integer Conditional (Zicond) operations extension
++       manual starting from commit 95cf1f9 ("Add changes requested by Ved
++       during signoff")
++
++  * :c:macro:`RISCV_HWPROBE_EXT_ZIHINTPAUSE`: The Zihintpause extension is
++       supported as defined in the RISC-V ISA manual starting from commit
++       d8ab5c78c207 ("Zihintpause is ratified").
++
++* :c:macro:`RISCV_HWPROBE_KEY_CPUPERF_0`: A bitmask that contains performance
++  information about the selected set of processors.
++
++  * :c:macro:`RISCV_HWPROBE_MISALIGNED_UNKNOWN`: The performance of misaligned
++    accesses is unknown.
++
++  * :c:macro:`RISCV_HWPROBE_MISALIGNED_EMULATED`: Misaligned accesses are
++    emulated via software, either in or below the kernel.  These accesses are
++    always extremely slow.
++
++  * :c:macro:`RISCV_HWPROBE_MISALIGNED_SLOW`: Misaligned accesses are slower
++    than equivalent byte accesses.  Misaligned accesses may be supported
++    directly in hardware, or trapped and emulated by software.
++
++  * :c:macro:`RISCV_HWPROBE_MISALIGNED_FAST`: Misaligned accesses are faster
++    than equivalent byte accesses.
++
++  * :c:macro:`RISCV_HWPROBE_MISALIGNED_UNSUPPORTED`: Misaligned accesses are
++    not supported at all and will generate a misaligned address fault.
+diff --git a/Documentation/arch/riscv/index.rst b/Documentation/arch/riscv/index.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..4dab0cb4b900ff15470beb42b293debc9074197b
+--- /dev/null
++++ b/Documentation/arch/riscv/index.rst
+@@ -0,0 +1,24 @@
++===================
++RISC-V architecture
++===================
++
++.. toctree::
++    :maxdepth: 1
++
++    acpi
++    boot
++    boot-image-header
++    vm-layout
++    hwprobe
++    patch-acceptance
++    uabi
++    vector
++
++    features
++
++.. only::  subproject and html
++
++   Indices
++   =======
++
++   * :ref:`genindex`
+diff --git a/Documentation/arch/riscv/patch-acceptance.rst b/Documentation/arch/riscv/patch-acceptance.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..634aa222b410c100945b9e954b333ce5b4871e57
+--- /dev/null
++++ b/Documentation/arch/riscv/patch-acceptance.rst
+@@ -0,0 +1,59 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++arch/riscv maintenance guidelines for developers
++================================================
++
++Overview
++--------
++The RISC-V instruction set architecture is developed in the open:
++in-progress drafts are available for all to review and to experiment
++with implementations.  New module or extension drafts can change
++during the development process - sometimes in ways that are
++incompatible with previous drafts.  This flexibility can present a
++challenge for RISC-V Linux maintenance.  Linux maintainers disapprove
++of churn, and the Linux development process prefers well-reviewed and
++tested code over experimental code.  We wish to extend these same
++principles to the RISC-V-related code that will be accepted for
++inclusion in the kernel.
++
++Patchwork
++---------
++
++RISC-V has a patchwork instance, where the status of patches can be checked:
++
++  https://patchwork.kernel.org/project/linux-riscv/list/
++
++If your patch does not appear in the default view, the RISC-V maintainers have
++likely either requested changes, or expect it to be applied to another tree.
++
++Automation runs against this patchwork instance, building/testing patches as
++they arrive. The automation applies patches against the current HEAD of the
++RISC-V `for-next` and `fixes` branches, depending on whether the patch has been
++detected as a fix. Failing those, it will use the RISC-V `master` branch.
++The exact commit to which a series has been applied will be noted on patchwork.
++Patches for which any of the checks fail are unlikely to be applied and in most
++cases will need to be resubmitted.
++
++Submit Checklist Addendum
++-------------------------
++We'll only accept patches for new modules or extensions if the
++specifications for those modules or extensions are listed as being
++unlikely to be incompatibly changed in the future.  For
++specifications from the RISC-V foundation this means "Frozen" or
++"Ratified", for the UEFI forum specifications this means a published
++ECR.  (Developers may, of course, maintain their own Linux kernel trees
++that contain code for any draft extensions that they wish.)
++
++Additionally, the RISC-V specification allows implementers to create
++their own custom extensions.  These custom extensions aren't required
++to go through any review or ratification process by the RISC-V
++Foundation.  To avoid the maintenance complexity and potential
++performance impact of adding kernel code for implementor-specific
++RISC-V extensions, we'll only consider patches for extensions that either:
++
++- Have been officially frozen or ratified by the RISC-V Foundation, or
++- Have been implemented in hardware that is widely available, per standard
++  Linux practice.
++
++(Implementers, may, of course, maintain their own Linux kernel trees containing
++code for any custom extensions that they wish.)
+diff --git a/Documentation/arch/riscv/uabi.rst b/Documentation/arch/riscv/uabi.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..8960fac42c40f3c7fd288f86f5f8d2233f422f09
+--- /dev/null
++++ b/Documentation/arch/riscv/uabi.rst
+@@ -0,0 +1,48 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++RISC-V Linux User ABI
++=====================
++
++ISA string ordering in /proc/cpuinfo
++------------------------------------
++
++The canonical order of ISA extension names in the ISA string is defined in
++chapter 27 of the unprivileged specification.
++The specification uses vague wording, such as should, when it comes to ordering,
++so for our purposes the following rules apply:
++
++#. Single-letter extensions come first, in canonical order.
++   The canonical order is "IMAFDQLCBKJTPVH".
++
++#. All multi-letter extensions will be separated from other extensions by an
++   underscore.
++
++#. Additional standard extensions (starting with 'Z') will be sorted after
++   single-letter extensions and before any higher-privileged extensions.
++
++#. For additional standard extensions, the first letter following the 'Z'
++   conventionally indicates the most closely related alphabetical
++   extension category. If multiple 'Z' extensions are named, they will be
++   ordered first by category, in canonical order, as listed above, then
++   alphabetically within a category.
++
++#. Standard supervisor-level extensions (starting with 'S') will be listed
++   after standard unprivileged extensions.  If multiple supervisor-level
++   extensions are listed, they will be ordered alphabetically.
++
++#. Standard machine-level extensions (starting with 'Zxm') will be listed
++   after any lower-privileged, standard extensions. If multiple machine-level
++   extensions are listed, they will be ordered alphabetically.
++
++#. Non-standard extensions (starting with 'X') will be listed after all standard
++   extensions. If multiple non-standard extensions are listed, they will be
++   ordered alphabetically.
++
++An example string following the order is::
++
++   rv64imadc_zifoo_zigoo_zafoo_sbar_scar_zxmbaz_xqux_xrux
++
++Misaligned accesses
++-------------------
++
++Misaligned accesses are supported in userspace, but they may perform poorly.
+diff --git a/Documentation/arch/riscv/vector.rst b/Documentation/arch/riscv/vector.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..75dd88a62e1d843a7984e55ec90f18ca3c49dc27
+--- /dev/null
++++ b/Documentation/arch/riscv/vector.rst
+@@ -0,0 +1,140 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++=========================================
++Vector Extension Support for RISC-V Linux
++=========================================
++
++This document briefly outlines the interface provided to userspace by Linux in
++order to support the use of the RISC-V Vector Extension.
++
++1.  prctl() Interface
++---------------------
++
++Two new prctl() calls are added to allow programs to manage the enablement
++status for the use of Vector in userspace. The intended usage guideline for
++these interfaces is to give init systems a way to modify the availability of V
++for processes running under its domain. Calling these interfaces is not
++recommended in libraries routines because libraries should not override policies
++configured from the parant process. Also, users must noted that these interfaces
++are not portable to non-Linux, nor non-RISC-V environments, so it is discourage
++to use in a portable code. To get the availability of V in an ELF program,
++please read :c:macro:`COMPAT_HWCAP_ISA_V` bit of :c:macro:`ELF_HWCAP` in the
++auxiliary vector.
++
++* prctl(PR_RISCV_V_SET_CONTROL, unsigned long arg)
++
++    Sets the Vector enablement status of the calling thread, where the control
++    argument consists of two 2-bit enablement statuses and a bit for inheritance
++    mode. Other threads of the calling process are unaffected.
++
++    Enablement status is a tri-state value each occupying 2-bit of space in
++    the control argument:
++
++    * :c:macro:`PR_RISCV_V_VSTATE_CTRL_DEFAULT`: Use the system-wide default
++      enablement status on execve(). The system-wide default setting can be
++      controlled via sysctl interface (see sysctl section below).
++
++    * :c:macro:`PR_RISCV_V_VSTATE_CTRL_ON`: Allow Vector to be run for the
++      thread.
++
++    * :c:macro:`PR_RISCV_V_VSTATE_CTRL_OFF`: Disallow Vector. Executing Vector
++      instructions under such condition will trap and casuse the termination of the thread.
++
++    arg: The control argument is a 5-bit value consisting of 3 parts, and
++    accessed by 3 masks respectively.
++
++    The 3 masks, PR_RISCV_V_VSTATE_CTRL_CUR_MASK,
++    PR_RISCV_V_VSTATE_CTRL_NEXT_MASK, and PR_RISCV_V_VSTATE_CTRL_INHERIT
++    represents bit[1:0], bit[3:2], and bit[4]. bit[1:0] accounts for the
++    enablement status of current thread, and the setting at bit[3:2] takes place
++    at next execve(). bit[4] defines the inheritance mode of the setting in
++    bit[3:2].
++
++        * :c:macro:`PR_RISCV_V_VSTATE_CTRL_CUR_MASK`: bit[1:0]: Account for the
++          Vector enablement status for the calling thread. The calling thread is
++          not able to turn off Vector once it has been enabled. The prctl() call
++          fails with EPERM if the value in this mask is PR_RISCV_V_VSTATE_CTRL_OFF
++          but the current enablement status is not off. Setting
++          PR_RISCV_V_VSTATE_CTRL_DEFAULT here takes no effect but to set back
++          the original enablement status.
++
++        * :c:macro:`PR_RISCV_V_VSTATE_CTRL_NEXT_MASK`: bit[3:2]: Account for the
++          Vector enablement setting for the calling thread at the next execve()
++          system call. If PR_RISCV_V_VSTATE_CTRL_DEFAULT is used in this mask,
++          then the enablement status will be decided by the system-wide
++          enablement status when execve() happen.
++
++        * :c:macro:`PR_RISCV_V_VSTATE_CTRL_INHERIT`: bit[4]: the inheritance
++          mode for the setting at PR_RISCV_V_VSTATE_CTRL_NEXT_MASK. If the bit
++          is set then the following execve() will not clear the setting in both
++          PR_RISCV_V_VSTATE_CTRL_NEXT_MASK and PR_RISCV_V_VSTATE_CTRL_INHERIT.
++          This setting persists across changes in the system-wide default value.
++
++    Return value:
++        * 0 on success;
++        * EINVAL: Vector not supported, invalid enablement status for current or
++          next mask;
++        * EPERM: Turning off Vector in PR_RISCV_V_VSTATE_CTRL_CUR_MASK if Vector
++          was enabled for the calling thread.
++
++    On success:
++        * A valid setting for PR_RISCV_V_VSTATE_CTRL_CUR_MASK takes place
++          immediately. The enablement status specified in
++          PR_RISCV_V_VSTATE_CTRL_NEXT_MASK happens at the next execve() call, or
++          all following execve() calls if PR_RISCV_V_VSTATE_CTRL_INHERIT bit is
++          set.
++        * Every successful call overwrites a previous setting for the calling
++          thread.
++
++* prctl(PR_RISCV_V_GET_CONTROL)
++
++    Gets the same Vector enablement status for the calling thread. Setting for
++    next execve() call and the inheritance bit are all OR-ed together.
++
++    Note that ELF programs are able to get the availability of V for itself by
++    reading :c:macro:`COMPAT_HWCAP_ISA_V` bit of :c:macro:`ELF_HWCAP` in the
++    auxiliary vector.
++
++    Return value:
++        * a nonnegative value on success;
++        * EINVAL: Vector not supported.
++
++2.  System runtime configuration (sysctl)
++-----------------------------------------
++
++To mitigate the ABI impact of expansion of the signal stack, a
++policy mechanism is provided to the administrators, distro maintainers, and
++developers to control the default Vector enablement status for userspace
++processes in form of sysctl knob:
++
++* /proc/sys/abi/riscv_v_default_allow
++
++    Writing the text representation of 0 or 1 to this file sets the default
++    system enablement status for new starting userspace programs. Valid values
++    are:
++
++    * 0: Do not allow Vector code to be executed as the default for new processes.
++    * 1: Allow Vector code to be executed as the default for new processes.
++
++    Reading this file returns the current system default enablement status.
++
++    At every execve() call, a new enablement status of the new process is set to
++    the system default, unless:
++
++      * PR_RISCV_V_VSTATE_CTRL_INHERIT is set for the calling process, and the
++        setting in PR_RISCV_V_VSTATE_CTRL_NEXT_MASK is not
++        PR_RISCV_V_VSTATE_CTRL_DEFAULT. Or,
++
++      * The setting in PR_RISCV_V_VSTATE_CTRL_NEXT_MASK is not
++        PR_RISCV_V_VSTATE_CTRL_DEFAULT.
++
++    Modifying the system default enablement status does not affect the enablement
++    status of any existing process of thread that do not make an execve() call.
++
++3.  Vector Register State Across System Calls
++---------------------------------------------
++
++As indicated by version 1.0 of the V extension [1], vector registers are
++clobbered by system calls.
++
++1: https://github.com/riscv/riscv-v-spec/blob/master/calling-convention.adoc
+diff --git a/Documentation/arch/riscv/vm-layout.rst b/Documentation/arch/riscv/vm-layout.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..69ff6da1dbf8f3b64898981d811326fdb2391c1d
+--- /dev/null
++++ b/Documentation/arch/riscv/vm-layout.rst
+@@ -0,0 +1,157 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++=====================================
++Virtual Memory Layout on RISC-V Linux
++=====================================
++
++:Author: Alexandre Ghiti <alex@ghiti.fr>
++:Date: 12 February 2021
++
++This document describes the virtual memory layout used by the RISC-V Linux
++Kernel.
++
++RISC-V Linux Kernel 32bit
++=========================
++
++RISC-V Linux Kernel SV32
++------------------------
++
++TODO
++
++RISC-V Linux Kernel 64bit
++=========================
++
++The RISC-V privileged architecture document states that the 64bit addresses
++"must have bits 63–48 all equal to bit 47, or else a page-fault exception will
++occur.": that splits the virtual address space into 2 halves separated by a very
++big hole, the lower half is where the userspace resides, the upper half is where
++the RISC-V Linux Kernel resides.
++
++RISC-V Linux Kernel SV39
++------------------------
++
++::
++
++  ========================================================================================================================
++      Start addr    |   Offset   |     End addr     |  Size   | VM area description
++  ========================================================================================================================
++                    |            |                  |         |
++   0000000000000000 |    0       | 0000003fffffffff |  256 GB | user-space virtual memory, different per mm
++  __________________|____________|__________________|_________|___________________________________________________________
++                    |            |                  |         |
++   0000004000000000 | +256    GB | ffffffbfffffffff | ~16M TB | ... huge, almost 64 bits wide hole of non-canonical
++                    |            |                  |         |     virtual memory addresses up to the -256 GB
++                    |            |                  |         |     starting offset of kernel mappings.
++  __________________|____________|__________________|_________|___________________________________________________________
++                                                              |
++                                                              | Kernel-space virtual memory, shared between all processes:
++  ____________________________________________________________|___________________________________________________________
++                    |            |                  |         |
++   ffffffc6fea00000 | -228    GB | ffffffc6feffffff |    6 MB | fixmap
++   ffffffc6ff000000 | -228    GB | ffffffc6ffffffff |   16 MB | PCI io
++   ffffffc700000000 | -228    GB | ffffffc7ffffffff |    4 GB | vmemmap
++   ffffffc800000000 | -224    GB | ffffffd7ffffffff |   64 GB | vmalloc/ioremap space
++   ffffffd800000000 | -160    GB | fffffff6ffffffff |  124 GB | direct mapping of all physical memory
++   fffffff700000000 |  -36    GB | fffffffeffffffff |   32 GB | kasan
++  __________________|____________|__________________|_________|____________________________________________________________
++                                                              |
++                                                              |
++  ____________________________________________________________|____________________________________________________________
++                    |            |                  |         |
++   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
++   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
++  __________________|____________|__________________|_________|____________________________________________________________
++
++
++RISC-V Linux Kernel SV48
++------------------------
++
++::
++
++ ========================================================================================================================
++      Start addr    |   Offset   |     End addr     |  Size   | VM area description
++ ========================================================================================================================
++                    |            |                  |         |
++   0000000000000000 |    0       | 00007fffffffffff |  128 TB | user-space virtual memory, different per mm
++  __________________|____________|__________________|_________|___________________________________________________________
++                    |            |                  |         |
++   0000800000000000 | +128    TB | ffff7fffffffffff | ~16M TB | ... huge, almost 64 bits wide hole of non-canonical
++                    |            |                  |         | virtual memory addresses up to the -128 TB
++                    |            |                  |         | starting offset of kernel mappings.
++  __________________|____________|__________________|_________|___________________________________________________________
++                                                              |
++                                                              | Kernel-space virtual memory, shared between all processes:
++  ____________________________________________________________|___________________________________________________________
++                    |            |                  |         |
++   ffff8d7ffea00000 |  -114.5 TB | ffff8d7ffeffffff |    6 MB | fixmap
++   ffff8d7fff000000 |  -114.5 TB | ffff8d7fffffffff |   16 MB | PCI io
++   ffff8d8000000000 |  -114.5 TB | ffff8f7fffffffff |    2 TB | vmemmap
++   ffff8f8000000000 |  -112.5 TB | ffffaf7fffffffff |   32 TB | vmalloc/ioremap space
++   ffffaf8000000000 |  -80.5  TB | ffffef7fffffffff |   64 TB | direct mapping of all physical memory
++   ffffef8000000000 |  -16.5  TB | fffffffeffffffff | 16.5 TB | kasan
++  __________________|____________|__________________|_________|____________________________________________________________
++                                                              |
++                                                              | Identical layout to the 39-bit one from here on:
++  ____________________________________________________________|____________________________________________________________
++                    |            |                  |         |
++   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
++   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
++  __________________|____________|__________________|_________|____________________________________________________________
++
++
++RISC-V Linux Kernel SV57
++------------------------
++
++::
++
++ ========================================================================================================================
++      Start addr    |   Offset   |     End addr     |  Size   | VM area description
++ ========================================================================================================================
++                    |            |                  |         |
++   0000000000000000 |   0        | 00ffffffffffffff |   64 PB | user-space virtual memory, different per mm
++  __________________|____________|__________________|_________|___________________________________________________________
++                    |            |                  |         |
++   0100000000000000 | +64     PB | feffffffffffffff | ~16K PB | ... huge, almost 64 bits wide hole of non-canonical
++                    |            |                  |         | virtual memory addresses up to the -64 PB
++                    |            |                  |         | starting offset of kernel mappings.
++  __________________|____________|__________________|_________|___________________________________________________________
++                                                              |
++                                                              | Kernel-space virtual memory, shared between all processes:
++  ____________________________________________________________|___________________________________________________________
++                    |            |                  |         |
++   ff1bfffffea00000 | -57     PB | ff1bfffffeffffff |    6 MB | fixmap
++   ff1bffffff000000 | -57     PB | ff1bffffffffffff |   16 MB | PCI io
++   ff1c000000000000 | -57     PB | ff1fffffffffffff |    1 PB | vmemmap
++   ff20000000000000 | -56     PB | ff5fffffffffffff |   16 PB | vmalloc/ioremap space
++   ff60000000000000 | -40     PB | ffdeffffffffffff |   32 PB | direct mapping of all physical memory
++   ffdf000000000000 |  -8     PB | fffffffeffffffff |    8 PB | kasan
++  __________________|____________|__________________|_________|____________________________________________________________
++                                                              |
++                                                              | Identical layout to the 39-bit one from here on:
++  ____________________________________________________________|____________________________________________________________
++                    |            |                  |         |
++   ffffffff00000000 |  -4     GB | ffffffff7fffffff |    2 GB | modules, BPF
++   ffffffff80000000 |  -2     GB | ffffffffffffffff |    2 GB | kernel
++  __________________|____________|__________________|_________|____________________________________________________________
++
++
++Userspace VAs
++--------------------
++To maintain compatibility with software that relies on the VA space with a
++maximum of 48 bits the kernel will, by default, return virtual addresses to
++userspace from a 48-bit range (sv48). This default behavior is achieved by
++passing 0 into the hint address parameter of mmap. On CPUs with an address space
++smaller than sv48, the CPU maximum supported address space will be the default.
++
++Software can "opt-in" to receiving VAs from another VA space by providing
++a hint address to mmap. A hint address passed to mmap will cause the largest
++address space that fits entirely into the hint to be used, unless there is no
++space left in the address space. If there is no space available in the requested
++address space, an address in the next smallest available address space will be
++returned.
++
++For example, in order to obtain 48-bit VA space, a hint address greater than
++:code:`1 << 47` must be provided. Note that this is 47 due to sv48 userspace
++ending at :code:`1 << 47` and the addresses beyond this are reserved for the
++kernel. Similarly, to obtain 57-bit VA space addresses, a hint address greater
++than or equal to :code:`1 << 56` must be provided.
+diff --git a/Documentation/maintainer/maintainer-entry-profile.rst b/Documentation/maintainer/maintainer-entry-profile.rst
+index 6b64072d4bf2257417a9ef9e84ff7ee52ca12f9a..7ad4bfc2cc038a8123d080a499417036dfa981f4 100644
+--- a/Documentation/maintainer/maintainer-entry-profile.rst
++++ b/Documentation/maintainer/maintainer-entry-profile.rst
+@@ -101,7 +101,7 @@ to do something different in the near future.
+ 
+    ../doc-guide/maintainer-profile
+    ../nvdimm/maintainer-entry-profile
+-   ../riscv/patch-acceptance
++   ../arch/riscv/patch-acceptance
+    ../driver-api/media/maintainer-entry-profile
+    ../driver-api/vfio-pci-device-specific-driver-acceptance
+    ../nvme/feature-and-quirk-policy
+diff --git a/Documentation/process/index.rst b/Documentation/process/index.rst
+index b501cd977053fa37c765e8a33541a8613ebddab7..db09a81d474bd59cd6282947781bb410926bd450 100644
+--- a/Documentation/process/index.rst
++++ b/Documentation/process/index.rst
+@@ -71,7 +71,7 @@ lack of a better place.
+    volatile-considered-harmful
+    botching-up-ioctls
+    clang-format
+-   ../riscv/patch-acceptance
++   ../arch/riscv/patch-acceptance
+    ../core-api/unaligned-memory-access
+ 
+ .. only::  subproject and html
+diff --git a/Documentation/riscv/acpi.rst b/Documentation/riscv/acpi.rst
+deleted file mode 100644
+index 9870a282815b2f8840b002c094512c6244e36b65..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/acpi.rst
++++ /dev/null
+@@ -1,10 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-==============
+-ACPI on RISC-V
+-==============
+-
+-The ISA string parsing rules for ACPI are defined by `Version ASCIIDOC
+-Conversion, 12/2022 of the RISC-V specifications, as defined by tag
+-"riscv-isa-release-1239329-2023-05-23" (commit 1239329
+-) <https://github.com/riscv/riscv-isa-manual/releases/tag/riscv-isa-release-1239329-2023-05-23>`_
+diff --git a/Documentation/riscv/boot-image-header.rst b/Documentation/riscv/boot-image-header.rst
+deleted file mode 100644
+index df2ffc173e803ee2ba4a7b3b3e5d08b9371d686a..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/boot-image-header.rst
++++ /dev/null
+@@ -1,59 +0,0 @@
+-=================================
+-Boot image header in RISC-V Linux
+-=================================
+-
+-:Author: Atish Patra <atish.patra@wdc.com>
+-:Date:   20 May 2019
+-
+-This document only describes the boot image header details for RISC-V Linux.
+-
+-The following 64-byte header is present in decompressed Linux kernel image::
+-
+-	u32 code0;		  /* Executable code */
+-	u32 code1;		  /* Executable code */
+-	u64 text_offset;	  /* Image load offset, little endian */
+-	u64 image_size;		  /* Effective Image size, little endian */
+-	u64 flags;		  /* kernel flags, little endian */
+-	u32 version;		  /* Version of this header */
+-	u32 res1 = 0;		  /* Reserved */
+-	u64 res2 = 0;		  /* Reserved */
+-	u64 magic = 0x5643534952; /* Magic number, little endian, "RISCV" */
+-	u32 magic2 = 0x05435352;  /* Magic number 2, little endian, "RSC\x05" */
+-	u32 res3;		  /* Reserved for PE COFF offset */
+-
+-This header format is compliant with PE/COFF header and largely inspired from
+-ARM64 header. Thus, both ARM64 & RISC-V header can be combined into one common
+-header in future.
+-
+-Notes
+-=====
+-
+-- This header is also reused to support EFI stub for RISC-V. EFI specification
+-  needs PE/COFF image header in the beginning of the kernel image in order to
+-  load it as an EFI application. In order to support EFI stub, code0 is replaced
+-  with "MZ" magic string and res3(at offset 0x3c) points to the rest of the
+-  PE/COFF header.
+-
+-- version field indicate header version number
+-
+-	==========  =============
+-	Bits 0:15   Minor version
+-	Bits 16:31  Major version
+-	==========  =============
+-
+-  This preserves compatibility across newer and older version of the header.
+-  The current version is defined as 0.2.
+-
+-- The "magic" field is deprecated as of version 0.2.  In a future
+-  release, it may be removed.  This originally should have matched up
+-  with the ARM64 header "magic" field, but unfortunately does not.
+-  The "magic2" field replaces it, matching up with the ARM64 header.
+-
+-- In current header, the flags field has only one field.
+-
+-	=====  ====================================
+-	Bit 0  Kernel endianness. 1 if BE, 0 if LE.
+-	=====  ====================================
+-
+-- Image size is mandatory for boot loader to load kernel image. Booting will
+-  fail otherwise.
+diff --git a/Documentation/riscv/boot.rst b/Documentation/riscv/boot.rst
+deleted file mode 100644
+index 6077b587a842eb4f90a5405a864990a25d7d0c25..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/boot.rst
++++ /dev/null
+@@ -1,169 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-===============================================
+-RISC-V Kernel Boot Requirements and Constraints
+-===============================================
+-
+-:Author: Alexandre Ghiti <alexghiti@rivosinc.com>
+-:Date: 23 May 2023
+-
+-This document describes what the RISC-V kernel expects from bootloaders and
+-firmware, and also the constraints that any developer must have in mind when
+-touching the early boot process. For the purposes of this document, the
+-``early boot process`` refers to any code that runs before the final virtual
+-mapping is set up.
+-
+-Pre-kernel Requirements and Constraints
+-=======================================
+-
+-The RISC-V kernel expects the following of bootloaders and platform firmware:
+-
+-Register state
+---------------
+-
+-The RISC-V kernel expects:
+-
+-  * ``$a0`` to contain the hartid of the current core.
+-  * ``$a1`` to contain the address of the devicetree in memory.
+-
+-CSR state
+----------
+-
+-The RISC-V kernel expects:
+-
+-  * ``$satp = 0``: the MMU, if present, must be disabled.
+-
+-Reserved memory for resident firmware
+--------------------------------------
+-
+-The RISC-V kernel must not map any resident memory, or memory protected with
+-PMPs, in the direct mapping, so the firmware must correctly mark those regions
+-as per the devicetree specification and/or the UEFI specification.
+-
+-Kernel location
+----------------
+-
+-The RISC-V kernel expects to be placed at a PMD boundary (2MB aligned for rv64
+-and 4MB aligned for rv32). Note that the EFI stub will physically relocate the
+-kernel if that's not the case.
+-
+-Hardware description
+---------------------
+-
+-The firmware can pass either a devicetree or ACPI tables to the RISC-V kernel.
+-
+-The devicetree is either passed directly to the kernel from the previous stage
+-using the ``$a1`` register, or when booting with UEFI, it can be passed using the
+-EFI configuration table.
+-
+-The ACPI tables are passed to the kernel using the EFI configuration table. In
+-this case, a tiny devicetree is still created by the EFI stub. Please refer to
+-"EFI stub and devicetree" section below for details about this devicetree.
+-
+-Kernel entry
+-------------
+-
+-On SMP systems, there are 2 methods to enter the kernel:
+-
+-- ``RISCV_BOOT_SPINWAIT``: the firmware releases all harts in the kernel, one hart
+-  wins a lottery and executes the early boot code while the other harts are
+-  parked waiting for the initialization to finish. This method is mostly used to
+-  support older firmwares without SBI HSM extension and M-mode RISC-V kernel.
+-- ``Ordered booting``: the firmware releases only one hart that will execute the
+-  initialization phase and then will start all other harts using the SBI HSM
+-  extension. The ordered booting method is the preferred booting method for
+-  booting the RISC-V kernel because it can support CPU hotplug and kexec.
+-
+-UEFI
+-----
+-
+-UEFI memory map
+-~~~~~~~~~~~~~~~
+-
+-When booting with UEFI, the RISC-V kernel will use only the EFI memory map to
+-populate the system memory.
+-
+-The UEFI firmware must parse the subnodes of the ``/reserved-memory`` devicetree
+-node and abide by the devicetree specification to convert the attributes of
+-those subnodes (``no-map`` and ``reusable``) into their correct EFI equivalent
+-(refer to section "3.5.4 /reserved-memory and UEFI" of the devicetree
+-specification v0.4-rc1).
+-
+-RISCV_EFI_BOOT_PROTOCOL
+-~~~~~~~~~~~~~~~~~~~~~~~
+-
+-When booting with UEFI, the EFI stub requires the boot hartid in order to pass
+-it to the RISC-V kernel in ``$a1``. The EFI stub retrieves the boot hartid using
+-one of the following methods:
+-
+-- ``RISCV_EFI_BOOT_PROTOCOL`` (**preferred**).
+-- ``boot-hartid`` devicetree subnode (**deprecated**).
+-
+-Any new firmware must implement ``RISCV_EFI_BOOT_PROTOCOL`` as the devicetree
+-based approach is deprecated now.
+-
+-Early Boot Requirements and Constraints
+-=======================================
+-
+-The RISC-V kernel's early boot process operates under the following constraints:
+-
+-EFI stub and devicetree
+------------------------
+-
+-When booting with UEFI, the devicetree is supplemented (or created) by the EFI
+-stub with the same parameters as arm64 which are described at the paragraph
+-"UEFI kernel support on ARM" in Documentation/arch/arm/uefi.rst.
+-
+-Virtual mapping installation
+-----------------------------
+-
+-The installation of the virtual mapping is done in 2 steps in the RISC-V kernel:
+-
+-1. ``setup_vm()`` installs a temporary kernel mapping in ``early_pg_dir`` which
+-   allows discovery of the system memory. Only the kernel text/data are mapped
+-   at this point. When establishing this mapping, no allocation can be done
+-   (since the system memory is not known yet), so ``early_pg_dir`` page table is
+-   statically allocated (using only one table for each level).
+-
+-2. ``setup_vm_final()`` creates the final kernel mapping in ``swapper_pg_dir``
+-   and takes advantage of the discovered system memory to create the linear
+-   mapping. When establishing this mapping, the kernel can allocate memory but
+-   cannot access it directly (since the direct mapping is not present yet), so
+-   it uses temporary mappings in the fixmap region to be able to access the
+-   newly allocated page table levels.
+-
+-For ``virt_to_phys()`` and ``phys_to_virt()`` to be able to correctly convert
+-direct mapping addresses to physical addresses, they need to know the start of
+-the DRAM. This happens after step 1, right before step 2 installs the direct
+-mapping (see ``setup_bootmem()`` function in arch/riscv/mm/init.c). Any usage of
+-those macros before the final virtual mapping is installed must be carefully
+-examined.
+-
+-Devicetree mapping via fixmap
+------------------------------
+-
+-As the ``reserved_mem`` array is initialized with virtual addresses established
+-by ``setup_vm()``, and used with the mapping established by
+-``setup_vm_final()``, the RISC-V kernel uses the fixmap region to map the
+-devicetree. This ensures that the devicetree remains accessible by both virtual
+-mappings.
+-
+-Pre-MMU execution
+------------------
+-
+-A few pieces of code need to run before even the first virtual mapping is
+-established. These are the installation of the first virtual mapping itself,
+-patching of early alternatives and the early parsing of the kernel command line.
+-That code must be very carefully compiled as:
+-
+-- ``-fno-pie``: This is needed for relocatable kernels which use ``-fPIE``,
+-  since otherwise, any access to a global symbol would go through the GOT which
+-  is only relocated virtually.
+-- ``-mcmodel=medany``: Any access to a global symbol must be PC-relative to
+-  avoid any relocations to happen before the MMU is setup.
+-- *all* instrumentation must also be disabled (that includes KASAN, ftrace and
+-  others).
+-
+-As using a symbol from a different compilation unit requires this unit to be
+-compiled with those flags, we advise, as much as possible, not to use external
+-symbols.
+diff --git a/Documentation/riscv/features.rst b/Documentation/riscv/features.rst
+deleted file mode 100644
+index 36e90144adabd18b2dce8f25ae9e5887dd66bd37..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/features.rst
++++ /dev/null
+@@ -1,3 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-.. kernel-feat:: features riscv
+diff --git a/Documentation/riscv/hwprobe.rst b/Documentation/riscv/hwprobe.rst
+deleted file mode 100644
+index a52996b22f75d3e8fea1064313cf36abcd878cf3..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/hwprobe.rst
++++ /dev/null
+@@ -1,98 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-RISC-V Hardware Probing Interface
+----------------------------------
+-
+-The RISC-V hardware probing interface is based around a single syscall, which
+-is defined in <asm/hwprobe.h>::
+-
+-    struct riscv_hwprobe {
+-        __s64 key;
+-        __u64 value;
+-    };
+-
+-    long sys_riscv_hwprobe(struct riscv_hwprobe *pairs, size_t pair_count,
+-                           size_t cpu_count, cpu_set_t *cpus,
+-                           unsigned int flags);
+-
+-The arguments are split into three groups: an array of key-value pairs, a CPU
+-set, and some flags. The key-value pairs are supplied with a count. Userspace
+-must prepopulate the key field for each element, and the kernel will fill in the
+-value if the key is recognized. If a key is unknown to the kernel, its key field
+-will be cleared to -1, and its value set to 0. The CPU set is defined by
+-CPU_SET(3). For value-like keys (eg. vendor/arch/impl), the returned value will
+-be only be valid if all CPUs in the given set have the same value. Otherwise -1
+-will be returned. For boolean-like keys, the value returned will be a logical
+-AND of the values for the specified CPUs. Usermode can supply NULL for cpus and
+-0 for cpu_count as a shortcut for all online CPUs. There are currently no flags,
+-this value must be zero for future compatibility.
+-
+-On success 0 is returned, on failure a negative error code is returned.
+-
+-The following keys are defined:
+-
+-* :c:macro:`RISCV_HWPROBE_KEY_MVENDORID`: Contains the value of ``mvendorid``,
+-  as defined by the RISC-V privileged architecture specification.
+-
+-* :c:macro:`RISCV_HWPROBE_KEY_MARCHID`: Contains the value of ``marchid``, as
+-  defined by the RISC-V privileged architecture specification.
+-
+-* :c:macro:`RISCV_HWPROBE_KEY_MIMPLID`: Contains the value of ``mimplid``, as
+-  defined by the RISC-V privileged architecture specification.
+-
+-* :c:macro:`RISCV_HWPROBE_KEY_BASE_BEHAVIOR`: A bitmask containing the base
+-  user-visible behavior that this kernel supports.  The following base user ABIs
+-  are defined:
+-
+-  * :c:macro:`RISCV_HWPROBE_BASE_BEHAVIOR_IMA`: Support for rv32ima or
+-    rv64ima, as defined by version 2.2 of the user ISA and version 1.10 of the
+-    privileged ISA, with the following known exceptions (more exceptions may be
+-    added, but only if it can be demonstrated that the user ABI is not broken):
+-
+-    * The ``fence.i`` instruction cannot be directly executed by userspace
+-      programs (it may still be executed in userspace via a
+-      kernel-controlled mechanism such as the vDSO).
+-
+-* :c:macro:`RISCV_HWPROBE_KEY_IMA_EXT_0`: A bitmask containing the extensions
+-  that are compatible with the :c:macro:`RISCV_HWPROBE_BASE_BEHAVIOR_IMA`:
+-  base system behavior.
+-
+-  * :c:macro:`RISCV_HWPROBE_IMA_FD`: The F and D extensions are supported, as
+-    defined by commit cd20cee ("FMIN/FMAX now implement
+-    minimumNumber/maximumNumber, not minNum/maxNum") of the RISC-V ISA manual.
+-
+-  * :c:macro:`RISCV_HWPROBE_IMA_C`: The C extension is supported, as defined
+-    by version 2.2 of the RISC-V ISA manual.
+-
+-  * :c:macro:`RISCV_HWPROBE_IMA_V`: The V extension is supported, as defined by
+-    version 1.0 of the RISC-V Vector extension manual.
+-
+-  * :c:macro:`RISCV_HWPROBE_EXT_ZBA`: The Zba address generation extension is
+-       supported, as defined in version 1.0 of the Bit-Manipulation ISA
+-       extensions.
+-
+-  * :c:macro:`RISCV_HWPROBE_EXT_ZBB`: The Zbb extension is supported, as defined
+-       in version 1.0 of the Bit-Manipulation ISA extensions.
+-
+-  * :c:macro:`RISCV_HWPROBE_EXT_ZBS`: The Zbs extension is supported, as defined
+-       in version 1.0 of the Bit-Manipulation ISA extensions.
+-
+-* :c:macro:`RISCV_HWPROBE_KEY_CPUPERF_0`: A bitmask that contains performance
+-  information about the selected set of processors.
+-
+-  * :c:macro:`RISCV_HWPROBE_MISALIGNED_UNKNOWN`: The performance of misaligned
+-    accesses is unknown.
+-
+-  * :c:macro:`RISCV_HWPROBE_MISALIGNED_EMULATED`: Misaligned accesses are
+-    emulated via software, either in or below the kernel.  These accesses are
+-    always extremely slow.
+-
+-  * :c:macro:`RISCV_HWPROBE_MISALIGNED_SLOW`: Misaligned accesses are slower
+-    than equivalent byte accesses.  Misaligned accesses may be supported
+-    directly in hardware, or trapped and emulated by software.
+-
+-  * :c:macro:`RISCV_HWPROBE_MISALIGNED_FAST`: Misaligned accesses are faster
+-    than equivalent byte accesses.
+-
+-  * :c:macro:`RISCV_HWPROBE_MISALIGNED_UNSUPPORTED`: Misaligned accesses are
+-    not supported at all and will generate a misaligned address fault.
+diff --git a/Documentation/riscv/index.rst b/Documentation/riscv/index.rst
+deleted file mode 100644
+index 4dab0cb4b900ff15470beb42b293debc9074197b..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/index.rst
++++ /dev/null
+@@ -1,24 +0,0 @@
+-===================
+-RISC-V architecture
+-===================
+-
+-.. toctree::
+-    :maxdepth: 1
+-
+-    acpi
+-    boot
+-    boot-image-header
+-    vm-layout
+-    hwprobe
+-    patch-acceptance
+-    uabi
+-    vector
+-
+-    features
+-
+-.. only::  subproject and html
+-
+-   Indices
+-   =======
+-
+-   * :ref:`genindex`
+diff --git a/Documentation/riscv/patch-acceptance.rst b/Documentation/riscv/patch-acceptance.rst
+deleted file mode 100644
+index 634aa222b410c100945b9e954b333ce5b4871e57..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/patch-acceptance.rst
++++ /dev/null
+@@ -1,59 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-arch/riscv maintenance guidelines for developers
+-================================================
+-
+-Overview
+---------
+-The RISC-V instruction set architecture is developed in the open:
+-in-progress drafts are available for all to review and to experiment
+-with implementations.  New module or extension drafts can change
+-during the development process - sometimes in ways that are
+-incompatible with previous drafts.  This flexibility can present a
+-challenge for RISC-V Linux maintenance.  Linux maintainers disapprove
+-of churn, and the Linux development process prefers well-reviewed and
+-tested code over experimental code.  We wish to extend these same
+-principles to the RISC-V-related code that will be accepted for
+-inclusion in the kernel.
+-
+-Patchwork
+----------
+-
+-RISC-V has a patchwork instance, where the status of patches can be checked:
+-
+-  https://patchwork.kernel.org/project/linux-riscv/list/
+-
+-If your patch does not appear in the default view, the RISC-V maintainers have
+-likely either requested changes, or expect it to be applied to another tree.
+-
+-Automation runs against this patchwork instance, building/testing patches as
+-they arrive. The automation applies patches against the current HEAD of the
+-RISC-V `for-next` and `fixes` branches, depending on whether the patch has been
+-detected as a fix. Failing those, it will use the RISC-V `master` branch.
+-The exact commit to which a series has been applied will be noted on patchwork.
+-Patches for which any of the checks fail are unlikely to be applied and in most
+-cases will need to be resubmitted.
+-
+-Submit Checklist Addendum
+--------------------------
+-We'll only accept patches for new modules or extensions if the
+-specifications for those modules or extensions are listed as being
+-unlikely to be incompatibly changed in the future.  For
+-specifications from the RISC-V foundation this means "Frozen" or
+-"Ratified", for the UEFI forum specifications this means a published
+-ECR.  (Developers may, of course, maintain their own Linux kernel trees
+-that contain code for any draft extensions that they wish.)
+-
+-Additionally, the RISC-V specification allows implementers to create
+-their own custom extensions.  These custom extensions aren't required
+-to go through any review or ratification process by the RISC-V
+-Foundation.  To avoid the maintenance complexity and potential
+-performance impact of adding kernel code for implementor-specific
+-RISC-V extensions, we'll only consider patches for extensions that either:
+-
+-- Have been officially frozen or ratified by the RISC-V Foundation, or
+-- Have been implemented in hardware that is widely available, per standard
+-  Linux practice.
+-
+-(Implementers, may, of course, maintain their own Linux kernel trees containing
+-code for any custom extensions that they wish.)
+diff --git a/Documentation/riscv/uabi.rst b/Documentation/riscv/uabi.rst
+deleted file mode 100644
+index 8960fac42c40f3c7fd288f86f5f8d2233f422f09..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/uabi.rst
++++ /dev/null
+@@ -1,48 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-RISC-V Linux User ABI
+-=====================
+-
+-ISA string ordering in /proc/cpuinfo
+-------------------------------------
+-
+-The canonical order of ISA extension names in the ISA string is defined in
+-chapter 27 of the unprivileged specification.
+-The specification uses vague wording, such as should, when it comes to ordering,
+-so for our purposes the following rules apply:
+-
+-#. Single-letter extensions come first, in canonical order.
+-   The canonical order is "IMAFDQLCBKJTPVH".
+-
+-#. All multi-letter extensions will be separated from other extensions by an
+-   underscore.
+-
+-#. Additional standard extensions (starting with 'Z') will be sorted after
+-   single-letter extensions and before any higher-privileged extensions.
+-
+-#. For additional standard extensions, the first letter following the 'Z'
+-   conventionally indicates the most closely related alphabetical
+-   extension category. If multiple 'Z' extensions are named, they will be
+-   ordered first by category, in canonical order, as listed above, then
+-   alphabetically within a category.
+-
+-#. Standard supervisor-level extensions (starting with 'S') will be listed
+-   after standard unprivileged extensions.  If multiple supervisor-level
+-   extensions are listed, they will be ordered alphabetically.
+-
+-#. Standard machine-level extensions (starting with 'Zxm') will be listed
+-   after any lower-privileged, standard extensions. If multiple machine-level
+-   extensions are listed, they will be ordered alphabetically.
+-
+-#. Non-standard extensions (starting with 'X') will be listed after all standard
+-   extensions. If multiple non-standard extensions are listed, they will be
+-   ordered alphabetically.
+-
+-An example string following the order is::
+-
+-   rv64imadc_zifoo_zigoo_zafoo_sbar_scar_zxmbaz_xqux_xrux
+-
+-Misaligned accesses
+--------------------
+-
+-Misaligned accesses are supported in userspace, but they may perform poorly.
+diff --git a/Documentation/riscv/vector.rst b/Documentation/riscv/vector.rst
+deleted file mode 100644
+index 75dd88a62e1d843a7984e55ec90f18ca3c49dc27..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/vector.rst
++++ /dev/null
+@@ -1,140 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-=========================================
+-Vector Extension Support for RISC-V Linux
+-=========================================
+-
+-This document briefly outlines the interface provided to userspace by Linux in
+-order to support the use of the RISC-V Vector Extension.
+-
+-1.  prctl() Interface
+----------------------
+-
+-Two new prctl() calls are added to allow programs to manage the enablement
+-status for the use of Vector in userspace. The intended usage guideline for
+-these interfaces is to give init systems a way to modify the availability of V
+-for processes running under its domain. Calling these interfaces is not
+-recommended in libraries routines because libraries should not override policies
+-configured from the parant process. Also, users must noted that these interfaces
+-are not portable to non-Linux, nor non-RISC-V environments, so it is discourage
+-to use in a portable code. To get the availability of V in an ELF program,
+-please read :c:macro:`COMPAT_HWCAP_ISA_V` bit of :c:macro:`ELF_HWCAP` in the
+-auxiliary vector.
+-
+-* prctl(PR_RISCV_V_SET_CONTROL, unsigned long arg)
+-
+-    Sets the Vector enablement status of the calling thread, where the control
+-    argument consists of two 2-bit enablement statuses and a bit for inheritance
+-    mode. Other threads of the calling process are unaffected.
+-
+-    Enablement status is a tri-state value each occupying 2-bit of space in
+-    the control argument:
+-
+-    * :c:macro:`PR_RISCV_V_VSTATE_CTRL_DEFAULT`: Use the system-wide default
+-      enablement status on execve(). The system-wide default setting can be
+-      controlled via sysctl interface (see sysctl section below).
+-
+-    * :c:macro:`PR_RISCV_V_VSTATE_CTRL_ON`: Allow Vector to be run for the
+-      thread.
+-
+-    * :c:macro:`PR_RISCV_V_VSTATE_CTRL_OFF`: Disallow Vector. Executing Vector
+-      instructions under such condition will trap and casuse the termination of the thread.
+-
+-    arg: The control argument is a 5-bit value consisting of 3 parts, and
+-    accessed by 3 masks respectively.
+-
+-    The 3 masks, PR_RISCV_V_VSTATE_CTRL_CUR_MASK,
+-    PR_RISCV_V_VSTATE_CTRL_NEXT_MASK, and PR_RISCV_V_VSTATE_CTRL_INHERIT
+-    represents bit[1:0], bit[3:2], and bit[4]. bit[1:0] accounts for the
+-    enablement status of current thread, and the setting at bit[3:2] takes place
+-    at next execve(). bit[4] defines the inheritance mode of the setting in
+-    bit[3:2].
+-
+-        * :c:macro:`PR_RISCV_V_VSTATE_CTRL_CUR_MASK`: bit[1:0]: Account for the
+-          Vector enablement status for the calling thread. The calling thread is
+-          not able to turn off Vector once it has been enabled. The prctl() call
+-          fails with EPERM if the value in this mask is PR_RISCV_V_VSTATE_CTRL_OFF
+-          but the current enablement status is not off. Setting
+-          PR_RISCV_V_VSTATE_CTRL_DEFAULT here takes no effect but to set back
+-          the original enablement status.
+-
+-        * :c:macro:`PR_RISCV_V_VSTATE_CTRL_NEXT_MASK`: bit[3:2]: Account for the
+-          Vector enablement setting for the calling thread at the next execve()
+-          system call. If PR_RISCV_V_VSTATE_CTRL_DEFAULT is used in this mask,
+-          then the enablement status will be decided by the system-wide
+-          enablement status when execve() happen.
+-
+-        * :c:macro:`PR_RISCV_V_VSTATE_CTRL_INHERIT`: bit[4]: the inheritance
+-          mode for the setting at PR_RISCV_V_VSTATE_CTRL_NEXT_MASK. If the bit
+-          is set then the following execve() will not clear the setting in both
+-          PR_RISCV_V_VSTATE_CTRL_NEXT_MASK and PR_RISCV_V_VSTATE_CTRL_INHERIT.
+-          This setting persists across changes in the system-wide default value.
+-
+-    Return value:
+-        * 0 on success;
+-        * EINVAL: Vector not supported, invalid enablement status for current or
+-          next mask;
+-        * EPERM: Turning off Vector in PR_RISCV_V_VSTATE_CTRL_CUR_MASK if Vector
+-          was enabled for the calling thread.
+-
+-    On success:
+-        * A valid setting for PR_RISCV_V_VSTATE_CTRL_CUR_MASK takes place
+-          immediately. The enablement status specified in
+-          PR_RISCV_V_VSTATE_CTRL_NEXT_MASK happens at the next execve() call, or
+-          all following execve() calls if PR_RISCV_V_VSTATE_CTRL_INHERIT bit is
+-          set.
+-        * Every successful call overwrites a previous setting for the calling
+-          thread.
+-
+-* prctl(PR_RISCV_V_GET_CONTROL)
+-
+-    Gets the same Vector enablement status for the calling thread. Setting for
+-    next execve() call and the inheritance bit are all OR-ed together.
+-
+-    Note that ELF programs are able to get the availability of V for itself by
+-    reading :c:macro:`COMPAT_HWCAP_ISA_V` bit of :c:macro:`ELF_HWCAP` in the
+-    auxiliary vector.
+-
+-    Return value:
+-        * a nonnegative value on success;
+-        * EINVAL: Vector not supported.
+-
+-2.  System runtime configuration (sysctl)
+------------------------------------------
+-
+-To mitigate the ABI impact of expansion of the signal stack, a
+-policy mechanism is provided to the administrators, distro maintainers, and
+-developers to control the default Vector enablement status for userspace
+-processes in form of sysctl knob:
+-
+-* /proc/sys/abi/riscv_v_default_allow
+-
+-    Writing the text representation of 0 or 1 to this file sets the default
+-    system enablement status for new starting userspace programs. Valid values
+-    are:
+-
+-    * 0: Do not allow Vector code to be executed as the default for new processes.
+-    * 1: Allow Vector code to be executed as the default for new processes.
+-
+-    Reading this file returns the current system default enablement status.
+-
+-    At every execve() call, a new enablement status of the new process is set to
+-    the system default, unless:
+-
+-      * PR_RISCV_V_VSTATE_CTRL_INHERIT is set for the calling process, and the
+-        setting in PR_RISCV_V_VSTATE_CTRL_NEXT_MASK is not
+-        PR_RISCV_V_VSTATE_CTRL_DEFAULT. Or,
+-
+-      * The setting in PR_RISCV_V_VSTATE_CTRL_NEXT_MASK is not
+-        PR_RISCV_V_VSTATE_CTRL_DEFAULT.
+-
+-    Modifying the system default enablement status does not affect the enablement
+-    status of any existing process of thread that do not make an execve() call.
+-
+-3.  Vector Register State Across System Calls
+----------------------------------------------
+-
+-As indicated by version 1.0 of the V extension [1], vector registers are
+-clobbered by system calls.
+-
+-1: https://github.com/riscv/riscv-v-spec/blob/master/calling-convention.adoc
+diff --git a/Documentation/riscv/vm-layout.rst b/Documentation/riscv/vm-layout.rst
+deleted file mode 100644
+index 69ff6da1dbf8f3b64898981d811326fdb2391c1d..0000000000000000000000000000000000000000
+--- a/Documentation/riscv/vm-layout.rst
++++ /dev/null
+@@ -1,157 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-=====================================
+-Virtual Memory Layout on RISC-V Linux
+-=====================================
+-
+-:Author: Alexandre Ghiti <alex@ghiti.fr>
+-:Date: 12 February 2021
+-
+-This document describes the virtual memory layout used by the RISC-V Linux
+-Kernel.
+-
+-RISC-V Linux Kernel 32bit
+-=========================
+-
+-RISC-V Linux Kernel SV32
+-------------------------
+-
+-TODO
+-
+-RISC-V Linux Kernel 64bit
+-=========================
+-
+-The RISC-V privileged architecture document states that the 64bit addresses
+-"must have bits 63–48 all equal to bit 47, or else a page-fault exception will
+-occur.": that splits the virtual address space into 2 halves separated by a very
+-big hole, the lower half is where the userspace resides, the upper half is where
+-the RISC-V Linux Kernel resides.
+-
+-RISC-V Linux Kernel SV39
+-------------------------
+-
+-::
+-
+-  ========================================================================================================================
+-      Start addr    |   Offset   |     End addr     |  Size   | VM area description
+-  ========================================================================================================================
+-                    |            |                  |         |
+-   0000000000000000 |    0       | 0000003fffffffff |  256 GB | user-space virtual memory, different per mm
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                    |            |                  |         |
+-   0000004000000000 | +256    GB | ffffffbfffffffff | ~16M TB | ... huge, almost 64 bits wide hole of non-canonical
+-                    |            |                  |         |     virtual memory addresses up to the -256 GB
+-                    |            |                  |         |     starting offset of kernel mappings.
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                                                              |
+-                                                              | Kernel-space virtual memory, shared between all processes:
+-  ____________________________________________________________|___________________________________________________________
+-                    |            |                  |         |
+-   ffffffc6fea00000 | -228    GB | ffffffc6feffffff |    6 MB | fixmap
+-   ffffffc6ff000000 | -228    GB | ffffffc6ffffffff |   16 MB | PCI io
+-   ffffffc700000000 | -228    GB | ffffffc7ffffffff |    4 GB | vmemmap
+-   ffffffc800000000 | -224    GB | ffffffd7ffffffff |   64 GB | vmalloc/ioremap space
+-   ffffffd800000000 | -160    GB | fffffff6ffffffff |  124 GB | direct mapping of all physical memory
+-   fffffff700000000 |  -36    GB | fffffffeffffffff |   32 GB | kasan
+-  __________________|____________|__________________|_________|____________________________________________________________
+-                                                              |
+-                                                              |
+-  ____________________________________________________________|____________________________________________________________
+-                    |            |                  |         |
+-   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
+-   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
+-  __________________|____________|__________________|_________|____________________________________________________________
+-
+-
+-RISC-V Linux Kernel SV48
+-------------------------
+-
+-::
+-
+- ========================================================================================================================
+-      Start addr    |   Offset   |     End addr     |  Size   | VM area description
+- ========================================================================================================================
+-                    |            |                  |         |
+-   0000000000000000 |    0       | 00007fffffffffff |  128 TB | user-space virtual memory, different per mm
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                    |            |                  |         |
+-   0000800000000000 | +128    TB | ffff7fffffffffff | ~16M TB | ... huge, almost 64 bits wide hole of non-canonical
+-                    |            |                  |         | virtual memory addresses up to the -128 TB
+-                    |            |                  |         | starting offset of kernel mappings.
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                                                              |
+-                                                              | Kernel-space virtual memory, shared between all processes:
+-  ____________________________________________________________|___________________________________________________________
+-                    |            |                  |         |
+-   ffff8d7ffea00000 |  -114.5 TB | ffff8d7ffeffffff |    6 MB | fixmap
+-   ffff8d7fff000000 |  -114.5 TB | ffff8d7fffffffff |   16 MB | PCI io
+-   ffff8d8000000000 |  -114.5 TB | ffff8f7fffffffff |    2 TB | vmemmap
+-   ffff8f8000000000 |  -112.5 TB | ffffaf7fffffffff |   32 TB | vmalloc/ioremap space
+-   ffffaf8000000000 |  -80.5  TB | ffffef7fffffffff |   64 TB | direct mapping of all physical memory
+-   ffffef8000000000 |  -16.5  TB | fffffffeffffffff | 16.5 TB | kasan
+-  __________________|____________|__________________|_________|____________________________________________________________
+-                                                              |
+-                                                              | Identical layout to the 39-bit one from here on:
+-  ____________________________________________________________|____________________________________________________________
+-                    |            |                  |         |
+-   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
+-   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
+-  __________________|____________|__________________|_________|____________________________________________________________
+-
+-
+-RISC-V Linux Kernel SV57
+-------------------------
+-
+-::
+-
+- ========================================================================================================================
+-      Start addr    |   Offset   |     End addr     |  Size   | VM area description
+- ========================================================================================================================
+-                    |            |                  |         |
+-   0000000000000000 |   0        | 00ffffffffffffff |   64 PB | user-space virtual memory, different per mm
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                    |            |                  |         |
+-   0100000000000000 | +64     PB | feffffffffffffff | ~16K PB | ... huge, almost 64 bits wide hole of non-canonical
+-                    |            |                  |         | virtual memory addresses up to the -64 PB
+-                    |            |                  |         | starting offset of kernel mappings.
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                                                              |
+-                                                              | Kernel-space virtual memory, shared between all processes:
+-  ____________________________________________________________|___________________________________________________________
+-                    |            |                  |         |
+-   ff1bfffffea00000 | -57     PB | ff1bfffffeffffff |    6 MB | fixmap
+-   ff1bffffff000000 | -57     PB | ff1bffffffffffff |   16 MB | PCI io
+-   ff1c000000000000 | -57     PB | ff1fffffffffffff |    1 PB | vmemmap
+-   ff20000000000000 | -56     PB | ff5fffffffffffff |   16 PB | vmalloc/ioremap space
+-   ff60000000000000 | -40     PB | ffdeffffffffffff |   32 PB | direct mapping of all physical memory
+-   ffdf000000000000 |  -8     PB | fffffffeffffffff |    8 PB | kasan
+-  __________________|____________|__________________|_________|____________________________________________________________
+-                                                              |
+-                                                              | Identical layout to the 39-bit one from here on:
+-  ____________________________________________________________|____________________________________________________________
+-                    |            |                  |         |
+-   ffffffff00000000 |  -4     GB | ffffffff7fffffff |    2 GB | modules, BPF
+-   ffffffff80000000 |  -2     GB | ffffffffffffffff |    2 GB | kernel
+-  __________________|____________|__________________|_________|____________________________________________________________
+-
+-
+-Userspace VAs
+---------------------
+-To maintain compatibility with software that relies on the VA space with a
+-maximum of 48 bits the kernel will, by default, return virtual addresses to
+-userspace from a 48-bit range (sv48). This default behavior is achieved by
+-passing 0 into the hint address parameter of mmap. On CPUs with an address space
+-smaller than sv48, the CPU maximum supported address space will be the default.
+-
+-Software can "opt-in" to receiving VAs from another VA space by providing
+-a hint address to mmap. A hint address passed to mmap will cause the largest
+-address space that fits entirely into the hint to be used, unless there is no
+-space left in the address space. If there is no space available in the requested
+-address space, an address in the next smallest available address space will be
+-returned.
+-
+-For example, in order to obtain 48-bit VA space, a hint address greater than
+-:code:`1 << 47` must be provided. Note that this is 47 due to sv48 userspace
+-ending at :code:`1 << 47` and the addresses beyond this are reserved for the
+-kernel. Similarly, to obtain 57-bit VA space addresses, a hint address greater
+-than or equal to :code:`1 << 56` must be provided.
+diff --git a/Documentation/translations/it_IT/riscv/patch-acceptance.rst b/Documentation/translations/it_IT/riscv/patch-acceptance.rst
+index edf67252b3fbd30d2babc762170f6b06e990f2f1..2d7afb1f69595c89f772e313b26efaf20b8a7792 100644
+--- a/Documentation/translations/it_IT/riscv/patch-acceptance.rst
++++ b/Documentation/translations/it_IT/riscv/patch-acceptance.rst
+@@ -1,6 +1,6 @@
+ .. include:: ../disclaimer-ita.rst
+ 
+-:Original: :doc:`../../../riscv/patch-acceptance`
++:Original: :doc:`../../../arch/riscv/patch-acceptance`
+ :Translator: Federico Vaga <federico.vaga@vaga.pv.it>
+ 
+ arch/riscv linee guida alla manutenzione per gli sviluppatori
+diff --git a/Documentation/translations/zh_CN/arch/index.rst b/Documentation/translations/zh_CN/arch/index.rst
+index e3d273d7d599ea147dc8e58aca0d0e56b446962f..c4c2e16f629cfe2f33ecee5a5bb6a4343b1d74b3 100644
+--- a/Documentation/translations/zh_CN/arch/index.rst
++++ b/Documentation/translations/zh_CN/arch/index.rst
+@@ -10,7 +10,7 @@
+ 
+    mips/index
+    arm64/index
+-   ../riscv/index
++   ../arch/riscv/index
+    openrisc/index
+    parisc/index
+    loongarch/index
+diff --git a/Documentation/translations/zh_CN/arch/riscv/boot-image-header.rst b/Documentation/translations/zh_CN/arch/riscv/boot-image-header.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..779b5172fe242185df49b06b9d84577c4f1518c1
+--- /dev/null
++++ b/Documentation/translations/zh_CN/arch/riscv/boot-image-header.rst
+@@ -0,0 +1,69 @@
++.. include:: ../../disclaimer-zh_CN.rst
++
++:Original: Documentation/arch/riscv/boot-image-header.rst
++
++:翻译:
++
++ 司延腾 Yanteng Si <siyanteng@loongson.cn>
++
++.. _cn_boot-image-header.rst:
++
++==========================
++RISC-V Linux启动镜像文件头
++==========================
++
++:Author: Atish Patra <atish.patra@wdc.com>
++:Date:   20 May 2019
++
++此文档仅描述RISC-V Linux 启动文件头的详情。
++
++TODO:
++  写一个完整的启动指南。
++
++在解压后的Linux内核镜像中存在以下64字节的文件头::
++
++	u32 code0;		  /* Executable code */
++	u32 code1;		  /* Executable code */
++	u64 text_offset;	  /* Image load offset, little endian */
++	u64 image_size;		  /* Effective Image size, little endian */
++	u64 flags;		  /* kernel flags, little endian */
++	u32 version;		  /* Version of this header */
++	u32 res1 = 0;		  /* Reserved */
++	u64 res2 = 0;		  /* Reserved */
++	u64 magic = 0x5643534952; /* Magic number, little endian, "RISCV" */
++	u32 magic2 = 0x05435352;  /* Magic number 2, little endian, "RSC\x05" */
++	u32 res3;		  /* Reserved for PE COFF offset */
++
++这种头格式与PE/COFF文件头兼容，并在很大程度上受到ARM64文件头的启发。因此，ARM64
++和RISC-V文件头可以在未来合并为一个共同的头。
++
++注意
++====
++
++- 将来也可以复用这个文件头，用来对RISC-V的EFI桩提供支持。为了使内核镜像如同一个
++  EFI应用程序一样加载，EFI规范中规定在内核镜像的开始需要PE/COFF镜像文件头。为了
++  支持EFI桩，应该用“MZ”魔术字符替换掉code0，并且res3（偏移量未0x3c）应指向PE/COFF
++  文件头的其余部分.
++
++- 表示文件头版本号的Drop-bit位域
++
++	==========  ==========
++	Bits 0:15   次要  版本
++	Bits 16:31  主要  版本
++	==========  ==========
++
++  这保持了新旧版本之间的兼容性。
++  当前版本被定义为0.2。
++
++- 从版本0.2开始，结构体成员“magic”就已经被弃用，在之后的版本中，可能会移除掉它。
++  最初，该成员应该与ARM64头的“magic”成员匹配，但遗憾的是并没有。
++  “magic2”成员代替“magic”成员与ARM64头相匹配。
++
++- 在当前的文件头，标志位域只剩下了一个位。
++
++	=====  ==============================
++	Bit 0  内核字节序。1 if BE, 0 if LE.
++	=====  ==============================
++
++- 对于引导加载程序加载内核映像来说，image_size成员对引导加载程序而言是必须的，否
++  则将引导失败。
+diff --git a/Documentation/translations/zh_CN/arch/riscv/index.rst b/Documentation/translations/zh_CN/arch/riscv/index.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b041c1161698b80a875207aa8eb9a8def6ea39d
+--- /dev/null
++++ b/Documentation/translations/zh_CN/arch/riscv/index.rst
+@@ -0,0 +1,30 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++.. include:: ../../disclaimer-zh_CN.rst
++
++:Original: Documentation/arch/riscv/index.rst
++
++:翻译:
++
++ 司延腾 Yanteng Si <siyanteng@loongson.cn>
++
++.. _cn_riscv_index:
++
++===============
++RISC-V 体系结构
++===============
++
++.. toctree::
++    :maxdepth: 1
++
++    boot-image-header
++    vm-layout
++    patch-acceptance
++
++
++.. only::  subproject and html
++
++   目录
++   ====
++
++   * :ref:`genindex`
+diff --git a/Documentation/translations/zh_CN/arch/riscv/patch-acceptance.rst b/Documentation/translations/zh_CN/arch/riscv/patch-acceptance.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..c8eb230ca8eeb54314dc99a1afcd7268a4ddaad6
+--- /dev/null
++++ b/Documentation/translations/zh_CN/arch/riscv/patch-acceptance.rst
+@@ -0,0 +1,33 @@
++.. SPDX-License-Identifier: GPL-2.0
++
++.. include:: ../../disclaimer-zh_CN.rst
++
++:Original: Documentation/arch/riscv/patch-acceptance.rst
++
++:翻译:
++
++ 司延腾 Yanteng Si <siyanteng@loongson.cn>
++
++.. _cn_riscv_patch-acceptance:
++
++arch/riscv 开发者维护指南
++=========================
++
++概述
++----
++RISC-V指令集体系结构是公开开发的：
++正在进行的草案可供所有人查看和测试实现。新模块或者扩展草案可能会在开发过程中发
++生更改---有时以不兼容的方式对以前的草案进行更改。这种灵活性可能会给RISC-V Linux
++维护者带来挑战。Linux开发过程更喜欢经过良好检查和测试的代码，而不是试验代码。我
++们希望推广同样的规则到即将被内核合并的RISC-V相关代码。
++
++附加的提交检查单
++----------------
++我们仅接受相关标准已经被RISC-V基金会标准为“已批准”或“已冻结”的扩展或模块的补丁。
++（开发者当然可以维护自己的Linux内核树，其中包含所需代码扩展草案的代码。）
++
++此外，RISC-V规范允许爱好者创建自己的自定义扩展。这些自定义拓展不需要通过RISC-V
++基金会的任何审核或批准。为了避免将爱好者一些特别的RISC-V拓展添加进内核代码带来
++的维护复杂性和对性能的潜在影响，我们将只接受RISC-V基金会正式冻结或批准的的扩展
++补丁。（开发者当然可以维护自己的Linux内核树，其中包含他们想要的任何自定义扩展
++的代码。）
+diff --git a/Documentation/translations/zh_CN/arch/riscv/vm-layout.rst b/Documentation/translations/zh_CN/arch/riscv/vm-layout.rst
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b9f4dcf6c1937f64b9d07263fd4c02153d4fba2
+--- /dev/null
++++ b/Documentation/translations/zh_CN/arch/riscv/vm-layout.rst
+@@ -0,0 +1,104 @@
++.. SPDX-License-Identifier: GPL-2.0
++.. include:: ../../disclaimer-zh_CN.rst
++
++:Original: Documentation/arch/riscv/vm-layout.rst
++
++:翻译:
++
++ 司延腾 Yanteng Si <siyanteng@loongson.cn>
++        Binbin Zhou <zhoubinbin@loongson.cn>
++
++============================
++RISC-V Linux上的虚拟内存布局
++============================
++
++:作者: Alexandre Ghiti <alex@ghiti.fr>
++:日期: 12 February 2021
++
++这份文件描述了RISC-V Linux内核使用的虚拟内存布局。
++
++32位 RISC-V Linux 内核
++======================
++
++RISC-V Linux Kernel SV32
++------------------------
++
++TODO
++
++64位 RISC-V Linux 内核
++======================
++
++RISC-V特权架构文档指出，64位地址 "必须使第63-48位值都等于第47位，否则将发生缺页异常。"：这将虚
++拟地址空间分成两半，中间有一个非常大的洞，下半部分是用户空间所在的地方，上半部分是RISC-V Linux
++内核所在的地方。
++
++RISC-V Linux Kernel SV39
++------------------------
++
++::
++
++  ========================================================================================================================
++      开始地址       |   偏移      |     结束地址      |  大小    | 虚拟内存区域描述
++  ========================================================================================================================
++                    |            |                  |         |
++   0000000000000000 |    0       | 0000003fffffffff |  256 GB | 用户空间虚拟内存，每个内存管理器不同
++  __________________|____________|__________________|_________|___________________________________________________________
++                    |            |                  |         |
++   0000004000000000 | +256    GB | ffffffbfffffffff | ~16M TB | ... 巨大的、几乎64位宽的直到内核映射的-256GB地方
++                    |            |                  |         |     开始偏移的非经典虚拟内存地址空洞。
++                    |            |                  |         |
++  __________________|____________|__________________|_________|___________________________________________________________
++                                                              |
++                                                              | 内核空间的虚拟内存，在所有进程之间共享:
++  ____________________________________________________________|___________________________________________________________
++                    |            |                  |         |
++   ffffffc6fee00000 | -228    GB | ffffffc6feffffff |    2 MB | fixmap
++   ffffffc6ff000000 | -228    GB | ffffffc6ffffffff |   16 MB | PCI io
++   ffffffc700000000 | -228    GB | ffffffc7ffffffff |    4 GB | vmemmap
++   ffffffc800000000 | -224    GB | ffffffd7ffffffff |   64 GB | vmalloc/ioremap space
++   ffffffd800000000 | -160    GB | fffffff6ffffffff |  124 GB | 直接映射所有物理内存
++   fffffff700000000 |  -36    GB | fffffffeffffffff |   32 GB | kasan
++  __________________|____________|__________________|_________|____________________________________________________________
++                                                              |
++                                                              |
++  ____________________________________________________________|____________________________________________________________
++                    |            |                  |         |
++   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
++   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
++  __________________|____________|__________________|_________|____________________________________________________________
++
++
++RISC-V Linux Kernel SV48
++------------------------
++
++::
++
++ ========================================================================================================================
++      开始地址       |   偏移      |     结束地址      |  大小    | 虚拟内存区域描述
++ ========================================================================================================================
++                    |            |                  |         |
++   0000000000000000 |    0       | 00007fffffffffff |  128 TB | 用户空间虚拟内存，每个内存管理器不同
++  __________________|____________|__________________|_________|___________________________________________________________
++                    |            |                  |         |
++   0000800000000000 | +128    TB | ffff7fffffffffff | ~16M TB | ... 巨大的、几乎64位宽的直到内核映射的-128TB地方
++                    |            |                  |         |     开始偏移的非经典虚拟内存地址空洞。
++                    |            |                  |         |
++  __________________|____________|__________________|_________|___________________________________________________________
++                                                              |
++                                                              | 内核空间的虚拟内存，在所有进程之间共享:
++  ____________________________________________________________|___________________________________________________________
++                    |            |                  |         |
++   ffff8d7ffee00000 |  -114.5 TB | ffff8d7ffeffffff |    2 MB | fixmap
++   ffff8d7fff000000 |  -114.5 TB | ffff8d7fffffffff |   16 MB | PCI io
++   ffff8d8000000000 |  -114.5 TB | ffff8f7fffffffff |    2 TB | vmemmap
++   ffff8f8000000000 |  -112.5 TB | ffffaf7fffffffff |   32 TB | vmalloc/ioremap space
++   ffffaf8000000000 |  -80.5  TB | ffffef7fffffffff |   64 TB | 直接映射所有物理内存
++   ffffef8000000000 |  -16.5  TB | fffffffeffffffff | 16.5 TB | kasan
++  __________________|____________|__________________|_________|____________________________________________________________
++                                                              |
++                                                              | 从此处开始，与39-bit布局相同：
++  ____________________________________________________________|____________________________________________________________
++                    |            |                  |         |
++   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
++   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
++  __________________|____________|__________________|_________|____________________________________________________________
+diff --git a/Documentation/translations/zh_CN/maintainer/maintainer-entry-profile.rst b/Documentation/translations/zh_CN/maintainer/maintainer-entry-profile.rst
+index a1ee99c4786eae7c756f86f6ece3748560a4911f..0f5acfb1012ef929fb15e4353fe6a659a769ee45 100644
+--- a/Documentation/translations/zh_CN/maintainer/maintainer-entry-profile.rst
++++ b/Documentation/translations/zh_CN/maintainer/maintainer-entry-profile.rst
+@@ -89,4 +89,4 @@
+ 
+    ../doc-guide/maintainer-profile
+    ../../../nvdimm/maintainer-entry-profile
+-   ../../../riscv/patch-acceptance
++   ../../../arch/riscv/patch-acceptance
+diff --git a/Documentation/translations/zh_CN/riscv/boot-image-header.rst b/Documentation/translations/zh_CN/riscv/boot-image-header.rst
+deleted file mode 100644
+index 0234c28a7114feb155c4cb4c86dcf4351d67e511..0000000000000000000000000000000000000000
+--- a/Documentation/translations/zh_CN/riscv/boot-image-header.rst
++++ /dev/null
+@@ -1,69 +0,0 @@
+-.. include:: ../disclaimer-zh_CN.rst
+-
+-:Original: Documentation/riscv/boot-image-header.rst
+-
+-:翻译:
+-
+- 司延腾 Yanteng Si <siyanteng@loongson.cn>
+-
+-.. _cn_boot-image-header.rst:
+-
+-==========================
+-RISC-V Linux启动镜像文件头
+-==========================
+-
+-:Author: Atish Patra <atish.patra@wdc.com>
+-:Date:   20 May 2019
+-
+-此文档仅描述RISC-V Linux 启动文件头的详情。
+-
+-TODO:
+-  写一个完整的启动指南。
+-
+-在解压后的Linux内核镜像中存在以下64字节的文件头::
+-
+-	u32 code0;		  /* Executable code */
+-	u32 code1;		  /* Executable code */
+-	u64 text_offset;	  /* Image load offset, little endian */
+-	u64 image_size;		  /* Effective Image size, little endian */
+-	u64 flags;		  /* kernel flags, little endian */
+-	u32 version;		  /* Version of this header */
+-	u32 res1 = 0;		  /* Reserved */
+-	u64 res2 = 0;		  /* Reserved */
+-	u64 magic = 0x5643534952; /* Magic number, little endian, "RISCV" */
+-	u32 magic2 = 0x05435352;  /* Magic number 2, little endian, "RSC\x05" */
+-	u32 res3;		  /* Reserved for PE COFF offset */
+-
+-这种头格式与PE/COFF文件头兼容，并在很大程度上受到ARM64文件头的启发。因此，ARM64
+-和RISC-V文件头可以在未来合并为一个共同的头。
+-
+-注意
+-====
+-
+-- 将来也可以复用这个文件头，用来对RISC-V的EFI桩提供支持。为了使内核镜像如同一个
+-  EFI应用程序一样加载，EFI规范中规定在内核镜像的开始需要PE/COFF镜像文件头。为了
+-  支持EFI桩，应该用“MZ”魔术字符替换掉code0，并且res3（偏移量未0x3c）应指向PE/COFF
+-  文件头的其余部分.
+-
+-- 表示文件头版本号的Drop-bit位域
+-
+-	==========  ==========
+-	Bits 0:15   次要  版本
+-	Bits 16:31  主要  版本
+-	==========  ==========
+-
+-  这保持了新旧版本之间的兼容性。
+-  当前版本被定义为0.2。
+-
+-- 从版本0.2开始，结构体成员“magic”就已经被弃用，在之后的版本中，可能会移除掉它。
+-  最初，该成员应该与ARM64头的“magic”成员匹配，但遗憾的是并没有。
+-  “magic2”成员代替“magic”成员与ARM64头相匹配。
+-
+-- 在当前的文件头，标志位域只剩下了一个位。
+-
+-	=====  ==============================
+-	Bit 0  内核字节序。1 if BE, 0 if LE.
+-	=====  ==============================
+-
+-- 对于引导加载程序加载内核映像来说，image_size成员对引导加载程序而言是必须的，否
+-  则将引导失败。
+diff --git a/Documentation/translations/zh_CN/riscv/index.rst b/Documentation/translations/zh_CN/riscv/index.rst
+deleted file mode 100644
+index 131e405aa8575dbd1855351d802ab36595229fd0..0000000000000000000000000000000000000000
+--- a/Documentation/translations/zh_CN/riscv/index.rst
++++ /dev/null
+@@ -1,30 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-.. include:: ../disclaimer-zh_CN.rst
+-
+-:Original: Documentation/riscv/index.rst
+-
+-:翻译:
+-
+- 司延腾 Yanteng Si <siyanteng@loongson.cn>
+-
+-.. _cn_riscv_index:
+-
+-===============
+-RISC-V 体系结构
+-===============
+-
+-.. toctree::
+-    :maxdepth: 1
+-
+-    boot-image-header
+-    vm-layout
+-    patch-acceptance
+-
+-
+-.. only::  subproject and html
+-
+-   目录
+-   ====
+-
+-   * :ref:`genindex`
+diff --git a/Documentation/translations/zh_CN/riscv/patch-acceptance.rst b/Documentation/translations/zh_CN/riscv/patch-acceptance.rst
+deleted file mode 100644
+index d180d24717bf54ada403f770153a82a45681c5a7..0000000000000000000000000000000000000000
+--- a/Documentation/translations/zh_CN/riscv/patch-acceptance.rst
++++ /dev/null
+@@ -1,33 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-
+-.. include:: ../disclaimer-zh_CN.rst
+-
+-:Original: Documentation/riscv/patch-acceptance.rst
+-
+-:翻译:
+-
+- 司延腾 Yanteng Si <siyanteng@loongson.cn>
+-
+-.. _cn_riscv_patch-acceptance:
+-
+-arch/riscv 开发者维护指南
+-=========================
+-
+-概述
+-----
+-RISC-V指令集体系结构是公开开发的：
+-正在进行的草案可供所有人查看和测试实现。新模块或者扩展草案可能会在开发过程中发
+-生更改---有时以不兼容的方式对以前的草案进行更改。这种灵活性可能会给RISC-V Linux
+-维护者带来挑战。Linux开发过程更喜欢经过良好检查和测试的代码，而不是试验代码。我
+-们希望推广同样的规则到即将被内核合并的RISC-V相关代码。
+-
+-附加的提交检查单
+-----------------
+-我们仅接受相关标准已经被RISC-V基金会标准为“已批准”或“已冻结”的扩展或模块的补丁。
+-（开发者当然可以维护自己的Linux内核树，其中包含所需代码扩展草案的代码。）
+-
+-此外，RISC-V规范允许爱好者创建自己的自定义扩展。这些自定义拓展不需要通过RISC-V
+-基金会的任何审核或批准。为了避免将爱好者一些特别的RISC-V拓展添加进内核代码带来
+-的维护复杂性和对性能的潜在影响，我们将只接受RISC-V基金会正式冻结或批准的的扩展
+-补丁。（开发者当然可以维护自己的Linux内核树，其中包含他们想要的任何自定义扩展
+-的代码。）
+diff --git a/Documentation/translations/zh_CN/riscv/vm-layout.rst b/Documentation/translations/zh_CN/riscv/vm-layout.rst
+deleted file mode 100644
+index 91884e2dfff8c14911660a54635566d9ee928992..0000000000000000000000000000000000000000
+--- a/Documentation/translations/zh_CN/riscv/vm-layout.rst
++++ /dev/null
+@@ -1,104 +0,0 @@
+-.. SPDX-License-Identifier: GPL-2.0
+-.. include:: ../disclaimer-zh_CN.rst
+-
+-:Original: Documentation/riscv/vm-layout.rst
+-
+-:翻译:
+-
+- 司延腾 Yanteng Si <siyanteng@loongson.cn>
+-        Binbin Zhou <zhoubinbin@loongson.cn>
+-
+-============================
+-RISC-V Linux上的虚拟内存布局
+-============================
+-
+-:作者: Alexandre Ghiti <alex@ghiti.fr>
+-:日期: 12 February 2021
+-
+-这份文件描述了RISC-V Linux内核使用的虚拟内存布局。
+-
+-32位 RISC-V Linux 内核
+-======================
+-
+-RISC-V Linux Kernel SV32
+-------------------------
+-
+-TODO
+-
+-64位 RISC-V Linux 内核
+-======================
+-
+-RISC-V特权架构文档指出，64位地址 "必须使第63-48位值都等于第47位，否则将发生缺页异常。"：这将虚
+-拟地址空间分成两半，中间有一个非常大的洞，下半部分是用户空间所在的地方，上半部分是RISC-V Linux
+-内核所在的地方。
+-
+-RISC-V Linux Kernel SV39
+-------------------------
+-
+-::
+-
+-  ========================================================================================================================
+-      开始地址       |   偏移      |     结束地址      |  大小    | 虚拟内存区域描述
+-  ========================================================================================================================
+-                    |            |                  |         |
+-   0000000000000000 |    0       | 0000003fffffffff |  256 GB | 用户空间虚拟内存，每个内存管理器不同
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                    |            |                  |         |
+-   0000004000000000 | +256    GB | ffffffbfffffffff | ~16M TB | ... 巨大的、几乎64位宽的直到内核映射的-256GB地方
+-                    |            |                  |         |     开始偏移的非经典虚拟内存地址空洞。
+-                    |            |                  |         |
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                                                              |
+-                                                              | 内核空间的虚拟内存，在所有进程之间共享:
+-  ____________________________________________________________|___________________________________________________________
+-                    |            |                  |         |
+-   ffffffc6fee00000 | -228    GB | ffffffc6feffffff |    2 MB | fixmap
+-   ffffffc6ff000000 | -228    GB | ffffffc6ffffffff |   16 MB | PCI io
+-   ffffffc700000000 | -228    GB | ffffffc7ffffffff |    4 GB | vmemmap
+-   ffffffc800000000 | -224    GB | ffffffd7ffffffff |   64 GB | vmalloc/ioremap space
+-   ffffffd800000000 | -160    GB | fffffff6ffffffff |  124 GB | 直接映射所有物理内存
+-   fffffff700000000 |  -36    GB | fffffffeffffffff |   32 GB | kasan
+-  __________________|____________|__________________|_________|____________________________________________________________
+-                                                              |
+-                                                              |
+-  ____________________________________________________________|____________________________________________________________
+-                    |            |                  |         |
+-   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
+-   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
+-  __________________|____________|__________________|_________|____________________________________________________________
+-
+-
+-RISC-V Linux Kernel SV48
+-------------------------
+-
+-::
+-
+- ========================================================================================================================
+-      开始地址       |   偏移      |     结束地址      |  大小    | 虚拟内存区域描述
+- ========================================================================================================================
+-                    |            |                  |         |
+-   0000000000000000 |    0       | 00007fffffffffff |  128 TB | 用户空间虚拟内存，每个内存管理器不同
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                    |            |                  |         |
+-   0000800000000000 | +128    TB | ffff7fffffffffff | ~16M TB | ... 巨大的、几乎64位宽的直到内核映射的-128TB地方
+-                    |            |                  |         |     开始偏移的非经典虚拟内存地址空洞。
+-                    |            |                  |         |
+-  __________________|____________|__________________|_________|___________________________________________________________
+-                                                              |
+-                                                              | 内核空间的虚拟内存，在所有进程之间共享:
+-  ____________________________________________________________|___________________________________________________________
+-                    |            |                  |         |
+-   ffff8d7ffee00000 |  -114.5 TB | ffff8d7ffeffffff |    2 MB | fixmap
+-   ffff8d7fff000000 |  -114.5 TB | ffff8d7fffffffff |   16 MB | PCI io
+-   ffff8d8000000000 |  -114.5 TB | ffff8f7fffffffff |    2 TB | vmemmap
+-   ffff8f8000000000 |  -112.5 TB | ffffaf7fffffffff |   32 TB | vmalloc/ioremap space
+-   ffffaf8000000000 |  -80.5  TB | ffffef7fffffffff |   64 TB | 直接映射所有物理内存
+-   ffffef8000000000 |  -16.5  TB | fffffffeffffffff | 16.5 TB | kasan
+-  __________________|____________|__________________|_________|____________________________________________________________
+-                                                              |
+-                                                              | 从此处开始，与39-bit布局相同：
+-  ____________________________________________________________|____________________________________________________________
+-                    |            |                  |         |
+-   ffffffff00000000 |   -4    GB | ffffffff7fffffff |    2 GB | modules, BPF
+-   ffffffff80000000 |   -2    GB | ffffffffffffffff |    2 GB | kernel
+-  __________________|____________|__________________|_________|____________________________________________________________
+diff --git a/MAINTAINERS b/MAINTAINERS
+index 4364f9a405a000c2ee5209f174a08082b145a33c..e9afc882516ab74aea235afe87fcbd1c81f2cf88 100644
+--- a/MAINTAINERS
++++ b/MAINTAINERS
+@@ -18430,7 +18430,7 @@ L:	linux-riscv@lists.infradead.org
+ S:	Supported
+ Q:	https://patchwork.kernel.org/project/linux-riscv/list/
+ C:	irc://irc.libera.chat/riscv
+-P:	Documentation/riscv/patch-acceptance.rst
++P:	Documentation/arch/riscv/patch-acceptance.rst
+ T:	git git://git.kernel.org/pub/scm/linux/kernel/git/riscv/linux.git
+ F:	arch/riscv/
+ N:	riscv

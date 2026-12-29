@@ -1,0 +1,32 @@
+riscv: dts: spacemit: add V2D nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index c96d193f93555367bea127ac6e51e5e4ca050e04..bd5db209eb633b295d12182d2bd6f930a9e295fb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -2460,6 +2460,21 @@ linlon-v5@c0500000 {
+ 			status = "okay";
+ 		};
+ 
++		v2d@c0100000 {
++			compatible = "spacemit,v2d";
++			reg =  <0x0 0xc0100000 0x0 0x1000>;
++			reg-names = "v2dreg";
++			clocks = <&ccu CLK_DPU_MCLK>,
++				 <&ccu CLK_V2D>;
++			clock-names = "v2d-io", "v2d-core";
++			resets = <&reset RESET_V2D>;
++			reset-names= "v2d_reset";
++			interrupt-parent = <&intc>;
++			interrupts = <86>;
++			interconnects = <&dram_range3>;
++			interconnect-names = "dma-mem";
++			status = "ok";
++		};
+ 		jpu@c02f8000 {
+ 			compatible = "chip-media, jpu";
+ 			reg = <0 0xc02f8000 0 0x700>;

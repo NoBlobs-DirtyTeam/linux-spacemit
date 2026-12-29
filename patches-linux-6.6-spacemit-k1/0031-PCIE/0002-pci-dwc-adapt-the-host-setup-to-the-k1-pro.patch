@@ -1,0 +1,22 @@
+PCI: dwc: adapt the host setup to the K1 Pro
+
+---
+ drivers/pci/controller/dwc/pcie-designware-host.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/pci/controller/dwc/pcie-designware-host.c b/drivers/pci/controller/dwc/pcie-designware-host.c
+index 84ed77a44d6dd0a4a8f40c52421028e345b59e82..2f5b14dedc0c3f7788a661561f774e407ac0dc83 100644
+--- a/drivers/pci/controller/dwc/pcie-designware-host.c
++++ b/drivers/pci/controller/dwc/pcie-designware-host.c
+@@ -378,7 +378,10 @@ static int dw_pcie_msi_host_init(struct dw_pcie_rp *pp)
+ 	 * done by allocating from the artificially limited DMA-coherent
+ 	 * memory.
+ 	 */
+-	ret = dma_set_coherent_mask(dev, DMA_BIT_MASK(32));
++	if (IS_ENABLED(CONFIG_SOC_SPACEMIT_K1PRO))
++		ret = dma_set_coherent_mask(dev, DMA_BIT_MASK(40));
++	else
++		ret = dma_set_coherent_mask(dev, DMA_BIT_MASK(32));
+ 	if (ret)
+ 		dev_warn(dev, "Failed to set DMA mask to 32-bit. Devices with only 32-bit MSI support may not work properly\n");
+ 

@@ -1,0 +1,1071 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] Input/rc: ft5426 touchscreen, RPMI power key and IR receiver
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (7):
+  42700c093803 (yanhaodong) k3: ir: support ir-rx driver for k3
+  13fdb5498f79 (Nell) k3:pwrkey:rpmi: add pwrkey driver for p1 which based on RISC-V RPMI
+  57022e43b6c0 (zhenglilang) touchscreen: add ft5426 driver for raspberry touchscreen
+  ace226669cae (Zhang Meng) drv: ir: k1: change file mode to 0644
+  fd05696e5b45 (yanhaodong) k3: pwrkey: fix pwrkey-rpmi func
+  98ca81c12cb6 (Nell) k3:rpmi-pwrkey: don't report power-key event when in suspend process
+  2fcc5a87dc2c (lijuan) pwrkey-rpmi: fix lock init ordering and error path resource leak
+---
+ drivers/input/misc/Kconfig                 |   7 ++
+ drivers/input/misc/Makefile                |   1 +
+ drivers/input/misc/pwrkey-rpmi.c           | 260 +++++++++++++++++++++++++++++++++++++++++
+ drivers/input/touchscreen/Kconfig          |   6 +
+ drivers/input/touchscreen/Makefile         |   1 +
+ drivers/input/touchscreen/raspits_ft5426.c | 307 +++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/input/touchscreen/raspits_ft5426.h |  65 +++++++++++
+ drivers/media/rc/Kconfig                   |   9 ++
+ drivers/media/rc/Makefile                  |   1 +
+ drivers/media/rc/ir-spacemit-k1.c          | 303 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 10 files changed, 960 insertions(+)
+
+diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
+index cc2558630797e6913b6f2f76d7047e95b3a2fd5c..019259629ddb10ea538eb5588010a137b580699f 100644
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -992,4 +992,11 @@ config INPUT_STPMIC1_ONKEY
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called stpmic1_onkey.
+ 
++config INPUT_DRV_RPMI_PWRKEY
++	tristate "Pwrkey driver based on RISC-V RPMI"
++	depends on SOC_SPACEMIT && RISCV_SBI_MPXY_MBOX
++	help
++	   Support for pwrkey based on the pwrkey service group expansioned by
++	   Spacemit.
++
+ endif
+diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
+index f5ebfa9d99831436dc1c0ad982b60921035dce77..1e82a6dd8de6bf2e06d44845009afd6947f1347e 100644
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -95,3 +95,4 @@ obj-$(CONFIG_INPUT_WM831X_ON)		+= wm831x-on.o
+ obj-$(CONFIG_INPUT_XEN_KBDDEV_FRONTEND)	+= xen-kbdfront.o
+ obj-$(CONFIG_INPUT_YEALINK)		+= yealink.o
+ obj-$(CONFIG_INPUT_IDEAPAD_SLIDEBAR)	+= ideapad_slidebar.o
++obj-$(CONFIG_INPUT_DRV_RPMI_PWRKEY)	+= pwrkey-rpmi.o
+diff --git a/drivers/input/misc/pwrkey-rpmi.c b/drivers/input/misc/pwrkey-rpmi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d8bc76668c9523d956d8ed88f99c2a35799b6d0
+--- /dev/null
++++ b/drivers/input/misc/pwrkey-rpmi.c
+@@ -0,0 +1,260 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * RISC-V MPXY Based PWRKEY Driver
++ *
++ * Copyright (C) 2025 Spacemit.
++ */
++
++#include <linux/rtc.h>
++#include <linux/err.h>
++#include <linux/mailbox_client.h>
++#include <linux/module.h>
++#include <linux/input.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/notifier.h>
++#include <linux/suspend.h>
++#include <linux/platform_device.h>
++#include <linux/mailbox/riscv-rpmi-message.h>
++
++static int report_event, fall_triggered;
++static struct notifier_block   pm_notify;
++static spinlock_t pm_lock;
++
++/** RPMI pwrkey service IDs */
++enum rpmi_pwrkey_service_id {
++	RPMI_PWRKEY_SRV_ENABLE_NOTIFICATION = 0x01,
++	RPMI_PWRKEY_SRV_QUERY_PENDING = 0x02,
++	RPMI_PWRKEY_SRV_CLR_PENDING = 0x03,
++	RPMI_PWRKEY_SRV_ID_MAX_COUNT,
++};
++
++struct rpmi_pwrkey_query_pending_req {
++	u32 dummy;
++};
++
++struct rpmi_pwrkey_query_pending_resp {
++#define RPMI_PWRKEY_RELEASE_OFFSET	(1 << 0)
++#define RPMI_PWRKEY_PRESS_OFFSET	(1 << 1)
++	s32 status;
++};
++
++struct rpmi_pwrkey_clear_pending_req {
++#define RPMI_PWRKEY_RELEASE_OFFSET	(1 << 0)
++#define RPMI_PWRKEY_PRESS_OFFSET	(1 << 1)
++	u32 clear;
++};
++
++struct rpmi_pwrkey_clear_pending_resp {
++	s32 status;
++};
++
++struct rpmi_pwrkey_context {
++	int virt_irq;
++	struct device *dev;
++	struct input_dev *input;
++	struct mbox_chan *chan;
++	struct mbox_client client;
++	u32 max_msg_data_size;
++};
++
++static int pwrk_pm_notify(struct notifier_block *notify_block,
++			unsigned long mode, void *unused)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&pm_lock, flags);
++
++	switch (mode) {
++	case PM_SUSPEND_PREPARE:
++		/* don't report power-key when enter suspend */
++		report_event = 0;
++		break;
++
++	case PM_POST_SUSPEND:
++		/* restore report power-key */
++		report_event = 1;
++		break;
++	}
++
++	spin_unlock_irqrestore(&pm_lock, flags);
++
++	return 0;
++}
++
++static irqreturn_t mpxy_pwrkey_irq_event(int irq, void *dev_id)
++{
++	/* We only have MSI for notification so just wakeup IRQ thread */
++	return IRQ_WAKE_THREAD;
++}
++
++static irqreturn_t mpxy_pwrkey_irq_thread(int irq, void *dev_id)
++{
++	int ret;
++	unsigned long flags;
++	struct rpmi_mbox_message msg;
++	struct rpmi_pwrkey_context *context = dev_id;
++	struct rpmi_pwrkey_query_pending_req alarmtx;
++	struct rpmi_pwrkey_query_pending_resp alarmrx;
++	struct rpmi_pwrkey_clear_pending_req alarmctx;
++	struct rpmi_pwrkey_clear_pending_resp alarmcrx;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_PWRKEY_SRV_QUERY_PENDING,
++					  &alarmtx, sizeof(alarmtx), &alarmrx, sizeof(alarmrx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return IRQ_HANDLED;
++
++	if (alarmrx.status) {
++		spin_lock_irqsave(&pm_lock, flags);
++
++		/* update the power key event */
++		if (alarmrx.status & RPMI_PWRKEY_PRESS_OFFSET) {
++			if (report_event) {
++				input_report_key(context->input, KEY_POWER, 1);
++				input_sync(context->input);
++				fall_triggered = 1;
++			}
++		}
++
++		if (alarmrx.status & RPMI_PWRKEY_RELEASE_OFFSET) {
++			if (fall_triggered) {
++				input_report_key(context->input, KEY_POWER, 0);
++				input_sync(context->input);
++				fall_triggered = 0;
++			}
++		}
++
++		spin_unlock_irqrestore(&pm_lock, flags);
++
++		pm_wakeup_event(context->dev, 0);
++
++		/* clear pending */
++		alarmctx.clear = alarmrx.status;
++		rpmi_mbox_init_send_with_response(&msg, RPMI_PWRKEY_SRV_CLR_PENDING,
++					  &alarmctx, sizeof(alarmctx), &alarmcrx, sizeof(alarmcrx));
++		ret = rpmi_mbox_send_message(context->chan, &msg);
++		if (ret)
++			return IRQ_HANDLED;
++
++		if (alarmcrx.status)
++			return IRQ_HANDLED;
++	}
++
++	return IRQ_HANDLED;
++}
++
++static int rpmi_pwrkey_probe(struct platform_device *pdev)
++{
++	int ret;
++	struct device *dev = &pdev->dev;
++	struct rpmi_pwrkey_context *context;
++	struct rpmi_mbox_message msg;
++
++	/* Allocate RPMI rtc context */
++	context = devm_kzalloc(dev, sizeof(*context), GFP_KERNEL);
++	if (!context)
++		return -ENOMEM;
++	context->dev = dev;
++	platform_set_drvdata(pdev, context);
++
++	/* Setup mailbox client */
++	context->client.dev		= context->dev;
++	context->client.rx_callback	= NULL;
++	context->client.tx_block	= false;
++	context->client.knows_txdone	= true;
++	context->client.tx_tout		= 0;
++
++	/* Request mailbox channel */
++	context->chan = mbox_request_channel(&context->client, 0);
++	if (IS_ERR(context->chan))
++		return PTR_ERR(context->chan);
++
++	/* Validate RPMI specification version */
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_SPEC_VERSION);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err_probe(dev, ret, "Failed to get spec version\n");
++		goto fail_free_channel;
++	}
++	if (msg.attr.value < RPMI_MKVER(1, 0)) {
++		ret = dev_err_probe(dev, -EINVAL,
++				    "msg protocol version mismatch, expected 0x%x, found 0x%x\n",
++				    RPMI_MKVER(1, 0), msg.attr.value);
++		goto fail_free_channel;
++	}
++
++	/* Save the maximum message data size of mailbox channel */
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_MAX_MSG_DATA_SIZE);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err_probe(dev, ret, "Failed to get max message data size\n");
++		goto fail_free_channel;
++	}
++	context->max_msg_data_size = msg.attr.value;
++
++	/* register input event */
++	context->input = devm_input_allocate_device(&pdev->dev);
++	if (context->input == NULL) {
++		dev_err_probe(dev, -EINVAL, "Failed to allocate input device\n");
++		goto fail_free_channel;
++	}
++
++        context->input->name = "rpmi pwrkey";
++        context->input->phys = "rpmi-pwrkey/input0";
++        context->input->id.bustype = BUS_HOST;
++        input_set_capability(context->input, EV_KEY, KEY_POWER);
++
++	ret = input_register_device(context->input);
++	if (ret) {
++		dev_err(dev, "failed to register input device\n");
++		goto fail_free_channel;
++	}
++
++	spin_lock_init(&pm_lock);
++
++	context->virt_irq = platform_get_irq_byname(pdev, "rpmi pwrkey");
++	ret = request_threaded_irq(context->virt_irq,
++				  mpxy_pwrkey_irq_event,
++				  mpxy_pwrkey_irq_thread,
++				  IRQF_SHARED | IRQF_ONESHOT, dev_name(dev), context);
++	if (ret) {
++		dev_err(dev, "failed to request MPXY channel IRQ\n");
++		goto fail_free_channel;
++	}
++
++        dev_pm_set_wake_irq(&pdev->dev, context->virt_irq);
++        device_init_wakeup(&pdev->dev, true);
++
++	pm_notify.notifier_call = pwrk_pm_notify;
++	ret = register_pm_notifier(&pm_notify);
++	if (ret) {
++		dev_err(&pdev->dev, "Register pm notifier failed\n");
++		free_irq(context->virt_irq, context);
++		goto fail_free_channel;
++	}
++
++	return 0;
++
++fail_free_channel:
++	mbox_free_channel(context->chan);
++	return ret;
++}
++
++static const struct of_device_id rpmi_pwrkey_of_match[] = {
++	{ .compatible = "riscv,rpmi-pwrkey" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, rpmi_pwrkey_of_match);
++
++static struct platform_driver rpmi_pwrkey_driver = {
++	.driver = {
++		.name = "riscv-rpmi-pwrkey",
++		.of_match_table = rpmi_pwrkey_of_match,
++	},
++	.probe = rpmi_pwrkey_probe,
++};
++module_platform_driver(rpmi_pwrkey_driver);
++
++MODULE_AUTHOR("xianbin.zhu <xianbin.zhu@linux.spacemit.com>");
++MODULE_DESCRIPTION("PWRKEY Driver based on RPMI message protocol");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 7d5b72ee07fa1313da39a625b5129a0459720865..1f48f1aaa0bd84d63889157df13d747b998a318f 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -817,6 +817,12 @@ config TOUCHSCREEN_RASPBERRYPI_FW
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called raspberrypi-ts.
+ 
++config TOUCHSCREEN_RASPITS_FT5426
++	tristate "Raspberry Pi 7 inch touchscreen touch control IC FT5426"
++	depends on I2C
++	help
++	  Control FT5426 touch IC.
++
+ config TOUCHSCREEN_MIGOR
+ 	tristate "Renesas MIGO-R touchscreen"
+ 	depends on (SH_MIGOR || COMPILE_TEST) && I2C
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index ab9abd151078831a4b22d6998e00ef74fe01c356..a26f9f609fb71c982cc83a545516bb4213c958a5 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -116,6 +116,7 @@ obj-$(CONFIG_TOUCHSCREEN_ZFORCE)	+= zforce_ts.o
+ obj-$(CONFIG_TOUCHSCREEN_COLIBRI_VF50)	+= colibri-vf50-ts.o
+ obj-$(CONFIG_TOUCHSCREEN_ROHM_BU21023)	+= rohm_bu21023.o
+ obj-$(CONFIG_TOUCHSCREEN_RASPBERRYPI_FW)	+= raspberrypi-ts.o
++obj-$(CONFIG_TOUCHSCREEN_RASPITS_FT5426)	+= raspits_ft5426.o
+ obj-$(CONFIG_TOUCHSCREEN_IQS5XX)	+= iqs5xx.o
+ obj-$(CONFIG_TOUCHSCREEN_IQS7211)	+= iqs7211.o
+ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
+diff --git a/drivers/input/touchscreen/raspits_ft5426.c b/drivers/input/touchscreen/raspits_ft5426.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7684135817331c1ab1cc549520bf181b8f6c3ae
+--- /dev/null
++++ b/drivers/input/touchscreen/raspits_ft5426.c
+@@ -0,0 +1,307 @@
++/*
++ *
++ * Raspberry Pi 7 inch Touchscreen FT5426 touch driver.
++ *
++ * Copyright (c) 2016 ASUSTek Computer Inc.
++ * Copyright (c) 2012-2014, The Linux Foundation. All rights reserved.
++ *
++ * This software is licensed under the terms of the GNU General Public
++ * License version 2, as published by the Free Software Foundation, and
++ * may be copied, distributed, and modified under those terms.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++ * GNU General Public License for more details.
++ *
++ */
++
++#include <linux/module.h>
++#include <linux/slab.h>
++#include <linux/delay.h>
++#include <linux/i2c.h>
++#include <linux/input.h>
++#include <linux/input/mt.h>
++#include <linux/module.h>
++#include <linux/workqueue.h>
++#include "raspits_ft5426.h"
++
++static int fts_i2c_read(struct i2c_client *client, char *writebuf,
++			   int writelen, char *readbuf, int readlen)
++{
++	int ret;
++
++	if (writelen > 0) {
++		struct i2c_msg msgs[] = {
++			{
++				 .addr = client->addr,
++				 .flags = 0,
++				 .len = writelen,
++				 .buf = writebuf,
++			 },
++			{
++				 .addr = client->addr,
++				 .flags = I2C_M_RD,
++				 .len = readlen,
++				 .buf = readbuf,
++			 },
++		};
++		ret = i2c_transfer(client->adapter, msgs, 2);
++		if (ret < 0)
++			LOG_INFO("i2c read issue, please check touchscreen connection, %d\n", ret);
++	} else {
++		struct i2c_msg msgs[] = {
++			{
++				 .addr = client->addr,
++				 .flags = I2C_M_RD,
++				 .len = readlen,
++				 .buf = readbuf,
++			 },
++		};
++		ret = i2c_transfer(client->adapter, msgs, 1);
++		if (ret < 0)
++			LOG_INFO("i2c read issue, please check touchscreen connection, %d\n", ret);
++	}
++
++	return ret;
++}
++
++static int fts_read_reg(struct i2c_client *client, u8 addr, u8 *val)
++{
++	return fts_i2c_read(client, &addr, 1, val, 1);
++}
++
++static int fts_check_fw_ver(struct i2c_client *client)
++{
++	u8 reg_addr, fw_ver[3];
++	int ret;
++
++	reg_addr = FT_REG_FW_VER;
++	ret = fts_i2c_read(client, &reg_addr, 1, &fw_ver[0], 1);
++	if (ret < 0)
++		goto error;
++
++	reg_addr = FT_REG_FW_MIN_VER;
++	ret = fts_i2c_read(client, &reg_addr, 1, &fw_ver[1], 1);
++	if (ret < 0)
++		goto error;
++
++	reg_addr = FT_REG_FW_SUB_MIN_VER;
++	ret = fts_i2c_read(client, &reg_addr, 1, &fw_ver[2], 1);
++	if (ret < 0)
++		goto error;
++
++	LOG_INFO("Firmware version = %d.%d.%d\n", fw_ver[0], fw_ver[1], fw_ver[2]);
++	return 0;
++
++error:
++	return ret;
++}
++
++static int fts_read_td_status(struct raspits_ft5426_data *ts_data)
++{
++	u8 td_status;
++	int ret = -1;
++	ret = fts_read_reg(ts_data->client, FT_TD_STATUS_REG, &td_status);
++	if (ret < 0) {
++		LOG_ERR("get reg td_status failed, %d\n", ret);
++		return ret;
++	}
++	return (int)td_status;
++}
++
++static int fts_read_touchdata(struct raspits_ft5426_data *ts_data)
++{
++	struct ts_event *event = &ts_data->event;
++	int ret = -1, i;
++	u8 buf[FT_ONE_TCH_LEN-2] = { 0 };
++	u8 reg_addr, pointid = FT_MAX_ID;
++
++	for (i = 0; i < event->touch_point && i < MAX_TOUCH_POINTS; i++) {
++		reg_addr = FT_TOUCH_X_H_REG + (i * FT_ONE_TCH_LEN);
++		ret = fts_i2c_read(ts_data->client, &reg_addr, 1, buf, FT_ONE_TCH_LEN-2);
++		if (ret < 0) {
++			LOG_ERR("read touchdata failed.\n");
++			return ret;
++		}
++
++		pointid = (buf[FT_TOUCH_ID]) >> 4;
++		if (pointid >= MAX_TOUCH_POINTS)
++			break;
++		event->au8_finger_id[i] = pointid;
++		event->au16_x[i] = (s16) (buf[FT_TOUCH_X_H] & 0x0F) << 8 | (s16) buf[FT_TOUCH_X_L];
++		event->au16_y[i] = (s16) (buf[FT_TOUCH_Y_H] & 0x0F) << 8 | (s16) buf[FT_TOUCH_Y_L];
++		event->au8_touch_event[i] = buf[FT_TOUCH_EVENT] >> 6;
++
++#if XY_REVERSE
++		event->au16_x[i] = SCREEN_WIDTH - event->au16_x[i] - 1;
++		event->au16_y[i] = SCREEN_HEIGHT - event->au16_y[i] - 1;
++#endif
++	}
++	event->pressure = FT_PRESS;
++
++	return 0;
++}
++
++static void fts_report_value(struct raspits_ft5426_data *ts_data)
++{
++	struct ts_event *event = &ts_data->event;
++	int i, modified_ids = 0, released_ids;
++
++	for (i = 0; i < event->touch_point && i < MAX_TOUCH_POINTS; i++) {
++		if (event->au8_touch_event[i]== FT_TOUCH_DOWN
++				|| event->au8_touch_event[i] == FT_TOUCH_CONTACT)
++		{
++			modified_ids |= 1 << event->au8_finger_id[i];
++			input_mt_slot(ts_data->input_dev, event->au8_finger_id[i]);
++			input_mt_report_slot_state(ts_data->input_dev, MT_TOOL_FINGER,
++				true);
++			input_report_abs(ts_data->input_dev, ABS_MT_TOUCH_MAJOR,
++					event->pressure);
++			input_report_abs(ts_data->input_dev, ABS_MT_POSITION_X,
++					event->au16_x[i]);
++			input_report_abs(ts_data->input_dev, ABS_MT_POSITION_Y,
++					event->au16_y[i]);
++
++			if(!((1 << event->au8_finger_id[i]) & ts_data->known_ids))
++				LOG_DBG("Touch id-%d: x = %d, y = %d\n",
++					event->au8_finger_id[i], event->au16_x[i], event->au16_y[i]);
++		}
++	}
++
++	released_ids = ts_data->known_ids & ~modified_ids;
++	for(i = 0; released_ids && i < MAX_TOUCH_POINTS; i++) {
++		if(released_ids & (1<<i)) {
++			LOG_DBG("Release id-%d, known = %x modified = %x\n", i, ts_data->known_ids, modified_ids);
++			input_mt_slot(ts_data->input_dev, i);
++			input_mt_report_slot_state(ts_data->input_dev, MT_TOOL_FINGER, false);
++			modified_ids &= ~(1 << i);
++		}
++	}
++	ts_data->known_ids = modified_ids;
++	input_mt_report_pointer_emulation(ts_data->input_dev, true);
++	input_sync(ts_data->input_dev);
++}
++
++static void raspits_ft5426_work(struct work_struct *work)
++{
++	struct raspits_ft5426_data *ts_data
++			= container_of(work, struct raspits_ft5426_data, ft5426_work);
++	struct ts_event *event = &ts_data->event;
++	int ret = 0, count = 8, td_status;
++
++	while(count > 0) {
++		ret = fts_check_fw_ver(ts_data->client);
++		if (ret == 0)
++			break;
++		LOG_INFO("checking touch ic, countdown: %d\n", count);
++		msleep(1000);
++		count--;
++	}
++	if (!count) {
++		LOG_ERR("checking touch ic timeout, %d\n", ret);
++		return;
++	}
++
++	//polling 60fps
++	while(1) {
++		td_status = fts_read_td_status(ts_data);
++		if (td_status < VALID_TD_STATUS_VAL+1 && (td_status > 0 || ts_data->known_ids != 0)) {
++			memset(event, -1, sizeof(struct ts_event));
++			event->touch_point = td_status;
++			ret = fts_read_touchdata(ts_data);
++			if (ret == 0)
++				fts_report_value(ts_data);
++		}
++		msleep_interruptible(17);
++	}
++}
++
++static int raspits_ft5426_probe(struct i2c_client *client)
++{
++	struct raspits_ft5426_data *ts_data;
++	struct input_dev *input_dev;
++	int ret = 0;//, timeout = 10;
++
++	LOG_INFO("address = 0x%x\n", client->addr);
++
++	ts_data = kzalloc(sizeof(struct raspits_ft5426_data), GFP_KERNEL);
++	if (ts_data == NULL) {
++		LOG_ERR("no memory for device\n");
++		return -ENOMEM;
++	}
++
++	ts_data->client = client;
++	i2c_set_clientdata(client, ts_data);
++
++	input_dev = input_allocate_device();
++	if (!input_dev) {
++		LOG_ERR("failed to allocate input device\n");
++		goto input_allocate_failed;
++	}
++	input_dev->name = "fts_ts";
++	input_dev->id.bustype = BUS_I2C;
++	input_dev->dev.parent = &ts_data->client->dev;
++
++	ts_data->input_dev = input_dev;
++	input_set_drvdata(input_dev, ts_data);
++
++	__set_bit(EV_SYN, input_dev->evbit);
++	__set_bit(EV_KEY, input_dev->evbit);
++	__set_bit(EV_ABS, input_dev->evbit);
++	__set_bit(BTN_TOUCH, input_dev->keybit);
++
++	input_mt_init_slots(input_dev, MAX_TOUCH_POINTS, 0);
++	input_set_abs_params(input_dev, ABS_MT_POSITION_X, 0,
++			     SCREEN_WIDTH, 0, 0);
++	input_set_abs_params(input_dev, ABS_MT_POSITION_Y, 0,
++			     SCREEN_HEIGHT, 0, 0);
++
++	ret = input_register_device(input_dev);
++	if (ret) {
++		LOG_ERR("Input device registration failed\n");
++		goto input_register_failed;
++	}
++
++	INIT_WORK(&ts_data->ft5426_work, raspits_ft5426_work);
++	schedule_work(&ts_data->ft5426_work);
++
++	return 0;
++
++input_register_failed:
++	input_free_device(input_dev);
++input_allocate_failed:
++	kfree(ts_data);
++	return ret;
++}
++
++static void raspits_ft5426_remove(struct i2c_client *client)
++{
++	struct raspits_ft5426_data *ts_data = i2c_get_clientdata(client);
++
++	cancel_work_sync(&ts_data->ft5426_work);
++	if (ts_data->input_dev) {
++		input_unregister_device(ts_data->input_dev);
++		input_free_device(ts_data->input_dev);
++	}
++	kfree(ts_data);
++	return;
++}
++
++static const struct i2c_device_id raspits_ft5426_id[] = {
++	{ "raspits_ft5426", 0 },
++	{ },
++};
++
++static struct i2c_driver raspits_ft5426_driver = {
++	.driver = {
++		.name = "raspits_ft5426",
++	},
++	.probe = raspits_ft5426_probe,
++	.remove = raspits_ft5426_remove,
++	.id_table = raspits_ft5426_id,
++};
++module_i2c_driver(raspits_ft5426_driver);
++
++MODULE_DESCRIPTION("Raspberry Pi 7 inch Touchscreen FT5426 Touch driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/input/touchscreen/raspits_ft5426.h b/drivers/input/touchscreen/raspits_ft5426.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa98445e1c580ad529c9efbf7926c7807f6bd47e
+--- /dev/null
++++ b/drivers/input/touchscreen/raspits_ft5426.h
+@@ -0,0 +1,65 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++
++#ifndef _RASPITS_FT5426_H_
++#define _RASPITS_FT5426_H_
++
++#define LOG_DBG(fmt,arg...) pr_debug("raspits-ft5426: %s: "fmt, __func__, ##arg);
++#define LOG_INFO(fmt,arg...) pr_info("raspits-ft5426: %s: "fmt, __func__, ##arg);
++#define LOG_ERR(fmt,arg...) pr_err("raspits-ft5426: %s: "fmt, __func__, ##arg);
++
++#define XY_REVERSE 1
++
++#define SCREEN_WIDTH	800
++#define SCREEN_HEIGHT	480
++
++#define FT_ONE_TCH_LEN	6
++
++#define FT_REG_FW_VER			0xA6
++#define FT_REG_FW_MIN_VER		0xB2
++#define FT_REG_FW_SUB_MIN_VER	0xB3
++
++#define VALID_TD_STATUS_VAL		10
++#define MAX_TOUCH_POINTS		1
++
++#define FT_PRESS			0x7F
++#define FT_MAX_ID			0x0F
++
++#define FT_TOUCH_X_H	0
++#define FT_TOUCH_X_L	1
++#define FT_TOUCH_Y_H	2
++#define FT_TOUCH_Y_L	3
++#define FT_TOUCH_EVENT	0
++#define FT_TOUCH_ID		2
++
++#define FT_TOUCH_X_H_REG	3
++#define FT_TOUCH_X_L_REG	4
++#define FT_TOUCH_Y_H_REG	5
++#define FT_TOUCH_Y_L_REG	6
++#define FT_TD_STATUS_REG	2
++#define FT_TOUCH_EVENT_REG	3
++#define FT_TOUCH_ID_REG		5
++
++#define FT_TOUCH_DOWN		0
++#define FT_TOUCH_CONTACT	2
++
++struct ts_event {
++	u16 au16_x[MAX_TOUCH_POINTS]; /*x coordinate */
++	u16 au16_y[MAX_TOUCH_POINTS]; /*y coordinate */
++	u8 au8_touch_event[MAX_TOUCH_POINTS]; /*touch event: 0:down; 1:up; 2:contact */
++	u8 au8_finger_id[MAX_TOUCH_POINTS]; /*touch ID */
++	u16 pressure;
++	u8 touch_point;
++	u8 point_num;
++};
++
++struct raspits_ft5426_data {
++	struct device *dev;
++	struct i2c_client *client;
++	struct input_dev *input_dev;
++	struct ts_event event;
++	struct work_struct ft5426_work;
++
++	int known_ids;
++};
++
++#endif
+diff --git a/drivers/media/rc/Kconfig b/drivers/media/rc/Kconfig
+index 0a8aeafdb7e07aaaf5ec397c10b1279d53c8306a..afa962dc51a46491b15453263bfef9cb8ea9f26c 100644
+--- a/drivers/media/rc/Kconfig
++++ b/drivers/media/rc/Kconfig
+@@ -472,6 +472,15 @@ config RC_XBOX_DVD
+ 	   To compile this driver as a module, choose M here: the module will be
+ 	   called xbox_remote.
+ 
++config IR_SPACEMIT_K1
++	tristate "SPACEMIT IR remote Recriver control"
++	depends on SOC_SPACEMIT
++	help
++	   Say Y if you want to use spacemit IR Controller
++
++	   To compile this driver as a module, choose M here: the module will be
++	   called spacemit-ir.
++
+ source "drivers/media/rc/img-ir/Kconfig"
+ 
+ endif #RC_DEVICES
+diff --git a/drivers/media/rc/Makefile b/drivers/media/rc/Makefile
+index 2bca6f7f07bc987a7b5c61f43f717e2b3cd967c8..72c249f2f6d4cd223a5517346303f72af6e1e95d 100644
+--- a/drivers/media/rc/Makefile
++++ b/drivers/media/rc/Makefile
+@@ -54,3 +54,4 @@ obj-$(CONFIG_RC_ATI_REMOTE) += ati_remote.o
+ obj-$(CONFIG_RC_LOOPBACK) += rc-loopback.o
+ obj-$(CONFIG_RC_ST) += st_rc.o
+ obj-$(CONFIG_RC_XBOX_DVD) += xbox_remote.o
++obj-$(CONFIG_IR_SPACEMIT_K1) += ir-spacemit-k1.o
+diff --git a/drivers/media/rc/ir-spacemit-k1.c b/drivers/media/rc/ir-spacemit-k1.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a0a76b6bbd2910eb32fbea2a9b29aa4b8ed4987
+--- /dev/null
++++ b/drivers/media/rc/ir-spacemit-k1.c
+@@ -0,0 +1,303 @@
++//*SPDX-License-Identifier: GPL-2.0
++/*
++ * spacaemit ir-rx controller driver
++ *
++ * Copyright (C) 2023 SPACEMIT Limited
++ */
++#include <linux/clk.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/of_platform.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <media/rc-core.h>
++
++#define SPACEMIT_IR_DEV "spacemit-ir"
++
++/*Registers*/
++#define SPACEMIT_IRC_EN 0x0
++#define SPACEMIT_IR_CLKDIV 0x4
++#define SPACEMIT_IR_NOTHR 0x8
++#define SPACEMIT_IR_IDSTATE 0xc
++#define SPACEMIT_IR_FIFO 0x10
++#define SPACEMIT_IR_STS 0x14
++#define SPACEMIT_IR_CMP 0x18
++#define SPACEMIT_IR_INTEN 0x1c
++#define SPACEMIT_IR_INTSTA 0x20
++
++#define SPACEMIT_IR_ENABLE BIT(0)
++#define STATE_IDLE BIT(0)
++#define FIFO_EMPTY BIT(30)
++#define FIFO_FULL BIT(31)
++#define IR_IRQ_EN_PULLDOWN BIT(0)
++#define IR_IRQ_EN_PULLUP BIT(1)
++#define IR_IRQ_EN_COUNT BIT(2)
++#define IR_IRQ_EN_MATCH BIT(3)
++#define IR_FIFO_DATA(val) (val&GENMASK(5,0))
++#define SPACEMIT_IR_NOISE 1
++
++/*ir interrupt status*/
++#define IR_IRQ_PULLUP IR_IRQ_EN_PULLUP
++#define IR_IRQ_PULLDOWN IR_IRQ_EN_PULLDOWN
++#define IR_IRQ_COUNT IR_IRQ_EN_COUNT
++#define IR_IRQ_MATCH IR_IRQ_EN_MATCH
++#define IRQ_CLEAR_ALL      \
++		(IR_IRQ_PULLUP   | \
++		 IR_IRQ_PULLDOWN | \
++		 IR_IRQ_COUNT    | \
++		 IR_IRQ_MATCH)
++#define IR_IRQ_ENALL IRQ_CLEAR_ALL
++
++#define IR_FREQ 100000
++#define CYCLE_TIME 1000000/IR_FREQ
++#define SPACEMIT_IR_TIMEOUT 10000
++#define IRFIFO_DEF_CMP 1
++
++struct spacemit_ir {
++	struct rc_dev *rc;
++	void __iomem *base;
++	int irq;
++	int fifo_size;
++	int clkdiv;
++	int freq;
++	const char      *map_name;
++	struct clk *clk;
++	struct reset_control *rst;
++};
++
++struct spacemit_ir_data {
++	int fifo_size;
++};
++
++static irqreturn_t spacemit_ir_irq(int irqno,void *dev_id)
++{
++	u32 irq_flag,i,rc,fifo_status;
++	u8 info;
++	struct spacemit_ir *ir = dev_id;
++	struct ir_raw_event rawir = {};
++
++	irq_flag = readl(ir->base + SPACEMIT_IR_INTSTA);
++
++	/*clear all interrupt*/
++	writel(IRQ_CLEAR_ALL,ir->base + SPACEMIT_IR_INTSTA);
++
++	/*store data from fifo*/
++	fifo_status = readl(ir->base + SPACEMIT_IR_STS);
++
++	if(!(fifo_status & FIFO_EMPTY))
++	{
++		rc = IR_FIFO_DATA(fifo_status);
++		for(i = 0 ; i < rc ; i++)
++		{
++			info = readb(ir->base + SPACEMIT_IR_FIFO);
++			rawir.pulse = !(info & 0x80);
++			rawir.duration = (info & 0x7f)*ir->rc->rx_resolution;
++			ir_raw_event_store_with_filter(ir->rc, &rawir);
++		}
++	}
++
++	/*wake up ir-event thread*/
++	ir_raw_event_handle(ir->rc);
++
++	return IRQ_HANDLED;
++}
++
++static int spacemit_ir_config(struct rc_dev *rc_dev)
++{
++	struct spacemit_ir *ir = rc_dev->priv;
++
++	/*set clkdiv*/
++	ir->clkdiv = DIV_ROUND_UP(ir->freq, IR_FREQ) - 1;
++	writel(ir->clkdiv, ir->base + SPACEMIT_IR_CLKDIV);
++
++	writel(IRQ_CLEAR_ALL,ir->base + SPACEMIT_IR_INTSTA);
++
++	/*set noise threshold*/
++	writeb(SPACEMIT_IR_NOISE, ir->base + SPACEMIT_IR_NOTHR);
++
++	writel(IRFIFO_DEF_CMP, ir->base + SPACEMIT_IR_CMP);
++
++	rc_dev->s_idle(rc_dev, true);
++
++	return 0;
++}
++
++static void spacemit_ir_set_idle(struct rc_dev *rc_dev, bool idle)
++{
++	struct spacemit_ir *ir = rc_dev->priv;
++	writel(idle, ir->base + SPACEMIT_IR_IDSTATE);
++}
++
++static int spacemit_ir_hw_init(struct device *dev)
++{
++	struct spacemit_ir *ir = dev_get_drvdata(dev);
++	int ret;
++
++	ret = reset_control_deassert(ir->rst);
++	if(ret)
++		return ret;
++
++	ret = clk_prepare_enable(ir->clk);
++	if(ret){
++		dev_err(dev,"failed to enable ir clk\n");
++		goto exit;
++	}
++
++	spacemit_ir_config(ir->rc);
++	writel(IR_IRQ_ENALL, ir->base + SPACEMIT_IR_INTEN);
++	writel(SPACEMIT_IR_ENABLE, ir->base + SPACEMIT_IRC_EN);
++	return 0;
++
++exit:
++	reset_control_assert(ir->rst);
++
++	return ret;
++}
++
++static void spacemit_ir_hw_exit(struct device *dev)
++{
++	struct spacemit_ir *ir = dev_get_drvdata(dev);
++
++	clk_disable_unprepare(ir->clk);
++	reset_control_assert(ir->rst);
++}
++
++static int spacemit_ir_probe(struct platform_device *pdev)
++{
++	int ret = 0;
++	struct device *dev = &pdev->dev;
++	struct device_node *dn = dev->of_node;
++	struct spacemit_ir *ir;
++
++	ir = devm_kzalloc(dev, sizeof(struct spacemit_ir), GFP_KERNEL);
++	if (!ir)
++		return -ENOMEM;
++
++	ir->freq = 0;
++	ir->clk = devm_clk_get(dev, NULL);
++	if (IS_ERR(ir->clk)) {
++		dev_err(dev, "failed to get a ir clock.\n");
++		return PTR_ERR(ir->clk);
++	}
++	ir->rst = devm_reset_control_get_exclusive(dev, NULL);
++	if (IS_ERR(ir->rst))
++		return PTR_ERR(ir->rst);
++
++	/* Base clock frequency (optional) */
++	of_property_read_u32(dn, "clock-frequency", &ir->freq);
++	if(!ir->freq) {
++		ir->freq = clk_get_rate(ir->clk);
++		if(!ir->freq) {
++			dev_err(dev, "failed to get ir function clk-freq\n");
++			return -ENODEV;
++		}
++	}
++
++	dev_dbg(dev, "ir base clock frequency : %d Hz.\n", ir->freq);
++
++	ir->base = devm_platform_ioremap_resource(pdev,0);
++	if(IS_ERR(ir->base)){
++		return PTR_ERR(ir->base);
++	}
++
++	ir->rc = rc_allocate_device(RC_DRIVER_IR_RAW);
++	if (!ir->rc) {
++		dev_err(dev, "failed to allocate device\n");
++		return -ENOMEM;
++	}
++
++	ir->rc->priv = ir;
++	ir->rc->device_name = SPACEMIT_IR_DEV;
++	ir->rc->input_phys = "spacemit-ir/input0";
++	ir->rc->input_id.bustype = BUS_HOST;
++	ir->rc->input_id.vendor = 0x0001;
++	ir->rc->input_id.product = 0x0001;
++	ir->rc->input_id.version = 0x0100;
++	ir->map_name = of_get_property(dn, "linux,rc-map-name", NULL);
++	ir->rc->map_name = ir->map_name ?: RC_MAP_EMPTY;
++	ir->rc->dev.parent = dev;
++	ir->rc->allowed_protocols = RC_PROTO_BIT_ALL_IR_DECODER;
++	ir->rc->rx_resolution = CYCLE_TIME;
++	ir->rc->timeout = SPACEMIT_IR_TIMEOUT;
++	ir->rc->driver_name = SPACEMIT_IR_DEV;
++	ir->rc->s_idle = spacemit_ir_set_idle;
++
++	ret = rc_register_device(ir->rc);
++	if (ret) {
++		dev_err(dev, "failed to register rc device\n");
++		goto free_dev;
++	}
++
++	platform_set_drvdata(pdev, ir);
++
++	ir->irq = platform_get_irq(pdev, 0);
++	ret = devm_request_irq(dev, ir->irq, spacemit_ir_irq, 0, SPACEMIT_IR_DEV, ir);
++	if (ret) {
++		dev_err(dev, "failed request irq\n");
++		goto free_dev;
++	}
++
++	ret = spacemit_ir_hw_init(dev);
++
++free_dev:
++	rc_free_device(ir->rc);
++
++	return ret;
++}
++
++static void spacemit_ir_remove(struct platform_device *pdev)
++{
++	struct spacemit_ir *ir = platform_get_drvdata(pdev);
++
++	rc_unregister_device(ir->rc);
++	spacemit_ir_hw_exit(&pdev->dev);
++
++	return;
++}
++
++static void spacemit_ir_shutdown(struct platform_device *pdev)
++{
++	spacemit_ir_hw_exit(&pdev->dev);
++}
++
++static int __maybe_unused spacemit_ir_suspend(struct device *dev)
++{
++	spacemit_ir_hw_exit(dev);
++	return 0;
++}
++
++static int __maybe_unused spacemit_ir_resume(struct device *dev)
++{
++	return spacemit_ir_hw_init(dev);
++}
++
++static SIMPLE_DEV_PM_OPS(spacemit_ir_pm_ops, spacemit_ir_suspend, spacemit_ir_resume);
++
++static const struct spacemit_ir_data spacemit_k1_ir_data = {
++	.fifo_size = 32,
++};
++
++static const struct of_device_id spacemit_ir_match[] = {
++	{
++		.compatible = "spacemit-k1,irc",
++		.data = &spacemit_k1_ir_data,
++	},
++	{ /* end of list */ }
++};
++
++static struct platform_driver spacemit_ir_driver = {
++	.probe = spacemit_ir_probe,
++	.remove = spacemit_ir_remove,
++	.shutdown = spacemit_ir_shutdown,
++	.driver = {
++		.name = SPACEMIT_IR_DEV,
++		.of_match_table = spacemit_ir_match,
++		.pm = &spacemit_ir_pm_ops,
++	},
++};
++
++module_platform_driver(spacemit_ir_driver);
++MODULE_LICENSE("GPL");
++MODULE_AUTHOR("Spacemit");

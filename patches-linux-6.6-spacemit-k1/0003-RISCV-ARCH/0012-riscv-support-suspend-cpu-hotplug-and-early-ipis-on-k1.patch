@@ -1,0 +1,275 @@
+riscv: support suspend, CPU hotplug and early IPIs on K1
+
+Flush the local caches through the SBI firmware when a CPU goes down.
+
+---
+ arch/riscv/include/asm/sbi.h    | 16 ++++++++++++++++
+ arch/riscv/kernel/cpu-hotplug.c |  7 +++++++
+ arch/riscv/kernel/cpu_ops_sbi.c | 30 +++++++++++++++++++++++++++++-
+ arch/riscv/kernel/sbi-ipi.c     | 15 +++++++++++++++
+ arch/riscv/kernel/sbi.c         |  9 +++++++++
+ arch/riscv/kernel/suspend.c     | 43 +++++++++++++++++++++++++++++++++++++++++++
+ include/linux/cpuhotplug.h      |  3 +++
+ 7 files changed, 122 insertions(+), 1 deletion(-)
+
+diff --git a/arch/riscv/include/asm/sbi.h b/arch/riscv/include/asm/sbi.h
+index 3ed853b8a8c85805725e451636121f307ccb0a15..4b44a90fe0264498701c73cb82e0f43bebbb4a03 100644
+--- a/arch/riscv/include/asm/sbi.h
++++ b/arch/riscv/include/asm/sbi.h
+@@ -29,6 +29,7 @@ enum sbi_ext_id {
+ 	SBI_EXT_RFENCE = 0x52464E43,
+ 	SBI_EXT_HSM = 0x48534D,
+ 	SBI_EXT_SRST = 0x53525354,
++	SBI_EXT_SUSP = 0x53555350,
+ 	SBI_EXT_PMU = 0x504D55,
+ 
+ 	/* Experimentals extensions must lie within this range */
+@@ -48,6 +49,9 @@ enum sbi_ext_base_fid {
+ 	SBI_EXT_BASE_GET_MVENDORID,
+ 	SBI_EXT_BASE_GET_MARCHID,
+ 	SBI_EXT_BASE_GET_MIMPID,
++#if defined(CONFIG_SOC_SPACEMIT_K1PRO) || defined(CONFIG_SOC_SPACEMIT_K1X)
++	SBI_EXT_BASE_FLUSH_CACHE_ALL,
++#endif
+ };
+ 
+ enum sbi_ext_time_fid {
+@@ -113,6 +117,14 @@ enum sbi_srst_reset_reason {
+ 	SBI_SRST_RESET_REASON_SYS_FAILURE,
+ };
+ 
++enum sbi_ext_susp_fid {
++	SBI_EXT_SUSP_SYSTEM_SUSPEND = 0,
++};
++
++enum sbi_ext_susp_sleep_type {
++	SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_RAM = 0,
++};
++
+ enum sbi_ext_pmu_fid {
+ 	SBI_EXT_PMU_NUM_COUNTERS = 0,
+ 	SBI_EXT_PMU_COUNTER_GET_INFO,
+@@ -274,6 +286,10 @@ void sbi_shutdown(void);
+ void sbi_send_ipi(unsigned int cpu);
+ int sbi_remote_fence_i(const struct cpumask *cpu_mask);
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1PRO) || defined(CONFIG_SOC_SPACEMIT_K1X)
++void sbi_flush_local_dcache_all(void);
++#endif
++
+ int sbi_remote_sfence_vma_asid(const struct cpumask *cpu_mask,
+ 				unsigned long start,
+ 				unsigned long size,
+diff --git a/arch/riscv/kernel/cpu-hotplug.c b/arch/riscv/kernel/cpu-hotplug.c
+index 2114903ee3ad4088af1e9729cbb026e4a02c05aa..e1aebcfc8a0ae871e964a1759a1ff6c154bf362e 100644
+--- a/arch/riscv/kernel/cpu-hotplug.c
++++ b/arch/riscv/kernel/cpu-hotplug.c
+@@ -15,6 +15,7 @@
+ #include <asm/cpu_ops.h>
+ #include <asm/numa.h>
+ #include <asm/smp.h>
++#include <asm/sbi.h>
+ 
+ bool cpu_has_hotplug(unsigned int cpu)
+ {
+@@ -76,8 +77,14 @@ void __noreturn arch_cpu_idle_dead(void)
+ {
+ 	idle_task_exit();
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1PRO) || defined(CONFIG_SOC_SPACEMIT_K1X)
++	sbi_flush_local_dcache_all();
++#endif
+ 	cpuhp_ap_report_dead();
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1PRO) || defined(CONFIG_SOC_SPACEMIT_K1X)
++	sbi_flush_local_dcache_all();
++#endif
+ 	cpu_ops[smp_processor_id()]->cpu_stop();
+ 	/* It should never reach here */
+ 	BUG();
+diff --git a/arch/riscv/kernel/cpu_ops_sbi.c b/arch/riscv/kernel/cpu_ops_sbi.c
+index 93cbc38d18057177846ca9686c45455385126bac..14f53842293a59476438fb89f74e16a3e3d72c08 100644
+--- a/arch/riscv/kernel/cpu_ops_sbi.c
++++ b/arch/riscv/kernel/cpu_ops_sbi.c
+@@ -12,6 +12,8 @@
+ #include <asm/cpu_ops_sbi.h>
+ #include <asm/sbi.h>
+ #include <asm/smp.h>
++#include <linux/delay.h>
++#include <linux/jiffies.h>
+ 
+ extern char secondary_start_sbi[];
+ const struct cpu_operations cpu_ops_sbi;
+@@ -108,11 +110,37 @@ static int sbi_cpu_is_stopped(unsigned int cpuid)
+ {
+ 	int rc;
+ 	unsigned long hartid = cpuid_to_hartid_map(cpuid);
+-
++#ifndef CONFIG_SOC_SPACEMIT_K1X
+ 	rc = sbi_hsm_hart_get_status(hartid);
+ 
+ 	if (rc == SBI_HSM_STATE_STOPPED)
+ 		return 0;
++#else
++        unsigned long start, end;
++
++        /*
++         * cpu_kill could race with cpu_die and we can
++         * potentially end up declaring this cpu undead
++         * while it is dying. So, try again a few times.
++         */
++        start = jiffies;
++        end = start + msecs_to_jiffies(100);
++        do {
++                rc = sbi_hsm_hart_get_status(hartid);
++                if (rc == SBI_HSM_STATE_STOPPED) {
++                        pr_info("CPU%d killed (polled %d ms)\n", cpuid,
++                                jiffies_to_msecs(jiffies - start));
++                        return 0;
++                }
++
++                usleep_range(100, 1000);
++        } while (time_before(jiffies, end));
++
++        pr_warn("CPU%d may not have shut down cleanly (AFFINITY_INFO reports %d)\n",
++                        cpuid, rc);
++        rc = -ETIMEDOUT;
++
++#endif
+ 	return rc;
+ }
+ #endif
+diff --git a/arch/riscv/kernel/sbi-ipi.c b/arch/riscv/kernel/sbi-ipi.c
+index a4559695ce623a6f43db179443a62af40872ebee..e03b0d6f7a85be318ba857239fef13d726f24999 100644
+--- a/arch/riscv/kernel/sbi-ipi.c
++++ b/arch/riscv/kernel/sbi-ipi.c
+@@ -12,6 +12,7 @@
+ #include <linux/irqchip/chained_irq.h>
+ #include <linux/irqdomain.h>
+ #include <asm/sbi.h>
++#include <asm/csr.h>
+ 
+ static int sbi_ipi_virq;
+ 
+@@ -33,6 +34,15 @@ static int sbi_ipi_starting_cpu(unsigned int cpu)
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++static int sbi_clint_ipi_starting_cpu(unsigned int cpu)
++{
++	csr_set(CSR_IE, IE_SIE);
++
++	return 0;
++}
++#endif
++
+ void __init sbi_ipi_init(void)
+ {
+ 	int virq;
+@@ -71,6 +81,11 @@ void __init sbi_ipi_init(void)
+ 	cpuhp_setup_state(CPUHP_AP_ONLINE_DYN,
+ 			  "irqchip/sbi-ipi:starting",
+ 			  sbi_ipi_starting_cpu, NULL);
++#ifdef CONFIG_SOC_SPACEMIT
++	cpuhp_setup_state(CPUHP_AP_CLINT_IPI_RISCV_STARTING,
++			  "irqchip/sbi-clint-ipi:starting",
++			  sbi_clint_ipi_starting_cpu, NULL);
++#endif
+ 
+ 	riscv_ipi_set_virq_range(virq, BITS_PER_BYTE, false);
+ 	pr_info("providing IPIs using SBI IPI extension\n");
+diff --git a/arch/riscv/kernel/sbi.c b/arch/riscv/kernel/sbi.c
+index 5a62ed1da45332c85820fdfdd7e90046b1ae3380..dfe569767ad086f3b927f2db7f0451e76d4f1a57 100644
+--- a/arch/riscv/kernel/sbi.c
++++ b/arch/riscv/kernel/sbi.c
+@@ -460,6 +460,15 @@ int sbi_remote_hfence_vvma(const struct cpumask *cpu_mask,
+ }
+ EXPORT_SYMBOL(sbi_remote_hfence_vvma);
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1PRO) || defined(CONFIG_SOC_SPACEMIT_K1X)
++void sbi_flush_local_dcache_all(void)
++{
++	sbi_ecall(SBI_EXT_BASE, SBI_EXT_BASE_FLUSH_CACHE_ALL, 0,
++			0, 0, 0, 0, 0);
++}
++EXPORT_SYMBOL(sbi_flush_local_dcache_all);
++#endif
++
+ /**
+  * sbi_remote_hfence_vvma_asid() - Execute HFENCE.VVMA instructions on given
+  * remote harts for current guest virtual address range belonging to a specific
+diff --git a/arch/riscv/kernel/suspend.c b/arch/riscv/kernel/suspend.c
+index 3c89b8ec69c49cce4809986f51784fcbfff53630..c410783f6f69b4922cdbda2936f0675f8290aed6 100644
+--- a/arch/riscv/kernel/suspend.c
++++ b/arch/riscv/kernel/suspend.c
+@@ -4,8 +4,11 @@
+  * Copyright (c) 2022 Ventana Micro Systems Inc.
+  */
+ 
++#define pr_fmt(fmt) "suspend: " fmt
+ #include <linux/ftrace.h>
++#include <linux/suspend.h>
+ #include <asm/csr.h>
++#include <asm/sbi.h>
+ #include <asm/suspend.h>
+ 
+ void suspend_save_csrs(struct suspend_context *context)
+@@ -85,3 +88,43 @@ int cpu_suspend(unsigned long arg,
+ 
+ 	return rc;
+ }
++
++#ifdef CONFIG_RISCV_SBI
++static int sbi_system_suspend(unsigned long sleep_type,
++			      unsigned long resume_addr,
++			      unsigned long opaque)
++{
++	struct sbiret ret;
++
++	ret = sbi_ecall(SBI_EXT_SUSP, SBI_EXT_SUSP_SYSTEM_SUSPEND,
++			sleep_type, resume_addr, opaque, 0, 0, 0);
++	if (ret.error)
++		return sbi_err_map_linux_errno(ret.error);
++
++	return ret.value;
++}
++
++static int sbi_system_suspend_enter(suspend_state_t state)
++{
++	return cpu_suspend(SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_RAM, sbi_system_suspend);
++}
++
++static const struct platform_suspend_ops sbi_system_suspend_ops = {
++	.valid = suspend_valid_only_mem,
++	.enter = sbi_system_suspend_enter,
++};
++
++static int __init sbi_system_suspend_init(void)
++{
++	if (sbi_spec_version >= sbi_mk_version(1, 0) &&
++	    sbi_probe_extension(SBI_EXT_SUSP) > 0) {
++		pr_info("SBI SUSP extension detected\n");
++		if (IS_ENABLED(CONFIG_SUSPEND))
++			suspend_set_ops(&sbi_system_suspend_ops);
++	}
++
++	return 0;
++}
++
++arch_initcall(sbi_system_suspend_init);
++#endif /* CONFIG_RISCV_SBI */
+diff --git a/include/linux/cpuhotplug.h b/include/linux/cpuhotplug.h
+index 72070333026b9003ed3f2b73ff0206cc865e4d6e..d774284675633f2f94a5de1088e0b22e4f0c4f3f 100644
+--- a/include/linux/cpuhotplug.h
++++ b/include/linux/cpuhotplug.h
+@@ -168,6 +168,9 @@ enum cpuhp_state {
+ 	CPUHP_AP_PERF_ARM_ACPI_STARTING,
+ 	CPUHP_AP_PERF_ARM_STARTING,
+ 	CPUHP_AP_PERF_RISCV_STARTING,
++#ifdef CONFIG_SOC_SPACEMIT
++	CPUHP_AP_CLINT_IPI_RISCV_STARTING,
++#endif
+ 	CPUHP_AP_ARM_L2X0_STARTING,
+ 	CPUHP_AP_EXYNOS4_MCT_TIMER_STARTING,
+ 	CPUHP_AP_ARM_ARCH_TIMER_STARTING,

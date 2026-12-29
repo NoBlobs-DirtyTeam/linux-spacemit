@@ -1,0 +1,19 @@
+mfd: syscon: defer probing while the syscon is missing
+
+---
+ drivers/mfd/syscon.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/mfd/syscon.c b/drivers/mfd/syscon.c
+index ae71a2710bed8bb6522d8be0624c3941c12715f1..e5d5def594f6e33e7e34fecfd2fb88981b9d55c9 100644
+--- a/drivers/mfd/syscon.c
++++ b/drivers/mfd/syscon.c
+@@ -183,7 +183,7 @@ static struct regmap *device_node_get_regmap(struct device_node *np,
+ 		if (create_regmap)
+ 			syscon = of_syscon_register(np, check_res);
+ 		else
+-			syscon = ERR_PTR(-EINVAL);
++			syscon = ERR_PTR(-EPROBE_DEFER);
+ 	}
+ 	mutex_unlock(&syscon_list_lock);
+ 

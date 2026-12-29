@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] driver core: lower fw_devlink dependency cycle log level
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (1):
+  0165d89f1edc (Zhang Meng) drv: base: change log from pr_info to pr_debug.
+---
+ drivers/base/core.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/base/core.c b/drivers/base/core.c
+index f69dc9c8595455d85bf7eda5d4abce1ed7cb5166..917c3d9b6f5f7fdfdd80b5c20ef081fcdeeaaeec 100644
+--- a/drivers/base/core.c
++++ b/drivers/base/core.c
+@@ -2140,7 +2140,7 @@ static int fw_devlink_create_devlink(struct device *con,
+ 	if (__fw_devlink_relax_cycles(link->consumer, sup_handle)) {
+ 		__fwnode_link_cycle(link);
+ 		pr_debug("----- cycle: end -----\n");
+-		pr_info("%pfwf: Fixed dependency cycle(s) with %pfwf\n",
++		pr_debug("%pfwf: Fixed dependency cycle(s) with %pfwf\n",
+ 			link->consumer, sup_handle);
+ 	}
+ 	device_links_write_unlock();

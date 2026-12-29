@@ -1,0 +1,43 @@
+riscv: dts: spacemit: describe TCM on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index a92355ba6e223c6b6a874415a2be89171883e5fc..baf4d8a62603de6b949c7ad414c92529d68e6303 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -407,6 +407,32 @@ pwm: pwm@2cfc0000 {
+ 			status = "disabled";
+ 		};
+ 
++		tcm: tcm@0xbe000000 {
++			compatible = "spacemit,k1-pro-tcm";
++			reg = <0x0 0xbe000000 0x0 0x80000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++			ranges = <0x0 0x0 0xbe000000 0x80000>;
++			no-memory-wc;
++
++			core0_tcm@0 {
++				reg = <0x00000 0x20000>;
++				pool;
++			};
++			core1_tcm@20000 {
++				reg = <0x20000 0x20000>;
++				pool;
++			};
++			core2_tcm@40000 {
++				reg = <0x40000 0x20000>;
++				pool;
++			};
++			core3_tcm@60000 {
++				reg = <0x60000 0x20000>;
++				pool;
++			};
++		};
++
+ 		gpio0: gpio@2ce80000 {
+ 			compatible = "snps,dw-apb-gpio";
+ 			reg = <0x0 0x2ce80000 0x0 0x4000>;

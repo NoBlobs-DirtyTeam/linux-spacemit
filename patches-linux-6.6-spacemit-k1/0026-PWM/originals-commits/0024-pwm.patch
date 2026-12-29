@@ -1,0 +1,587 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] pwm: spacemit: K1 PWM support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (10):
+  f0bdb37cd152 (yanhaodong) pwm-dwc driver loaded by platform changes in Makefile anf Kconfig related to pwm
+  5e209637ffe7 (yanhaodong) k1x:add pwm-pxa driver support
+  6319c6bb290c (yanhaodong) k1pro:adjust pwm-driver/config name
+  6cd071472701 (yanhaodong) k1x:pwm driver adds clk&reset control
+  c8a28bcd21eb (yanhaodong) k1x-deb1:support rpwm2 for fan
+  177d6fd9f352 (yanhaodong) k1:deassert rpwm reset in resume ops
+  1e731ddf03b5 (zhangmeng) pwm: change file mode from 0755 to 0644
+  faa4eb341db4 (Nell) k1:pwm:modify the code of pwm related for hibernation
+  b7e1e08c49c5 (Nell) k1:pwm: support suspend to disk
+  4435fec97930 (yanhaodong) pwm: k1/Kconfig: update pwm-pxa Kconfig for spacemit soc
+---
+ drivers/pwm/Kconfig         |  10 +-
+ drivers/pwm/Makefile        |   1 +
+ drivers/pwm/pwm-dwc-k1pro.c | 345 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/pwm/pwm-pxa.c       |  98 +++++++++++++++++-
+ 4 files changed, 449 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/pwm/Kconfig b/drivers/pwm/Kconfig
+index 8ebcddf91f7b78582ab3b182879477a7be4f5d38..5613fe3d0c9abd90efa10008b5187fde8c56b4b3 100644
+--- a/drivers/pwm/Kconfig
++++ b/drivers/pwm/Kconfig
+@@ -195,6 +195,14 @@ config PWM_DWC
+ 	  To compile this driver as a module, choose M here: the module
+ 	  will be called pwm-dwc.
+ 
++config PWM_DWC_K1PRO
++        tristate "DesignWare PWM Controller KPRO"
++        help
++          PWM driver for Synopsys DWC PWM Controller load by platform.
++
++          To compile this driver as a module, choose M here: the module
++          will be called pwm-dwc-k1pro.
++
+ config PWM_EP93XX
+ 	tristate "Cirrus Logic EP93xx PWM support"
+ 	depends on ARCH_EP93XX || COMPILE_TEST
+@@ -456,7 +464,7 @@ config PWM_PCA9685
+ 
+ config PWM_PXA
+ 	tristate "PXA PWM support"
+-	depends on ARCH_PXA || ARCH_MMP || COMPILE_TEST
++	depends on ARCH_PXA || ARCH_MMP || COMPILE_TEST || SOC_SPACEMIT
+ 	depends on HAS_IOMEM
+ 	help
+ 	  Generic PWM framework driver for PXA.
+diff --git a/drivers/pwm/Makefile b/drivers/pwm/Makefile
+index c822389c2a24c2dd76b106ebb64b4a215f522889..aa34a12e47bbb0635291e833c02ab19aa7f50830 100644
+--- a/drivers/pwm/Makefile
++++ b/drivers/pwm/Makefile
+@@ -16,6 +16,7 @@ obj-$(CONFIG_PWM_CLPS711X)	+= pwm-clps711x.o
+ obj-$(CONFIG_PWM_CRC)		+= pwm-crc.o
+ obj-$(CONFIG_PWM_CROS_EC)	+= pwm-cros-ec.o
+ obj-$(CONFIG_PWM_DWC)		+= pwm-dwc.o
++obj-$(CONFIG_PWM_DWC_K1pro)	+= pwm-dwc-k1pro.o
+ obj-$(CONFIG_PWM_EP93XX)	+= pwm-ep93xx.o
+ obj-$(CONFIG_PWM_FSL_FTM)	+= pwm-fsl-ftm.o
+ obj-$(CONFIG_PWM_HIBVT)		+= pwm-hibvt.o
+diff --git a/drivers/pwm/pwm-dwc-k1pro.c b/drivers/pwm/pwm-dwc-k1pro.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..bc8ee92fcc03e9c499290b3b6f7a7c9600a17a6b
+--- /dev/null
++++ b/drivers/pwm/pwm-dwc-k1pro.c
+@@ -0,0 +1,345 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * DesignWare PWM Controller driver
++ *
++ * Device Tree support for Spacemit SoCs
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ *
++ * Author: Haodong Yan <haodong.yan@spacemit.com>
++ *
++ * Limitations:
++ * - The hardware cannot generate a 0 % or 100 % duty cycle. Both high and low
++ *   periods are one or more input clock periods long.
++ */
++
++#include <linux/bitops.h>
++#include <linux/export.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/io.h>
++#include <linux/pm_runtime.h>
++#include <linux/pwm.h>
++#include <linux/of_device.h>
++#include <linux/of.h>
++#include <linux/clk.h>
++#include <linux/reset.h>
++#include <linux/platform_device.h>
++#include <linux/err.h>
++
++#define DWC_TIM_LD_CNT(n)	((n) * 0x14)
++#define DWC_TIM_LD_CNT2(n)	(((n) * 4) + 0xb0)
++#define DWC_TIM_CUR_VAL(n)	(((n) * 0x14) + 0x04)
++#define DWC_TIM_CTRL(n)		(((n) * 0x14) + 0x08)
++#define DWC_TIM_EOI(n)		(((n) * 0x14) + 0x0c)
++#define DWC_TIM_INT_STS(n)	(((n) * 0x14) + 0x10)
++
++#define DWC_TIMERS_INT_STS	0xa0
++#define DWC_TIMERS_EOI		0xa4
++#define DWC_TIMERS_RAW_INT_STS	0xa8
++#define DWC_TIMERS_COMP_VERSION	0xac
++
++#define DWC_TIMERS_TOTAL	8
++#define DWC_CLK_PERIOD_NS	10
++
++/* Timer Control Register */
++#define DWC_TIM_CTRL_EN		BIT(0)
++#define DWC_TIM_CTRL_MODE	BIT(1)
++#define DWC_TIM_CTRL_MODE_FREE	(0 << 1)
++#define DWC_TIM_CTRL_MODE_USER	(1 << 1)
++#define DWC_TIM_CTRL_INT_MASK	BIT(2)
++#define DWC_TIM_CTRL_PWM	BIT(3)
++
++struct dwc_pwm_ctx {
++	u32 cnt;
++	u32 cnt2;
++	u32 ctrl;
++};
++
++struct dwc_pwm {
++	struct pwm_chip chip;
++	void __iomem *base;
++	struct clk *clk;
++	struct reset_control *rst;
++	struct dwc_pwm_ctx ctx[DWC_TIMERS_TOTAL];
++};
++#define to_dwc_pwm(p)	(container_of((p), struct dwc_pwm, chip))
++
++static inline u32 dwc_pwm_readl(struct dwc_pwm *dwc, u32 offset)
++{
++	return readl(dwc->base + offset);
++}
++
++static inline void dwc_pwm_writel(struct dwc_pwm *dwc, u32 value, u32 offset)
++{
++	writel(value, dwc->base + offset);
++}
++
++static void __dwc_pwm_set_enable(struct dwc_pwm *dwc, int pwm, int enabled)
++{
++	u32 reg;
++
++	reg = dwc_pwm_readl(dwc, DWC_TIM_CTRL(pwm));
++
++	if (enabled)
++		reg |= DWC_TIM_CTRL_EN;
++	else
++		reg &= ~DWC_TIM_CTRL_EN;
++
++	dwc_pwm_writel(dwc, reg, DWC_TIM_CTRL(pwm));
++}
++
++static int __dwc_pwm_configure_timer(struct dwc_pwm *dwc,
++				     struct pwm_device *pwm,
++				     const struct pwm_state *state)
++{
++	u64 tmp;
++	u32 ctrl;
++	u32 high;
++	u32 low;
++
++	/*
++	 * Calculate width of low and high period in terms of input clock
++	 * periods and check are the result within HW limits between 1 and
++	 * 2^32 periods.
++	 */
++	tmp = DIV_ROUND_CLOSEST_ULL(state->duty_cycle, DWC_CLK_PERIOD_NS);
++	if (tmp < 1 || tmp > (1ULL << 32))
++		return -ERANGE;
++	low = tmp - 1;
++
++	tmp = DIV_ROUND_CLOSEST_ULL(state->period - state->duty_cycle,
++				    DWC_CLK_PERIOD_NS);
++	if (tmp < 1 || tmp > (1ULL << 32))
++		return -ERANGE;
++	high = tmp - 1;
++
++	/*
++	 * Specification says timer usage flow is to disable timer, then
++	 * program it followed by enable. It also says Load Count is loaded
++	 * into timer after it is enabled - either after a disable or
++	 * a reset. Based on measurements it happens also without disable
++	 * whenever Load Count is updated. But follow the specification.
++	 */
++	__dwc_pwm_set_enable(dwc, pwm->hwpwm, false);
++
++	/*
++	 * Write Load Count and Load Count 2 registers. Former defines the
++	 * width of low period and latter the width of high period in terms
++	 * multiple of input clock periods:
++	 * Width = ((Count + 1) * input clock period).
++	 */
++	dwc_pwm_writel(dwc, low, DWC_TIM_LD_CNT(pwm->hwpwm));
++	dwc_pwm_writel(dwc, high, DWC_TIM_LD_CNT2(pwm->hwpwm));
++
++	/*
++	 * Set user-defined mode, timer reloads from Load Count registers
++	 * when it counts down to 0.
++	 * Set PWM mode, it makes output to toggle and width of low and high
++	 * periods are set by Load Count registers.
++	 */
++	ctrl = DWC_TIM_CTRL_MODE_USER | DWC_TIM_CTRL_PWM;
++	dwc_pwm_writel(dwc, ctrl, DWC_TIM_CTRL(pwm->hwpwm));
++
++	/*
++	 * Enable timer. Output starts from low period.
++	 */
++	__dwc_pwm_set_enable(dwc, pwm->hwpwm, state->enabled);
++
++	return 0;
++}
++
++static int dwc_pwm_apply(struct pwm_chip *chip, struct pwm_device *pwm,
++			 const struct pwm_state *state)
++{
++	struct dwc_pwm *dwc = to_dwc_pwm(chip);
++
++	if (state->polarity != PWM_POLARITY_INVERSED)
++		return -EINVAL;
++
++	if (state->enabled) {
++		if (!pwm->state.enabled)
++			pm_runtime_get_sync(chip->dev);
++		return __dwc_pwm_configure_timer(dwc, pwm, state);
++	} else {
++		if (pwm->state.enabled) {
++			__dwc_pwm_set_enable(dwc, pwm->hwpwm, false);
++			pm_runtime_put_sync(chip->dev);
++		}
++	}
++
++	return 0;
++}
++
++static void dwc_pwm_get_state(struct pwm_chip *chip, struct pwm_device *pwm,
++			      struct pwm_state *state)
++{
++	struct dwc_pwm *dwc = to_dwc_pwm(chip);
++	u64 duty, period;
++
++	pm_runtime_get_sync(chip->dev);
++
++	state->enabled = !!(dwc_pwm_readl(dwc,
++				DWC_TIM_CTRL(pwm->hwpwm)) & DWC_TIM_CTRL_EN);
++
++	duty = dwc_pwm_readl(dwc, DWC_TIM_LD_CNT(pwm->hwpwm));
++	duty += 1;
++	duty *= DWC_CLK_PERIOD_NS;
++	state->duty_cycle = duty;
++
++	period = dwc_pwm_readl(dwc, DWC_TIM_LD_CNT2(pwm->hwpwm));
++	period += 1;
++	period *= DWC_CLK_PERIOD_NS;
++	period += duty;
++	state->period = period;
++
++	state->polarity = PWM_POLARITY_INVERSED;
++
++	pm_runtime_put_sync(chip->dev);
++}
++
++static const struct pwm_ops dwc_pwm_ops = {
++	.apply = dwc_pwm_apply,
++	.get_state = dwc_pwm_get_state,
++	.owner = THIS_MODULE,
++};
++
++static int dwpwm_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct dwc_pwm *dwc;
++	struct device_node *node = pdev->dev.of_node;
++	struct pwm_chip *chip;
++	int ret,err;
++
++	dwc = devm_kzalloc(&pdev->dev, sizeof(*dwc), GFP_KERNEL);
++	if (!dwc)
++		return -ENOMEM;
++
++	chip = &dwc->chip;
++
++        ret = of_property_read_u32(node, "npwm", &chip->npwm);
++        if (ret < 0 || chip->npwm > DWC_TIMERS_TOTAL)
++                chip->npwm = DWC_TIMERS_TOTAL;
++
++	dwc->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(dwc->base))
++		return PTR_ERR(dwc->base);
++
++	dwc->clk = devm_clk_get_optional(dev, "pwm-clk");
++	if (IS_ERR(dwc->clk))
++		return PTR_ERR(dwc->clk);
++
++        dwc->rst = devm_reset_control_get_optional_exclusive(dev, NULL);
++        if (IS_ERR(dwc->rst))
++                return dev_err_probe(dev, PTR_ERR(dwc->rst),
++                        "get reset failed\n");
++
++	ret = reset_control_deassert(dwc->rst);
++	if(ret){
++		dev_err(&pdev->dev, "cannot deassert reset control: %pe\n",
++			ERR_PTR(ret));
++		return ret;
++	}
++
++	err = clk_prepare_enable(dwc->clk);
++        if(err){
++		dev_err(dev,"could not enable pwm_clk");
++		goto err_clk;
++	}
++
++	chip->dev = dev;
++	chip->ops = &dwc_pwm_ops;
++
++	/*add pwmchip to pwm core*/
++	ret = pwmchip_add(chip);
++	if (ret < 0){
++		dev_err(&pdev->dev, "failed to add PWM chip: %d\n", ret);
++		goto err_pwm_add;
++	}
++
++	pm_runtime_put(dev);
++	pm_runtime_allow(dev);
++
++	return 0;
++
++err_pwm_add:
++	clk_disable_unprepare(dwc->clk);
++err_clk:
++	reset_control_assert(dwc->rst);
++	return err;
++}
++
++static int dwpwm_remove(struct platform_device *pdev)
++{
++	struct dwc_pwm *dwc = platform_get_drvdata(pdev);
++
++	pm_runtime_forbid(&pdev->dev);
++	pm_runtime_get_noresume(&pdev->dev);
++
++	pwmchip_remove(&dwc->chip);
++	clk_disable_unprepare(dwc->clk);
++	reset_control_assert(dwc->rst);
++
++	return 0;
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int dwc_pwm_suspend(struct device *dev)
++{
++	struct dwc_pwm *dwc = dev_get_drvdata(dev);
++	int i;
++
++	for (i = 0; i < DWC_TIMERS_TOTAL; i++) {
++		if (dwc->chip.pwms[i].state.enabled) {
++			dev_err(dev, "PWM %u in use by consumer (%s)\n",
++				i, dwc->chip.pwms[i].label);
++			return -EBUSY;
++		}
++		dwc->ctx[i].cnt = dwc_pwm_readl(dwc, DWC_TIM_LD_CNT(i));
++		dwc->ctx[i].cnt2 = dwc_pwm_readl(dwc, DWC_TIM_LD_CNT2(i));
++		dwc->ctx[i].ctrl = dwc_pwm_readl(dwc, DWC_TIM_CTRL(i));
++	}
++
++	return 0;
++}
++
++static int dwc_pwm_resume(struct device *dev)
++{
++        struct dwc_pwm *dwc = dev_get_drvdata(dev);
++	int i;
++
++	for (i = 0; i < DWC_TIMERS_TOTAL; i++) {
++		dwc_pwm_writel(dwc, dwc->ctx[i].cnt, DWC_TIM_LD_CNT(i));
++		dwc_pwm_writel(dwc, dwc->ctx[i].cnt2, DWC_TIM_LD_CNT2(i));
++		dwc_pwm_writel(dwc, dwc->ctx[i].ctrl, DWC_TIM_CTRL(i));
++	}
++
++	return 0;
++}
++#endif
++
++static SIMPLE_DEV_PM_OPS(dwc_pwm_pm_ops, dwc_pwm_suspend, dwc_pwm_resume);
++
++static const struct of_device_id dwc_pwm_of_match[] = {
++	{ .compatible = "snp,pwm-dwc", },
++	{  }
++};
++MODULE_DEVICE_TABLE(of, dwc_pwm_of_match);
++
++static struct platform_driver dwc_pwm_driver = {
++	.probe = dwpwm_probe,
++	.remove = dwpwm_remove,
++	.driver = {
++		.name = "pwm-dwc",
++		.of_match_table = of_match_ptr(dwc_pwm_of_match),
++		.pm = &dwc_pwm_pm_ops,
++	},
++};
++
++module_platform_driver(dwc_pwm_driver);
++
++MODULE_AUTHOR("Haodong Yan <yanhaodong@spacemit.com>");
++MODULE_DESCRIPTION("DesignWare PWM Controller");
++MODULE_LICENSE("GPL");
++
+diff --git a/drivers/pwm/pwm-pxa.c b/drivers/pwm/pwm-pxa.c
+index 1e475ed10180ea302b0c60d66949bb93ab13323d..64a82dca133f9cfba9e98192bb447ba1762f6a91 100644
+--- a/drivers/pwm/pwm-pxa.c
++++ b/drivers/pwm/pwm-pxa.c
+@@ -22,6 +22,7 @@
+ #include <linux/slab.h>
+ #include <linux/err.h>
+ #include <linux/clk.h>
++#include <linux/reset.h>
+ #include <linux/io.h>
+ #include <linux/pwm.h>
+ #include <linux/of_device.h>
+@@ -53,7 +54,12 @@ struct pxa_pwm_chip {
+ 	struct device	*dev;
+ 
+ 	struct clk	*clk;
++	struct reset_control	*reset;
+ 	void __iomem	*mmio_base;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	int dcr_fd; /* Controller PWM_DCR FD feature */
++	int rcpu_pwm; /* PWM in rcpu domain */
++#endif
+ };
+ 
+ static inline struct pxa_pwm_chip *to_pxa_pwm_chip(struct pwm_chip *chip)
+@@ -89,10 +95,32 @@ static int pxa_pwm_config(struct pwm_chip *chip, struct pwm_device *pwm,
+ 		return -EINVAL;
+ 
+ 	if (duty_ns == period_ns)
++#ifdef 	CONFIG_SOC_SPACEMIT_K1X
++	{
++		if(pc->dcr_fd)
++			dc = PWMDCR_FD;
++		else{
++			dc = (pv + 1) * duty_ns / period_ns;
++			if (dc >= PWMDCR_FD) {
++				dc = PWMDCR_FD - 1;
++				pv = dc - 1;
++			}
++		}
++	}
++#else
+ 		dc = PWMDCR_FD;
++#endif
+ 	else
+ 		dc = mul_u64_u64_div_u64(pv + 1, duty_ns, period_ns);
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	/*
++	 * FIXME: Graceful shutdown mode would cause the function clock
++	 * could not be enabled normally, so chose abrupt shutdown mode.
++	 */
++	prescale |= PWMCR_SD;
++#endif
++
+ 	writel(prescale | PWMCR_SD, pc->mmio_base + offset + PWMCR);
+ 	writel(dc, pc->mmio_base + offset + PWMDCR);
+ 	writel(pv, pc->mmio_base + offset + PWMPCR);
+@@ -150,6 +178,9 @@ static const struct of_device_id pwm_of_match[] = {
+ 	{ .compatible = "marvell,pxa270-pwm", .data = &pwm_id_table[0]},
+ 	{ .compatible = "marvell,pxa168-pwm", .data = &pwm_id_table[0]},
+ 	{ .compatible = "marvell,pxa910-pwm", .data = &pwm_id_table[0]},
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	{ .compatible = "spacemit,k1x-pwm", .data = &pwm_id_table[0]},
++#endif
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, pwm_of_match);
+@@ -173,10 +204,32 @@ static int pwm_probe(struct platform_device *pdev)
+ 	if (pc == NULL)
+ 		return -ENOMEM;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (pdev->dev.of_node) {
++		if(of_get_property(pdev->dev.of_node, "k1x,pwm-disable-fd", NULL))
++			pc->dcr_fd = 0;
++		else
++			pc->dcr_fd = 1;
++		if(of_get_property(pdev->dev.of_node, "rcpu-pwm", NULL))
++			pc->rcpu_pwm = 1;
++		else
++			pc->rcpu_pwm = 0;
++	}
++	else {
++		pc->dcr_fd = 0;
++		pc->rcpu_pwm = 0;
++	}
++#endif
++
+ 	pc->clk = devm_clk_get(&pdev->dev, NULL);
+ 	if (IS_ERR(pc->clk))
+ 		return PTR_ERR(pc->clk);
+ 
++	pc->reset = devm_reset_control_get_optional(&pdev->dev, NULL);
++	if(IS_ERR(pc->reset))
++		return PTR_ERR(pc->reset);
++	reset_control_deassert(pc->reset);
++
+ 	pc->chip.dev = &pdev->dev;
+ 	pc->chip.ops = &pxa_pwm_ops;
+ 	pc->chip.npwm = (id->driver_data & HAS_SECONDARY_PWM) ? 2 : 1;
+@@ -187,27 +240,64 @@ static int pwm_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	pc->mmio_base = devm_platform_ioremap_resource(pdev, 0);
+-	if (IS_ERR(pc->mmio_base))
+-		return PTR_ERR(pc->mmio_base);
++	if (IS_ERR(pc->mmio_base)) {
++		ret = PTR_ERR(pc->mmio_base);
++		goto err_rst;
++	}
+ 
+ 	ret = devm_pwmchip_add(&pdev->dev, &pc->chip);
+ 	if (ret < 0) {
+ 		dev_err(&pdev->dev, "pwmchip_add() failed: %d\n", ret);
+-		return ret;
++		goto err_rst;
+ 	}
+ 
++	platform_set_drvdata(pdev, pc);
++
++	return 0;
++
++err_rst:
++	reset_control_assert(pc->reset);
++	return ret;
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int pxa_pwm_suspend_noirq(struct device *dev)
++{
+ 	return 0;
+ }
+ 
++static int pxa_pwm_resume_noirq(struct device *dev)
++{
++	struct pxa_pwm_chip *pc = dev_get_drvdata(dev);
++
++	/* if pwm in rcpu domain, deassert reset first before apply the old state */
++	if(pc->rcpu_pwm)
++		reset_control_deassert(pc->reset);
++	return 0;
++}
++#endif
++
++static const struct dev_pm_ops pxa_pwm_pm_qos = {
++	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(pxa_pwm_suspend_noirq,
++			pxa_pwm_resume_noirq)
++};
++
+ static struct platform_driver pwm_driver = {
+ 	.driver		= {
+ 		.name	= "pxa25x-pwm",
++#ifdef CONFIG_PM_SLEEP
++		.pm	= &pxa_pwm_pm_qos,
++#endif
+ 		.of_match_table = pwm_of_match,
+ 	},
+ 	.probe		= pwm_probe,
+ 	.id_table	= pwm_id_table,
+ };
+ 
+-module_platform_driver(pwm_driver);
++static int k1x_pwm_driver_init(void)
++{
++	return platform_driver_register(&pwm_driver);
++}
++late_initcall(k1x_pwm_driver_init);
+ 
+ MODULE_LICENSE("GPL v2");

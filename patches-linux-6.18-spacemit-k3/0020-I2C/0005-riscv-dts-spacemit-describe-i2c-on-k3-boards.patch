@@ -1,0 +1,1018 @@
+riscv: dts: spacemit: describe I2C on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                |  47 ++++++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts |  52 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      | 151 +++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi        |  20 +++++
+ arch/riscv/boot/dts/spacemit/k3-pico-itx.dts               |   5 ++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  |  34 ++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               |  38 +++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dts                 |   6 ++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                |  59 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts             |  17 ++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts            |  17 ++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts          |  14 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts         |  11 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts              |   6 ++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    |  41 +++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 |  41 +++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 |  41 +++++++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts               | 112 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              |  20 +++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              |  20 +++++
+ 20 files changed, 752 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 41908d3d3c14dbd037b39c55fbf265ba6d5bbbb1..fbd717a8fe64523235a1bd248b04b7cb7a0bedc5 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -637,6 +637,33 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_3_cfg>;
++	status = "okay";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
+ &i2c3 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c3_1_cfg>;
+@@ -658,6 +685,26 @@ es8326: es8326@19{
+ 	};
+ };
+ 
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c4_1_cfg>;
++	status = "okay";
++
++	touchpad: hid@2c {
++		compatible = "hid-over-i2c";
++		reg = <0x2c>;
++		hid-descr-addr = <0x0020>;
++		post-power-on-delay-ms = <200>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&touchpad_int_cfg>, <&tp_en_cfg>;
++		reset-gpios = <&gpio 0 9 GPIO_ACTIVE_HIGH>;
++		interrupt-parent = <&gpio>;
++		interrupts = <0 10 IRQ_TYPE_EDGE_FALLING>;
++		status = "okay";
++	};
++
++};
++
+ &adma3 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index e7fff48bf7b21d2c950ac33d91fac438a8681af7..24a4e34ea1a1af68b156189dcac13d9b8f24db38 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -632,6 +632,33 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_3_cfg>;
++	status = "okay";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
+ &i2c3 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c3_1_cfg>;
+@@ -651,6 +678,31 @@ es8326: es8326@19{
+ 	};
+ };
+ 
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c4_2_cfg>;
++	status = "okay";
++
++	touchpad: hid@2c {
++		compatible = "hid-over-i2c";
++		reg = <0x2c>;
++		hid-descr-addr = <0x0020>;
++		post-power-on-delay-ms = <200>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&touchpad_int_cfg>;
++		interrupt-parent = <&gpio>;
++		interrupts = <0 26 IRQ_TYPE_EDGE_FALLING>;
++		status = "okay";
++	};
++
++        light_sensor2: cm32181@10 {
++		compatible = "capella,cm32181";
++		reg = <0x10>;
++		status = "okay";
++	};
++
++};
++
+ /*
+ &i2c8 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index e61f6719b797d59108cabadef34e6d990176e24b..55c2c998b2c33f736add693fa3e3a9a7ded013f7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -174,6 +174,27 @@ gpio_poweroff: gpio-poweroff {
+ 	};
+ };
+ 
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_1_cfg>;
++	status = "okay";
++
++#ifdef FF_RTC
++	pcf8563: pcf8563@51 {
++		compatible = "nxp,pcf8563";
++		reg = <0x51>;
++		#clock-cells = <0>;
++		clock-frequency = <32768>;
++		clock-output-names = "pcf8563";
++		pinctrl-names = "default";
++		pinctrl-0 = <&pcf8563_int_cfg>;
++		interrupt-parent = <&gpio>;
++		interrupts = <K3_GPIO(101) IRQ_TYPE_LEVEL_LOW>;
++		wakeup-source;
++	};
++#endif
++};
++
+ #ifdef FF_RTC
+ #endif
+ #ifdef FF_UART0
+@@ -188,16 +209,146 @@ gpio_poweroff: gpio-poweroff {
+ #endif
+ #ifdef FF_GMAC1
+ #endif
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_0_cfg>;
++	status = "okay";
++
++#ifdef FF_TYPE_C
++	usbc0: fusb302@22 {
++		compatible = "fcs,fusb302";
++		reg = <0x22>;
++		//interrupt-parent = <&gpio>;
++		//interrupts = <K3_GPIO(58) IRQ_TYPE_LEVEL_LOW>;
++		interrupt-parent = <&saplic>;
++		interrupts = <253 IRQ_TYPE_LEVEL_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&usbc0_int_cfg>;
++		vbus-supply = <&vcc5v0_usb20_typec>;
++		status = "okay";
++
++
++		usb_con: connector {
++			compatible = "usb-c-connector";
++			label = "USB-C";
++			data-role = "dual";
++			power-role = "dual";
++			try-power-role = "sink";
++			op-sink-microwatt = <1000000>;
++			sink-pdos =
++				<PDO_FIXED(5000, 1000, PDO_FIXED_USB_COMM)>;
++			source-pdos =
++				<PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)>;
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++					usbc0_role_sw: endpoint@0 {
++						remote-endpoint = <&dwc3_0_role_switch>;
++					};
++				};
++
++				port@1 {
++					reg = <1>;
++					usbc0_orien_sw: endpoint {
++						remote-endpoint = <&u2phy0_orientation_switch>;
++					};
++				};
++			};
++
++		};
++	};
++#endif
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c5_2_cfg>;
++	status = "okay";
++
++#ifdef FF_WATCHDOG
++	// watch dog on mother base
++	pc9202_base: pc9202_base@3c {
++		status = "okay";
++		compatible = "firefly,pc9202";
++		reg = <0x3c>;
++		index = <1>;
++		driver-names = "wdt_base";
++	};
++#endif
++};
++
+ #ifdef FF_USB20_HUB
+ #endif
+ #ifdef FF_TYPE_C
++&usb3_porta_u3phy {
++	status = "okay";
++
++	orientation-switch;
++
++	port {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		u2phy0_orientation_switch: endpoint@0 {
++			reg = <0>;
++			remote-endpoint = <&usbc0_orien_sw>;
++		};
++	};
++
++};
++
++&usb3_porta {
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	monitor-vbus;
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		port@0 {
++			reg = <0x0>;
++			dwc3_0_role_switch: endpoint {
++				remote-endpoint = <&usbc0_role_sw>;
++			};
++		};
++	};
++};
+ #endif
++
+ #ifdef FF_USB30_TYPEA
+ #endif
+ #ifdef FF_FAN
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_1_cfg>;
++	status = "okay";
++
++};
+ #endif
+ 
++
+ #ifdef FF_DP1
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c3_2_cfg>;
++	i2c-scl-rising-time-ns = <475>;
++	i2c-scl-falling-time-ns = <26>;
++	status = "okay";
++
++	lt2404: lt2404@29 {
++		compatible = "lontium,lt2404";
++		reg = <0x29>;
++		power-gpios = <&gpio K3_GPIO(85) GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&gpio K3_GPIO(74) GPIO_ACTIVE_HIGH>;
++		status = "okay";
++	};
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_3_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+index fef0bbd4db086674d8f2dfdea5852c4a06f5ff42..288712c6fe6e46b53aa0abdac941c8bfbcf03b13 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+@@ -53,6 +53,26 @@ cmamem: linux,cma {
+ 	};
+ };
+ 
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_1_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts b/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
+index 15cb5b61715eaffbc4adb6ca0e22df5c0b7e3fab..6c29d5d1f5b7e6c5b295707b2d0b9cc5c1e0c16f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
+@@ -42,6 +42,11 @@ adcdc1: adcdc1 {
+ 	};
+ };
+ 
++&i2c8 {
++	status = "okay";
++	spacemit,sda-glitch-nofix;
++};
++
+ &cpu_0 {
+ 	clst-supply = <&adcdc1>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index d7f7b7e716c0d87243861cd16218bfa5413df710..fc13a30917c04f1529ff26a998a05474f79dd923 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -565,6 +565,33 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_3_cfg>;
++	status = "okay";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
+ &i2c3 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c3_1_cfg>;
+@@ -777,3 +804,10 @@ link1_codec: codec {
+ 
+ /* Extend IO - schematic sheet 48 */
+ 
++/* R-domain I2C / UART / PWM (J1) */
++&r_i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&ri2c1_1_cfg>;
++	status = "okay";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 2cf4b9e4bac9720aba8645df6cfef31159abe832..c90a908c3e7ad0513a97bcc895380f44e89bd40a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -356,6 +356,44 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c3_3_cfg>;
++	status = "okay";
++
++	spacemit@51 {
++		status = "okay";
++		compatible = "spacemit,i2c-slave";
++		reg = <0x51>;
++	};
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_0_cfg>;
++	status = "okay";
++};
++
+ /*
+ &i2c8 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dts b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+index 65c73d6c7731e35e7c56c63732a083dd5fe55ab8..0f5af2823745d0be4bb3d7d222809ac9cfa5f5b4 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+@@ -36,3 +36,9 @@ can2-0-pins {
+ 	};
+ };
+ 
++&i2c0 {
++	tcpc@25 {
++		suspend-vbus-off;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index b25abbd1d6814115fd44c5301a5af7e2efd74573..459e4c1a64ae893a0c276e752e12bc3bbda30db7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -443,10 +443,69 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_0_cfg>;
++	status = "okay";
++
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_1_cfg>;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
++&i2c5 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c5_2_cfg>;
++
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+ 
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c3_2_cfg>;
++	status = "okay";
++
++	raspits-touch-ft5426@38 {
++		status = "okay";
++		compatible = "raspits_ft5426";
++		reg = <0x38>;
++	};
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_1_cfg>;
++	status = "okay";
++
++};
++
+ /*
+ &i2c8 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+index 0e0d81f3c48e32b3ad606a41b2246bac67be408a..de496d3669f6df083e1728e5a5fb8d216ba00c80 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -36,3 +36,20 @@ can2-0-pins {
+ 	};
+ };
+ 
++&i2c0 {
++	tcpc@25 {
++		suspend-vbus-off;
++	};
++};
++
++/* ifx: cam1 uses csi-1 */
++&i2c5 {
++	imx219@10 {
++		csi-id = <1>;
++	};
++
++	ov5640@3c {
++		csi-id = <1>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index 9e1dba6ddea81cf0f2cef95d85d028e728e70d20..1a26ab0b176e6ee1583a484e936f9bbf9ddfcc2c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -67,3 +67,20 @@ bt-reset-pins {
+ 	};
+ };
+ 
++&i2c0 {
++	tcpc@25 {
++		suspend-vbus-off;
++	};
++};
++
++/* ifx2: cam1 uses csi-1 */
++&i2c5 {
++	imx219@10 {
++		csi-id = <1>;
++	};
++
++	ov5640@3c {
++		csi-id = <1>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+index e33811ba41623d767672fc418f67ca5234822610..9cf119ed64b0b05f03cdb82cb1e246fe6016ef71 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+@@ -92,3 +92,17 @@ led-user-pins {
+ 	};
+ };
+ 
++&i2c0 {
++	tcpc@25 {
++		suspend-vbus-off;
++	};
++};
++
++&i2c3 {
++	status = "disabled";
++};
++
++&i2c5 {
++	status = "disabled";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 738c94b08ece7ace4ffc9992f8bf3efc19db3414..02ae764bc601b862aab6ec53f53ad9b97ef2dcdc 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -56,3 +56,14 @@ bt-reset-pins {
+ 	};
+ };
+ 
++&i2c0 {
++	tcpc@25 {
++		wakeup-source;
++	};
++};
++
++/* kit_v02: no camera */
++&i2c5 {
++	status = "disabled";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+index f68de44a5e75870480eb429dd3e5d68475ef0ce8..f80485b6aa72e9ea67f0d4bb097545e90caa1be7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -91,3 +91,9 @@ led-user-pins {
+ 	};
+ };
+ 
++&i2c0 {
++	tcpc@25 {
++		suspend-vbus-off;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index a707fc97b6b6ed7ea74ef9a8e7dbcaf350dde6bc..6909cd3c2fabc82f8411ec501462c45c3a65bea2 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -591,6 +591,47 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_2_cfg>;
++	status = "okay";
++
++};
++
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_1_cfg>;
++	status = "okay";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_0_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
+ 
+ /*
+ &i2c8 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 11b138797aaa0e8359ea936f81ff0b0325ecf4db..b1c091da8c3db1ee35814b676096750e2d7b7c13 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -561,6 +561,47 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_2_cfg>;
++	status = "okay";
++
++};
++
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_1_cfg>;
++	status = "okay";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_0_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
+ 
+ /*
+ &i2c8 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index bbbe1bfe8d825f19727d43f46b462062407f0edd..a3815591b33237c615701fd3ddba94ca421f2848 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -561,6 +561,47 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_2_cfg>;
++	status = "okay";
++
++};
++
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_1_cfg>;
++	status = "okay";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_1_cfg>;
++	status = "okay";
++
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_0_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
+ 
+ /*
+ &i2c8 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index ab93bde6aaeb5c6c6fc0b1f596dcc5c526706803..a589d215ada23e679a31121050b0a03d109ff7d7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -75,6 +75,118 @@ firmware {
+ 	};
+ };
+ 
++&i2c8 {
++	/* pinctrl-names = "default"; */
++	/* pinctrl-0 = <&pinctrl_i2c8>; */
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&aux_5v0>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			/* buck */
++			buck1: buck1 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3450000>;
++				regulator-ramp-delay = <5000>;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3450000>;
++				regulator-ramp-delay = <5000>;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3450000>;
++				regulator-ramp-delay = <5000>;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3450000>;
++				regulator-ramp-delay = <5000>;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3450000>;
++				regulator-ramp-delay = <5000>;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3450000>;
++				regulator-ramp-delay = <5000>;
++			};
++
++			/* aldo */
++			aldo1: aldo1 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			/* dldo */
++			dldo1: dldo1 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++		};
++	};
++};
++
+ 
+ &lcds {
+ 	status = "disabled";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index 51f7bfdf70c04c48c8f9fe9146eddfa84679c25e..df122ef3184cdae3059a32783d57bd05ed09f76b 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -411,6 +411,26 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_0_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
+ /*
+ &i2c8 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index 7e5e6cd0cdfa38ce155180e2f8660bb8ec875949..d69182e1fb0999a5c1a260ed2054ad4cc2c7f2d3 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -309,6 +309,26 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_0_cfg>;
++	status = "okay";
++
++	eeprom@50 {
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		read-only;
++		status = "okay";
++
++		nvmem-layout {
++			compatible = "onie,tlv-layout";
++
++			product_name: product-name {
++			};
++		};
++	};
++};
++
+ /*
+ &i2c8 {
+ 	pinctrl-names = "default";

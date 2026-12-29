@@ -1,0 +1,40 @@
+riscv: dts: spacemit: add CAN nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 73be2fc00b74260cf52251a933f022009cac1977..dd9400971a3d6aa9ec00902d25cf3528838c586c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -1868,6 +1868,29 @@ rtc: rtc@d4010000 {
+ 			status = "disabled";
+ 		};
+ 
++		flexcan0: fdcan@d4028000 {
++			compatible = "spacemit,k1x-flexcan";
++			reg = <0x0 0xd4028000 0x0 0x4000>;
++			interrupts = <16>;
++			interrupt-parent = <&intc>;
++			clocks = <&ccu CLK_CAN0>,<&ccu CLK_CAN0_BUS>;
++			clock-names = "per","ipg";
++			resets = <&reset RESET_CAN0>;
++			fsl,clk-source = <0>;
++			status = "disabled";
++		};
++
++		r_flexcan: fdcan@c0870000 {
++			compatible = "spacemit,k1x-r-flexcan";
++			reg = <0x0 0xc0870000 0x0 0x4000>;
++			interrupt-parent = <&intc>;
++			fsl,clk-source = <0>;
++			clocks = <&ccu CLK_RCPU_CAN>,<&ccu CLK_RCPU_CAN_BUS>;
++			clock-names = "per","ipg";
++			resets = <&reset RESET_RCPU_CAN>;
++			status = "disabled";
++		};
++
+ 		gpio: gpio@d4019000 {
+ 			compatible = "spacemit,k1x-gpio";
+ 			reg = <0x0 0xd4019000 0x0 0x800>;

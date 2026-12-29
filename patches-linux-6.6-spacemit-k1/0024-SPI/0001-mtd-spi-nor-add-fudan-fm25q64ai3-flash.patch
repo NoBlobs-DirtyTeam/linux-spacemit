@@ -1,0 +1,71 @@
+mtd: spi-nor: add Fudan FM25Q64AI3 flash
+
+---
+ drivers/mtd/spi-nor/Makefile |  1 +
+ drivers/mtd/spi-nor/core.c   |  1 +
+ drivers/mtd/spi-nor/core.h   |  1 +
+ drivers/mtd/spi-nor/fmsh.c   | 20 ++++++++++++++++++++
+ 4 files changed, 23 insertions(+)
+
+diff --git a/drivers/mtd/spi-nor/Makefile b/drivers/mtd/spi-nor/Makefile
+index e347b435a038ec5301ab6fdc47b0764ac1f409d1..dfeacc89f407dd48bead8ac00af52649d37eb237 100644
+--- a/drivers/mtd/spi-nor/Makefile
++++ b/drivers/mtd/spi-nor/Makefile
+@@ -17,6 +17,7 @@ spi-nor-objs			+= sst.o
+ spi-nor-objs			+= winbond.o
+ spi-nor-objs			+= xilinx.o
+ spi-nor-objs			+= xmc.o
++spi-nor-objs			+= fmsh.o
+ spi-nor-$(CONFIG_DEBUG_FS)	+= debugfs.o
+ obj-$(CONFIG_MTD_SPI_NOR)	+= spi-nor.o
+ 
+diff --git a/drivers/mtd/spi-nor/core.c b/drivers/mtd/spi-nor/core.c
+index 6fecfaadd2a6431b11789ff7e3066d1363f9a5bd..591a94848523a53a9b83f18c1dca960d39eaac1b 100644
+--- a/drivers/mtd/spi-nor/core.c
++++ b/drivers/mtd/spi-nor/core.c
+@@ -2024,6 +2024,7 @@ static const struct spi_nor_manufacturer *manufacturers[] = {
+ 	&spi_nor_winbond,
+ 	&spi_nor_xilinx,
+ 	&spi_nor_xmc,
++	&spi_nor_fmsh,
+ };
+ 
+ static const struct flash_info spi_nor_generic_flash = {
+diff --git a/drivers/mtd/spi-nor/core.h b/drivers/mtd/spi-nor/core.h
+index 398383ba0d8d63b3163a824d6de6d83f9e2774dc..570c4d2021e6be6bf6f3a938f081b35077b0e0b7 100644
+--- a/drivers/mtd/spi-nor/core.h
++++ b/drivers/mtd/spi-nor/core.h
+@@ -653,6 +653,7 @@ extern const struct spi_nor_manufacturer spi_nor_sst;
+ extern const struct spi_nor_manufacturer spi_nor_winbond;
+ extern const struct spi_nor_manufacturer spi_nor_xilinx;
+ extern const struct spi_nor_manufacturer spi_nor_xmc;
++extern const struct spi_nor_manufacturer spi_nor_fmsh;
+ 
+ extern const struct attribute_group *spi_nor_sysfs_groups[];
+ 
+diff --git a/drivers/mtd/spi-nor/fmsh.c b/drivers/mtd/spi-nor/fmsh.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..73004e94476edc1df84c5a675f08a634714a644f
+--- /dev/null
++++ b/drivers/mtd/spi-nor/fmsh.c
+@@ -0,0 +1,20 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (c) 2023, spacemit Corporation.
++ */
++
++#include <linux/mtd/spi-nor.h>
++
++#include "core.h"
++
++static const struct flash_info fmsh_nor_parts[] = {
++	{ "FM25Q64AI3", INFO(0xa14017, 0, 4 * 1024,  2048)
++		NO_SFDP_FLAGS(SECT_4K | SPI_NOR_QUAD_READ |
++			      SPI_NOR_DUAL_READ) },
++};
++
++const struct spi_nor_manufacturer spi_nor_fmsh = {
++	.name = "fmsh",
++	.parts = fmsh_nor_parts,
++	.nparts = ARRAY_SIZE(fmsh_nor_parts),
++};

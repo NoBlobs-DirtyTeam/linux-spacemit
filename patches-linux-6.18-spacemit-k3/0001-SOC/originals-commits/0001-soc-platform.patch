@@ -1,0 +1,1359 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] riscv: spacemit: add K3 SoC platform support
+
+SoC Kconfig symbols, drivers/soc/spacemit skeleton, socinfo, reboot handler,
+CIU QoS, DDR bandwidth monitor and the 38-bit default DMA mask.
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (19):
+  29e465068588 (lijuan) k2: add k2 fpga defconfg and dts
+  5a7cfe223ff9 (zhangmeng) riscv: add SOC_SPACEMIT_K2_FPGA configuration support
+  af2d0f3a4ca2 (liyeshan) k3: Set coherent_dma_mask to 38-bit
+  195136464ac0 (Zexi Guo) riscv: sync value of ARCH_SPACEMIT and SOC_SPACEMIT
+  6968f3ee0fa4 (zhangmeng) hmp: spacemit: support hmp feature
+  14b569d8a298 (xiepeixin) Kconfig: hmp: fix hmp not seen in menuconfig
+  9150fc8105b6 (lijuan) hmp: k3: fix SPACEMIT_HMP config dependencies
+  200647ac0ff6 (yanhaodong) k3: ddr_qos: add ddr qos config function for k3
+  10c32a8157e7 (xiepeixin) reboot: add driver to support reboot fastboot
+  6abec36a56d6 (xiepeixin) reboot: use RPMI framework to communicate with RCPU
+  151189023e28 (xiepeixin) spacemit reboot: hang after send reboot request
+  3a6d51c617e7 (Dan Carpenter) mfd: syscon: Return -EPROBE_DEFER if the syscon is not found
+  0a588e129c51 (xiepeixin) spacemit reboot: support 'updater' flag
+  70672d6cd396 (zhangmeng) socinfo: add spacemit soc information driver
+  59e93a15c64c (yanhaodong) k3: ddrbw: support k3 ddrbw driver
+  e949d3f33679 (lilijun) dts: renamed k3_dc_board to k3-deepcomputing-fml13v05
+  ac7ccfc6cbfb (yanhaodong) k3: ddr_bw: fix counter wrap overflow spike
+  8d81bc837f97 (lijuan) socinfo: k3: support chipid
+  5a5c10e3dd1e (yanhaodong) k3: qos: support qos configure for ddr master
+---
+ Documentation/devicetree/bindings/riscv/spacemit.yaml |   4 +
+ arch/riscv/Kconfig                                    |   2 +-
+ arch/riscv/Kconfig.socs                               |  30 ++-
+ drivers/mfd/syscon.c                                  |   2 +-
+ drivers/of/platform.c                                 |   4 +
+ drivers/soc/Kconfig                                   |   1 +
+ drivers/soc/Makefile                                  |   1 +
+ drivers/soc/spacemit/Kconfig                          |  35 +++
+ drivers/soc/spacemit/Makefile                         |   8 +
+ drivers/soc/spacemit/ciu-qos.c                        | 522 ++++++++++++++++++++++++++++++++++++++
+ drivers/soc/spacemit/ddr_bw.c                         | 255 +++++++++++++++++++
+ drivers/soc/spacemit/spacemit-socinfo.c               | 217 ++++++++++++++++
+ drivers/soc/spacemit/spacemit_reboot.c                | 114 +++++++++
+ 13 files changed, 1189 insertions(+), 6 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/riscv/spacemit.yaml b/Documentation/devicetree/bindings/riscv/spacemit.yaml
+index c56b62a6299ac24d3cdef7edcdfc407dc62a1846..5ab3e855a9111bec071fdc88bfa29bc20a8a9316 100644
+--- a/Documentation/devicetree/bindings/riscv/spacemit.yaml
++++ b/Documentation/devicetree/bindings/riscv/spacemit.yaml
+@@ -24,6 +24,10 @@ properties:
+               - milkv,jupiter
+               - xunlong,orangepi-rv2
+           - const: spacemit,k1
++      - items:
++          - enum:
++              - deepcomputing,fml13v05
++          - const: spacemit,k3
+ 
+ additionalProperties: true
+ 
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index fadec20b87a8e3ef97bed64270e496ddb45244ac..d3d88582902164f0936936d59e12bdc7c2b8b67a 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -225,7 +225,7 @@ config RISCV
+ 	select UACCESS_MEMCPY if !MMU
+ 	select VDSO_GETRANDOM if HAVE_GENERIC_VDSO && 64BIT
+ 	select USER_STACKTRACE_SUPPORT
+-	select ZONE_DMA32 if 64BIT
++	select ZONE_DMA32 if 64BIT && !SOC_SPACEMIT_K3
+ 
+ config RUSTC_SUPPORTS_RISCV
+ 	def_bool y
+diff --git a/arch/riscv/Kconfig.socs b/arch/riscv/Kconfig.socs
+index 848e7149e4435ad3ca138b62bc3b3c8efb594a18..2230328256a56b7ed6258d4f1e3676ab64eab787 100644
+--- a/arch/riscv/Kconfig.socs
++++ b/arch/riscv/Kconfig.socs
+@@ -38,10 +38,7 @@ config ARCH_SOPHGO
+ 	  This enables support for Sophgo SoC platform hardware.
+ 
+ config ARCH_SPACEMIT
+-	bool "SpacemiT SoCs"
+-	select PINCTRL
+-	help
+-	  This enables support for SpacemiT SoC platform hardware.
++	def_bool SOC_SPACEMIT
+ 
+ config ARCH_STARFIVE
+ 	def_bool SOC_STARFIVE
+@@ -98,4 +95,29 @@ config SOC_CANAAN_K210
+ 	help
+ 	  This enables support for Canaan Kendryte K210 SoC platform hardware.
+ 
++config SOC_SPACEMIT
++	bool "Spacemit SoCs"
++	select SIFIVE_PLIC
++	help
++	  This enables support for Spacemit SoCs platform hardware.
++
++config SOC_SPACEMIT_K1
++        bool "enable spacemit K1 SoC platforms"
++        depends on SOC_SPACEMIT
++        help
++          Enable Spacemit k1 Platform SOCs.
++
++config SOC_SPACEMIT_K3
++	bool "enable spacemit K3 SoC platforms"
++	depends on SOC_SPACEMIT
++	help
++	  Enable Spacemit k3 Platform SOCs.
++
++config SOC_SPACEMIT_K3_FPGA
++	bool "Spacemit K3 serial SoC FPGA platform"
++	depends on SOC_SPACEMIT_K3
++	default n
++	help
++	  This enable FPGA platform for K3 SoCs.
++
+ endmenu # "SoC selection"
+diff --git a/drivers/mfd/syscon.c b/drivers/mfd/syscon.c
+index ae71a2710bed8bb6522d8be0624c3941c12715f1..e5d5def594f6e33e7e34fecfd2fb88981b9d55c9 100644
+--- a/drivers/mfd/syscon.c
++++ b/drivers/mfd/syscon.c
+@@ -183,7 +183,7 @@ static struct regmap *device_node_get_regmap(struct device_node *np,
+ 		if (create_regmap)
+ 			syscon = of_syscon_register(np, check_res);
+ 		else
+-			syscon = ERR_PTR(-EINVAL);
++			syscon = ERR_PTR(-EPROBE_DEFER);
+ 	}
+ 	mutex_unlock(&syscon_list_lock);
+ 
+diff --git a/drivers/of/platform.c b/drivers/of/platform.c
+index f77cb19973a5d1e1fd47e28848f2d1ec10dd3c52..c6452019ca033207128b960493df155f8d03d2be 100644
+--- a/drivers/of/platform.c
++++ b/drivers/of/platform.c
+@@ -166,7 +166,11 @@ static struct platform_device *of_platform_device_create_pdata(
+ 	if (!dev)
+ 		goto err_clear_flag;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K3
++	dev->dev.coherent_dma_mask = DMA_BIT_MASK(38);
++#else
+ 	dev->dev.coherent_dma_mask = DMA_BIT_MASK(32);
++#endif
+ 	if (!dev->dev.dma_mask)
+ 		dev->dev.dma_mask = &dev->dev.coherent_dma_mask;
+ 	dev->dev.bus = &platform_bus_type;
+diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
+index a2d65adffb8052c0ac5a6b60bf33fa9c644701bb..285108a8b80e61b14886b6b910bc89adb290281e 100644
+--- a/drivers/soc/Kconfig
++++ b/drivers/soc/Kconfig
+@@ -31,5 +31,6 @@ source "drivers/soc/ux500/Kconfig"
+ source "drivers/soc/versatile/Kconfig"
+ source "drivers/soc/vt8500/Kconfig"
+ source "drivers/soc/xilinx/Kconfig"
++source "drivers/soc/spacemit/Kconfig"
+ 
+ endmenu
+diff --git a/drivers/soc/Makefile b/drivers/soc/Makefile
+index c9e689080ceb759384f690c2b65a82b3cb451c74..d41e27cbc9f0f85ed59671f98ebb167417dcf351 100644
+--- a/drivers/soc/Makefile
++++ b/drivers/soc/Makefile
+@@ -37,3 +37,4 @@ obj-$(CONFIG_ARCH_U8500)	+= ux500/
+ obj-y				+= versatile/
+ obj-y				+= vt8500/
+ obj-y				+= xilinx/
++obj-$(CONFIG_SOC_SPACEMIT)	+= spacemit/
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..05a56b8fd1c4b24702657876ac6bf3db24073f71
+--- /dev/null
++++ b/drivers/soc/spacemit/Kconfig
+@@ -0,0 +1,35 @@
++# SPDX-License-Identifier: GPL-2.0-only
++
++config SPACEMIT_REBOOT_CONTROL
++	bool "Spacemit k3 reboot handler"
++	depends on SOC_SPACEMIT_K3
++	help
++	  Say y here to support go to uboot fastboot when reset.
++
++config SPACEMIT_SOCINFO
++	tristate "Socinfo driver for spacemit SoCs"
++	depends on SOC_SPACEMIT && NVMEM_SPACEMIT_EFUSE
++	select MFD_SYSCON
++	select SOC_BUS
++	help
++	  Spacemit SoCs information driver, which get information from efuse and
++	  report to userspace.
++
++config SPACEMIT_DDR_BW
++	tristate "Spacemit DDR bandwidth monitor"
++	depends on SOC_SPACEMIT_K3
++	help
++	  Say y or m here to build the DDR bandwidth monitor driver.
++
++config SPACEMIT_CIU_QOS
++	tristate "Spacemit K3 CIU AXI QoS configuration"
++	depends on SOC_SPACEMIT_K3 && OF && HAS_IOMEM && SYSFS
++	select REGMAP_MMIO
++	help
++	  Say y here to support qos configure for K3.
++
++	  Configure read/write AXI priorities for CPU, BCM, DMA, USB3, SD,
++	  USB OTG, UFS, audio, PCIe, eSPI, LCD1, LCD2, VPU and GPU through
++	  per-master sysfs attributes. LCD1, LCD2 and VPU also support
++	  selecting CIU fixed values or IP-generated QoS values.
++
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..15a78e362b94828bc1a0cf0d698ac70afb916abc
+--- /dev/null
++++ b/drivers/soc/spacemit/Makefile
+@@ -0,0 +1,8 @@
++# SPDX-License-Identifier: GPL-2.0
++#
++# Makefile for the Spacemit SOC specific device drivers.
++#
++obj-$(CONFIG_SPACEMIT_REBOOT_CONTROL) += spacemit_reboot.o
++obj-$(CONFIG_SPACEMIT_SOCINFO) += spacemit-socinfo.o
++obj-$(CONFIG_SPACEMIT_CIU_QOS) += ciu-qos.o
++obj-$(CONFIG_SPACEMIT_DDR_BW) += ddr_bw.o
+diff --git a/drivers/soc/spacemit/ciu-qos.c b/drivers/soc/spacemit/ciu-qos.c
+new file mode 100755
+index 0000000000000000000000000000000000000000..6b822ab1277d4c8730fc3787c66b7116a3d551cd
+--- /dev/null
++++ b/drivers/soc/spacemit/ciu-qos.c
+@@ -0,0 +1,522 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * SpacemiT K3 CIU AXI QoS configuration.
++ *
++ * Map only CIU + 0x100 through CIU + 0x127. In particular, LCD_CFG at
++ * CIU + 0x12c belongs to the display drivers and is not accessed here.
++ */
++
++#include <linux/bits.h>
++#include <linux/device.h>
++#include <linux/err.h>
++#include <linux/init.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/kstrtox.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm.h>
++#include <linux/regmap.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/sysfs.h>
++
++#include <dt-bindings/soc/spacemit,k3-ciu-qos.h>
++
++/* Offsets relative to the resource at CIU_BASE + 0x100. */
++#define CIU_GPU_CONFIG_CTRL	0x00
++#define CIU_FBRC_QOS_CTRL1	0x18
++#define CIU_FBRC_QOS_CTRL2	0x1c
++#define CIU_FBRC_QOS_CTRL3	0x20
++#define CIU_FBRC_QOS_CTRL4	0x24
++#define CIU_QOS_SIZE		0x28
++#define CIU_QOS_MAX		15
++
++struct ciu_qos_reg {
++	unsigned int offset;
++	u32 mask;
++};
++
++/* Restore fixed values before restoring the LCD/VPU source selectors. */
++static const struct ciu_qos_reg ciu_qos_regs[] = {
++	{ CIU_GPU_CONFIG_CTRL, GENMASK(15, 8) },
++	{ CIU_FBRC_QOS_CTRL1, GENMASK(31, 0) },
++	{ CIU_FBRC_QOS_CTRL2, GENMASK(31, 0) },
++	{ CIU_FBRC_QOS_CTRL4, GENMASK(31, 24) | GENMASK(15, 0) },
++	{ CIU_FBRC_QOS_CTRL3, GENMASK(26, 24) | GENMASK(15, 0) },
++};
++
++struct ciu_qos {
++	struct regmap *regmap;
++	/* Serializes sysfs operations, two-register updates and sleep handling. */
++	struct mutex lock;
++	u32 saved[ARRAY_SIZE(ciu_qos_regs)];
++	bool suspended;
++};
++
++struct ciu_qos_attribute {
++	struct device_attribute dev_attr;
++	unsigned int reg;
++	unsigned int shift;
++	u32 sel_mask;
++};
++
++static int ciu_qos_validate(const struct ciu_qos_attribute *qa,
++			    const u32 values[3])
++{
++	if (values[0] > CIU_QOS_MAX || values[1] > CIU_QOS_MAX ||
++	    values[2] > SPACEMIT_K3_QOS_IP)
++		return -ERANGE;
++
++	if (!qa->sel_mask && values[2] != SPACEMIT_K3_QOS_FIXED)
++		return -EINVAL;
++
++	return 0;
++}
++
++static int ciu_qos_set(struct device *dev, const struct ciu_qos_attribute *qa,
++		       const u32 values[3])
++{
++	struct ciu_qos *qos = dev_get_drvdata(dev);
++	u32 mask = 0xffU << qa->shift;
++	u32 value = ((values[0] << 4) | values[1]) << qa->shift;
++	unsigned int old_value;
++	int ret, restore_ret;
++
++	mutex_lock(&qos->lock);
++	if (qos->suspended) {
++		ret = -EBUSY;
++		goto unlock;
++	}
++
++	ret = regmap_read(qos->regmap, qa->reg, &old_value);
++	if (ret)
++		goto unlock;
++
++	/* Never overwrite another master, GPU protection, ETR or reserved bits. */
++	ret = regmap_update_bits(qos->regmap, qa->reg, mask, value);
++	if (ret)
++		goto unlock;
++
++	if (qa->sel_mask) {
++		/* Program the fixed value before switching the source to CIU. */
++		ret = regmap_update_bits(qos->regmap, CIU_FBRC_QOS_CTRL3,
++					 qa->sel_mask,
++					 values[2] ? qa->sel_mask : 0);
++		if (ret) {
++			restore_ret = regmap_update_bits(qos->regmap, qa->reg,
++							 mask, old_value);
++			if (restore_ret)
++				dev_err(dev, "Failed to restore %s QoS\n",
++					qa->dev_attr.attr.name);
++		}
++	}
++
++unlock:
++	mutex_unlock(&qos->lock);
++	return ret;
++}
++
++static ssize_t ciu_qos_show(struct device *dev, struct device_attribute *attr,
++			    char *buf)
++{
++	struct ciu_qos_attribute *qa = container_of(attr,
++					struct ciu_qos_attribute, dev_attr);
++	struct ciu_qos *qos = dev_get_drvdata(dev);
++	unsigned int value, sel = 0, read_qos, write_qos;
++	int ret;
++
++	mutex_lock(&qos->lock);
++	if (qos->suspended) {
++		ret = -EBUSY;
++		goto unlock;
++	}
++
++	ret = regmap_read(qos->regmap, qa->reg, &value);
++	if (ret)
++		goto unlock;
++
++	if (qa->sel_mask) {
++		ret = regmap_read(qos->regmap, CIU_FBRC_QOS_CTRL3, &sel);
++		if (ret)
++			goto unlock;
++	}
++
++	read_qos = (value >> (qa->shift + 4)) & CIU_QOS_MAX;
++	write_qos = (value >> qa->shift) & CIU_QOS_MAX;
++	if (qa->sel_mask)
++		ret = sysfs_emit(buf, "%u %u %u\n", read_qos, write_qos,
++				 !!(sel & qa->sel_mask));
++	else
++		ret = sysfs_emit(buf, "%u %u\n", read_qos, write_qos);
++
++unlock:
++	mutex_unlock(&qos->lock);
++	return ret;
++}
++
++static ssize_t ciu_qos_store(struct device *dev, struct device_attribute *attr,
++			     const char *buf, size_t count)
++{
++	struct ciu_qos_attribute *qa = container_of(attr,
++					struct ciu_qos_attribute, dev_attr);
++	unsigned int values[3] = { 0 };
++	char **argv;
++	int argc, i, ret;
++
++	argv = argv_split(GFP_KERNEL, buf, &argc);
++	if (!argv)
++		return -ENOMEM;
++
++	ret = -EINVAL;
++	if (argc != (qa->sel_mask ? 3 : 2))
++		goto free_argv;
++
++	for (i = 0; i < argc; i++) {
++		ret = kstrtouint(argv[i], 10, &values[i]);
++		if (ret)
++			goto free_argv;
++	}
++
++	ret = ciu_qos_validate(qa, values);
++	if (!ret)
++		ret = ciu_qos_set(dev, qa, values);
++free_argv:
++	argv_free(argv);
++	return ret ? ret : count;
++}
++
++#define CIU_QOS_ATTR(_name, _reg, _shift, _sel_mask)			\
++	static struct ciu_qos_attribute ciu_qos_attr_##_name = {		\
++		.dev_attr = __ATTR(_name, 0644, ciu_qos_show, ciu_qos_store), \
++		.reg = _reg,						\
++		.shift = _shift,						\
++		.sel_mask = _sel_mask,					\
++	}
++
++/* Each byte contains ARQOS in its upper nibble and AWQOS in its lower. */
++CIU_QOS_ATTR(cpu,     CIU_FBRC_QOS_CTRL1,  0, 0);
++CIU_QOS_ATTR(bcm,     CIU_FBRC_QOS_CTRL1,  8, 0);
++CIU_QOS_ATTR(dma,     CIU_FBRC_QOS_CTRL1, 16, 0);
++CIU_QOS_ATTR(usb3,    CIU_FBRC_QOS_CTRL1, 24, 0);
++CIU_QOS_ATTR(sd,      CIU_FBRC_QOS_CTRL2,  0, 0);
++CIU_QOS_ATTR(usb_otg, CIU_FBRC_QOS_CTRL2,  8, 0);
++CIU_QOS_ATTR(ufs,     CIU_FBRC_QOS_CTRL2, 16, 0);
++CIU_QOS_ATTR(audio,   CIU_FBRC_QOS_CTRL2, 24, 0);
++CIU_QOS_ATTR(pcie,    CIU_FBRC_QOS_CTRL3,  0, 0);
++CIU_QOS_ATTR(espi,    CIU_FBRC_QOS_CTRL3,  8, 0);
++CIU_QOS_ATTR(lcd1,    CIU_FBRC_QOS_CTRL4,  0, BIT(24));
++CIU_QOS_ATTR(lcd2,    CIU_FBRC_QOS_CTRL4,  8, BIT(25));
++CIU_QOS_ATTR(vpu,     CIU_FBRC_QOS_CTRL4, 24, BIT(26));
++CIU_QOS_ATTR(gpu,     CIU_GPU_CONFIG_CTRL, 8, 0);
++
++static const struct ciu_qos_attribute * const ciu_qos_masters[] = {
++	[SPACEMIT_K3_QOS_CPU] = &ciu_qos_attr_cpu,
++	[SPACEMIT_K3_QOS_BCM] = &ciu_qos_attr_bcm,
++	[SPACEMIT_K3_QOS_DMA] = &ciu_qos_attr_dma,
++	[SPACEMIT_K3_QOS_USB3] = &ciu_qos_attr_usb3,
++	[SPACEMIT_K3_QOS_SD] = &ciu_qos_attr_sd,
++	[SPACEMIT_K3_QOS_USB_OTG] = &ciu_qos_attr_usb_otg,
++	[SPACEMIT_K3_QOS_UFS] = &ciu_qos_attr_ufs,
++	[SPACEMIT_K3_QOS_AUDIO] = &ciu_qos_attr_audio,
++	[SPACEMIT_K3_QOS_PCIE] = &ciu_qos_attr_pcie,
++	[SPACEMIT_K3_QOS_ESPI] = &ciu_qos_attr_espi,
++	[SPACEMIT_K3_QOS_LCD1] = &ciu_qos_attr_lcd1,
++	[SPACEMIT_K3_QOS_LCD2] = &ciu_qos_attr_lcd2,
++	[SPACEMIT_K3_QOS_VPU] = &ciu_qos_attr_vpu,
++	[SPACEMIT_K3_QOS_GPU] = &ciu_qos_attr_gpu,
++};
++
++struct ciu_qos_init_config {
++	struct device_node *owner;
++	u32 values[3];
++};
++
++static bool ciu_qos_node_available(struct device_node *np)
++{
++	struct device_node *parent;
++
++	/* A node under a disabled bus must not configure a shared master. */
++	for (parent = of_node_get(np); parent;
++	     parent = of_get_next_parent(parent)) {
++		if (!of_device_is_available(parent)) {
++			of_node_put(parent);
++			return false;
++		}
++	}
++
++	return true;
++}
++
++static int ciu_qos_collect_dt(struct device *dev,
++			      struct ciu_qos_init_config *config)
++{
++	const struct ciu_qos_attribute *qa;
++	struct of_phandle_args args;
++	struct device_node *np;
++	unsigned int id;
++	int count, i, ret;
++
++	for_each_node_with_property(np, "spacemit,ciu-qos") {
++		if (!ciu_qos_node_available(np))
++			continue;
++
++		count = of_count_phandle_with_args(np, "spacemit,ciu-qos",
++						   "#qos-cells");
++		if (count <= 0) {
++			ret = count ? count : -EINVAL;
++			goto invalid;
++		}
++
++		for (i = 0; i < count; i++) {
++			ret = of_parse_phandle_with_args(np, "spacemit,ciu-qos",
++							 "#qos-cells", i, &args);
++			if (ret)
++				goto invalid;
++
++			/* Only consume requests directed at this controller. */
++			if (args.np != dev->of_node) {
++				of_node_put(args.np);
++				continue;
++			}
++			of_node_put(args.np);
++
++			if (args.args_count != 4 ||
++			    args.args[0] >= ARRAY_SIZE(ciu_qos_masters)) {
++				ret = -EINVAL;
++				goto invalid;
++			}
++
++			id = args.args[0];
++			qa = ciu_qos_masters[id];
++			ret = ciu_qos_validate(qa, &args.args[1]);
++			if (ret)
++				goto invalid;
++
++			if (config[id].owner) {
++				if (!memcmp(config[id].values, &args.args[1],
++					    sizeof(config[id].values)))
++					continue;
++
++				dev_err(dev, "%pOF: conflicting %s QoS with %pOF\n",
++					np, qa->dev_attr.attr.name, config[id].owner);
++				ret = -EINVAL;
++				goto invalid;
++			}
++
++			config[id].owner = of_node_get(np);
++			memcpy(config[id].values, &args.args[1],
++			       sizeof(config[id].values));
++		}
++	}
++
++	return 0;
++
++invalid:
++	dev_err(dev, "%pOF: invalid spacemit,ciu-qos (%d)\n", np, ret);
++	of_node_put(np);
++	return ret;
++}
++
++static int ciu_qos_init_dt(struct device *dev)
++{
++	struct ciu_qos_init_config config[ARRAY_SIZE(ciu_qos_masters)] = { };
++	struct ciu_qos *qos = dev_get_drvdata(dev);
++	u32 masks[ARRAY_SIZE(ciu_qos_regs)] = { };
++	u32 saved[ARRAY_SIZE(ciu_qos_regs)];
++	const struct ciu_qos_attribute *qa;
++	int i, j, ret, restore_ret;
++
++	/* Validate the whole configuration before touching any register. */
++	ret = ciu_qos_collect_dt(dev, config);
++	if (ret)
++		goto put_nodes;
++
++	for (i = 0; i < ARRAY_SIZE(config); i++) {
++		if (!config[i].owner)
++			continue;
++		qa = ciu_qos_masters[i];
++		for (j = 0; j < ARRAY_SIZE(ciu_qos_regs); j++) {
++			if (ciu_qos_regs[j].offset == qa->reg)
++				masks[j] |= 0xffU << qa->shift;
++			if (ciu_qos_regs[j].offset == CIU_FBRC_QOS_CTRL3)
++				masks[j] |= qa->sel_mask;
++		}
++	}
++
++	for (i = 0; i < ARRAY_SIZE(ciu_qos_regs); i++) {
++		if (!masks[i])
++			continue;
++		ret = regmap_read(qos->regmap, ciu_qos_regs[i].offset, &saved[i]);
++		if (ret)
++			goto put_nodes;
++	}
++
++	/* Sysfs is published only after probe returns successfully. */
++	for (i = 0; i < ARRAY_SIZE(config); i++) {
++		if (!config[i].owner)
++			continue;
++		ret = ciu_qos_set(dev, ciu_qos_masters[i], config[i].values);
++		if (ret)
++			goto rollback;
++	}
++	ret = 0;
++	goto put_nodes;
++
++rollback:
++	for (i = 0; i < ARRAY_SIZE(ciu_qos_regs); i++) {
++		if (!masks[i])
++			continue;
++		restore_ret = regmap_update_bits(qos->regmap,
++						 ciu_qos_regs[i].offset,
++						 masks[i], saved[i]);
++		if (restore_ret)
++			dev_err(dev, "Failed to roll back CIU QoS offset %#x\n",
++				ciu_qos_regs[i].offset);
++	}
++put_nodes:
++	for (i = 0; i < ARRAY_SIZE(config); i++)
++		of_node_put(config[i].owner);
++	return ret;
++}
++
++static struct attribute *ciu_qos_attrs[] = {
++	&ciu_qos_attr_cpu.dev_attr.attr,
++	&ciu_qos_attr_bcm.dev_attr.attr,
++	&ciu_qos_attr_dma.dev_attr.attr,
++	&ciu_qos_attr_usb3.dev_attr.attr,
++	&ciu_qos_attr_sd.dev_attr.attr,
++	&ciu_qos_attr_usb_otg.dev_attr.attr,
++	&ciu_qos_attr_ufs.dev_attr.attr,
++	&ciu_qos_attr_audio.dev_attr.attr,
++	&ciu_qos_attr_pcie.dev_attr.attr,
++	&ciu_qos_attr_espi.dev_attr.attr,
++	&ciu_qos_attr_lcd1.dev_attr.attr,
++	&ciu_qos_attr_lcd2.dev_attr.attr,
++	&ciu_qos_attr_vpu.dev_attr.attr,
++	&ciu_qos_attr_gpu.dev_attr.attr,
++	NULL,
++};
++
++static const struct attribute_group ciu_qos_group = {
++	.name = "qos",
++	.attrs = ciu_qos_attrs,
++};
++__ATTRIBUTE_GROUPS(ciu_qos);
++
++static int ciu_qos_suspend(struct device *dev)
++{
++	struct ciu_qos *qos = dev_get_drvdata(dev);
++	int i, ret = 0;
++
++	mutex_lock(&qos->lock);
++	for (i = 0; i < ARRAY_SIZE(ciu_qos_regs); i++) {
++		ret = regmap_read(qos->regmap, ciu_qos_regs[i].offset,
++				  &qos->saved[i]);
++		if (ret)
++			goto unlock;
++	}
++	qos->suspended = true;
++
++unlock:
++	mutex_unlock(&qos->lock);
++	return ret;
++}
++
++static int ciu_qos_resume(struct device *dev)
++{
++	struct ciu_qos *qos = dev_get_drvdata(dev);
++	int i, ret = 0;
++
++	mutex_lock(&qos->lock);
++	if (!qos->suspended)
++		goto unlock;
++
++	for (i = 0; i < ARRAY_SIZE(ciu_qos_regs); i++) {
++		ret = regmap_update_bits(qos->regmap, ciu_qos_regs[i].offset,
++					 ciu_qos_regs[i].mask, qos->saved[i]);
++		if (ret)
++			break;
++	}
++	/* Allow userspace to recover the configuration even after an error. */
++	qos->suspended = false;
++unlock:
++	mutex_unlock(&qos->lock);
++
++	return ret;
++}
++
++static const struct dev_pm_ops ciu_qos_pm_ops = {
++	LATE_SYSTEM_SLEEP_PM_OPS(ciu_qos_suspend, ciu_qos_resume)
++};
++
++static const struct regmap_config ciu_qos_regmap_config = {
++	.reg_bits = 32,
++	.val_bits = 32,
++	.reg_stride = 4,
++	.max_register = CIU_FBRC_QOS_CTRL4,
++};
++
++static int ciu_qos_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct resource *res;
++	struct ciu_qos *qos;
++	void __iomem *base;
++
++	qos = devm_kzalloc(dev, sizeof(*qos), GFP_KERNEL);
++	if (!qos)
++		return -ENOMEM;
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res || resource_size(res) != CIU_QOS_SIZE)
++		return dev_err_probe(dev, -EINVAL, "Invalid CIU QoS resource\n");
++
++	base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(base))
++		return PTR_ERR(base);
++
++	qos->regmap = devm_regmap_init_mmio(dev, base, &ciu_qos_regmap_config);
++	if (IS_ERR(qos->regmap))
++		return  dev_err_probe(dev, PTR_ERR(qos->regmap),
++				     "Failed to map CIU QoS registers\n");
++
++	mutex_init(&qos->lock);
++	platform_set_drvdata(pdev, qos);
++
++	/* Unspecified masters retain their firmware configuration. */
++	return ciu_qos_init_dt(dev);
++}
++
++static const struct of_device_id ciu_qos_of_match[] = {
++	{ .compatible = "spacemit,k3-ciu-qos" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, ciu_qos_of_match);
++
++static struct platform_driver ciu_qos_driver = {
++	.probe = ciu_qos_probe,
++	.driver = {
++		.name = "spacemit-ciu-qos",
++		.of_match_table = ciu_qos_of_match,
++		.dev_groups = ciu_qos_groups,
++		.pm = pm_sleep_ptr(&ciu_qos_pm_ops),
++	},
++};
++
++static int __init ciu_qos_init(void)
++{
++	return platform_driver_register(&ciu_qos_driver);
++}
++subsys_initcall(ciu_qos_init);
++
++static void __exit ciu_qos_exit(void)
++{
++	platform_driver_unregister(&ciu_qos_driver);
++}
++module_exit(ciu_qos_exit);
++
++MODULE_DESCRIPTION("SpacemiT K3 CIU AXI QoS configuration");
++MODULE_LICENSE("GPL");
+\ No newline at end of file
+diff --git a/drivers/soc/spacemit/ddr_bw.c b/drivers/soc/spacemit/ddr_bw.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..06e4578822b7924ce313810e4eba56662c621da3
+--- /dev/null
++++ b/drivers/soc/spacemit/ddr_bw.c
+@@ -0,0 +1,255 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Spacemit DDR bandwidth monitor driver
++ *
++ * Copyright (C) 2026 Spacemit
++ */
++
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/fs.h>
++#include <linux/miscdevice.h>
++#include <linux/io.h>
++#include <linux/ioctl.h>
++#include <linux/types.h>
++#include <linux/uaccess.h>
++#include <linux/mutex.h>
++
++#define PERF_BASE0_PHYS     0xCB400000
++#define PERF_BASE1_PHYS     0xCC400000
++#define PERF_MAP_SIZE       0x1000
++#define PERF_BASE_NUM       2
++#define DDR_DBG0_PHYS       0xCB60000C
++#define DDR_DBG1_PHYS       0xCC60000C
++
++/* IOCTL Definitions */
++#define DDR_PERF_MAGIC      'D'
++#define IOC_INIT_PORT       _IOW(DDR_PERF_MAGIC, 1, int)
++#define IOC_GET_STAT        _IOWR(DDR_PERF_MAGIC, 2, struct ddr_perf_stat)
++
++/* Data structure shared with user space */
++struct ddr_perf_stat {
++	__u32 port_id;       /* IN: 0 to 4 */
++	__u32 window;        /* OUT */
++	__u32 read_bytes;    /* OUT (cntl 16) */
++	__u32 write_bytes;   /* OUT (cntl 18) */
++	__u32 read_reqs;     /* OUT (cntl 1) */
++	__u32 write_reqs;    /* OUT (cntl 9) */
++	__u32 read_latency;  /* OUT (cntl 5) */
++};
++
++struct ddr_perf_raw_stat {
++	u32 window;
++	u32 read_bytes;
++	u32 write_bytes;
++	u32 read_reqs;
++	u32 write_reqs;
++	u32 read_latency;
++};
++
++struct ddr_perf_prev_stat {
++	bool valid;
++	struct ddr_perf_raw_stat stat;
++};
++
++static void __iomem *perf_base[PERF_BASE_NUM];
++static void __iomem *dbg_reg0;
++static void __iomem *dbg_reg1;
++static struct ddr_perf_prev_stat prev_stats[5];
++static DEFINE_MUTEX(perf_lock);
++
++/* Helper to read a multiplexed AXI monitor register */
++static u32 read_axi_mon(void __iomem *base, u32 port, u32 cntl_sel)
++{
++	u32 ctrl_offset = 0x30 + (port * 0x10);
++	u32 data_offset = 0x3C + (port * 0x10);
++	u32 val;
++
++	/* Read CTRL, clear bottom 5 bits, set cntl_sel */
++	val = readl(base + ctrl_offset);
++	val &= ~0x1f;
++	val |= (cntl_sel & 0x1f);
++	writel(val, base + ctrl_offset);
++
++	/* Read DATA */
++	return readl(base + data_offset);
++}
++
++static u32 read_axi_mon_sum(u32 port, u32 cntl_sel)
++{
++	u32 i;
++	u32 sum = 0;
++
++	for (i = 0; i < PERF_BASE_NUM; i++)
++		sum += read_axi_mon(perf_base[i], port, cntl_sel);
++
++	return sum;
++}
++
++static u32 ddr_perf_clamp_u64_to_u32(u64 val)
++{
++	return val > U32_MAX ? U32_MAX : (u32)val;
++}
++
++static u32 ddr_perf_delta_scaled(u32 cur, u32 old)
++{
++	u32 delta = cur - old;		/* modulo-2^32: wrap-safe */
++
++	return ddr_perf_clamp_u64_to_u32((u64)delta * 16ULL);
++}
++
++static void ddr_perf_read_current_stat(u32 port_id,
++				       struct ddr_perf_raw_stat *raw_stat)
++{
++	raw_stat->window       = read_axi_mon_sum(port_id, 0);
++	raw_stat->read_reqs    = read_axi_mon_sum(port_id, 1);
++	raw_stat->write_reqs   = read_axi_mon_sum(port_id, 9);
++	raw_stat->read_bytes   = read_axi_mon_sum(port_id, 16);
++	raw_stat->write_bytes  = read_axi_mon_sum(port_id, 18);
++	raw_stat->read_latency = read_axi_mon_sum(port_id, 5);
++}
++
++static void ddr_perf_calc_delta(struct ddr_perf_stat *cur,
++				struct ddr_perf_raw_stat *cur_raw,
++				struct ddr_perf_prev_stat *prev)
++{
++	struct ddr_perf_raw_stat old;
++
++	if (!prev->valid) {
++		prev->valid = true;
++		prev->stat = *cur_raw;
++		cur->window = 0;
++		cur->read_reqs = 0;
++		cur->write_reqs = 0;
++		cur->read_bytes = 0;
++		cur->write_bytes = 0;
++		cur->read_latency = 0;
++		return;
++	}
++
++	old = prev->stat;
++
++	cur->window       = ddr_perf_delta_scaled(cur_raw->window,       old.window);
++	cur->read_reqs    = ddr_perf_delta_scaled(cur_raw->read_reqs,    old.read_reqs);
++	cur->write_reqs   = ddr_perf_delta_scaled(cur_raw->write_reqs,   old.write_reqs);
++	cur->read_bytes   = ddr_perf_delta_scaled(cur_raw->read_bytes,   old.read_bytes);
++	cur->write_bytes  = ddr_perf_delta_scaled(cur_raw->write_bytes,  old.write_bytes);
++	cur->read_latency = ddr_perf_delta_scaled(cur_raw->read_latency, old.read_latency);
++
++	prev->stat = *cur_raw;
++}
++
++static long ddr_perf_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
++{
++	struct ddr_perf_stat stat;
++	struct ddr_perf_raw_stat raw_stat;
++	u32 port;
++	u32 val;
++	u32 i;
++
++	switch (cmd) {
++	case IOC_INIT_PORT:
++		if (get_user(port, (u32 __user *)arg))
++			return -EFAULT;
++		if (port > 4)
++			return -EINVAL;
++
++		mutex_lock(&perf_lock);
++		/* Enable AXI Monitor (Bit 31) */
++		for (i = 0; i < PERF_BASE_NUM; i++) {
++			val = readl(perf_base[i] + 0x30 + (port * 0x10));
++			val |= BIT(31);
++			val |= BIT(29);
++			writel(val, perf_base[i] + 0x30 + (port * 0x10));
++		}
++		mutex_unlock(&perf_lock);
++		break;
++
++	case IOC_GET_STAT:
++		if (copy_from_user(&stat, (void __user *)arg, sizeof(stat)))
++			return -EFAULT;
++		if (stat.port_id > 4)
++			return -EINVAL;
++
++		mutex_lock(&perf_lock);
++		ddr_perf_read_current_stat(stat.port_id, &raw_stat);
++		ddr_perf_calc_delta(&stat, &raw_stat, &prev_stats[stat.port_id]);
++		mutex_unlock(&perf_lock);
++
++		if (copy_to_user((void __user *)arg, &stat, sizeof(stat)))
++			return -EFAULT;
++		break;
++
++	default:
++		return -ENOTTY;
++	}
++
++	return 0;
++}
++
++static const struct file_operations ddr_perf_fops = {
++	.owner          = THIS_MODULE,
++	.unlocked_ioctl = ddr_perf_ioctl,
++};
++
++static struct miscdevice ddr_perf_misc = {
++	.minor = MISC_DYNAMIC_MINOR,
++	.name  = "ddr_perf",
++	.fops  = &ddr_perf_fops,
++};
++
++static int __init ddr_perf_init(void)
++{
++	perf_base[0] = ioremap(PERF_BASE0_PHYS, PERF_MAP_SIZE);
++	if (!perf_base[0]) {
++		pr_err("DDR PERF: Failed to map memory at 0x%08x\n", PERF_BASE0_PHYS);
++		return -ENOMEM;
++	}
++
++	perf_base[1] = ioremap(PERF_BASE1_PHYS, PERF_MAP_SIZE);
++	if (!perf_base[1]) {
++		pr_err("DDR PERF: Failed to map memory at 0x%08x\n", PERF_BASE1_PHYS);
++		iounmap(perf_base[0]);
++		perf_base[0] = NULL;
++		return -ENOMEM;
++	}
++
++	dbg_reg0 = ioremap(DDR_DBG0_PHYS, sizeof(u32));
++	if (!dbg_reg0) {
++		pr_err("DDR PERF: Failed to map memory at 0x%08x\n", DDR_DBG0_PHYS);
++		iounmap(perf_base[1]);
++		iounmap(perf_base[0]);
++		perf_base[1] = NULL;
++		perf_base[0] = NULL;
++		return -ENOMEM;
++	}
++
++	dbg_reg1 = ioremap(DDR_DBG1_PHYS, sizeof(u32));
++	if (!dbg_reg1) {
++		pr_err("DDR PERF: Failed to map memory at 0x%08x\n", DDR_DBG1_PHYS);
++		iounmap(dbg_reg0);
++		dbg_reg0 = NULL;
++		iounmap(perf_base[1]);
++		iounmap(perf_base[0]);
++		perf_base[1] = NULL;
++		perf_base[0] = NULL;
++		return -ENOMEM;
++	}
++
++	return misc_register(&ddr_perf_misc);
++}
++
++static void __exit ddr_perf_exit(void)
++{
++	misc_deregister(&ddr_perf_misc);
++	iounmap(dbg_reg1);
++	iounmap(dbg_reg0);
++	iounmap(perf_base[1]);
++	iounmap(perf_base[0]);
++}
++
++module_init(ddr_perf_init);
++module_exit(ddr_perf_exit);
++MODULE_LICENSE("GPL");
++MODULE_AUTHOR("haodong.yan@spacemit.com");
++MODULE_DESCRIPTION("DDR Performance Monitor Driver");
+diff --git a/drivers/soc/spacemit/spacemit-socinfo.c b/drivers/soc/spacemit/spacemit-socinfo.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e2fdd22329503fa74d0279630e4ff4cc63984f4b
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-socinfo.c
+@@ -0,0 +1,217 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (c) 2024 Spacemit Co., Ltd.
++ */
++
++#include <linux/device.h>
++#include <linux/errno.h>
++#include <linux/mfd/syscon.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/slab.h>
++#include <linux/sys_soc.h>
++#include <linux/nvmem-consumer.h>
++
++
++/*
++ * soc information
++ */
++static struct spacemit_soc_info {
++	u32 die_id;	/* die/wafer id */
++	u32 ver_id;	/* die/wafer version */
++	u32 pack_id;	/* package id */
++	u32 svtdro;	/* dro vaule */
++	u64 chipid;	/* chip ID: bank7 bit191~251, 61 bits */
++	u32 soc_id;	/* soc id */
++	char *name;	/* chip name */
++} soc_info;
++
++
++static const struct spacemit_soc_id {
++	const char *name;
++	unsigned int id;
++} soc_ids[] = {
++	{ "unknown", 0x00000000 },
++
++	/* k1 serial soc */
++	{ "M1-8571", 0x36070000 },
++	{ "K1-6370", 0x36070009 },
++	{ "K1-6350", 0x36070012 },
++	{ "K1-6371", 0x36070040 },
++	{ "M103-6370", 0x36070109 },
++	{ "M103-6371", 0x36070140 },
++
++	/* k3 serial soc */
++	{ "K3-6370", 0x36090000 },
++	{ "K3-6370-V1B", 0x3609001B },  /* K3 with pack_id=0x1B variant */
++};
++
++
++static const char *soc_id_to_chip_name(u32 die_id, u32 ver_id, u32 pack_id)
++{
++	int i;
++	u32 soc_id;
++
++	soc_id = (die_id << 16) | (pack_id);
++	for (i = 0; i < ARRAY_SIZE(soc_ids); i++)
++		if (soc_id == soc_ids[i].id)
++			return soc_ids[i].name;
++
++	/* the soc id is unkown */
++	return soc_ids[0].name;
++}
++
++static int socinfo_get_nvparam(struct device *dev, char *cell_name, char *val, size_t size)
++{
++	size_t bytes;
++	void *buf;
++	struct nvmem_cell *cell;
++
++	cell = devm_nvmem_cell_get(dev, cell_name);
++	if (IS_ERR(cell)) {
++		dev_err(dev, "devm_nvmem_cell_get %s failed\n", cell_name);
++		return PTR_ERR(cell);
++	}
++	buf = nvmem_cell_read(cell, &bytes);
++	if (IS_ERR(buf)) {
++		dev_err(dev, "nvmem_cell_read %s failed\n", cell_name);
++		return PTR_ERR(buf);
++	}
++
++	WARN_ON(size < bytes);
++	if (bytes > size) {
++		dev_err(dev, "buffer size is not enough for get %s\n", cell_name);
++		bytes = size;
++	}
++	memcpy(val, buf, bytes);
++
++	kfree(buf);
++
++	return bytes;
++}
++
++static int spacemit_get_soc_info(struct device *dev)
++{
++	int size;
++
++	memset(&soc_info, 0, sizeof(soc_info));
++	size = socinfo_get_nvparam(dev, "soc_die_id",
++			(char *)&soc_info.die_id, sizeof(soc_info.die_id));
++	if (size <= 0) {
++		dev_err(dev, "try to get soc_die_id from efuse failed\n");
++	}
++
++	size = socinfo_get_nvparam(dev, "soc_ver_id",
++			(char *)&soc_info.ver_id, sizeof(soc_info.ver_id));
++	if (size <= 0) {
++		dev_err(dev, "try to get soc_ver_id from efuse failed\n");
++	}
++
++	size = socinfo_get_nvparam(dev, "soc_pack_id",
++			(char *)&soc_info.pack_id, sizeof(soc_info.pack_id));
++	if (size <= 0) {
++		dev_err(dev, "try to get soc_pack_id from efuse failed\n");
++	}
++
++	size = socinfo_get_nvparam(dev, "soc_svt_dro",
++			(char *)&soc_info.svtdro, sizeof(soc_info.svtdro));
++	if (size <= 0) {
++		dev_err(dev, "try to get soc_svt_dro from efuse failed\n");
++	}
++
++	/* Read chip ID: bank7 bit191~251 (61 bits)
++	 * NVMEM core extracts exactly these bits via bits=<7 61> in DTS,
++	 * result is right-shifted to start at bit 0.
++	 * Use 9-byte local buf because NVMEM cell->bytes = DIV_ROUND_UP(7+61, 8) = 9.
++	 */
++	{
++		u8 chipid_buf[9] = {0};
++		size = socinfo_get_nvparam(dev, "soc_chip_id",
++				chipid_buf, sizeof(chipid_buf));
++		if (size <= 0) {
++			dev_err(dev, "try to get soc_chip_id from efuse failed\n");
++		} else {
++			memcpy(&soc_info.chipid, chipid_buf, sizeof(soc_info.chipid));
++		}
++	}
++
++	soc_info.soc_id = (soc_info.die_id << 16) | soc_info.pack_id;
++
++	return 0;
++}
++
++
++static int spacemit_socinfo_probe(struct platform_device *pdev)
++{
++	struct soc_device_attribute *soc_dev_attr;
++	struct device *dev = &pdev->dev;
++	struct soc_device *soc_dev;
++	struct device_node *root;
++	int ret;
++
++	ret = spacemit_get_soc_info(dev);
++	if (ret) {
++		dev_err(dev, "try to get soc info failed!\n");
++		return -EINVAL;
++	}
++
++	soc_dev_attr = devm_kzalloc(&pdev->dev, sizeof(*soc_dev_attr),
++				    GFP_KERNEL);
++	if (!soc_dev_attr) {
++		return -ENOMEM;
++	}
++
++	/* setup soc information */
++	root = of_find_node_by_path("/");
++	of_property_read_string(root, "model", &soc_dev_attr->machine);
++	of_node_put(root);
++
++	soc_dev_attr->family = "spacemit socs";
++	soc_dev_attr->revision = devm_kasprintf(&pdev->dev, GFP_KERNEL,
++				"%c", (soc_info.ver_id + 'A') & 0xff);
++	soc_dev_attr->soc_id = soc_id_to_chip_name(soc_info.die_id,
++				soc_info.ver_id, soc_info.pack_id);
++	soc_dev_attr->serial_number = kasprintf(GFP_KERNEL, "%016llX",
++				soc_info.chipid);
++
++	/* please note that the actual registration will be deferred */
++	soc_dev = soc_device_register(soc_dev_attr);
++	if (IS_ERR(soc_dev)) {
++		return PTR_ERR(soc_dev);
++	}
++	platform_set_drvdata(pdev, soc_dev);
++
++	dev_info(&pdev->dev, "Spacemit: CPU[%s] REV[%s] DRO[%u] Detected\n",
++		 soc_dev_attr->soc_id, soc_dev_attr->revision, soc_info.svtdro);
++
++	return 0;
++}
++
++static void spacemit_socinfo_remove(struct platform_device *pdev)
++{
++	struct soc_device *soc_dev = platform_get_drvdata(pdev);
++
++	soc_device_unregister(soc_dev);
++}
++
++static const struct of_device_id spacemit_socinfo_dt_match[] = {
++	{ .compatible = "spacemit,socinfo",  },
++	{ },
++};
++
++static struct platform_driver spacemit_socinfo_driver = {
++	.driver = {
++		.name   = "spacemit-socinfo",
++		.of_match_table = spacemit_socinfo_dt_match,
++	},
++
++	.probe = spacemit_socinfo_probe,
++	.remove = spacemit_socinfo_remove,
++};
++module_platform_driver(spacemit_socinfo_driver);
++
++MODULE_DESCRIPTION("Spacemit soc information driver");
++MODULE_LICENSE("GPL v2");
+\ No newline at end of file
+diff --git a/drivers/soc/spacemit/spacemit_reboot.c b/drivers/soc/spacemit/spacemit_reboot.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..b0813627dfa919aaa1782f31d01e7a3fa6b89ee5
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit_reboot.c
+@@ -0,0 +1,114 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Spacemit k3 soc fastboot mode reboot
++ */
++
++#include <linux/device.h>
++#include <linux/errno.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/printk.h>
++#include <linux/module.h>
++#include <linux/reboot.h>
++#include <linux/io.h>
++#include <linux/delay.h>
++#include <asm/sbi.h>
++
++#define FLAG_FASTBOOT	0x1
++#define FLAG_UPDATER	0x3
++
++static const char *fastboot_cmd = "fastboot";
++static const char *updater_cmd = "updater";
++
++struct spacemit_reboot_ctrl {
++	void __iomem *base;
++	struct notifier_block reset_handler;
++};
++
++static int k3_reset_handler(struct notifier_block *this, unsigned long mode, void *cmd)
++{
++	struct spacemit_reboot_ctrl *info = container_of(this, struct spacemit_reboot_ctrl,
++							 reset_handler);
++	if (cmd == NULL) {
++		pr_info("spacemit reboot: regular reboot\n");
++		return NOTIFY_DONE;
++	}
++
++	/* Inform RCPU to write related register in P1 */
++	if (!strcmp(cmd, fastboot_cmd)) {
++		writel(FLAG_FASTBOOT, info->base);
++		pr_info("spacemit reboot: fastboot reboot\n");
++	} else if (!strcmp(cmd, updater_cmd)) {
++		writel(FLAG_UPDATER, info->base);
++		pr_info("spacemit reboot: updater reboot\n");
++	} else {
++		pr_info("spacemit reboot: regular reboot\n");
++		return NOTIFY_DONE;
++	}
++	sbi_ecall(SBI_EXT_SRST, SBI_EXT_SRST_RESET, SBI_SRST_RESET_TYPE_COLD_REBOOT,
++		  SBI_SRST_RESET_REASON_NONE, 0, 0, 0, 0);
++
++	while (1);
++	return NOTIFY_DONE;
++}
++
++static const struct of_device_id spacemit_reboot_of_match[] = {
++	{.compatible = "spacemit,k3-reboot"},
++	{},
++};
++MODULE_DEVICE_TABLE(of, spacemit_reboot_of_match);
++
++
++static int spacemit_reboot_probe(struct platform_device *pdev)
++{
++	struct spacemit_reboot_ctrl *info;
++	int ret;
++
++	dev_info(&pdev->dev, "initializing...\n");
++
++	info = devm_kzalloc(&pdev->dev, sizeof(struct spacemit_reboot_ctrl), GFP_KERNEL);
++	if (info == NULL)
++		return -ENOMEM;
++
++	info->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(info->base)) {
++		return dev_err_probe(&pdev->dev, PTR_ERR(info->base),
++				     "failed to ioremap resource\n");
++	}
++
++	info->reset_handler.notifier_call = k3_reset_handler;
++	info->reset_handler.priority = 255;
++	ret = register_restart_handler(&info->reset_handler);
++	if (ret) {
++		return dev_err_probe(&pdev->dev, ret,
++				     "cannot register restart handler\n");
++	}
++
++	platform_set_drvdata(pdev, info);
++
++	/* Clear reserved SRAM buffer */
++	writel(0x0, info->base);
++
++	return 0;
++}
++
++static void spacemit_reboot_remove(struct platform_device *pdev)
++{
++	struct spacemit_reboot_ctrl *info = platform_get_drvdata(pdev);
++
++	unregister_restart_handler(&info->reset_handler);
++}
++
++static struct platform_driver spacemit_reboot_driver = {
++	.driver = {
++		.name = "spacemit-reboot",
++		.of_match_table = of_match_ptr(spacemit_reboot_of_match),
++	},
++	.probe = spacemit_reboot_probe,
++	.remove = spacemit_reboot_remove,
++};
++
++module_platform_driver(spacemit_reboot_driver);
++MODULE_DESCRIPTION("K3 fastboot mode reboot");
++MODULE_AUTHOR("Spacemit");
++MODULE_LICENSE("GPL v2");

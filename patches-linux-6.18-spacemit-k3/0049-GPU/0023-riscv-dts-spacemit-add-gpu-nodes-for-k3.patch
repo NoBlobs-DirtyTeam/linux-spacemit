@@ -1,0 +1,74 @@
+riscv: dts: spacemit: add GPU nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 57 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 57 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 014a29a05035d5da2910e816cd52f27c609a4bc4..865cd21cf3d5d270ed66dc42912901f33dc54279 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1634,6 +1634,63 @@ gmac_axi_setup: stmmac-axi-config {
+ 			snps,blen = <256 128 64 32 16 0 0>;
+ 		};
+ 
++		imggpu: imggpu@cac00000 {
++			compatible = "img,rgx";
++			interrupt-names = "rgxirq";
++			interrupt-parent = <&saplic>;
++			interrupts = <75 IRQ_TYPE_LEVEL_HIGH>;
++			reg = <0x0 0xcac00000 0x0 0x80000>;
++			reg-names = "rgxregs";
++			power-domains = <&power K3_PMU_GPU_PWR_DOMAIN>;
++			clocks = <&syscon_apmu CLK_APMU_GPU>;
++			clock-names = "clk_rgx";
++			resets = <&syscon_apmu RESET_APMU_GPU>;
++			operating-points-v2 = <&imggpu_opp_table>;
++			#cooling-cells = <2>;
++			thermal-zone = "thermal_gpu";
++			status = "okay";
++
++			imggpu_opp_table: opp-table {
++				compatible = "operating-points-v2";
++
++				opp-409000000 {
++					opp-hz = /bits/ 64 <409000000>;
++					opp-microvolt = <800000>;
++					clock-latency-ns = <100000>;
++				};
++
++				opp-491000000 {
++					opp-hz = /bits/ 64 <491000000>;
++					opp-microvolt = <800000>;
++					clock-latency-ns = <100000>;
++				};
++
++				opp-614000000 {
++					opp-hz = /bits/ 64 <614000000>;
++					opp-microvolt = <900000>;
++					clock-latency-ns = <100000>;
++				};
++
++				opp-819000000 {
++					opp-hz = /bits/ 64 <819000000>;
++					opp-microvolt = <900000>;
++					clock-latency-ns = <100000>;
++				};
++
++				opp-1000000000 {
++					opp-hz = /bits/ 64 <1000000000>;
++					opp-microvolt = <950000>;
++					clock-latency-ns = <100000>;
++				};
++
++				opp-1228000000 {
++					opp-hz = /bits/ 64 <1228000000>;
++					opp-microvolt = <950000>;
++					clock-latency-ns = <100000>;
++				};
++			};
++		};
++
+                 ec_master: ethercat_master {
+                         compatible = "spacemit,igh-ec-master";
+                         master-count = <1>;

@@ -1,0 +1,19 @@
+riscv: configs: enable EtherCAT on K1
+
+---
+ arch/riscv/configs/k1_rt_defconfig | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index be5bb2e694e0556bc54777c6e7f02955d3d005be..8307974f4bf14d547ba6c98a4eeb58c6d9044db5 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -618,6 +618,8 @@ CONFIG_K1X_EMAC=y
+ # CONFIG_NET_VENDOR_WANGXUN is not set
+ # CONFIG_NET_VENDOR_WIZNET is not set
+ # CONFIG_NET_VENDOR_XILINX is not set
++CONFIG_EC_MASTER=y
++CONFIG_EC_K1X_EMAC=y
+ CONFIG_REALTEK_PHY=y
+ CONFIG_CAN_FLEXCAN=y
+ CONFIG_PPP=y

@@ -1,0 +1,138 @@
+riscv: configs: enable keys and infrared on K1
+
+---
+ arch/riscv/configs/k1-pro_fpga_defconfig | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 4 ++++
+ arch/riscv/configs/k1_defconfig          | 4 ++++
+ arch/riscv/configs/k1_nulldisp_defconfig | 4 ++++
+ arch/riscv/configs/k1_rt_defconfig       | 4 ++++
+ 5 files changed, 17 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-pro_fpga_defconfig b/arch/riscv/configs/k1-pro_fpga_defconfig
+index d844a3b40e367282d6a3215efaca5b64166d87b3..f34d8d9abdabe2266455bc159c3ae45e7738e875 100644
+--- a/arch/riscv/configs/k1-pro_fpga_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_defconfig
+@@ -180,6 +180,7 @@ CONFIG_LIRC=y
+ CONFIG_RC_DECODERS=y
+ CONFIG_IR_NEC_DECODER=y
+ CONFIG_RC_DEVICES=y
++CONFIG_IR_SPACEMIT=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_MEDIA_CONTROLLER is not set
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index c6cccb3130dab36c55032acbcee863b5a330f86b..4dc55d131aee48b89d477966f167d0f8ad0fafff 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -683,6 +683,8 @@ CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
+ CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
++CONFIG_INPUT_SPACEMIT_POWERKEY=y
++CONFIG_HALL_SENSOR_AS1911=y
+ # CONFIG_LEGACY_PTYS is not set
+ CONFIG_SERIAL_EARLYCON_RISCV_SBI=y
+ CONFIG_SERIAL_PXA=y
+@@ -724,6 +726,7 @@ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
++CONFIG_IR_SPACEMIT=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_DVB_NET is not set
+@@ -1041,6 +1044,7 @@ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+ CONFIG_SPACEMIT_REBOOT_CONTROL=y
++CONFIG_SPACEMIT_LID_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index a8f9643b87b5b422e5e7be032dc16e9ac2cc111e..559f8da0af43c26f280916cc4a21cd546fd9affb 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -692,6 +692,8 @@ CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
+ CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
++CONFIG_INPUT_SPACEMIT_POWERKEY=y
++CONFIG_HALL_SENSOR_AS1911=y
+ # CONFIG_LEGACY_PTYS is not set
+ CONFIG_SERIAL_EARLYCON_RISCV_SBI=y
+ CONFIG_SERIAL_PXA=y
+@@ -733,6 +735,7 @@ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
++CONFIG_IR_SPACEMIT=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_DVB_NET is not set
+@@ -1066,6 +1069,7 @@ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+ CONFIG_SPACEMIT_REBOOT_CONTROL=y
++CONFIG_SPACEMIT_LID_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 938c367d5a41c33c1d45c88b6f67f11a92e8f733..ff92a270a2ebc84534b1bae1bf35bb85263554c4 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -684,6 +684,8 @@ CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
+ CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
++CONFIG_INPUT_SPACEMIT_POWERKEY=y
++CONFIG_HALL_SENSOR_AS1911=y
+ # CONFIG_LEGACY_PTYS is not set
+ CONFIG_SERIAL_EARLYCON_RISCV_SBI=y
+ CONFIG_SERIAL_PXA=y
+@@ -725,6 +727,7 @@ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
++CONFIG_IR_SPACEMIT=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_DVB_NET is not set
+@@ -1039,6 +1042,7 @@ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+ CONFIG_SPACEMIT_REBOOT_CONTROL=y
++CONFIG_SPACEMIT_LID_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 43b004c91c15f5a6f943905c1ab1fd0cf23e00ac..901ce83704084ac250aa061340b94b690f09d7f5 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -681,6 +681,8 @@ CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
+ CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
++CONFIG_INPUT_SPACEMIT_POWERKEY=y
++CONFIG_HALL_SENSOR_AS1911=y
+ CONFIG_SERIAL_EARLYCON_RISCV_SBI=y
+ CONFIG_SERIAL_PXA=y
+ CONFIG_SERIAL_PXA_SPACEMIT_K1X=y
+@@ -720,6 +722,7 @@ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
++CONFIG_IR_SPACEMIT=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_DVB_NET is not set
+@@ -1033,6 +1036,7 @@ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+ CONFIG_SPACEMIT_REBOOT_CONTROL=y
++CONFIG_SPACEMIT_LID_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y

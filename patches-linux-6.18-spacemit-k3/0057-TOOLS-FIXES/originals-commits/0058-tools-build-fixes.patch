@@ -1,0 +1,885 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] perf/libbpf: fix discarded-qualifiers build errors
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (28):
+  27275ec8240c (James Deng) perf: suppress -Wdiscarded-qualifiers build errors
+  fbc193311be2 (James Deng) perf: suppress -Wdiscarded-qualifiers build errors
+  04615f908edb (Arnaldo Carvalho de Melo) perf diff: Constify strchr() return variables
+  4c2081f5c23d (Mikhail Gavrilov) libbpf: Fix -Wdiscarded-qualifiers under C23
+  908b6f0adb26 (Arnaldo Carvalho de Melo) perf list: Remove unused 'sep' variable
+  c2cb471bca43 (Arnaldo Carvalho de Melo) perf tools: Use const for variables receiving str{str,r?chr}() returns
+  57c39f7f019f (Arnaldo Carvalho de Melo) perf trace: Don't change const char strings
+  be7cf24c1e88 (Arnaldo Carvalho de Melo) perf session: Don't write to memory pointed to a const pointer
+  6b63776039a5 (Arnaldo Carvalho de Melo) perf strlist: Don't write to const memory
+  3fa18d94c695 (Arnaldo Carvalho de Melo) perf metricgroup: Constify variables storing the result of strchr() on const tables
+  c760ce4c1a4c (Arnaldo Carvalho de Melo) perf list: Signal changing const memory is ok
+  5d1db06bc603 (Arnaldo Carvalho de Melo) perf list: Don't write to const memory
+  28bbf52c5c45 (Arnaldo Carvalho de Melo) perf trace: Deal with compiler const checks
+  5539cf2f49c6 (Arnaldo Carvalho de Melo) perf hwmon_pmu: Constify the variables returning bsearch() on const tables
+  f14b3236f57d (Arnaldo Carvalho de Melo) perf tp_pmu: Address const-correctness errors in recent glibcs
+  f2b0ff4894fb (Arnaldo Carvalho de Melo) perf trace-event: Constify variables storing the result of strchr() on const tables
+  bafe32b7e4d4 (Arnaldo Carvalho de Melo) perf units: Constify variables storing the result of strchr() on const tables
+  3b6f7814181f (Arnaldo Carvalho de Melo) perf time-utils: Constify variables storing the result of strchr() on const tables
+  853547e6ad8a (Arnaldo Carvalho de Melo) perf demangle-java: Constify variables storing the result of strchr() on const tables
+  be0e17dcd840 (Arnaldo Carvalho de Melo) perf bpf-event: Constify variables storing the result of strchr() on const tables
+  cf43b2c6a4cd (Arnaldo Carvalho de Melo) perf jitdump: Constify variables storing the result of strchr() on const tables
+  7a272a93f6f5 (Ian Rogers) perf tool: Constify the command and option arrays
+  afadcb0947c2 (Ian Rogers) perf target: Constify simple check functions
+  b72a08e4c102 (Ian Rogers) perf evsel: Constify option arguments to config functions
+  27093daf4704 (Arnaldo Carvalho de Melo) perf bench: Constify tables
+  87d56283536a (Arnaldo Carvalho de Melo) perf disasm: Constify variables storing the result of bsearch() on const tables
+  54ba8b0a7e4e (lijuan) perf riscv: Constify variables storing the result of strrchr() on const string
+  811793b1ed73 (lijuan) perf list: Cast strstr() result to allow writing to temp list memory
+---
+ tools/lib/bpf/Makefile              |  2 +-
+ tools/lib/bpf/libbpf.c              |  7 ++++---
+ tools/perf/arch/riscv/util/header.c |  2 +-
+ tools/perf/builtin-bench.c          | 42 +++++++++++++++++++++---------------------
+ tools/perf/builtin-diff.c           | 12 +++++-------
+ tools/perf/builtin-list.c           |  4 ++--
+ tools/perf/builtin-trace.c          | 13 ++++++++-----
+ tools/perf/jvmti/libjvmti.c         |  2 +-
+ tools/perf/perf.c                   | 12 ++++++------
+ tools/perf/util/bpf-event.c         |  3 ++-
+ tools/perf/util/demangle-java.c     |  2 +-
+ tools/perf/util/disasm.c            |  2 +-
+ tools/perf/util/evlist.c            |  3 ++-
+ tools/perf/util/evsel.c             | 20 ++++++++++----------
+ tools/perf/util/evsel.h             |  8 ++++----
+ tools/perf/util/hwmon_pmu.c         |  2 +-
+ tools/perf/util/jitdump.c           |  2 +-
+ tools/perf/util/metricgroup.c       |  5 ++---
+ tools/perf/util/print-events.c      | 15 +++++----------
+ tools/perf/util/session.c           |  6 +++---
+ tools/perf/util/strlist.c           | 12 ++++++++----
+ tools/perf/util/target.h            | 12 ++++++------
+ tools/perf/util/time-utils.c        |  4 ++--
+ tools/perf/util/tp_pmu.c            |  2 +-
+ tools/perf/util/trace-event-info.c  |  2 +-
+ tools/perf/util/units.c             |  2 +-
+ tools/scripts/Makefile.include      |  1 +
+ 27 files changed, 101 insertions(+), 98 deletions(-)
+
+diff --git a/tools/lib/bpf/Makefile b/tools/lib/bpf/Makefile
+index 168140f8e6461bd06db40e23d21a3fb8847ccbf4..edf97f27571aac48027a4dc55f735f2314612209 100644
+--- a/tools/lib/bpf/Makefile
++++ b/tools/lib/bpf/Makefile
+@@ -79,7 +79,7 @@ endif
+ 
+ # Append required CFLAGS
+ override CFLAGS += -std=gnu89
+-override CFLAGS += $(EXTRA_WARNINGS) -Wno-switch-enum
++override CFLAGS += $(EXTRA_WARNINGS) -Wno-switch-enum -Wno-discarded-qualifiers
+ override CFLAGS += -Werror -Wall
+ override CFLAGS += $(INCLUDES)
+ override CFLAGS += -fvisibility=hidden
+diff --git a/tools/lib/bpf/libbpf.c b/tools/lib/bpf/libbpf.c
+index dd3b2f57082d2def510bfa8eb49017bf4bb651a8..9c98c6adb6d05eae40836a2e13f74654a54d6313 100644
+--- a/tools/lib/bpf/libbpf.c
++++ b/tools/lib/bpf/libbpf.c
+@@ -8245,7 +8245,7 @@ static int kallsyms_cb(unsigned long long sym_addr, char sym_type,
+ 	struct bpf_object *obj = ctx;
+ 	const struct btf_type *t;
+ 	struct extern_desc *ext;
+-	char *res;
++	const char *res;
+ 
+ 	res = strstr(sym_name, ".llvm.");
+ 	if (sym_type == 'd' && res)
+@@ -11574,7 +11574,8 @@ static int avail_kallsyms_cb(unsigned long long sym_addr, char sym_type,
+ 		 *
+ 		 *   [0] fb6a421fb615 ("kallsyms: Match symbols exactly with CONFIG_LTO_CLANG")
+ 		 */
+-		char sym_trim[256], *psym_trim = sym_trim, *sym_sfx;
++		char sym_trim[256], *psym_trim = sym_trim;
++		const char *sym_sfx;
+ 
+ 		if (!(sym_sfx = strstr(sym_name, ".llvm.")))
+ 			return 0;
+@@ -12159,7 +12160,7 @@ static int resolve_full_path(const char *file, char *result, size_t result_sz)
+ 		if (!search_paths[i])
+ 			continue;
+ 		for (s = search_paths[i]; s != NULL; s = strchr(s, ':')) {
+-			char *next_path;
++			const char *next_path;
+ 			int seg_len;
+ 
+ 			if (s[0] == ':')
+diff --git a/tools/perf/arch/riscv/util/header.c b/tools/perf/arch/riscv/util/header.c
+index 4b839203d4a54d78fbdc56474c95d21388c127cf..891984e909bd8f9e3f76c3a44ded2068c38e2603 100644
+--- a/tools/perf/arch/riscv/util/header.c
++++ b/tools/perf/arch/riscv/util/header.c
+@@ -19,7 +19,7 @@
+ 
+ static char *_get_field(const char *line)
+ {
+-	char *line2, *nl;
++	const char *line2, *nl;
+ 
+ 	line2 = strrchr(line, ' ');
+ 	if (!line2)
+diff --git a/tools/perf/builtin-bench.c b/tools/perf/builtin-bench.c
+index 02dea1b8822864e8be47edf962025325004c00b0..02d47913cc6a3fae67064b42749c07a1dcf28efc 100644
+--- a/tools/perf/builtin-bench.c
++++ b/tools/perf/builtin-bench.c
+@@ -37,14 +37,14 @@ struct bench {
+ };
+ 
+ #ifdef HAVE_LIBNUMA_SUPPORT
+-static struct bench numa_benchmarks[] = {
++static const struct bench numa_benchmarks[] = {
+ 	{ "mem",	"Benchmark for NUMA workloads",			bench_numa		},
+ 	{ "all",	"Run all NUMA benchmarks",			NULL			},
+ 	{ NULL,		NULL,						NULL			}
+ };
+ #endif
+ 
+-static struct bench sched_benchmarks[] = {
++static const struct bench sched_benchmarks[] = {
+ 	{ "messaging",	"Benchmark for scheduling and IPC",		bench_sched_messaging	},
+ 	{ "pipe",	"Benchmark for pipe() between two processes",	bench_sched_pipe	},
+ 	{ "seccomp-notify",	"Benchmark for seccomp user notify",	bench_sched_seccomp_notify},
+@@ -52,7 +52,7 @@ static struct bench sched_benchmarks[] = {
+ 	{ NULL,		NULL,						NULL			}
+ };
+ 
+-static struct bench syscall_benchmarks[] = {
++static const struct bench syscall_benchmarks[] = {
+ 	{ "basic",	"Benchmark for basic getppid(2) calls",		bench_syscall_basic	},
+ 	{ "getpgid",	"Benchmark for getpgid(2) calls",		bench_syscall_getpgid	},
+ 	{ "fork",	"Benchmark for fork(2) calls",			bench_syscall_fork	},
+@@ -61,7 +61,7 @@ static struct bench syscall_benchmarks[] = {
+ 	{ NULL,		NULL,						NULL			},
+ };
+ 
+-static struct bench mem_benchmarks[] = {
++static const struct bench mem_benchmarks[] = {
+ 	{ "memcpy",	"Benchmark for memcpy() functions",		bench_mem_memcpy	},
+ 	{ "memset",	"Benchmark for memset() functions",		bench_mem_memset	},
+ 	{ "find_bit",	"Benchmark for find_bit() functions",		bench_mem_find_bit	},
+@@ -70,7 +70,7 @@ static struct bench mem_benchmarks[] = {
+ 	{ NULL,		NULL,						NULL			}
+ };
+ 
+-static struct bench futex_benchmarks[] = {
++static const struct bench futex_benchmarks[] = {
+ 	{ "hash",	"Benchmark for futex hash table",               bench_futex_hash	},
+ 	{ "wake",	"Benchmark for futex wake calls",               bench_futex_wake	},
+ 	{ "wake-parallel", "Benchmark for parallel futex wake calls",   bench_futex_wake_parallel },
+@@ -82,7 +82,7 @@ static struct bench futex_benchmarks[] = {
+ };
+ 
+ #ifdef HAVE_EVENTFD_SUPPORT
+-static struct bench epoll_benchmarks[] = {
++static const struct bench epoll_benchmarks[] = {
+ 	{ "wait",	"Benchmark epoll concurrent epoll_waits",       bench_epoll_wait	},
+ 	{ "ctl",	"Benchmark epoll concurrent epoll_ctls",        bench_epoll_ctl		},
+ 	{ "all",	"Run all futex benchmarks",			NULL			},
+@@ -90,7 +90,7 @@ static struct bench epoll_benchmarks[] = {
+ };
+ #endif // HAVE_EVENTFD_SUPPORT
+ 
+-static struct bench internals_benchmarks[] = {
++static const struct bench internals_benchmarks[] = {
+ 	{ "synthesize", "Benchmark perf event synthesis",	bench_synthesize	},
+ 	{ "kallsyms-parse", "Benchmark kallsyms parsing",	bench_kallsyms_parse	},
+ 	{ "inject-build-id", "Benchmark build-id injection",	bench_inject_build_id	},
+@@ -99,14 +99,14 @@ static struct bench internals_benchmarks[] = {
+ 	{ NULL,		NULL,					NULL			}
+ };
+ 
+-static struct bench breakpoint_benchmarks[] = {
++static const struct bench breakpoint_benchmarks[] = {
+ 	{ "thread", "Benchmark thread start/finish with breakpoints", bench_breakpoint_thread},
+ 	{ "enable", "Benchmark breakpoint enable/disable", bench_breakpoint_enable},
+ 	{ "all", "Run all breakpoint benchmarks", NULL},
+ 	{ NULL,	NULL, NULL },
+ };
+ 
+-static struct bench uprobe_benchmarks[] = {
++static const struct bench uprobe_benchmarks[] = {
+ 	{ "baseline",	"Baseline libc usleep(1000) call",				bench_uprobe_baseline,	},
+ 	{ "empty",	"Attach empty BPF prog to uprobe on usleep, system wide",	bench_uprobe_empty,	},
+ 	{ "trace_printk", "Attach trace_printk BPF prog to uprobe on usleep syswide",	bench_uprobe_trace_printk,	},
+@@ -116,12 +116,12 @@ static struct bench uprobe_benchmarks[] = {
+ };
+ 
+ struct collection {
+-	const char	*name;
+-	const char	*summary;
+-	struct bench	*benchmarks;
++	const char		*name;
++	const char		*summary;
++	const struct bench	*benchmarks;
+ };
+ 
+-static struct collection collections[] = {
++static const struct collection collections[] = {
+ 	{ "sched",	"Scheduler and IPC benchmarks",			sched_benchmarks	},
+ 	{ "syscall",	"System call benchmarks",			syscall_benchmarks	},
+ 	{ "mem",	"Memory access benchmarks",			mem_benchmarks		},
+@@ -147,9 +147,9 @@ static struct collection collections[] = {
+ #define for_each_bench(coll, bench) \
+ 	for (bench = coll->benchmarks; bench && bench->name; bench++)
+ 
+-static void dump_benchmarks(struct collection *coll)
++static void dump_benchmarks(const struct collection *coll)
+ {
+-	struct bench *bench;
++	const struct bench *bench;
+ 
+ 	printf("\n        # List of available benchmarks for collection '%s':\n\n", coll->name);
+ 
+@@ -178,7 +178,7 @@ static const char * const bench_usage[] = {
+ 
+ static void print_usage(void)
+ {
+-	struct collection *coll;
++	const struct collection *coll;
+ 	int i;
+ 
+ 	printf("Usage: \n");
+@@ -234,9 +234,9 @@ static int run_bench(const char *coll_name, const char *bench_name, bench_fn_t f
+ 	return ret;
+ }
+ 
+-static void run_collection(struct collection *coll)
++static void run_collection(const struct collection *coll)
+ {
+-	struct bench *bench;
++	const struct bench *bench;
+ 	const char *argv[2];
+ 
+ 	argv[1] = NULL;
+@@ -260,7 +260,7 @@ static void run_collection(struct collection *coll)
+ 
+ static void run_all_collections(void)
+ {
+-	struct collection *coll;
++	const struct collection *coll;
+ 
+ 	for_each_collection(coll)
+ 		run_collection(coll);
+@@ -268,7 +268,7 @@ static void run_all_collections(void)
+ 
+ int cmd_bench(int argc, const char **argv)
+ {
+-	struct collection *coll;
++	const struct collection *coll;
+ 	int ret = 0;
+ 
+ 	/* Unbuffered output */
+@@ -306,7 +306,7 @@ int cmd_bench(int argc, const char **argv)
+ 	}
+ 
+ 	for_each_collection(coll) {
+-		struct bench *bench;
++		const struct bench *bench;
+ 
+ 		if (strcmp(coll->name, argv[0]))
+ 			continue;
+diff --git a/tools/perf/builtin-diff.c b/tools/perf/builtin-diff.c
+index 53d5ea4a6a4f7b540d14d81f3601bfa764e4ebd9..59bf1f72d12e226ad6a7f458be3310afd98da67b 100644
+--- a/tools/perf/builtin-diff.c
++++ b/tools/perf/builtin-diff.c
+@@ -178,10 +178,9 @@ static struct header_column {
+ 	}
+ };
+ 
+-static int setup_compute_opt_wdiff(char *opt)
++static int setup_compute_opt_wdiff(const char *opt)
+ {
+-	char *w1_str = opt;
+-	char *w2_str;
++	const char *w1_str = opt, *w2_str;
+ 
+ 	int ret = -EINVAL;
+ 
+@@ -192,8 +191,7 @@ static int setup_compute_opt_wdiff(char *opt)
+ 	if (!w2_str)
+ 		goto out;
+ 
+-	*w2_str++ = 0x0;
+-	if (!*w2_str)
++	if (!*++w2_str)
+ 		goto out;
+ 
+ 	compute_wdiff_w1 = strtol(w1_str, NULL, 10);
+@@ -214,7 +212,7 @@ static int setup_compute_opt_wdiff(char *opt)
+ 	return ret;
+ }
+ 
+-static int setup_compute_opt(char *opt)
++static int setup_compute_opt(const char *opt)
+ {
+ 	if (compute == COMPUTE_WEIGHTED_DIFF)
+ 		return setup_compute_opt_wdiff(opt);
+@@ -234,7 +232,7 @@ static int setup_compute(const struct option *opt, const char *str,
+ 	char *cstr = (char *) str;
+ 	char buf[50];
+ 	unsigned i;
+-	char *option;
++	const char *option;
+ 
+ 	if (!str) {
+ 		*cp = COMPUTE_DELTA;
+diff --git a/tools/perf/builtin-list.c b/tools/perf/builtin-list.c
+index caf42276bd0f5e20c1d8a31faeeb8b01309ccdbb..0ad687663d22a3573da957837c05334f53a0ca4f 100644
+--- a/tools/perf/builtin-list.c
++++ b/tools/perf/builtin-list.c
+@@ -619,7 +619,7 @@ int cmd_list(int argc, const char **argv)
+ 	}
+ 
+ 	for (i = 0; i < argc; ++i) {
+-		char *sep, *s;
++		char *s;
+ 
+ 		if (strcmp(argv[i], "tracepoint") == 0) {
+ 			char *old_pmu_glob = default_ps.pmu_glob;
+@@ -674,7 +674,7 @@ int cmd_list(int argc, const char **argv)
+ 		else if (strcmp(argv[i], "pfm") == 0)
+ 			print_libpfm_events(&print_cb, ps);
+ #endif
+-		else if ((sep = strchr(argv[i], ':')) != NULL) {
++		else if (strchr(argv[i], ':') != NULL) {
+ 			char *old_pmu_glob = default_ps.pmu_glob;
+ 			char *old_event_glob = default_ps.event_glob;
+ 
+diff --git a/tools/perf/builtin-trace.c b/tools/perf/builtin-trace.c
+index c607f39b8c8bb0a817dab08dc254e226c97248c9..6f06796b3150b0cf8a39b545f8b672f1825f4ea9 100644
+--- a/tools/perf/builtin-trace.c
++++ b/tools/perf/builtin-trace.c
+@@ -5150,8 +5150,8 @@ static int trace__parse_events_option(const struct option *opt, const char *str,
+ 				      int unset __maybe_unused)
+ {
+ 	struct trace *trace = (struct trace *)opt->value;
+-	const char *s = str;
+-	char *sep = NULL, *lists[2] = { NULL, NULL, };
++	const char *s;
++	char *strd, *sep = NULL, *lists[2] = { NULL, NULL, };
+ 	int len = strlen(str) + 1, err = -1, list, idx;
+ 	char *strace_groups_dir = system_path(STRACE_GROUPS_DIR);
+ 	char group_name[PATH_MAX];
+@@ -5160,13 +5160,17 @@ static int trace__parse_events_option(const struct option *opt, const char *str,
+ 	if (strace_groups_dir == NULL)
+ 		return -1;
+ 
++	s = strd = strdup(str);
++	if (strd == NULL)
++		return -1;
++
+ 	if (*s == '!') {
+ 		++s;
+ 		trace->not_ev_qualifier = true;
+ 	}
+ 
+ 	while (1) {
+-		if ((sep = strchr(s, ',')) != NULL)
++		if ((sep = strchr((char *)s, ',')) != NULL)
+ 			*sep = '\0';
+ 
+ 		list = 0;
+@@ -5234,8 +5238,7 @@ out:
+ 	free(strace_groups_dir);
+ 	free(lists[0]);
+ 	free(lists[1]);
+-	if (sep)
+-		*sep = ',';
++	free(strd);
+ 
+ 	return err;
+ }
+diff --git a/tools/perf/jvmti/libjvmti.c b/tools/perf/jvmti/libjvmti.c
+index 82514e6532b8c3afdea1aa4fe961a589cd9c60c3..87bfd4781003a331781923d192da1f0875269abd 100644
+--- a/tools/perf/jvmti/libjvmti.c
++++ b/tools/perf/jvmti/libjvmti.c
+@@ -142,7 +142,7 @@ copy_class_filename(const char * class_sign, const char * file_name, char * resu
+ 	*/
+ 	if (*class_sign == 'L') {
+ 		size_t j, i = 0;
+-		char *p = strrchr(class_sign, '/');
++		const char *p = strrchr(class_sign, '/');
+ 		if (p) {
+ 			/* drop the 'L' prefix and copy up to the final '/' */
+ 			for (i = 0; i < (size_t)(p - class_sign); i++)
+diff --git a/tools/perf/perf.c b/tools/perf/perf.c
+index 88c60ecf3395dab3714f16731adef9efed6904cc..458feed5581683b01c1fc704afcac904ba476338 100644
+--- a/tools/perf/perf.c
++++ b/tools/perf/perf.c
+@@ -48,7 +48,7 @@ struct cmd_struct {
+ 	int option;
+ };
+ 
+-static struct cmd_struct commands[] = {
++static const struct cmd_struct commands[] = {
+ 	{ "archive",	NULL,	0 },
+ 	{ "buildid-cache", cmd_buildid_cache, 0 },
+ 	{ "buildid-list", cmd_buildid_list, 0 },
+@@ -178,7 +178,7 @@ static int set_debug_file(const char *path)
+ 	return 0;
+ }
+ 
+-struct option options[] = {
++static const struct option options[] = {
+ 	OPT_ARGUMENT("help", "help"),
+ 	OPT_ARGUMENT("version", "version"),
+ 	OPT_ARGUMENT("exec-path", "exec-path"),
+@@ -280,7 +280,7 @@ static int handle_options(const char ***argv, int *argc, int *envchanged)
+ 			unsigned int i;
+ 
+ 			for (i = 0; i < ARRAY_SIZE(commands); i++) {
+-				struct cmd_struct *p = commands+i;
++				const struct cmd_struct *p = commands + i;
+ 				printf("%s ", p->cmd);
+ 			}
+ 			putchar('\n');
+@@ -289,7 +289,7 @@ static int handle_options(const char ***argv, int *argc, int *envchanged)
+ 			unsigned int i;
+ 
+ 			for (i = 0; i < ARRAY_SIZE(options)-1; i++) {
+-				struct option *p = options+i;
++				const struct option *p = options + i;
+ 				printf("--%s ", p->long_name);
+ 			}
+ 			putchar('\n');
+@@ -331,7 +331,7 @@ static int handle_options(const char ***argv, int *argc, int *envchanged)
+ #define RUN_SETUP	(1<<0)
+ #define USE_PAGER	(1<<1)
+ 
+-static int run_builtin(struct cmd_struct *p, int argc, const char **argv)
++static int run_builtin(const struct cmd_struct *p, int argc, const char **argv)
+ {
+ 	int status;
+ 	struct stat st;
+@@ -393,7 +393,7 @@ static void handle_internal_command(int argc, const char **argv)
+ 	}
+ 
+ 	for (i = 0; i < ARRAY_SIZE(commands); i++) {
+-		struct cmd_struct *p = commands+i;
++		const struct cmd_struct *p = commands+i;
+ 		if (p->fn == NULL)
+ 			continue;
+ 		if (strcmp(p->cmd, cmd))
+diff --git a/tools/perf/util/bpf-event.c b/tools/perf/util/bpf-event.c
+index 2298cd396c4235e253c85fe4f6089197b971215b..3673d1bb4c23d367cce1fd158bd7ad1b81112afd 100644
+--- a/tools/perf/util/bpf-event.c
++++ b/tools/perf/util/bpf-event.c
+@@ -733,7 +733,8 @@ kallsyms_process_symbol(void *data, const char *_name,
+ 			char type __maybe_unused, u64 start)
+ {
+ 	char disp[KSYM_NAME_LEN];
+-	char *module, *name;
++	const char *module;
++	char *name;
+ 	unsigned long id;
+ 	int err = 0;
+ 
+diff --git a/tools/perf/util/demangle-java.c b/tools/perf/util/demangle-java.c
+index ddf33d58bcd356b832c467c7b9368495365592fb..c3cb327ed56236110a3254afad8b7906b2446f22 100644
+--- a/tools/perf/util/demangle-java.c
++++ b/tools/perf/util/demangle-java.c
+@@ -158,7 +158,7 @@ char *
+ java_demangle_sym(const char *str, int flags)
+ {
+ 	char *buf, *ptr;
+-	char *p;
++	const char *p;
+ 	size_t len, l1 = 0;
+ 
+ 	if (!str)
+diff --git a/tools/perf/util/disasm.c b/tools/perf/util/disasm.c
+index 50b9433f3f8e6095bf65d5def7d60edb53de70d3..9d8dfc607c59b32bf9187902f7bf89a059a95c4d 100644
+--- a/tools/perf/util/disasm.c
++++ b/tools/perf/util/disasm.c
+@@ -867,7 +867,7 @@ static void ins__sort(struct arch *arch)
+ 
+ static struct ins_ops *__ins__find(struct arch *arch, const char *name, struct disasm_line *dl)
+ {
+-	struct ins *ins;
++	const struct ins *ins;
+ 	const int nmemb = arch->nr_instructions;
+ 
+ 	if (arch__is(arch, "powerpc")) {
+diff --git a/tools/perf/util/evlist.c b/tools/perf/util/evlist.c
+index 80d8387e6b97bcdf1af6146b21c048467d0f7a9a..ef22d72b34339c63c9f701a4d67baa68c633d36a 100644
+--- a/tools/perf/util/evlist.c
++++ b/tools/perf/util/evlist.c
+@@ -1936,7 +1936,8 @@ out_free:
+ 
+ int evlist__parse_control(const char *str, int *ctl_fd, int *ctl_fd_ack, bool *ctl_fd_close)
+ {
+-	char *comma = NULL, *endptr = NULL;
++	const char *comma = NULL;
++	char *endptr = NULL;
+ 
+ 	*ctl_fd_close = false;
+ 
+diff --git a/tools/perf/util/evsel.c b/tools/perf/util/evsel.c
+index 9df9818e3701390c7ad1195318bc2d205689d76f..48d21db3610e19e54df37a52c56dde5a7ab45693 100644
+--- a/tools/perf/util/evsel.c
++++ b/tools/perf/util/evsel.c
+@@ -1006,8 +1006,8 @@ int evsel__group_desc(struct evsel *evsel, char *buf, size_t size)
+ 	return ret;
+ }
+ 
+-static void __evsel__config_callchain(struct evsel *evsel, struct record_opts *opts,
+-				      struct callchain_param *param)
++static void __evsel__config_callchain(struct evsel *evsel, const struct record_opts *opts,
++				      const struct callchain_param *param)
+ {
+ 	bool function = evsel__is_function_event(evsel);
+ 	struct perf_event_attr *attr = &evsel->core.attr;
+@@ -1068,14 +1068,14 @@ static void __evsel__config_callchain(struct evsel *evsel, struct record_opts *o
+ 	}
+ }
+ 
+-void evsel__config_callchain(struct evsel *evsel, struct record_opts *opts,
+-			     struct callchain_param *param)
++void evsel__config_callchain(struct evsel *evsel, const struct record_opts *opts,
++			     const struct callchain_param *param)
+ {
+ 	if (param->enabled)
+ 		return __evsel__config_callchain(evsel, opts, param);
+ }
+ 
+-static void evsel__reset_callgraph(struct evsel *evsel, struct callchain_param *param)
++static void evsel__reset_callgraph(struct evsel *evsel, const struct callchain_param *param)
+ {
+ 	struct perf_event_attr *attr = &evsel->core.attr;
+ 
+@@ -1094,7 +1094,7 @@ static void evsel__reset_callgraph(struct evsel *evsel, struct callchain_param *
+ 
+ static void evsel__apply_ratio_to_prev(struct evsel *evsel,
+ 				       struct perf_event_attr *attr,
+-				       struct record_opts *opts,
++				       const struct record_opts *opts,
+ 				       const char *buf)
+ {
+ 	struct perf_event_attr *prev_attr = NULL;
+@@ -1158,7 +1158,7 @@ static void evsel__apply_ratio_to_prev(struct evsel *evsel,
+ }
+ 
+ static void evsel__apply_config_terms(struct evsel *evsel,
+-				      struct record_opts *opts, bool track)
++				      const struct record_opts *opts, bool track)
+ {
+ 	struct evsel_config_term *term;
+ 	struct list_head *config_terms = &evsel->config_terms;
+@@ -1326,7 +1326,7 @@ void __weak arch_evsel__apply_ratio_to_prev(struct evsel *evsel __maybe_unused,
+ {
+ }
+ 
+-static void evsel__set_default_freq_period(struct record_opts *opts,
++static void evsel__set_default_freq_period(const struct record_opts *opts,
+ 					   struct perf_event_attr *attr)
+ {
+ 	if (opts->freq) {
+@@ -1371,8 +1371,8 @@ bool evsel__is_offcpu_event(struct evsel *evsel)
+  *     enable/disable events specifically, as there's no
+  *     initial traced exec call.
+  */
+-void evsel__config(struct evsel *evsel, struct record_opts *opts,
+-		   struct callchain_param *callchain)
++void evsel__config(struct evsel *evsel, const struct record_opts *opts,
++		   const struct callchain_param *callchain)
+ {
+ 	struct evsel *leader = evsel__leader(evsel);
+ 	struct perf_event_attr *attr = &evsel->core.attr;
+diff --git a/tools/perf/util/evsel.h b/tools/perf/util/evsel.h
+index f8de0f9a719b024c4494f96664b9fe336baa2cd9..3495632b09aa76ff1a2ae476256e4853e0a1ce89 100644
+--- a/tools/perf/util/evsel.h
++++ b/tools/perf/util/evsel.h
+@@ -284,10 +284,10 @@ void evsel__set_priv_destructor(void (*destructor)(void *priv));
+ 
+ struct callchain_param;
+ 
+-void evsel__config(struct evsel *evsel, struct record_opts *opts,
+-		   struct callchain_param *callchain);
+-void evsel__config_callchain(struct evsel *evsel, struct record_opts *opts,
+-			     struct callchain_param *callchain);
++void evsel__config(struct evsel *evsel, const struct record_opts *opts,
++		   const struct callchain_param *callchain);
++void evsel__config_callchain(struct evsel *evsel, const struct record_opts *opts,
++			     const  struct callchain_param *callchain);
+ 
+ int __evsel__sample_size(u64 sample_type);
+ void evsel__calc_id_pos(struct evsel *evsel);
+diff --git a/tools/perf/util/hwmon_pmu.c b/tools/perf/util/hwmon_pmu.c
+index 5c27256a220a51828d4647a2f662c9493af91b04..5f51cfd13ce32286cd835a9e2dfa792f16212fc6 100644
+--- a/tools/perf/util/hwmon_pmu.c
++++ b/tools/perf/util/hwmon_pmu.c
+@@ -161,7 +161,7 @@ bool parse_hwmon_filename(const char *filename,
+ 			  bool *alarm)
+ {
+ 	char fn_type[24];
+-	const char **elem;
++	const char * const *elem;
+ 	const char *fn_item = NULL;
+ 	size_t fn_item_len;
+ 
+diff --git a/tools/perf/util/jitdump.c b/tools/perf/util/jitdump.c
+index b062b1f234b62dd8d4f9e916bcc4f8beb7458b9a..28d32e3cfdba9e4e74fffcfb5e3c6eedf87ec30f 100644
+--- a/tools/perf/util/jitdump.c
++++ b/tools/perf/util/jitdump.c
+@@ -754,7 +754,7 @@ jit_inject(struct jit_buf_desc *jd, const char *path)
+ static int
+ jit_detect(const char *mmap_name, pid_t pid, struct nsinfo *nsi, bool *in_pidns)
+  {
+-	char *p;
++	const char *p;
+ 	char *end = NULL;
+ 	pid_t pid2;
+ 
+diff --git a/tools/perf/util/metricgroup.c b/tools/perf/util/metricgroup.c
+index 595b83142d2cc5fdcd18324112077569b21165b2..238c3e605bfe1aea7c8e9289a4a71b67c226c49d 100644
+--- a/tools/perf/util/metricgroup.c
++++ b/tools/perf/util/metricgroup.c
+@@ -364,7 +364,7 @@ static int setup_metric_events(const char *pmu, struct hashmap *ids,
+ static bool match_metric_or_groups(const char *metric_or_groups, const char *sought)
+ {
+ 	int len;
+-	char *m;
++	const char *m;
+ 
+ 	if (!sought)
+ 		return false;
+@@ -439,11 +439,10 @@ static const char *code_characters = ",-=@";
+ 
+ static int encode_metric_id(struct strbuf *sb, const char *x)
+ {
+-	char *c;
+ 	int ret = 0;
+ 
+ 	for (; *x; x++) {
+-		c = strchr(code_characters, *x);
++		const char *c = strchr(code_characters, *x);
+ 		if (c) {
+ 			ret = strbuf_addch(sb, '!');
+ 			if (ret)
+diff --git a/tools/perf/util/print-events.c b/tools/perf/util/print-events.c
+index 4153124a9948ee678789aae6fa64b8ecdb36e1ef..f5f828d49ef03eaa3d5f2c79d0e8cab34b3d5ac3 100644
+--- a/tools/perf/util/print-events.c
++++ b/tools/perf/util/print-events.c
+@@ -86,7 +86,7 @@ void print_sdt_events(const struct print_callbacks *print_cb, void *print_state)
+ 
+ 	strlist__for_each_entry(sdt_name, sdtlist) {
+ 		bool show_detail = false;
+-		char *bid = strchr(sdt_name->s, '@');
++		char *bid = (char *)strchr(sdt_name->s, '@');
+ 		char *evt_name = NULL;
+ 
+ 		if (bid)
+@@ -97,14 +97,9 @@ void print_sdt_events(const struct print_callbacks *print_cb, void *print_state)
+ 		} else {
+ 			next_sdt_name = strlist__next(sdt_name);
+ 			if (next_sdt_name) {
+-				char *bid2 = strchr(next_sdt_name->s, '@');
+-
+-				if (bid2)
+-					*bid2 = '\0';
+-				if (strcmp(sdt_name->s, next_sdt_name->s) == 0)
+-					show_detail = true;
+-				if (bid2)
+-					*bid2 = '@';
++				const char *bid2 = strchrnul(next_sdt_name->s, '@');
++
++				show_detail = strncmp(sdt_name->s, next_sdt_name->s, bid2 - next_sdt_name->s) == 0;
+ 			}
+ 		}
+ 		last_sdt_name = sdt_name->s;
+@@ -271,7 +266,7 @@ void print_symbol_events(const struct print_callbacks *print_cb, void *print_sta
+ 	}
+ 
+ 	strlist__for_each_entry(nd, evt_name_list) {
+-		char *alias = strstr(nd->s, " OR ");
++		char *alias = (char *)strstr(nd->s, " OR ");
+ 
+ 		if (alias) {
+ 			*alias = '\0';
+diff --git a/tools/perf/util/session.c b/tools/perf/util/session.c
+index 09af486c83e4ff82e74f17f3da08d3bc3989768b..4500a0575e5977346dd4245eafe196c84a08133f 100644
+--- a/tools/perf/util/session.c
++++ b/tools/perf/util/session.c
+@@ -2473,7 +2473,7 @@ bool perf_session__has_switch_events(struct perf_session *session)
+ 
+ int map__set_kallsyms_ref_reloc_sym(struct map *map, const char *symbol_name, u64 addr)
+ {
+-	char *bracket;
++	char *bracket, *name;
+ 	struct ref_reloc_sym *ref;
+ 	struct kmap *kmap;
+ 
+@@ -2481,13 +2481,13 @@ int map__set_kallsyms_ref_reloc_sym(struct map *map, const char *symbol_name, u6
+ 	if (ref == NULL)
+ 		return -ENOMEM;
+ 
+-	ref->name = strdup(symbol_name);
++	ref->name = name = strdup(symbol_name);
+ 	if (ref->name == NULL) {
+ 		free(ref);
+ 		return -ENOMEM;
+ 	}
+ 
+-	bracket = strchr(ref->name, ']');
++	bracket = strchr(name, ']');
+ 	if (bracket)
+ 		*bracket = '\0';
+ 
+diff --git a/tools/perf/util/strlist.c b/tools/perf/util/strlist.c
+index 8a868cbeffae263e35558e0974d68f32f697896c..98883672fcf47102c51c32f28a61b4034bb1c996 100644
+--- a/tools/perf/util/strlist.c
++++ b/tools/perf/util/strlist.c
+@@ -139,21 +139,25 @@ out:
+ 	return err;
+ }
+ 
+-static int strlist__parse_list(struct strlist *slist, const char *s, const char *subst_dir)
++static int strlist__parse_list(struct strlist *slist, const char *list, const char *subst_dir)
+ {
+-	char *sep;
++	char *sep, *s = strdup(list), *sdup = s;
+ 	int err;
+ 
++	if (s == NULL)
++		return -ENOMEM;
++
+ 	while ((sep = strchr(s, ',')) != NULL) {
+ 		*sep = '\0';
+ 		err = strlist__parse_list_entry(slist, s, subst_dir);
+-		*sep = ',';
+ 		if (err != 0)
+ 			return err;
+ 		s = sep + 1;
+ 	}
+ 
+-	return *s ? strlist__parse_list_entry(slist, s, subst_dir) : 0;
++	err = *s ? strlist__parse_list_entry(slist, s, subst_dir) : 0;
++	free(sdup);
++	return err;
+ }
+ 
+ struct strlist *strlist__new(const char *list, const struct strlist_config *config)
+diff --git a/tools/perf/util/target.h b/tools/perf/util/target.h
+index 84ebb9c940c6c6cfaa1734d02a90b2768f904482..bc2bff9c6842aecb02f5757c96f53110f8c86901 100644
+--- a/tools/perf/util/target.h
++++ b/tools/perf/util/target.h
+@@ -49,22 +49,22 @@ uid_t parse_uid(const char *str);
+ 
+ int target__strerror(struct target *target, int errnum, char *buf, size_t buflen);
+ 
+-static inline bool target__has_task(struct target *target)
++static inline bool target__has_task(const struct target *target)
+ {
+ 	return target->tid || target->pid;
+ }
+ 
+-static inline bool target__has_cpu(struct target *target)
++static inline bool target__has_cpu(const struct target *target)
+ {
+ 	return target->system_wide || target->cpu_list;
+ }
+ 
+-static inline bool target__none(struct target *target)
++static inline bool target__none(const struct target *target)
+ {
+ 	return !target__has_task(target) && !target__has_cpu(target);
+ }
+ 
+-static inline bool target__enable_on_exec(struct target *target)
++static inline bool target__enable_on_exec(const struct target *target)
+ {
+ 	/*
+ 	 * Normally enable_on_exec should be set if:
+@@ -75,12 +75,12 @@ static inline bool target__enable_on_exec(struct target *target)
+ 	return target__none(target) && !target->initial_delay;
+ }
+ 
+-static inline bool target__has_per_thread(struct target *target)
++static inline bool target__has_per_thread(const struct target *target)
+ {
+ 	return target->system_wide && target->per_thread;
+ }
+ 
+-static inline bool target__uses_dummy_map(struct target *target)
++static inline bool target__uses_dummy_map(const struct target *target)
+ {
+ 	bool use_dummy = false;
+ 
+diff --git a/tools/perf/util/time-utils.c b/tools/perf/util/time-utils.c
+index 1b91ccd4d52348550e8faa4b62f4c6a839030c91..d43c4577d7ebc93a0d35fc55dcf4f573664ba785 100644
+--- a/tools/perf/util/time-utils.c
++++ b/tools/perf/util/time-utils.c
+@@ -325,7 +325,7 @@ static int percent_comma_split(struct perf_time_interval *ptime_buf, int num,
+ }
+ 
+ static int one_percent_convert(struct perf_time_interval *ptime_buf,
+-			       const char *ostr, u64 start, u64 end, char *c)
++			       const char *ostr, u64 start, u64 end, const char *c)
+ {
+ 	char *str;
+ 	int len = strlen(ostr), ret;
+@@ -358,7 +358,7 @@ static int one_percent_convert(struct perf_time_interval *ptime_buf,
+ int perf_time__percent_parse_str(struct perf_time_interval *ptime_buf, int num,
+ 				 const char *ostr, u64 start, u64 end)
+ {
+-	char *c;
++	const char *c;
+ 
+ 	/*
+ 	 * ostr example:
+diff --git a/tools/perf/util/tp_pmu.c b/tools/perf/util/tp_pmu.c
+index eddb9807131ab6981d614b917a6ca71ff70f5566..c2be8c9f9084da155c81031b6888eb87414095f8 100644
+--- a/tools/perf/util/tp_pmu.c
++++ b/tools/perf/util/tp_pmu.c
+@@ -192,7 +192,7 @@ bool tp_pmu__have_event(struct perf_pmu *pmu __maybe_unused, const char *name)
+ 	char *dup_name, *colon;
+ 	int id;
+ 
+-	colon = strchr(name, ':');
++	colon = strchr((char *)name, ':');
+ 	if (colon == NULL)
+ 		return false;
+ 
+diff --git a/tools/perf/util/trace-event-info.c b/tools/perf/util/trace-event-info.c
+index c8755679281eb334c8cf0e98ffc3d9bf99cc72b9..45774722f249272f736926926d7b4211e769f9d4 100644
+--- a/tools/perf/util/trace-event-info.c
++++ b/tools/perf/util/trace-event-info.c
+@@ -482,7 +482,7 @@ char *tracepoint_id_to_name(u64 config)
+ static struct tracepoint_path *tracepoint_name_to_path(const char *name)
+ {
+ 	struct tracepoint_path *path = zalloc(sizeof(*path));
+-	char *str = strchr(name, ':');
++	const char *str = strchr(name, ':');
+ 
+ 	if (path == NULL || str == NULL) {
+ 		free(path);
+diff --git a/tools/perf/util/units.c b/tools/perf/util/units.c
+index 4c6a86e1cb54b222c75d9b02dbf70319b1711a4f..0bbacf5a29aaf5ae0730bab0570f0a996d525d86 100644
+--- a/tools/perf/util/units.c
++++ b/tools/perf/util/units.c
+@@ -12,7 +12,7 @@ unsigned long parse_tag_value(const char *str, struct parse_tag *tags)
+ 	struct parse_tag *i = tags;
+ 
+ 	while (i->tag) {
+-		char *s = strchr(str, i->tag);
++		const char *s = strchr(str, i->tag);
+ 
+ 		if (s) {
+ 			unsigned long int value;
+diff --git a/tools/scripts/Makefile.include b/tools/scripts/Makefile.include
+index ded48263dd5e05e174316eda7b309804923e9711..13f39d252df4ee404511b953189cbf4e6d00771e 100644
+--- a/tools/scripts/Makefile.include
++++ b/tools/scripts/Makefile.include
+@@ -39,6 +39,7 @@ EXTRA_WARNINGS += -Wundef
+ EXTRA_WARNINGS += -Wwrite-strings
+ EXTRA_WARNINGS += -Wformat
+ EXTRA_WARNINGS += -Wno-type-limits
++EXTRA_WARNINGS += -Wno-discarded-qualifiers
+ 
+ # Makefiles suck: This macro sets a default value of $(2) for the
+ # variable named by $(1), unless the variable has been set by

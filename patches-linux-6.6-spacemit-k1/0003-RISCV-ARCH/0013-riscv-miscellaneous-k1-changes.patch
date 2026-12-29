@@ -1,0 +1,150 @@
+riscv: miscellaneous K1 changes
+
+Model name in /proc/cpuinfo, 2 KB command line, reserved 2-4 GB I/O range,
+write-combined PCI mappings and stack trace warnings.
+
+---
+ arch/riscv/include/asm/pci.h        |  4 ++++
+ arch/riscv/include/uapi/asm/setup.h |  2 +-
+ arch/riscv/kernel/cpu.c             | 24 +++++++++++++++++++-----
+ arch/riscv/kernel/stacktrace.c      |  2 +-
+ arch/riscv/mm/init.c                | 10 ++++++++++
+ 5 files changed, 35 insertions(+), 7 deletions(-)
+
+diff --git a/arch/riscv/include/asm/pci.h b/arch/riscv/include/asm/pci.h
+index cc2a184cfc2e1f96bbe445d203d26a0689deb51a..9f6f59aff21402e92779c20e17705f84d22dbd68 100644
+--- a/arch/riscv/include/asm/pci.h
++++ b/arch/riscv/include/asm/pci.h
+@@ -27,6 +27,10 @@ static inline int pcibus_to_node(struct pci_bus *bus)
+ #endif
+ #endif /* defined(CONFIG_PCI) && defined(CONFIG_NUMA) */
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++#define arch_can_pci_mmap_wc() 1
++#endif
++
+ /* Generic PCI */
+ #include <asm-generic/pci.h>
+ 
+diff --git a/arch/riscv/include/uapi/asm/setup.h b/arch/riscv/include/uapi/asm/setup.h
+index 66b13a5228808dcbf79a03bac165788bc439af18..0fd14cb60a0808b9c5c054cfa75e67ffaf9b4da6 100644
+--- a/arch/riscv/include/uapi/asm/setup.h
++++ b/arch/riscv/include/uapi/asm/setup.h
+@@ -3,6 +3,6 @@
+ #ifndef _UAPI_ASM_RISCV_SETUP_H
+ #define _UAPI_ASM_RISCV_SETUP_H
+ 
+-#define COMMAND_LINE_SIZE	1024
++#define COMMAND_LINE_SIZE   1024
+ 
+ #endif /* _UAPI_ASM_RISCV_SETUP_H */
+diff --git a/arch/riscv/kernel/cpu.c b/arch/riscv/kernel/cpu.c
+index 93e794d0e5231be8c7519e96de76d74d48f89f19..520f6eb5d5cf36e9f31e76af84f3019c8c573930 100644
+--- a/arch/riscv/kernel/cpu.c
++++ b/arch/riscv/kernel/cpu.c
+@@ -233,7 +233,11 @@ arch_initcall(riscv_cpuinfo_init);
+ 
+ #ifdef CONFIG_PROC_FS
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++static void print_isa(struct seq_file *f, unsigned long cpu_id)
++#else
+ static void print_isa(struct seq_file *f)
++#endif
+ {
+ 	seq_puts(f, "isa\t\t: ");
+ 
+@@ -253,6 +257,10 @@ static void print_isa(struct seq_file *f)
+ 		seq_printf(f, "%s", riscv_isa_ext[i].name);
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++	if(cpumask_test_cpu(cpu_id, &ai_cpu_mask))
++		seq_printf(f, "_ime");
++#endif
+ 	seq_puts(f, "\n");
+ }
+ 
+@@ -302,28 +310,34 @@ static int c_show(struct seq_file *m, void *v)
+ {
+ 	unsigned long cpu_id = (unsigned long)v - 1;
+ 	struct riscv_cpuinfo *ci = per_cpu_ptr(&riscv_cpuinfo, cpu_id);
+-	struct device_node *node;
+-	const char *compat;
++	struct device_node *node = of_get_cpu_node(cpu_id, NULL);
++	const char *compat, *model;
+ 
+ 	seq_printf(m, "processor\t: %lu\n", cpu_id);
+ 	seq_printf(m, "hart\t\t: %lu\n", cpuid_to_hartid_map(cpu_id));
++
++	if (!of_property_read_string(node, "model", &model))
++		seq_printf(m, "model name\t: %s\n", model);
++
++#ifdef CONFIG_SOC_SPACEMIT
++	print_isa(m, cpu_id);
++#else
+ 	print_isa(m);
++#endif
+ 	print_mmu(m);
+ 
+ 	if (acpi_disabled) {
+-		node = of_get_cpu_node(cpu_id, NULL);
+-
+ 		if (!of_property_read_string(node, "compatible", &compat) &&
+ 		    strcmp(compat, "riscv"))
+ 			seq_printf(m, "uarch\t\t: %s\n", compat);
+ 
+-		of_node_put(node);
+ 	}
+ 
+ 	seq_printf(m, "mvendorid\t: 0x%lx\n", ci->mvendorid);
+ 	seq_printf(m, "marchid\t\t: 0x%lx\n", ci->marchid);
+ 	seq_printf(m, "mimpid\t\t: 0x%lx\n", ci->mimpid);
+ 	seq_puts(m, "\n");
++	of_node_put(node);
+ 
+ 	return 0;
+ }
+diff --git a/arch/riscv/kernel/stacktrace.c b/arch/riscv/kernel/stacktrace.c
+index aa0b2f284dca91bbe8a18135a211a3b9378667f2..2beab267147e27e1b01b79a78c32ee471bcf4417 100644
+--- a/arch/riscv/kernel/stacktrace.c
++++ b/arch/riscv/kernel/stacktrace.c
+@@ -45,7 +45,7 @@ static inline int fp_is_valid(unsigned long fp, unsigned long sp)
+ 	return !(fp < low || fp > high || fp & 0x07);
+ }
+ 
+-void notrace walk_stackframe(struct task_struct *task, struct pt_regs *regs,
++void notrace __no_sanitize_address walk_stackframe(struct task_struct *task, struct pt_regs *regs,
+ 			     bool (*fn)(void *, unsigned long), void *arg)
+ {
+ 	unsigned long fp, sp, pc;
+diff --git a/arch/riscv/mm/init.c b/arch/riscv/mm/init.c
+index 64750fb2f091d0fed6cd64ecba583b7a653ebe0c..1a5130e41bdcae17f63591969345b4c7932e8aae 100644
+--- a/arch/riscv/mm/init.c
++++ b/arch/riscv/mm/init.c
+@@ -276,7 +276,12 @@ static void __init setup_bootmem(void)
+ 	max_low_pfn = max_pfn = PFN_DOWN(phys_ram_end);
+ 	high_memory = (void *)(__va(PFN_PHYS(max_low_pfn)));
+ 
++	#ifdef CONFIG_SOC_SPACEMIT_K1X
++	/* 2GB~4GB is IO area on spacemit-k1x, will be reserved when early_init_fdt_scan_reserved_mem */
++	dma32_phys_limit = min(2UL * SZ_1G, (unsigned long)PFN_PHYS(max_low_pfn));
++	#else
+ 	dma32_phys_limit = min(4UL * SZ_1G, (unsigned long)PFN_PHYS(max_low_pfn));
++	#endif
+ 	set_max_mapnr(max_low_pfn - ARCH_PFN_OFFSET);
+ 
+ 	reserve_initrd_mem();
+@@ -297,7 +302,12 @@ static void __init setup_bootmem(void)
+ 	 */
+ 	early_init_fdt_scan_reserved_mem();
+ 
++#ifdef CONFIG_ZONE_DMA32
+ 	dma_contiguous_reserve(dma32_phys_limit);
++#else
++	dma_contiguous_reserve(PFN_PHYS(max_low_pfn));
++#endif
++
+ 	if (IS_ENABLED(CONFIG_64BIT))
+ 		hugetlb_cma_reserve(PUD_SHIFT - PAGE_SHIFT);
+ }

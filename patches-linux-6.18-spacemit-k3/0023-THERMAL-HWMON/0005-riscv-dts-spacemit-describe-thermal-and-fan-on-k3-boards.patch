@@ -1,0 +1,3003 @@
+riscv: dts: spacemit: describe thermal and fan on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                | 317 +++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 285 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      |   5 +
+ arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi        | 285 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 317 +++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               | 212 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                | 289 ++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts         |   8 +
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    | 233 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 | 233 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 | 233 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              | 212 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              | 212 ++++++++++++++++++++++
+ 13 files changed, 2841 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index fbd717a8fe64523235a1bd248b04b7cb7a0bedc5..1c7d9f2145b9592c2285e10056d8de1b77a9479a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -465,6 +465,323 @@ MATRIX_KEY(0x0e, 0x0b, KEY_HOME)          /* Fn+Left */
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <60000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			gpu_alert0: gpu-alert0 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert1: gpu-alert1 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert2: gpu-alert2 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_crit: gpu-crit {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster0_trip1: thermal_cluster0-trip1 {
++				temperature = <55000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip2: thermal_cluster0-trip2 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip3: thermal_cluster0-trip3 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip4: thermal_cluster0-trip4 {
++				temperature = <78000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip5: thermal_cluster0-trip5 {
++				temperature = <82000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip6: thermal_cluster0-trip6 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip7: thermal_cluster0-trip7 {
++				temperature = <88000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster0_trip0>;
++				cooling-device = <&fan0 0 1>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster0_trip1>;
++				cooling-device = <&fan0 2 3>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster0_trip2>;
++				cooling-device = <&fan0 3 4>;
++			};
++
++			map3 {
++				trip = <&thermal_cluster0_trip3>;
++				cooling-device = <&fan0 4 4>;
++			};
++
++			map4 {
++				trip = <&thermal_cluster0_trip4>;
++				cooling-device = <&fan0 5 5>;
++			};
++
++			map5 {
++				trip = <&thermal_cluster0_trip5>;
++				cooling-device = <&fan0 6 6>;
++			};
++
++			map6 {
++				trip = <&thermal_cluster0_trip6>;
++				cooling-device = <&fan0 7 7>;
++			};
++
++			map7 {
++				trip = <&thermal_cluster0_trip7>;
++				cooling-device = <&fan0 8 8>;
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 24a4e34ea1a1af68b156189dcac13d9b8f24db38..e3ebe7b5b5c4ccc7d8e34c89fc6fd7b4582f5af8 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -462,6 +462,291 @@ MATRIX_KEY(0x0e, 0x0b, KEY_HOME)          /* Fn+Left */
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <60000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			thermal_gpu_trip0: thermal_gpu-trip0 {
++				temperature = <60000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster0_trip1: thermal_cluster0-trip1 {
++				temperature = <55000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip2: thermal_cluster0-trip2 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip3: thermal_cluster0-trip3 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip4: thermal_cluster0-trip4 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip5: thermal_cluster0-trip5 {
++				temperature = <90000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip6: thermal_cluster0-trip6 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster0_trip0>;
++				cooling-device = <&fan0 0 1>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster0_trip1>;
++				cooling-device = <&fan0 2 3>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster0_trip2>;
++				cooling-device = <&fan0 3 4>;
++			};
++
++			map3 {
++				trip = <&thermal_cluster0_trip3>;
++				cooling-device = <&fan0 4 5>;
++			};
++
++			map4 {
++				trip = <&thermal_cluster0_trip4>;
++				cooling-device = <&fan0 6 6>;
++			};
++
++			map5 {
++				trip = <&thermal_cluster0_trip5>;
++				cooling-device = <&fan0 7 7>;
++			};
++
++			map6 {
++				trip = <&thermal_cluster0_trip6>;
++				cooling-device = <&fan0 8 8>;
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index 04ffbcd4e0ff512a95d31885f344cdf7c097bec3..b097d370bfd1da1d00d5bad199f0341a0776ef2d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -333,6 +333,11 @@ &i2c6 {
+ 	pinctrl-0 = <&i2c6_1_cfg>;
+ 	status = "okay";
+ 
++	ctf2301: ctf2301@4c {
++		compatible = "sensylink,ctf2301";
++		reg = <0x4c>;
++		#cooling-cells = <2>;
++	};
+ };
+ #endif
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+index 288712c6fe6e46b53aa0abdac941c8bfbcf03b13..04a8cba0c9560fdbf985411639b4d90ba91fef85 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+@@ -243,3 +243,288 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			gpu_alert0: gpu-alert0 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert1: gpu-alert1 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert2: gpu-alert2 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_crit: gpu-crit {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++
++			thermal_cluster0_trip1: thermal_cluster0-trip1 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip2: thermal_cluster0-trip2 {
++				temperature = <50000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip3: thermal_cluster0-trip3 {
++				temperature = <60000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip4: thermal_cluster0-trip4 {
++				temperature = <70000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++
++#ifdef FF_FAN
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster0_trip0>;
++				cooling-device = <&ctf2301 0 50>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster0_trip1>;
++				cooling-device = <&ctf2301 64 75>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster0_trip2>;
++				cooling-device = <&ctf2301 102 128>;
++			};
++
++			map3 {
++				trip = <&thermal_cluster0_trip3>;
++				cooling-device = <&ctf2301 179 204>;
++			};
++
++			map4 {
++				trip = <&thermal_cluster0_trip4>;
++				cooling-device = <&ctf2301 255 255>;
++			};
++		};
++#endif
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index fc13a30917c04f1529ff26a998a05474f79dd923..6f37a034a3f85d770a08cb5d546f3c9532dc49bf 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -409,6 +409,323 @@ cros_ec_pwm: pwm {
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <60000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			gpu_alert0: gpu-alert0 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert1: gpu-alert1 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert2: gpu-alert2 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_crit: gpu-crit {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <55000>;
++				hysteresis = <3000>;
++				type = "active";
++			};
++
++			thermal_cluster0_trip1: thermal_cluster0-trip1 {
++				temperature = <60000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip2: thermal_cluster0-trip2 {
++				temperature = <65000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip3: thermal_cluster0-trip3 {
++				temperature = <68000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip4: thermal_cluster0-trip4 {
++				temperature = <72000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip5: thermal_cluster0-trip5 {
++				temperature = <73000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip6: thermal_cluster0-trip6 {
++				temperature = <74000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip7: thermal_cluster0-trip7 {
++				temperature = <75000>;
++				hysteresis = <3000>;
++				type = "passive";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster0_trip0>;
++				cooling-device = <&fan0 0 1>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster0_trip1>;
++				cooling-device = <&fan0 1 2>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster0_trip2>;
++				cooling-device = <&fan0 3 4>;
++			};
++
++			map3 {
++				trip = <&thermal_cluster0_trip3>;
++				cooling-device = <&fan0 3 4>;
++			};
++
++			map4 {
++				trip = <&thermal_cluster0_trip4>;
++				cooling-device = <&fan0 5 6>;
++			};
++
++			map5 {
++				trip = <&thermal_cluster0_trip5>;
++				cooling-device = <&fan0 5 6>;
++			};
++
++			map6 {
++				trip = <&thermal_cluster0_trip6>;
++				cooling-device = <&fan0 6 7>;
++			};
++
++			map7 {
++				trip = <&thermal_cluster0_trip7>;
++				cooling-device = <&fan0 8 8>;
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index c90a908c3e7ad0513a97bcc895380f44e89bd40a..9dcef0c844efdf39041aac30bfc1323675028e6f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -186,6 +186,218 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			thermal_gpu_trip0: thermal_gpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 459e4c1a64ae893a0c276e752e12bc3bbda30db7..4a49a86dabdf98a4d78d95f8a122ee447e3ceded 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -443,6 +443,290 @@ pwr_ext: pwr_ext {
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			gpu_alert0: gpu-alert0 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert1: gpu-alert1 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert2: gpu-alert2 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_crit: gpu-crit {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++
++			thermal_cluster0_trip1: thermal_cluster0-trip1 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip2: thermal_cluster0-trip2 {
++				temperature = <50000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip3: thermal_cluster0-trip3 {
++				temperature = <60000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++
++			thermal_cluster0_trip4: thermal_cluster0-trip4 {
++				temperature = <70000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster0_trip0>;
++				cooling-device = <&ctf2301 11 44>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster0_trip1>;
++				cooling-device = <&ctf2301 55 66>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster0_trip2>;
++				cooling-device = <&ctf2301 83 105>;
++			};
++
++			map3 {
++				trip = <&thermal_cluster0_trip3>;
++				cooling-device = <&ctf2301 144 166>;
++			};
++
++			map4 {
++				trip = <&thermal_cluster0_trip4>;
++				cooling-device = <&ctf2301 210 210>;
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &i2c0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c0_0_cfg>;
+@@ -504,6 +788,11 @@ &i2c6 {
+ 	pinctrl-0 = <&i2c6_1_cfg>;
+ 	status = "okay";
+ 
++	ctf2301: ctf2301@4c {
++		compatible = "sensylink,ctf2301";
++		reg = <0x4c>;
++		#cooling-cells = <2>;
++	};
+ };
+ 
+ /*
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 9617e6e81c6c14fd5ed05cae73c2d414f6d10500..4834690c30406a0cd03ef9c37810a5bd805cbfff 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -84,3 +84,11 @@ &i2c5 {
+ 	status = "disabled";
+ };
+ 
++/* kit_v02: gpu cooling levels differ */
++&thermal_zones {
++	thermal_gpu {
++		cooling-maps {
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index 6909cd3c2fabc82f8411ec501462c45c3a65bea2..7ba073f64f65edfe2b3c47ddb0cf8c2836dd7d0f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -421,6 +421,239 @@ &usb3_portd {
+ };
+ */
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			gpu_alert0: gpu-alert0 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert1: gpu-alert1 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert2: gpu-alert2 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_crit: gpu-crit {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index b1c091da8c3db1ee35814b676096750e2d7b7c13..9e00c0b704d784c35ff40bf04020e66064daf929 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -391,6 +391,239 @@ &usb3_portd {
+ };
+ */
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			gpu_alert0: gpu-alert0 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert1: gpu-alert1 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert2: gpu-alert2 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_crit: gpu-crit {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index a3815591b33237c615701fd3ddba94ca421f2848..858c0a88bfa09286e8b7b657eaee462aebb1f543 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -391,6 +391,239 @@ &usb3_portd {
+ };
+ */
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <500>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			gpu_alert0: gpu-alert0 {
++				temperature = <65000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert1: gpu-alert1 {
++				temperature = <75000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_alert2: gpu-alert2 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			gpu_crit: gpu-crit {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index df122ef3184cdae3059a32783d57bd05ed09f76b..8e2923c08b3cb1787f31d40b46d93eb1e2650994 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -241,6 +241,218 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			thermal_gpu_trip0: thermal_gpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index d69182e1fb0999a5c1a260ed2054ad4cc2c7f2d3..42b33bcd2a7f0f8df9cf3e1554f58092b8faf710 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -139,6 +139,218 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&thermal_zones {
++	thermal_top {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 0>;
++
++		trips {
++			thermal_top_trip0: thermal_top-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_vpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 2>;
++
++		trips {
++			thermal_vpu_trip0: thermal_vpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_gpu {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 3>;
++
++		trips {
++			thermal_gpu_trip0: thermal_gpu-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++
++	thermal_cluster0 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 4>;
++
++		trips {
++			thermal_cluster0_trip0: thermal_cluster0-trip0 {
++				temperature = <35000>;
++				hysteresis = <5000>;
++				type = "active";
++			};
++		};
++	};
++
++	thermal_cluster1 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 5>;
++
++		trips {
++			thermal_cluster1_trip0: thermal_cluster1-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster1_trip1: thermal_cluster1-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip2: thermal_cluster1-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster1_trip3: thermal_cluster1-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster1_trip0>;
++				cooling-device = <&cpu_0 2 2>,
++						<&cpu_1 2 2>,
++						<&cpu_2 2 2>,
++						<&cpu_3 2 2>,
++						<&cpu_4 2 2>,
++						<&cpu_5 2 2>,
++						<&cpu_6 2 2>,
++						<&cpu_7 2 2>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster1_trip1>;
++				cooling-device = <&cpu_0 3 5>,
++						<&cpu_1 3 5>,
++						<&cpu_2 3 5>,
++						<&cpu_3 3 5>,
++						<&cpu_4 3 5>,
++						<&cpu_5 3 5>,
++						<&cpu_6 3 5>,
++						<&cpu_7 3 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster1_trip2>;
++				cooling-device = <&cpu_0 6 8>,
++						<&cpu_1 6 8>,
++						<&cpu_2 6 8>,
++						<&cpu_3 6 8>,
++						<&cpu_4 6 8>,
++						<&cpu_5 6 8>,
++						<&cpu_6 6 8>,
++						<&cpu_7 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster2 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 6>;
++
++		trips {
++			thermal_cluster2_trip0: thermal_cluster2-trip0 {
++				temperature = <85000>;
++				hysteresis = <2000>;
++				type = "active";
++			};
++
++			thermal_cluster2_trip1: thermal_cluster2-trip1 {
++				temperature = <95000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip2: thermal_cluster2-trip2 {
++				temperature = <105000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
++			thermal_cluster2_trip3: thermal_cluster2-trip3 {
++				temperature = <115000>;
++				hysteresis = <2000>;
++				type = "critical";
++			};
++		};
++
++		cooling-maps {
++			map0 {
++				trip = <&thermal_cluster2_trip0>;
++				cooling-device = <&cpu_8 3 3>,
++						<&cpu_9 3 3>,
++						<&cpu_10 3 3>,
++						<&cpu_11 3 3>,
++						<&cpu_12 3 3>,
++						<&cpu_13 3 3>,
++						<&cpu_14 3 3>,
++						<&cpu_15 3 3>;
++			};
++
++			map1 {
++				trip = <&thermal_cluster2_trip1>;
++				cooling-device = <&cpu_8 4 5>,
++						<&cpu_9 4 5>,
++						<&cpu_10 4 5>,
++						<&cpu_11 4 5>,
++						<&cpu_12 4 5>,
++						<&cpu_13 4 5>,
++						<&cpu_14 4 5>,
++						<&cpu_15 4 5>;
++			};
++
++			map2 {
++				trip = <&thermal_cluster2_trip2>;
++				cooling-device = <&cpu_8 6 8>,
++						<&cpu_9 6 8>,
++						<&cpu_10 6 8>,
++						<&cpu_11 6 8>,
++						<&cpu_12 6 8>,
++						<&cpu_13 6 8>,
++						<&cpu_14 6 8>,
++						<&cpu_15 6 8>;
++			};
++		};
++	};
++
++	thermal_cluster3 {
++		polling-delay = <1000>;
++		polling-delay-passive = <250>;
++		thermal-sensors = <&thermal 7>;
++
++		trips {
++			thermal_cluster7_trip0: thermal_cluster7-trip0 {
++				temperature = <40000>;
++				hysteresis = <5000>;
++				type = "passive";
++			};
++		};
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";

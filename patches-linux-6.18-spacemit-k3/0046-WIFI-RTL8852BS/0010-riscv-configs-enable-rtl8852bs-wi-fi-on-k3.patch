@@ -1,0 +1,44 @@
+riscv: configs: enable RTL8852BS Wi-Fi on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 1 +
+ arch/riscv/configs/k3_defconfig           | 1 +
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 1 +
+ 3 files changed, 3 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index a808b55c7d54fc7676f8d0510677316713ae33a4..7a44146a3045c86225bb9c548f09bcdca503e039 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -740,6 +740,7 @@ CONFIG_MT7921E=m
+ CONFIG_MT7925E=m
+ CONFIG_RTW89=m
+ CONFIG_RTW89_8852BE=m
++CONFIG_RTL8852BS=m
+ CONFIG_INPUT_JOYDEV=m
+ CONFIG_INPUT_EVDEV=y
+ CONFIG_KEYBOARD_CROS_EC=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index ff10c835ae1c2374a610f2a0a01d783f1e30ec06..b08512e649bf352d432257ba1c77d9ad33bf2b79 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -136,6 +136,7 @@ CONFIG_AIC8800_BSP=m
+ CONFIG_AIC8800_WLAN_SUPPORT=m
+ CONFIG_RTW89=y
+ CONFIG_RTW89_8852BE=m
++CONFIG_RTL8852BS=m
+ CONFIG_INPUT_EVDEV=y
+ CONFIG_KEYBOARD_CROS_EC=y
+ # CONFIG_INPUT_MOUSE is not set
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index 7ac39b85a71a86ec210fceb5fcf0eb96b030e852..cecdc74f8c2413fae6293c5331303c2644367f88 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -679,6 +679,7 @@ CONFIG_MT7921E=m
+ CONFIG_MT7925E=m
+ CONFIG_RTW89=m
+ CONFIG_RTW89_8852BE=m
++CONFIG_RTL8852BS=m
+ CONFIG_INPUT_EVDEV=y
+ CONFIG_KEYBOARD_CROS_EC=y
+ # CONFIG_INPUT_MOUSE is not set

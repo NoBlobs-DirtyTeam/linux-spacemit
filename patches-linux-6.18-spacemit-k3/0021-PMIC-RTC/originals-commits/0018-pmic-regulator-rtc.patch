@@ -1,0 +1,1529 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] regulator/mfd/rtc: P1, MPQ8655 and RPMI based support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (18):
+  ce70c0ea5f84 (Nell) k3:rtc: add rtc driver which based on RISC-V RPMI
+  eeaffbb6614d (yanhaodong) k3: pm_domain: rpmi: add pm_domain driver over rpmi
+  ca51eee3c04a (yanhaodong) k3: regulator: rpmi: add regulator driver over rpmi
+  caf69115874a (yanhaodong) k3: regulator: bugfix: fix array use error
+  2f23324a33d9 (Nell) k3:rpmi:regulator:update regulator driver to draw the readl power tree
+  477619c439f3 (Nell) k3:p1: modify the code for K3
+  99ca6b8dd2d7 (Nell) k3:regulator: support mpq8655 regulator driver
+  20a4694cff01 (Nell) regulator:using SOC_SPACEMIT_K3 macro to distinguish the diffrerent power trees with K1
+  26c1dab4e9d9 (Nell) k3:regulator:rpmi: fix some bugs in the driver
+  215dc811ff8e (yanhaodong) k3: regulator: fix mem leak in regulator-rpmi
+  e86f3f46587d (Nell) k3:regulator: fix bug of registering regulator failed
+  47dc6d00d8a0 (yanhaodong) k3: rpmi: add rpmi rtc support
+  1d3caeb7f8a5 (Nell) rpmi:regulator: return true if the regulator has been enabled/disabled by uefi
+  a9ccf5ff671a (lijuan) regulator: k3: fix memory leak issue
+  c2e29a54fd34 (lijuan) regulator: k3: Fix the use-after-free issue in the msg stack space
+  ecf61ad7044d (Nell) k3:rtc: support K3 soc rtc
+  ec7cd1189bf5 (Nell) rtc: rpmi: add suspend/resume support for pending alarm handling
+  2eb183dac1c1 (Nell) rtc: rpmi: add suspend/resume support for pending alarm handling
+---
+ drivers/mfd/simple-mfd-i2c.c               |  19 ++
+ drivers/regulator/Kconfig                  |  19 ++
+ drivers/regulator/Makefile                 |   2 +
+ drivers/regulator/regulator-rpmi.c         | 638 +++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/regulator/spacemit-mpq8655.c       | 100 ++++++++
+ drivers/regulator/spacemit-p1.c            |  11 +-
+ drivers/rtc/Kconfig                        |   9 +-
+ drivers/rtc/Makefile                       |   1 +
+ drivers/rtc/rtc-rpmi.c                     | 480 +++++++++++++++++++++++++++++++++++++
+ drivers/rtc/rtc-sa1100.c                   |  10 +
+ drivers/rtc/rtc-sa1100.h                   |   4 +-
+ include/linux/mailbox/riscv-rpmi-message.h |  24 ++
+ 12 files changed, 1312 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/mfd/simple-mfd-i2c.c b/drivers/mfd/simple-mfd-i2c.c
+index 0a607a1e3ca1de767fae207912c12f5e4f798ddc..3c7153155a5ec1a6bf43dc7e8eff7e5937c6f572 100644
+--- a/drivers/mfd/simple-mfd-i2c.c
++++ b/drivers/mfd/simple-mfd-i2c.c
+@@ -96,6 +96,7 @@ static const struct simple_mfd_data maxim_mon_max77705 = {
+ static const struct regmap_config spacemit_p1_regmap_config = {
+ 	.reg_bits = 8,
+ 	.val_bits = 8,
++	.max_register = 0xb0,
+ };
+ 
+ static const struct mfd_cell spacemit_p1_cells[] = {
+@@ -109,6 +110,23 @@ static const struct simple_mfd_data spacemit_p1 = {
+ 	.mfd_cell_size = ARRAY_SIZE(spacemit_p1_cells),
+ };
+ 
++static const struct regmap_config spacemit_mpq8655_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 16,
++	.val_format_endian = REGMAP_ENDIAN_LITTLE,
++	.max_register = 0x21,
++};
++
++static const struct mfd_cell spacemit_mpq8655_cells[] = {
++	{ .name = "spacemit,regulator,mpq8655", },
++};
++
++static const struct simple_mfd_data spacemit_mpq8655 = {
++	.regmap_config = &spacemit_mpq8655_regmap_config,
++	.mfd_cell = spacemit_mpq8655_cells,
++	.mfd_cell_size = ARRAY_SIZE(spacemit_mpq8655_cells),
++};
++
+ static const struct of_device_id simple_mfd_i2c_of_match[] = {
+ 	{ .compatible = "fsl,ls1028aqds-fpga" },
+ 	{ .compatible = "fsl,lx2160aqds-fpga" },
+@@ -119,6 +137,7 @@ static const struct of_device_id simple_mfd_i2c_of_match[] = {
+ 	{ .compatible = "maxim,max77705-battery", .data = &maxim_mon_max77705},
+ 	{ .compatible = "silergy,sy7636a", .data = &silergy_sy7636a},
+ 	{ .compatible = "spacemit,p1", .data = &spacemit_p1, },
++	{ .compatible = "spacemit,mpq8655", .data = &spacemit_mpq8655, },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, simple_mfd_i2c_of_match);
+diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
+index d84f3d054c59d86d91d859808aa73a3b609d16d0..ad368369920454b9fce12809ec331a8b60c8bcf9 100644
+--- a/drivers/regulator/Kconfig
++++ b/drivers/regulator/Kconfig
+@@ -1465,6 +1465,17 @@ config REGULATOR_SPACEMIT_P1
+ 	  driver as a module, choose M here.  The module will be called
+ 	  "spacemit-pmic".
+ 
++config REGULATOR_SPACEMIT_MPQ8655
++	tristate "SpacemiT MPQ8655 regulators"
++	depends on ARCH_SPACEMIT || COMPILE_TEST
++	depends on I2C
++	select CONFIG_MFD_SIMPLE_MFD_I2C
++	default ARCH_SPACEMIT
++	help
++	  Enable support for regulators implemented by the SpacemiT MPQ8865
++	  power controller.  The MPQ8655 implements 1 high-efficiency buck
++	  converters.  To compile this driver as a module, choose M here.
++
+ config REGULATOR_STM32_BOOSTER
+ 	tristate "STMicroelectronics STM32 BOOSTER"
+ 	depends on ARCH_STM32 || COMPILE_TEST
+@@ -1818,4 +1829,12 @@ config REGULATOR_QCOM_LABIBB
+ 	  boost regulator and IBB can be used as a negative boost regulator
+ 	  for LCD display panel.
+ 
++config REGULATOR_RPMI
++	tristate "Regulator driver based on RISC-V RPMI"
++	depends on MAILBOX
++	default RISCV
++	help
++	  Support for regulators base on the voltage service group defined by
++	  the RISC-V platform management interface (RPMI) specification.
++
+ endif
+diff --git a/drivers/regulator/Makefile b/drivers/regulator/Makefile
+index b3101376029d71b0e8e2133dd28aa6660815fee0..6469a99d5834c7025e4d53a21832a174239f7246 100644
+--- a/drivers/regulator/Makefile
++++ b/drivers/regulator/Makefile
+@@ -169,6 +169,7 @@ obj-$(CONFIG_REGULATOR_SC2731) += sc2731-regulator.o
+ obj-$(CONFIG_REGULATOR_SKY81452) += sky81452-regulator.o
+ obj-$(CONFIG_REGULATOR_SLG51000) += slg51000-regulator.o
+ obj-$(CONFIG_REGULATOR_SPACEMIT_P1) += spacemit-p1.o
++obj-$(CONFIG_REGULATOR_SPACEMIT_MPQ8655) += spacemit-mpq8655.o
+ obj-$(CONFIG_REGULATOR_STM32_BOOSTER) += stm32-booster.o
+ obj-$(CONFIG_REGULATOR_STM32_VREFBUF) += stm32-vrefbuf.o
+ obj-$(CONFIG_REGULATOR_STM32_PWR) += stm32-pwr.o
+@@ -210,5 +211,6 @@ obj-$(CONFIG_REGULATOR_WM831X) += wm831x-ldo.o
+ obj-$(CONFIG_REGULATOR_WM8350) += wm8350-regulator.o
+ obj-$(CONFIG_REGULATOR_WM8400) += wm8400-regulator.o
+ obj-$(CONFIG_REGULATOR_WM8994) += wm8994-regulator.o
++obj-$(CONFIG_REGULATOR_RPMI) += regulator-rpmi.o
+ 
+ ccflags-$(CONFIG_REGULATOR_DEBUG) += -DDEBUG
+diff --git a/drivers/regulator/regulator-rpmi.c b/drivers/regulator/regulator-rpmi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9225a7280d8bfb5e2423a88ae83587ae3a696731
+--- /dev/null
++++ b/drivers/regulator/regulator-rpmi.c
+@@ -0,0 +1,638 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit Generic regulator support over rpmi.
++ *
++ * Copyright (c) 2025 SPACEMIT, Co. Ltd.
++ */
++
++#include <linux/err.h>
++#include <linux/mailbox_client.h>
++#include <linux/module.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/of_regulator.h>
++#include <linux/platform_device.h>
++#include <linux/mailbox/riscv-rpmi-message.h>
++#include <linux/mutex.h>
++
++#define RPMI_REGULATOR_NAME_LEN			16
++#define RPMI_REGULATOR_DISCRETE_MAX_NUM		16
++#define RPMI_REGULATOR_LINEAR_MAX_NUM		2
++
++/**
++ * reuse trans_latency：
++ * 0~15: parentid
++ * 16~31: min_sel of each buck & ldo, this field is not yet used!!
++ */
++#define PARENT_ID_MASK		0xffff
++#define MIN_SEL_MASK		0xffff0000
++
++#define PARENT_ID_OFFSET	(0)
++#define MIN_SEL_OFFSET		(16)
++
++enum rpmi_regulator_config {
++	RPMI_REGULATOR_DISABLE = 0,
++	RPMI_REGULATOR_ENABLE,
++};
++
++enum rpmi_regulator_type {
++	RPMI_REGULATOR_DISCRETE = 0,
++	RPMI_REGULATOR_LINEAR,
++	RPMI_REGULATOR_TYPE_MAX_IDX,
++};
++
++struct rpmi_regulator_context {
++	struct device *dev;
++	struct mbox_chan *chan;
++	struct mbox_client client;
++	u32 max_msg_data_size;
++	struct mutex msg_lock;
++	struct rpmi_mbox_message msg_buf;
++};
++
++struct rpmi_regulator {
++	struct regulator_desc desc;
++	struct rpmi_regulator_context *context;
++	u32 id;
++	u32 type;
++	u32 num_levels;
++	u32 trans_latency;
++	char name[RPMI_REGULATOR_NAME_LEN];
++};
++
++#define desc_to_rpmi_reg(desc) \
++	container_of(desc, struct rpmi_regulator, desc)
++
++struct rpmi_get_num_domain_rx {
++	u32 status;
++	u32 num_domains;
++};
++
++struct rpmi_volt_get_attr_tx {
++	u32 domain_id;
++};
++
++struct rpmi_volt_get_attr_rx {
++	u32 status;
++	u32 flags;
++	u32 num_levels;
++	/* used for get parent id */
++	u32 trans_latency;
++	char name[RPMI_REGULATOR_NAME_LEN];
++};
++
++struct rpmi_volt_get_sup_tx {
++	u32 domain_id;
++	u32 volt_level_index;
++};
++
++struct rpmi_volt_get_sup_rx {
++	u32 status;
++	u32 flags;
++	u32 remaining;
++	u32 returned;
++	u32 volt_level[];
++};
++
++struct rpmi_volt_set_config_tx {
++	u32 domain_id;
++	u32 config;
++};
++
++struct rpmi_volt_set_config_rx {
++	u32 status;
++};
++
++struct rpmi_volt_get_config_tx {
++	u32 domain_id;
++};
++
++struct rpmi_volt_get_config_rx {
++	u32 status;
++	u32 config;
++};
++
++struct rpmi_volt_set_level_tx {
++	u32 domain_id;
++	u32 volt_level;
++};
++
++struct rpmi_volt_set_level_rx {
++	u32 status;
++};
++
++struct rpmi_volt_get_level_tx {
++	u32 domain_id;
++};
++
++struct rpmi_volt_get_level_rx {
++	u32 status;
++	u32 volt_level;
++};
++
++static int regulator_rpmi_get_num(struct rpmi_regulator_context *context)
++{
++	struct rpmi_mbox_message *msg;
++	struct rpmi_get_num_domain_rx rx;
++	int ret;
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	rpmi_mbox_init_send_with_response(msg, RPMI_REGULATOR_SRV_GET_NUM_DOMAINS,
++					  NULL, 0, &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, msg);
++
++	mutex_unlock(&context->msg_lock);
++
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	return rx.num_domains;
++}
++
++static int regulator_rpmi_get_attrs(u32 id, struct rpmi_regulator *reg)
++{
++	struct rpmi_regulator_context *context = reg->context;
++	struct rpmi_mbox_message *msg;
++	struct rpmi_volt_get_attr_tx tx;
++	struct rpmi_volt_get_attr_rx rx;
++	u8 format;
++	int ret;
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	tx.domain_id = cpu_to_le32(id);
++	rpmi_mbox_init_send_with_response(msg, RPMI_REGULATOR_SRV_GET_ATTRIBUTES,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, msg);
++
++	mutex_unlock(&context->msg_lock);
++
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	reg->id = id;
++	strscpy(reg->name, rx.name, RPMI_REGULATOR_NAME_LEN);
++	format = rx.flags & 7U;
++	if ((format >> 1) >= RPMI_REGULATOR_TYPE_MAX_IDX)
++		return -EINVAL;
++	reg->type = format >> 1;
++	reg->num_levels = rx.num_levels;
++	reg->trans_latency = rx.trans_latency;
++
++	return 0;
++}
++
++static int regulator_rpmi_get_supported_level(u32 id, struct rpmi_regulator *reg)
++{
++	struct rpmi_regulator_context *context = reg->context;
++	struct rpmi_mbox_message *msg;
++	struct rpmi_volt_get_sup_tx tx;
++	struct rpmi_volt_get_sup_rx *rx;
++	struct regulator_desc *desc = &reg->desc;
++	struct linear_range *ranges;
++	unsigned int max, num_voltages = 0;
++	int ret;
++
++	ranges = devm_kzalloc(context->dev, reg->num_levels * sizeof(struct linear_range), GFP_KERNEL);
++	if (ranges == NULL)
++		return -ENOMEM;
++
++	/* Allocate rx buffer with space for flexible array member */
++	rx = devm_kzalloc(context->dev, context->max_msg_data_size, GFP_KERNEL);
++	if (!rx)
++		return -ENOMEM;
++
++	tx.domain_id = cpu_to_le32(id);
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	for (int i = 0; i < reg->num_levels; ++i) {
++		tx.volt_level_index = i;
++
++		if (reg->type == RPMI_REGULATOR_LINEAR) {
++			rpmi_mbox_init_send_with_response(msg,
++							  RPMI_REGULATOR_SRV_GET_SUPPORTED_LEVELS,
++							  &tx, sizeof(tx), rx,
++							  context->max_msg_data_size);
++			ret = rpmi_mbox_send_message(context->chan, msg);
++			if (ret) {
++				mutex_unlock(&context->msg_lock);
++				return ret;
++			}
++
++			if (rx->status) {
++				mutex_unlock(&context->msg_lock);
++				return rpmi_to_linux_error(rx->status);
++			}
++
++			ranges[i].min = rx->volt_level[0];
++			max = rx->volt_level[1];
++
++			ranges[i].step = rx->volt_level[2];
++			ranges[i].min_sel = (i == 0) ? 0 : (ranges[i - 1].max_sel + 1);
++
++			if (ranges[i].step == 0)
++				ranges[i].max_sel = ranges[i].min_sel = 0;
++			else
++				ranges[i].max_sel = ranges[i].min_sel +
++						(max - ranges[i].min) / ranges[i].step;
++
++			num_voltages += ranges[i].max_sel - ranges[i].min_sel + 1;
++		} else {
++			mutex_unlock(&context->msg_lock);
++			return -EINVAL;
++		}
++	}
++
++	mutex_unlock(&context->msg_lock);
++
++	desc->n_voltages = num_voltages;
++	desc->linear_ranges = ranges;
++	desc->n_linear_ranges = reg->num_levels;
++
++	return 0;
++}
++
++static int regulator_rpmi_get_voltage_sel(struct regulator_dev *rdev)
++{
++	const struct regulator_desc *desc = rdev->desc;
++	struct rpmi_regulator *reg = desc_to_rpmi_reg(desc);
++	struct rpmi_regulator_context *context = reg->context;
++	struct rpmi_mbox_message *msg;
++	struct rpmi_volt_get_level_tx tx;
++	struct rpmi_volt_get_level_rx rx;
++	int ret;
++	unsigned int uV;
++
++	tx.domain_id = cpu_to_le32(desc->id);
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	rpmi_mbox_init_send_with_response(msg, RPMI_REGULATOR_SRV_GET_LEVEL,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, msg);
++
++	mutex_unlock(&context->msg_lock);
++
++	if (ret)
++		return ret;
++
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	uV = rx.volt_level;
++
++	ret = regulator_map_voltage_linear_range(rdev, uV, uV);
++
++	return ret;
++}
++
++static int regulator_rpmi_set_voltage_sel(struct regulator_dev *rdev, unsigned sel)
++{
++	const struct regulator_desc *desc = rdev->desc;
++	struct rpmi_regulator *reg = desc_to_rpmi_reg(desc);
++	struct rpmi_regulator_context *context = reg->context;
++	struct rpmi_mbox_message *msg;
++	struct rpmi_volt_set_level_tx tx;
++	struct rpmi_volt_set_level_rx rx;
++	int ret;
++	unsigned int uV;
++
++	tx.domain_id = cpu_to_le32(desc->id);
++	uV = regulator_list_voltage_linear_range(rdev, sel);
++	tx.volt_level = uV;
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	rpmi_mbox_init_send_with_response(msg, RPMI_REGULATOR_SRV_SET_LEVEL,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, msg);
++
++	mutex_unlock(&context->msg_lock);
++
++	if (ret)
++		return ret;
++
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	return 0;
++}
++
++static int regulator_rpmi_enable(struct regulator_dev *rdev)
++{
++	const struct regulator_desc *desc = rdev->desc;
++	struct rpmi_regulator *reg = desc_to_rpmi_reg(desc);
++	struct rpmi_regulator_context *context = reg->context;
++	struct rpmi_mbox_message *msg;
++	struct rpmi_volt_set_config_tx tx;
++	struct rpmi_volt_set_config_rx rx;
++	int ret;
++
++	tx.config = cpu_to_le32(RPMI_REGULATOR_ENABLE);
++	tx.domain_id = cpu_to_le32(desc->id);
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	rpmi_mbox_init_send_with_response(msg, RPMI_REGULATOR_SRV_SET_CONFIG,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, msg);
++
++	mutex_unlock(&context->msg_lock);
++
++	if (ret)
++		return ret;
++	if (rx.status && (rx.status != RPMI_ERR_ALREADY))
++		return rpmi_to_linux_error(rx.status);
++
++	return 0;
++}
++
++static int regulator_rpmi_disable(struct regulator_dev *rdev)
++{
++	const struct regulator_desc *desc = rdev->desc;
++	struct rpmi_regulator *reg = desc_to_rpmi_reg(desc);
++	struct rpmi_regulator_context *context = reg->context;
++	struct rpmi_mbox_message *msg;
++	struct rpmi_volt_set_config_tx tx;
++	struct rpmi_volt_set_config_rx rx;
++	int ret;
++
++	tx.config = cpu_to_le32(RPMI_REGULATOR_DISABLE);
++	tx.domain_id = cpu_to_le32(desc->id);
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	rpmi_mbox_init_send_with_response(msg, RPMI_REGULATOR_SRV_SET_CONFIG,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, msg);
++
++	mutex_unlock(&context->msg_lock);
++
++	if (ret)
++		return ret;
++	if (rx.status && (rx.status != RPMI_ERR_ALREADY))
++		return rpmi_to_linux_error(rx.status);
++
++	return 0;
++}
++
++static int regulator_rpmi_is_enabled(struct regulator_dev *rdev)
++{
++	const struct regulator_desc *desc = rdev->desc;
++	struct rpmi_regulator *reg = desc_to_rpmi_reg(desc);
++	struct rpmi_regulator_context *context = reg->context;
++	struct rpmi_mbox_message *msg;
++	struct rpmi_volt_get_config_tx tx;
++	struct rpmi_volt_get_config_rx rx;
++	int ret;
++
++	tx.domain_id = cpu_to_le32(desc->id);
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	rpmi_mbox_init_send_with_response(msg, RPMI_REGULATOR_SRV_GET_CONFIG,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, msg);
++
++	mutex_unlock(&context->msg_lock);
++
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	return rx.config;
++}
++
++static const struct regulator_ops regulator_rpmi_ops = {
++	.list_voltage		= regulator_list_voltage_linear_range,
++	.map_voltage		= regulator_map_voltage_linear_range,
++	.get_voltage_sel	= regulator_rpmi_get_voltage_sel,
++	.set_voltage_sel	= regulator_rpmi_set_voltage_sel,
++	.enable			= regulator_rpmi_enable,
++	.disable		= regulator_rpmi_disable,
++	.is_enabled		= regulator_rpmi_is_enabled,
++};
++
++static struct regulator_desc *rpmi_regulator_enumerate(struct rpmi_regulator_context *context,
++						       u32 id, struct rpmi_regulator **regptr)
++{
++	struct device *dev = context->dev;
++	struct rpmi_regulator *reg;
++	int ret;
++
++	/* Allocate rpmi_regulator with embedded regulator_desc */
++	reg = devm_kzalloc(dev, sizeof(*reg), GFP_KERNEL);
++	if (!reg)
++		return ERR_PTR(-ENOMEM);
++
++	reg->context = context;
++
++	ret = regulator_rpmi_get_attrs(id, reg);
++	if (ret) {
++		dev_err_probe(dev, ret, "Failed to get domain-%u attrs, %d\n", id, ret);
++		return ERR_PTR(ret);
++	}
++
++	ret = regulator_rpmi_get_supported_level(id, reg);
++	if (ret) {
++		dev_err_probe(dev, ret, "Failed to get domain-%u supported levels, %d\n", id, ret);
++		return ERR_PTR(ret);
++	}
++
++	/* Initialize embedded regulator_desc */
++	reg->desc.ops = &regulator_rpmi_ops;
++	reg->desc.owner = THIS_MODULE;
++	reg->desc.name = reg->name;
++	reg->desc.id = reg->id;
++
++	*regptr = reg;
++	return &reg->desc;
++}
++
++static int regulator_rpmi_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct rpmi_regulator_context *context;
++	struct rpmi_mbox_message *msg;
++	struct regulator_dev *regulator_dev;
++	struct regulator_desc **desc;
++	struct rpmi_regulator **regptr;
++	struct regulator_config config = {};
++	int ret, num_domains, i;
++	u32 parentid;
++
++	context = devm_kzalloc(dev, sizeof(*context), GFP_KERNEL);
++	if (!context)
++		return -ENOMEM;
++	context->dev = dev;
++	platform_set_drvdata(pdev, context);
++
++	mutex_init(&context->msg_lock);
++
++	context->client.dev		= context->dev;
++	context->client.rx_callback	= NULL;
++	context->client.tx_block	= false;
++	context->client.knows_txdone	= true;
++	context->client.tx_tout		= 0;
++
++	context->chan = mbox_request_channel(&context->client, 0);
++	if (IS_ERR(context->chan))
++		return PTR_ERR(context->chan);
++
++	mutex_lock(&context->msg_lock);
++	msg = &context->msg_buf;
++
++	rpmi_mbox_init_get_attribute(msg, RPMI_MBOX_ATTR_SPEC_VERSION);
++	ret = rpmi_mbox_send_message(context->chan, msg);
++	if (ret) {
++		mutex_unlock(&context->msg_lock);
++		dev_err_probe(dev, ret, "Failed to get spec version\n");
++		goto fail_free_channel;
++	}
++
++	if (msg->attr.value < RPMI_MKVER(1, 0)) {
++		mutex_unlock(&context->msg_lock);
++		ret = dev_err_probe(dev, -EINVAL,
++				    "msg protocol version mismatch, expected 0x%x, found 0x%x\n",
++				    RPMI_MKVER(1, 0), msg->attr.value);
++		goto fail_free_channel;
++	}
++
++	rpmi_mbox_init_get_attribute(msg, RPMI_MBOX_ATTR_SERVICEGROUP_ID);
++	ret = rpmi_mbox_send_message(context->chan, msg);
++	if (ret) {
++		mutex_unlock(&context->msg_lock);
++		dev_err_probe(dev, ret, "Failed to get service group ID\n");
++		goto fail_free_channel;
++	}
++
++	if (msg->attr.value != RPMI_SRVGRP_REGULATOR) {
++		mutex_unlock(&context->msg_lock);
++		ret = dev_err_probe(dev, EINVAL,
++				    "service group match failed, expected 0x%x, found 0x%x\n",
++				    RPMI_SRVGRP_REGULATOR, msg->attr.value);
++		goto fail_free_channel;
++	}
++
++	rpmi_mbox_init_get_attribute(msg, RPMI_MBOX_ATTR_SERVICEGROUP_VERSION);
++	ret = rpmi_mbox_send_message(context->chan, msg);
++	if (ret) {
++		mutex_unlock(&context->msg_lock);
++		dev_err_probe(dev, ret, "Failed to get service group version\n");
++		goto fail_free_channel;
++	}
++	if (msg->attr.value < RPMI_MKVER(1, 0)) {
++		mutex_unlock(&context->msg_lock);
++		ret = dev_err_probe(dev, -EINVAL,
++				    "service group version failed, expected 0x%x, found 0x%x\n",
++				    RPMI_MKVER(1, 0), msg->attr.value);
++		goto fail_free_channel;
++	}
++
++	/* Save the maximum message data size of mailbox channel */
++	rpmi_mbox_init_get_attribute(msg, RPMI_MBOX_ATTR_MAX_MSG_DATA_SIZE);
++	ret = rpmi_mbox_send_message(context->chan, msg);
++	if (ret) {
++		mutex_unlock(&context->msg_lock);
++		dev_err_probe(dev, ret, "Failed to get max message data size\n");
++		goto fail_free_channel;
++	}
++
++	context->max_msg_data_size = msg->attr.value;
++
++	mutex_unlock(&context->msg_lock);
++
++	num_domains = regulator_rpmi_get_num(context);
++	if (num_domains < 1) {
++		ret = dev_err_probe(dev, -ENODEV, "No regulator found\n");
++		goto fail_free_channel;
++	}
++
++	desc = devm_kzalloc(dev, sizeof(struct regulator_desc *) * num_domains, GFP_KERNEL);
++	if (desc == NULL) {
++		ret = -ENOMEM;
++		goto fail_free_channel;
++	}
++
++	regptr = devm_kzalloc(dev, sizeof(struct rpmi_regulator *) * num_domains, GFP_KERNEL);
++	if (regptr == NULL) {
++		ret = -ENOMEM;
++		goto fail_free_channel;
++	}
++
++	config.dev = &pdev->dev;
++	config.of_node = NULL;
++
++	/* get the desc */
++	for (i = 0; i < num_domains; i++) {
++		desc[i] = rpmi_regulator_enumerate(context, i, &regptr[i]);
++		if (IS_ERR(desc[i])) {
++			ret = PTR_ERR(desc[i]);
++			goto fail_free_channel;
++		}
++	}
++
++	/* set regulator parent */
++	for (i = 0; i < num_domains; ++i) {
++		parentid = regptr[i]->trans_latency;
++		if ((parentid & PARENT_ID_MASK) == 0xffff) {
++			desc[i]->supply_name = NULL;
++			desc[i]->of_match = of_match_ptr(desc[i]->name);
++		} else {
++			desc[i]->supply_name = desc[parentid & PARENT_ID_MASK]->name;
++			desc[i]->of_match = of_match_ptr(desc[i]->name);
++		}
++	}
++
++	for (i = 0; i < num_domains; i++) {
++		regulator_dev = devm_regulator_register(&pdev->dev,
++					desc[i], &config);
++		if (IS_ERR(regulator_dev)) {
++			pr_err("failed to register %d regulator\n", i);
++			return PTR_ERR(regulator_dev);
++		}
++	}
++
++	return 0;
++
++fail_free_channel:
++	mbox_free_channel(context->chan);
++	return ret;
++}
++
++static void regulator_rpmi_remove(struct platform_device *pdev)
++{
++	struct rpmi_regulator_context *context = platform_get_drvdata(pdev);
++
++	mbox_free_channel(context->chan);
++}
++
++static const struct of_device_id regulator_rpmi_of_match[] = {
++	{ .compatible = "riscv,rpmi-regulator" },
++	{}
++};
++MODULE_DEVICE_TABLE(of, regulator_rpmi_of_match);
++
++static struct platform_driver regulator_rpmi_driver = {
++	.driver = {
++		.name = "riscv-rpmi-regulator",
++		.of_match_table = regulator_rpmi_of_match,
++	},
++	.probe = regulator_rpmi_probe,
++	.remove = regulator_rpmi_remove,
++};
++module_platform_driver(regulator_rpmi_driver);
+diff --git a/drivers/regulator/spacemit-mpq8655.c b/drivers/regulator/spacemit-mpq8655.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e1e136b000504dd22b692d55282484771969076
+--- /dev/null
++++ b/drivers/regulator/spacemit-mpq8655.c
+@@ -0,0 +1,100 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Derived from code from SpacemiT.
++ *	Copyright (c) 2023, SPACEMIT Co., Ltd
++ */
++
++#include <linux/array_size.h>
++#include <linux/bits.h>
++#include <linux/device.h>
++#include <linux/linear_range.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regulator/driver.h>
++
++#define MOD_NAME	"spacemit,regulator,mpq8655"
++
++enum mpq8655_regulator_id {
++	MPQ8655_BUCK1,
++};
++
++static const struct regulator_ops mpq8655_regulator_ops = {
++	.list_voltage		= regulator_list_voltage_linear_range,
++	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
++	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
++	.set_voltage_time_sel   = regulator_set_voltage_time_sel,
++};
++
++static const struct linear_range mpq8655_buck_ranges[] = {
++	REGULATOR_LINEAR_RANGE(0, 0, 0x1f4, 2000),
++};
++
++/* These define the voltage selector field for buck regulators */
++#define BUCK_MASK		GENMASK(11, 0)
++
++#define MPQ8655_ID(_TYPE, _n)	MPQ8655_ ## _TYPE ## _n
++#define MPQ8655_ENABLE_REG(_off, _n)	((_off) + ((_n) - 1))
++
++#define MPQ8655_REG_DESC(_TYPE, _type, _n, _s, _off, _mask, _nv, _ranges)	\
++	{								\
++		.name			= #_type #_n,			\
++		.supply_name		= _s,				\
++		.of_match		= of_match_ptr(#_type #_n),	\
++		.regulators_node	= of_match_ptr("regulators"),	\
++		.id			= MPQ8655_ID(_TYPE, _n),		\
++		.n_voltages		= _nv,				\
++		.ops			= &mpq8655_regulator_ops,	\
++		.owner			= THIS_MODULE,			\
++		.linear_ranges		= _ranges,			\
++		.n_linear_ranges	= ARRAY_SIZE(_ranges),		\
++		.vsel_reg		= MPQ8655_ENABLE_REG(_off, _n),	\
++		.vsel_mask		= _mask,			\
++	}
++
++#define MPQ8655_BUCK_DESC(_n) \
++	MPQ8655_REG_DESC(BUCK, edcdc, _n, "vcc", 0x21, BUCK_MASK, 501, mpq8655_buck_ranges)
++
++
++static const struct regulator_desc mpq8655_regulator_desc[] = {
++	MPQ8655_BUCK_DESC(1),
++};
++
++static int mpq8655_regulator_probe(struct platform_device *pdev)
++{
++	struct regulator_config config = { };
++	struct device *dev = &pdev->dev;
++	u32 i;
++
++	/*
++	 * The parent device (PMIC) owns the regmap.  Since we don't
++	 * provide one in the config structure, that one will be used.
++	 */
++	config.dev = dev->parent;
++
++	for (i = 0; i < ARRAY_SIZE(mpq8655_regulator_desc); i++) {
++		const struct regulator_desc *desc = &mpq8655_regulator_desc[i];
++		struct regulator_dev *rdev;
++
++		rdev = devm_regulator_register(dev, desc, &config);
++		if (IS_ERR(rdev))
++			return dev_err_probe(dev, PTR_ERR(rdev),
++					     "error registering regulator %s\n",
++					     desc->name);
++	}
++
++	return 0;
++}
++
++static struct platform_driver mpq8655_regulator_driver = {
++	.probe = mpq8655_regulator_probe,
++	.driver = {
++		.name = MOD_NAME,
++	},
++};
++
++module_platform_driver(mpq8655_regulator_driver);
++
++MODULE_DESCRIPTION("SpacemiT MPQ8655 regulator driver");
++MODULE_LICENSE("GPL");
++MODULE_ALIAS("platform:" MOD_NAME);
+diff --git a/drivers/regulator/spacemit-p1.c b/drivers/regulator/spacemit-p1.c
+index 2bf9137e12b1d0bc7a857213d77f05387536fe17..72d31769c884a322dd9d3f66fd74f796a10eed00 100644
+--- a/drivers/regulator/spacemit-p1.c
++++ b/drivers/regulator/spacemit-p1.c
+@@ -58,7 +58,7 @@ static const struct linear_range p1_buck_ranges[] = {
+ 
+ /* Selector value 0 can be used for suspend */
+ static const struct linear_range p1_ldo_ranges[] = {
+-	REGULATOR_LINEAR_RANGE(500000, 11, 127, 25000),
++	REGULATOR_LINEAR_RANGE(225000, 0, 127, 25000),
+ };
+ 
+ /* These define the voltage selector field for buck and LDO regulators */
+@@ -90,10 +90,15 @@ static const struct linear_range p1_ldo_ranges[] = {
+ 	P1_REG_DESC(BUCK, buck, _n, "vin", 0x47, BUCK_MASK, 254, p1_buck_ranges)
+ 
+ #define P1_ALDO_DESC(_n) \
+-	P1_REG_DESC(ALDO, aldo, _n, "vin", 0x5b, LDO_MASK, 117, p1_ldo_ranges)
++	P1_REG_DESC(ALDO, aldo, _n, "vcc", 0x5b, LDO_MASK, 128, p1_ldo_ranges)
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K3
+ #define P1_DLDO_DESC(_n) \
+-	P1_REG_DESC(DLDO, dldo, _n, "buck5", 0x67, LDO_MASK, 117, p1_ldo_ranges)
++	P1_REG_DESC(DLDO, dldo, _n, "buck4", 0x67, LDO_MASK, 128, p1_ldo_ranges)
++#else
++#define P1_DLDO_DESC(_n) \
++	P1_REG_DESC(DLDO, dldo, _n, "buck5", 0x67, LDO_MASK, 128, p1_ldo_ranges)
++#endif
+ 
+ static const struct regulator_desc p1_regulator_desc[] = {
+ 	P1_BUCK_DESC(1),
+diff --git a/drivers/rtc/Kconfig b/drivers/rtc/Kconfig
+index 2933c41c77c88e60df721fe65b9c8afb995ae51e..891d0bb17b8a455e60442befce305bc65d91ecd0 100644
+--- a/drivers/rtc/Kconfig
++++ b/drivers/rtc/Kconfig
+@@ -1516,7 +1516,7 @@ config RTC_DRV_EP93XX
+ 
+ config RTC_DRV_SA1100
+ 	tristate "SA11x0/PXA2xx/PXA910"
+-	depends on ARCH_SA1100 || ARCH_PXA || ARCH_MMP
++	depends on ARCH_SA1100 || ARCH_PXA || ARCH_MMP || SOC_SPACEMIT
+ 	help
+ 	  If you say Y here you will get access to the real time clock
+ 	  built into your SA11x0 or PXA2xx CPU.
+@@ -2128,6 +2128,13 @@ config RTC_DRV_S32G
+ 	  This RTC module can be used as a wakeup source.
+ 	  Please note that it is not battery-powered.
+ 
++config RTC_DRV_RPMI
++	tristate "RTC driver based on RISC-V RPMI"
++	depends on SOC_SPACEMIT && RISCV_SBI_MPXY_MBOX
++	help
++	   Support for rtc based on the rtc service group expansioned by
++	   Spacemit.
++
+ comment "HID Sensor RTC drivers"
+ 
+ config RTC_DRV_HID_SENSOR_TIME
+diff --git a/drivers/rtc/Makefile b/drivers/rtc/Makefile
+index 8221bda6e6dcab67b3e4480d7c7e5d09f49d0b1f..0b03f4a16ec84a4722b813c662fe8ab947f6582e 100644
+--- a/drivers/rtc/Makefile
++++ b/drivers/rtc/Makefile
+@@ -197,3 +197,4 @@ obj-$(CONFIG_RTC_DRV_WM8350)	+= rtc-wm8350.o
+ obj-$(CONFIG_RTC_DRV_X1205)	+= rtc-x1205.o
+ obj-$(CONFIG_RTC_DRV_XGENE)	+= rtc-xgene.o
+ obj-$(CONFIG_RTC_DRV_ZYNQMP)	+= rtc-zynqmp.o
++obj-$(CONFIG_RTC_DRV_RPMI)	+= rtc-rpmi.o
+diff --git a/drivers/rtc/rtc-rpmi.c b/drivers/rtc/rtc-rpmi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bf2223d46294ee219bed28a7e26dead9ab3795e
+--- /dev/null
++++ b/drivers/rtc/rtc-rpmi.c
+@@ -0,0 +1,480 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * RISC-V MPXY Based RTC Driver
++ *
++ * Copyright (C) 2025 Spacemit.
++ */
++
++#include <linux/rtc.h>
++#include <linux/err.h>
++#include <linux/mailbox_client.h>
++#include <linux/module.h>
++#include <linux/msi_api.h>
++#include <linux/platform_device.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/mailbox/riscv-rpmi-message.h>
++
++/** RPMI rtc service IDs */
++enum rpmi_rtc_service_id {
++	RPMI_RTC_SRV_ENABLE_NOTIFICATION = 0x01,
++	RPMI_RTC_SRV_SET_TIME = 0x02,
++	RPMI_RTC_SRV_GET_TIME = 0x03,
++	RPMI_RTC_SRV_SET_ALARM = 0x04,
++	RPMI_RTC_SRV_GET_ALARM = 0x05,
++	RPMI_RTC_SRV_ALARM_GET_EN = 0x06,
++	RPMI_RTC_SRV_ALARM_SET_EN = 0x07,
++	RPMI_RTC_SRV_QUERY_PENDING = 0x8,
++	RPMI_RTC_SRV_CLR_PENDING = 0x9,
++	RPMI_RTC_SRV_ID_MAX_COUNT,
++};
++
++struct rpmi_rtc_set_time_req {
++	u32 year;
++	u32 mon;
++	u32 date;
++	u32 hour;
++	u32 min;
++	u32 second;
++};
++
++struct rpmi_rtc_set_time_resp {
++	u32 status;
++};
++
++struct rpmi_rtc_get_time_req {
++	u32 dummy;
++};
++
++struct rpmi_rtc_get_time_resp {
++	s32 status;
++	u32 year;
++	u32 mon;
++	u32 date;
++	u32 hour;
++	u32 min;
++	u32 second;
++};
++
++struct rpmi_rtc_set_alarm_req {
++	u32 year;
++	u32 mon;
++	u32 date;
++	u32 hour;
++	u32 min;
++	u32 second;
++};
++
++struct rpmi_rtc_set_alarm_resp {
++	s32 status;
++};
++
++struct rpmi_rtc_get_alarm_req {
++	u32 dummy;
++};
++
++struct rpmi_rtc_get_alarm_resp {
++	s32 status;
++	u32 year;
++	u32 mon;
++	u32 date;
++	u32 hour;
++	u32 min;
++	u32 second;
++};
++
++struct rpmi_rtc_get_alarm_en_req {
++	u32 dummy;
++};
++
++struct rpmi_rtc_get_alarm_en_resp {
++	s32 status;
++};
++
++struct rpmi_rtc_set_alarm_en_req {
++	u32 en;
++};
++
++struct rpmi_rtc_set_alarm_en_resp {
++	s32 status;
++};
++
++struct rpmi_rtc_query_pending_req {
++	u32 dummy;
++};
++
++struct rpmi_rtc_query_pending_resp {
++	s32 status;
++};
++
++struct rpmi_rtc_clear_pending_req {
++	u32 dummy;
++};
++
++struct rpmi_rtc_clear_pending_resp {
++	s32 status;
++};
++
++struct rpmi_rtc_context {
++	int virt_irq;
++	struct device *dev;
++	struct rtc_device *rtc;
++	struct mbox_chan *chan;
++	struct mbox_client client;
++	u32 max_msg_data_size;
++};
++
++static int rpmi_read_time(struct device *dev, struct rtc_time *time)
++{
++	int ret;
++	struct rpmi_mbox_message msg;
++	struct rpmi_rtc_context *context;
++	struct rpmi_rtc_get_time_req tx;
++	struct rpmi_rtc_get_time_resp rx;
++
++	context = dev_get_drvdata(dev);
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_GET_TIME,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		return ret;
++	}
++	if (rx.status) {
++		return rpmi_to_linux_error(rx.status);
++	}
++
++        time->tm_sec = rx.second;
++        time->tm_min = rx.min;
++        time->tm_hour = rx.hour;
++        time->tm_mday = rx.date;
++        time->tm_mon = rx.mon;
++        time->tm_year = rx.year;
++
++	return 0;
++}
++
++static int rpmi_set_time(struct device *dev, struct rtc_time *time)
++{
++	int ret;
++	struct rpmi_mbox_message msg;
++	struct rpmi_rtc_context *context;
++	struct rpmi_rtc_set_time_req tx;
++	struct rpmi_rtc_set_time_resp rx;
++
++	context = dev_get_drvdata(dev);
++
++	tx.year = time->tm_year;
++	tx.mon = time->tm_mon;
++	tx.date = time->tm_mday;
++	tx.hour = time->tm_hour;
++	tx.min = time->tm_min;
++	tx.second = time->tm_sec;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_SET_TIME,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	return 0;
++}
++
++static int rpmi_read_alarm(struct device *dev, struct rtc_wkalrm *alarm)
++{
++	int ret;
++	struct rpmi_mbox_message msg;
++	struct rpmi_rtc_context *context;
++	struct rpmi_rtc_get_alarm_req tx;
++	struct rpmi_rtc_get_alarm_resp rx;
++	struct rpmi_rtc_get_alarm_en_req alarmtx;
++	struct rpmi_rtc_get_alarm_en_resp alarmrx;
++
++	context = dev_get_drvdata(dev);
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_GET_ALARM,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++        alarm->time.tm_sec = rx.second;
++        alarm->time.tm_min = rx.min;
++        alarm->time.tm_hour = rx.hour;
++        alarm->time.tm_mday = rx.date;
++        alarm->time.tm_mon = rx.mon;
++        alarm->time.tm_year = rx.year;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_ALARM_GET_EN,
++					  &alarmtx, sizeof(alarmtx), &alarmrx, sizeof(alarmrx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++
++	alarm->enabled = alarmrx.status;
++
++	return 0;
++}
++
++static int rpmi_set_alarm(struct device *dev, struct rtc_wkalrm *alarm)
++{
++	int ret;
++	struct rpmi_mbox_message msg;
++	struct rpmi_rtc_context *context;
++	struct rpmi_rtc_set_alarm_req tx;
++	struct rpmi_rtc_set_alarm_resp rx;
++	struct rpmi_rtc_set_alarm_en_req alarmtx;
++	struct rpmi_rtc_set_alarm_en_resp alarmrx;
++
++	context = dev_get_drvdata(dev);
++
++	tx.year = alarm->time.tm_year;
++	tx.mon = alarm->time.tm_mon;
++	tx.date = alarm->time.tm_mday;
++	tx.hour = alarm->time.tm_hour;
++	tx.min = alarm->time.tm_min;
++	tx.second = alarm->time.tm_sec;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_SET_ALARM,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++
++	alarmtx.en = alarm->enabled;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_ALARM_SET_EN,
++					  &alarmtx, sizeof(alarmtx), &alarmrx, sizeof(alarmrx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++
++	if (alarmrx.status)
++		return rpmi_to_linux_error(alarmrx.status);
++
++	return 0;
++}
++
++static int rpmi_alarm_irq_enable(struct device *dev, unsigned int enabled)
++{
++	int ret;
++	struct rpmi_mbox_message msg;
++	struct rpmi_rtc_context *context;
++	struct rpmi_rtc_set_alarm_en_req alarmtx;
++	struct rpmi_rtc_set_alarm_en_resp alarmrx;
++
++	context = dev_get_drvdata(dev);
++
++	alarmtx.en = enabled;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_ALARM_SET_EN,
++					  &alarmtx, sizeof(alarmtx), &alarmrx, sizeof(alarmrx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++	if (alarmrx.status)
++		return rpmi_to_linux_error(alarmrx.status);
++
++	return 0;
++}
++
++static struct rtc_class_ops rpmi_rtc_class_ops = {
++	.read_time = rpmi_read_time,
++	.set_time = rpmi_set_time,
++	.read_alarm = rpmi_read_alarm,
++	.set_alarm = rpmi_set_alarm,
++	.alarm_irq_enable = rpmi_alarm_irq_enable,
++};
++
++static irqreturn_t mpxy_rtc_irq_event(int irq, void *dev_id)
++{
++	/* We only have MSI for notification so just wakeup IRQ thread */
++	return IRQ_WAKE_THREAD;
++}
++
++static irqreturn_t mpxy_rtc_irq_thread(int irq, void *dev_id)
++{
++	int ret;
++	struct rpmi_mbox_message msg;
++	struct rpmi_rtc_context *context = dev_id;
++	struct rpmi_rtc_query_pending_req alarmtx = {};
++	struct rpmi_rtc_query_pending_resp alarmrx;
++	struct rpmi_rtc_clear_pending_req alarmctx = {};
++	struct rpmi_rtc_clear_pending_resp alarmcrx;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_QUERY_PENDING,
++					  &alarmtx, sizeof(alarmtx), &alarmrx, sizeof(alarmrx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return IRQ_HANDLED;
++
++	if (alarmrx.status) {
++		rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_CLR_PENDING,
++					  &alarmctx, sizeof(alarmctx), &alarmcrx, sizeof(alarmcrx));
++		ret = rpmi_mbox_send_message(context->chan, &msg);
++		if (ret)
++			return IRQ_HANDLED;
++
++		if (alarmcrx.status)
++			return IRQ_HANDLED;
++	}
++
++	rtc_update_irq(context->rtc, 1, RTC_IRQF | RTC_AF);
++
++	return IRQ_HANDLED;
++}
++
++static int rpmi_rtc_probe(struct platform_device *pdev)
++{
++	int ret;
++	struct device *dev = &pdev->dev;
++	struct rpmi_rtc_context *context;
++	struct rpmi_mbox_message msg;
++
++	/* Allocate RPMI rtc context */
++	context = devm_kzalloc(dev, sizeof(*context), GFP_KERNEL);
++	if (!context)
++		return -ENOMEM;
++	context->dev = dev;
++	platform_set_drvdata(pdev, context);
++
++	/* Setup mailbox client */
++	context->client.dev		= context->dev;
++	context->client.rx_callback	= NULL;
++	context->client.tx_block	= false;
++	context->client.knows_txdone	= true;
++	context->client.tx_tout		= 0;
++
++	/* Request mailbox channel */
++	context->chan = mbox_request_channel(&context->client, 0);
++	if (IS_ERR(context->chan))
++		return PTR_ERR(context->chan);
++
++	/* Validate RPMI specification version */
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_SPEC_VERSION);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err_probe(dev, ret, "Failed to get spec version\n");
++		goto fail_free_channel;
++	}
++	if (msg.attr.value < RPMI_MKVER(1, 0)) {
++		ret = dev_err_probe(dev, -EINVAL,
++				    "msg protocol version mismatch, expected 0x%x, found 0x%x\n",
++				    RPMI_MKVER(1, 0), msg.attr.value);
++		goto fail_free_channel;
++	}
++
++	/* Save the maximum message data size of mailbox channel */
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_MAX_MSG_DATA_SIZE);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err_probe(dev, ret, "Failed to get max message data size\n");
++		goto fail_free_channel;
++	}
++	context->max_msg_data_size = msg.attr.value;
++
++	/* request msi irq */
++	context->virt_irq = platform_get_irq_byname(pdev, "rpmi rtc");
++	/* Request channel MSI handler */
++	ret = request_threaded_irq(context->virt_irq,
++				  mpxy_rtc_irq_event,
++				  mpxy_rtc_irq_thread,
++				  IRQF_SHARED | IRQF_ONESHOT, dev_name(dev), context);
++	if (ret) {
++		dev_err(dev, "failed to request MPXY channel IRQ\n");
++		return ret;
++	}
++
++	dev_pm_set_wake_irq(&pdev->dev, context->virt_irq);
++	device_init_wakeup(&pdev->dev, 1);
++
++	context->rtc = devm_rtc_allocate_device(dev);
++	context->rtc->ops = &rpmi_rtc_class_ops;
++	context->rtc->range_min = RTC_TIMESTAMP_BEGIN_2000;
++	context->rtc->range_max = RTC_TIMESTAMP_END_2063;
++
++	return devm_rtc_register_device(context->rtc);
++
++fail_free_channel:
++	mbox_free_channel(context->chan);
++	return ret;
++}
++
++static const struct of_device_id rpmi_rtc_of_match[] = {
++	{ .compatible = "riscv,rpmi-rtc" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, rpmi_rtc_of_match);
++
++#ifdef CONFIG_PM_SLEEP
++static int rpmi_rtc_suspend(struct device *dev)
++{
++	return 0;
++}
++
++static int rpmi_rtc_resume(struct device *dev)
++{
++	int ret;
++	struct rpmi_rtc_context *context = dev_get_drvdata(dev);
++	struct rpmi_mbox_message msg;
++	struct rpmi_rtc_query_pending_req query_req = {};
++	struct rpmi_rtc_query_pending_resp query_resp;
++	struct rpmi_rtc_clear_pending_req clear_req = {};
++	struct rpmi_rtc_clear_pending_resp clear_resp;
++
++	/* Query if there's a pending RTC interrupt */
++	rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_QUERY_PENDING,
++					  &query_req, sizeof(query_req),
++					  &query_resp, sizeof(query_resp));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err(dev, "[RTC-DEBUG] rpmi_rtc_resume: query_pending failed, ret=%d\n", ret);
++		return ret;
++	}
++
++	/* If there's a pending interrupt, clear it and notify RTC core */
++	if (query_resp.status) {
++		/* Clear the pending interrupt */
++		rpmi_mbox_init_send_with_response(&msg, RPMI_RTC_SRV_CLR_PENDING,
++						  &clear_req, sizeof(clear_req),
++						  &clear_resp, sizeof(clear_resp));
++		ret = rpmi_mbox_send_message(context->chan, &msg);
++		if (ret) {
++			dev_err(dev, "[RTC-DEBUG] rpmi_rtc_resume: clear_pending failed, ret=%d\n", ret);
++			return ret;
++		}
++
++		if (clear_resp.status) {
++			dev_err(dev, "[RTC-DEBUG] rpmi_rtc_resume: clear_pending returned error status=%d\n", clear_resp.status);
++			return rpmi_to_linux_error(clear_resp.status);
++		}
++
++		rtc_update_irq(context->rtc, 1, RTC_IRQF | RTC_AF);
++	}
++
++	return 0;
++}
++#endif
++
++static SIMPLE_DEV_PM_OPS(rpmi_rtc_pm_ops, rpmi_rtc_suspend, rpmi_rtc_resume);
++
++static struct platform_driver rpmi_rtc_driver = {
++	.driver = {
++		.name = "riscv-rpmi-rtc",
++		.of_match_table = rpmi_rtc_of_match,
++		.pm = pm_ptr(&rpmi_rtc_pm_ops),
++	},
++	.probe = rpmi_rtc_probe,
++};
++module_platform_driver(rpmi_rtc_driver);
++
++MODULE_AUTHOR("xianbin.zhu <xianbin.zhu@linux.spacemit.com>");
++MODULE_DESCRIPTION("RTC Driver based on RPMI message protocol");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/rtc/rtc-sa1100.c b/drivers/rtc/rtc-sa1100.c
+index 1ad93648d69c0bc39bfe150ab490aea185db5160..e8b781f973438d5501e9223d9eb86317d5925726 100644
+--- a/drivers/rtc/rtc-sa1100.c
++++ b/drivers/rtc/rtc-sa1100.c
+@@ -186,6 +186,16 @@ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info)
+ 	ret = clk_prepare_enable(info->clk);
+ 	if (ret)
+ 		return ret;
++
++	info->bus_clk = devm_clk_get_optional_enabled(&pdev->dev, "bus");
++	if (IS_ERR(info->bus_clk))
++		return dev_err_probe(&pdev->dev, PTR_ERR(info->bus_clk), "failed to find rtc bus clock source\n");
++
++	/* Get reset control */
++	info->resets = devm_reset_control_get_optional_exclusive_deasserted(&pdev->dev, NULL);
++	if (IS_ERR(info->resets))
++		return dev_err_probe(&pdev->dev, PTR_ERR(info->resets), "failed to find rtc resets\n");
++
+ 	/*
+ 	 * According to the manual we should be able to let RTTR be zero
+ 	 * and then a default diviser for a 32.768KHz clock is used.
+diff --git a/drivers/rtc/rtc-sa1100.h b/drivers/rtc/rtc-sa1100.h
+index cc724f5b07bc5c7da4d0ae8331593460dc929f54..13754b5e4b1b474aacfa0a013b504b7fdb528c47 100644
+--- a/drivers/rtc/rtc-sa1100.h
++++ b/drivers/rtc/rtc-sa1100.h
+@@ -3,6 +3,7 @@
+ #define __RTC_SA1100_H__
+ 
+ #include <linux/kernel.h>
++#include <linux/reset.h>
+ 
+ struct clk;
+ struct platform_device;
+@@ -16,7 +17,8 @@ struct sa1100_rtc {
+ 	int			irq_1hz;
+ 	int			irq_alarm;
+ 	struct rtc_device	*rtc;
+-	struct clk		*clk;
++	struct clk              *clk, *bus_clk;
++	struct reset_control    *resets;
+ };
+ 
+ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info);
+diff --git a/include/linux/mailbox/riscv-rpmi-message.h b/include/linux/mailbox/riscv-rpmi-message.h
+index e135c6564d0c8034fc059358ce2922279199560a..43b12f73bdc01a9e3f7d0d6c58f79c7482c2e842 100644
+--- a/include/linux/mailbox/riscv-rpmi-message.h
++++ b/include/linux/mailbox/riscv-rpmi-message.h
+@@ -92,7 +92,22 @@ static inline int rpmi_to_linux_error(int rpmi_error)
+ 
+ /* RPMI service group IDs */
+ #define RPMI_SRVGRP_SYSTEM_MSI		0x00002
++#define RPMI_SRVGRP_REGULATOR		0x00007
+ #define RPMI_SRVGRP_CLOCK		0x00008
++#define RPMI_SRVGRP_DEVICE_POWER	0x00009
++
++/** RPMI voltage service IDs */
++enum rpmi_regulator_service_id {
++	RPMI_REGULATOR_SRV_ENABLE_NOTIFICATION = 0x01,
++	RPMI_REGULATOR_SRV_GET_NUM_DOMAINS = 0x02,
++	RPMI_REGULATOR_SRV_GET_ATTRIBUTES = 0x03,
++	RPMI_REGULATOR_SRV_GET_SUPPORTED_LEVELS = 0x04,
++	RPMI_REGULATOR_SRV_SET_CONFIG = 0x05,
++	RPMI_REGULATOR_SRV_GET_CONFIG = 0x06,
++	RPMI_REGULATOR_SRV_SET_LEVEL = 0x07,
++	RPMI_REGULATOR_SRV_GET_LEVEL = 0x08,
++	RPMI_REGULATOR_SRV_ID_MAX_COUNT,
++};
+ 
+ /* RPMI clock service IDs */
+ enum rpmi_clock_service_id {
+@@ -119,6 +134,15 @@ enum rpmi_sysmsi_service_id {
+ 	RPMI_SYSMSI_SRV_ID_MAX_COUNT
+ };
+ 
++enum rpmi_domain_service_id {
++	RPMI_DOMAIN_SRV_ENABLE_NOTIFICATION = 0x01,
++	RPMI_DOMAIN_SRV_GET_NUM_DOMAINS = 0x02,
++	RPMI_DOMAIN_SRV_GET_ATTRIBUTES = 0x03,
++	RPMI_DOMAIN_SRV_SET_STATE = 0x04,
++	RPMI_DOMAIN_SRV_GET_STATE = 0x05,
++	RPMI_DOMAIN_SRV_ID_MAX_COUNT,
++};
++
+ /* RPMI Linux mailbox attribute IDs */
+ enum rpmi_mbox_attribute_id {
+ 	RPMI_MBOX_ATTR_SPEC_VERSION,

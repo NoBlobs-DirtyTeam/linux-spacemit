@@ -1,0 +1,119 @@
+sched: restrict task affinity on HMP systems
+
+---
+ init/main.c             |  8 ++++++++
+ kernel/cpu.c            | 11 +++++++++++
+ kernel/sched/core.c     |  7 +++++++
+ kernel/sched/syscalls.c | 12 ++++++++++++
+ 4 files changed, 38 insertions(+)
+
+diff --git a/init/main.c b/init/main.c
+index 225904e380809f62ccceb524a17b0df196e967e6..cc0494a89cf13270f25910ba8467ac0f1364f225 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -106,6 +106,9 @@
+ #include <linux/time_namespace.h>
+ #include <linux/unaligned.h>
+ #include <net/net_namespace.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #include <asm/io.h>
+ #include <asm/setup.h>
+@@ -946,6 +949,11 @@ void start_kernel(void)
+ 	poking_init();
+ 	ftrace_init();
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	/* init hmp cpumask information from dts */
++	hmp_cpumask_init();
++#endif
++
+ 	/* trace_printk can be enabled here */
+ 	early_trace_init();
+ 
+diff --git a/kernel/cpu.c b/kernel/cpu.c
+index 27ad827689e48317e93ba27f0fee33b80715a3a3..9047677d4fa81929fa9d9358b560e26fdd9e5466 100644
+--- a/kernel/cpu.c
++++ b/kernel/cpu.c
+@@ -43,6 +43,10 @@
+ #define CREATE_TRACE_POINTS
+ #include <trace/events/cpuhp.h>
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
++
+ #include "smpboot.h"
+ 
+ /**
+@@ -1410,6 +1414,13 @@ static int __ref _cpu_down(unsigned int cpu, int tasks_frozen,
+ 
+ 	cpus_write_lock();
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	if (!hmp_cpu_can_offline(cpu)) {
++		cpus_write_unlock();
++		return -EBUSY;
++	}
++#endif
++
+ 	cpuhp_tasks_frozen = tasks_frozen;
+ 
+ 	prev_state = cpuhp_set_state(cpu, st, target);
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index 531c8a87446b4515aa518be80c2b342603ed453d..5ea50ecfae46196dafaa220b48604acde2f6693f 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -69,6 +69,9 @@
+ #include <linux/wait_api.h>
+ #include <linux/workqueue_api.h>
+ #include <linux/livepatch_sched.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #ifdef CONFIG_PREEMPT_DYNAMIC
+ # ifdef CONFIG_GENERIC_IRQ_ENTRY
+@@ -2707,6 +2710,10 @@ void set_cpus_allowed_common(struct task_struct *p, struct affinity_context *ctx
+ 	cpumask_copy(&p->cpus_mask, ctx->new_mask);
+ 	p->nr_cpus_allowed = cpumask_weight(ctx->new_mask);
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	hmp_set_default_cpumask(p);
++#endif
++
+ 	/*
+ 	 * Swap in a new user_cpus_ptr if SCA_USER flag set
+ 	 */
+diff --git a/kernel/sched/syscalls.c b/kernel/sched/syscalls.c
+index 1be22414b413c8f33abc10a0ce339295a6d22eb7..6412d5ef293c233b4b557a311c5831fac5ec0b3c 100644
+--- a/kernel/sched/syscalls.c
++++ b/kernel/sched/syscalls.c
+@@ -13,6 +13,10 @@
+ 
+ #include <uapi/linux/sched/types.h>
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
++
+ #include "sched.h"
+ #include "autogroup.h"
+ 
+@@ -1137,6 +1141,14 @@ int __sched_setaffinity(struct task_struct *p, struct affinity_context *ctx)
+ 	int retval;
+ 	cpumask_var_t cpus_allowed, new_mask;
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	retval = hmp_cpu_affinity_restrict(p, ctx->new_mask);
++	if (retval) {
++		return retval;
++	}
++#endif
++
++
+ 	if (!alloc_cpumask_var(&cpus_allowed, GFP_KERNEL))
+ 		return -ENOMEM;
+ 

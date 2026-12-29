@@ -1,0 +1,49 @@
+media: spacemit: add platform driver directory
+
+---
+ drivers/media/platform/Kconfig           | 1 +
+ drivers/media/platform/Makefile          | 1 +
+ drivers/media/platform/spacemit/Kconfig  | 4 ++++
+ drivers/media/platform/spacemit/Makefile | 1 +
+ 4 files changed, 7 insertions(+)
+
+diff --git a/drivers/media/platform/Kconfig b/drivers/media/platform/Kconfig
+index ee579916f8744a5df7c8f805c6605dd3a67b4497..0564779793902fcc86e1ef8741a56c33b0c67bf4 100644
+--- a/drivers/media/platform/Kconfig
++++ b/drivers/media/platform/Kconfig
+@@ -85,5 +85,6 @@ source "drivers/media/platform/ti/Kconfig"
+ source "drivers/media/platform/verisilicon/Kconfig"
+ source "drivers/media/platform/via/Kconfig"
+ source "drivers/media/platform/xilinx/Kconfig"
++source "drivers/media/platform/spacemit/Kconfig"
+ 
+ endif # MEDIA_PLATFORM_DRIVERS
+diff --git a/drivers/media/platform/Makefile b/drivers/media/platform/Makefile
+index 5453bb868e6794d634fa3c32ee1b6a3de35c4880..529ac46d7e77974dafd8ec8f371f0fc07fea9f40 100644
+--- a/drivers/media/platform/Makefile
++++ b/drivers/media/platform/Makefile
+@@ -28,6 +28,7 @@ obj-y += ti/
+ obj-y += verisilicon/
+ obj-y += via/
+ obj-y += xilinx/
++obj-y += spacemit/
+ 
+ # Please place here only ancillary drivers that aren't SoC-specific
+ # Please keep it alphabetically sorted by Kconfig name
+diff --git a/drivers/media/platform/spacemit/Kconfig b/drivers/media/platform/spacemit/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..923091eff9b9615c80ec6c22067606a24db9a6d9
+--- /dev/null
++++ b/drivers/media/platform/spacemit/Kconfig
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
++
++comment "Spacemit media platform drivers"
++
+diff --git a/drivers/media/platform/spacemit/Makefile b/drivers/media/platform/spacemit/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4e40e534e6a84db241abfe5076962a90f8a71bd
+--- /dev/null
++++ b/drivers/media/platform/spacemit/Makefile
+@@ -0,0 +1 @@
++# SPDX-License-Identifier: GPL-2.0-only

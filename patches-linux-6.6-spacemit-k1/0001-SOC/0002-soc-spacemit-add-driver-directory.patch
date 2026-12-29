@@ -1,0 +1,42 @@
+soc: spacemit: add driver directory
+
+---
+ drivers/soc/Kconfig          | 1 +
+ drivers/soc/Makefile         | 1 +
+ drivers/soc/spacemit/Kconfig | 8 ++++++++
+ 3 files changed, 10 insertions(+)
+
+diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
+index d21e75d69294307c82300e72020b2da205557848..66ca89a5b716a8a7993e85f55ff6a50172e5f0c0 100644
+--- a/drivers/soc/Kconfig
++++ b/drivers/soc/Kconfig
+@@ -31,5 +31,6 @@ source "drivers/soc/ti/Kconfig"
+ source "drivers/soc/ux500/Kconfig"
+ source "drivers/soc/versatile/Kconfig"
+ source "drivers/soc/xilinx/Kconfig"
++source "drivers/soc/spacemit/Kconfig"
+ 
+ endmenu
+diff --git a/drivers/soc/Makefile b/drivers/soc/Makefile
+index 0706a27d13bef3c39e81ee53b496dee587c75cf9..16055739b5870b3a6f24ecee28035d3a935e94e3 100644
+--- a/drivers/soc/Makefile
++++ b/drivers/soc/Makefile
+@@ -35,3 +35,4 @@ obj-y				+= ti/
+ obj-$(CONFIG_ARCH_U8500)	+= ux500/
+ obj-$(CONFIG_PLAT_VERSATILE)	+= versatile/
+ obj-y				+= xilinx/
++obj-$(CONFIG_SOC_SPACEMIT)	+= spacemit/
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7323f739d1890ece81b5e4be286f36acfa7716f
+--- /dev/null
++++ b/drivers/soc/spacemit/Kconfig
+@@ -0,0 +1,8 @@
++# SPDX-License-Identifier: GPL-2.0-only
++if SOC_SPACEMIT
++
++#
++# spacemit Soc drivers
++#
++endif
++

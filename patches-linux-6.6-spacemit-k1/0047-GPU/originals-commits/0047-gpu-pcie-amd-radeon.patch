@@ -1,0 +1,269 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] drm: amdgpu/radeon/ttm: make PCIe GPUs work on K1
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (4):
+  71e6817afd81 (Icenowy Zheng) drm/radeon: mask MSI on K1x
+  19c12c5e9c72 (Icenowy Zheng) radeon/amdgpu: force 32-bit dma
+  b337eb318f14 (liyeshan) Radeon: modify cached mapping to writecombine
+  3721fc648967 (liyeshan) amdgpu,radeon: Add workarounds for the Spacemit K1-X RISC-V platform
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c      | 3 +++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c | 4 ++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c       | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c       | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c        | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c        | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c        | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c        | 4 ++++
+ drivers/gpu/drm/radeon/radeon_device.c       | 2 +-
+ drivers/gpu/drm/radeon/radeon_irq_kms.c      | 5 +++++
+ drivers/gpu/drm/radeon/radeon_ttm.c          | 6 +++++-
+ drivers/gpu/drm/ttm/ttm_module.c             | 3 ++-
+ 12 files changed, 64 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+index 8c3fb1562ffef9c54d25b47ecceb34236151e99c..c11016fa6576f7b0312117bff3eff3ea61b775b3 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+@@ -1103,6 +1103,9 @@ static struct ttm_tt *amdgpu_ttm_tt_create(struct ttm_buffer_object *bo,
+ 	else
+ 		caching = ttm_cached;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	caching = ttm_write_combined;
++#endif
+ 	/* allocate space for the uninitialized page entries */
+ 	if (ttm_sg_tt_init(&gtt->ttm, bo, page_flags, caching)) {
+ 		kfree(gtt);
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
+index c7085a747b03b78012d33b9966eb2a10a6f558d6..14788ed78287c0db54222a7928113dd1e0480be6 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
+@@ -588,7 +588,11 @@ static int amdgpu_vram_mgr_new(struct ttm_resource_manager *man,
+ 	if (adev->gmc.xgmi.connected_to_cpu)
+ 		vres->base.bus.caching = ttm_cached;
+ 	else
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++		vres->base.bus.caching = ttm_uncached;
++#else
+ 		vres->base.bus.caching = ttm_write_combined;
++#endif
+ 
+ 	atomic64_add(vis_usage, &mgr->vis_usage);
+ 	*res = &vres->base;
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
+index 62ecf4d89cb9cde2d34d7fac0d959ed17ad93563..3295df00908258c86d1055d74d5912d31a79fb5b 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
+@@ -965,13 +965,21 @@ static int gmc_v10_0_sw_init(void *handle)
+ 	 */
+ 	adev->gmc.mc_mask = 0xffffffffffffULL; /* 48 bit MC */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(44));
++#endif
+ 	if (r) {
+ 		dev_warn(adev->dev, "amdgpu: No suitable DMA available.\n");
+ 		return r;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(44);
++#endif
+ 
+ 	r = gmc_v10_0_mc_init(adev);
+ 	if (r)
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c
+index 3d797a1adef3e52a032e05ff38ef65b00830da80..33f3df3c5c5d6e1488b51869e612194ee7e02528 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c
+@@ -822,13 +822,21 @@ static int gmc_v11_0_sw_init(void *handle)
+ 	 */
+ 	adev->gmc.mc_mask = 0xffffffffffffULL; /* 48 bit MC */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(44));
++#endif
+ 	if (r) {
+ 		dev_warn(adev->dev, "amdgpu: No suitable DMA available.\n");
+ 		return r;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(44);
++#endif
+ 
+ 	r = gmc_v11_0_mc_init(adev);
+ 	if (r)
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c
+index dfee4aae80393ae230e81d0fd59b26c1abac51d4..1b71d34c8705fff10bbcc7d2de360b06558ac93a 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c
+@@ -831,12 +831,20 @@ static int gmc_v6_0_sw_init(void *handle)
+ 
+ 	adev->gmc.mc_mask = 0xffffffffffULL;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(40));
++#endif
+ 	if (r) {
+ 		dev_warn(adev->dev, "No suitable DMA available.\n");
+ 		return r;
+ 	}
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(40);
++#endif
+ 
+ 	r = gmc_v6_0_init_microcode(adev);
+ 	if (r) {
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c
+index fd905889a4c63ba5cf29bdab19832ff95058d2d9..74eb44dcb1f27aa96a59ece3d12e692977f0efad 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c
+@@ -1010,12 +1010,20 @@ static int gmc_v7_0_sw_init(void *handle)
+ 	 */
+ 	adev->gmc.mc_mask = 0xffffffffffULL; /* 40 bit MC */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(40));
++#endif
+ 	if (r) {
+ 		pr_warn("No suitable DMA available\n");
+ 		return r;
+ 	}
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(40);
++#endif
+ 
+ 	r = gmc_v7_0_init_microcode(adev);
+ 	if (r) {
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c
+index 0bebcdbb265807f14c44c3ff6a5db8cf213e936f..a4eefe2f1126b50c8752d9df5892199bdb1ac9ed 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c
+@@ -1123,12 +1123,20 @@ static int gmc_v8_0_sw_init(void *handle)
+ 	 */
+ 	adev->gmc.mc_mask = 0xffffffffffULL; /* 40 bit MC */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(40));
++#endif
+ 	if (r) {
+ 		pr_warn("No suitable DMA available\n");
+ 		return r;
+ 	}
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(40);
++#endif
+ 
+ 	r = gmc_v8_0_init_microcode(adev);
+ 	if (r) {
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c
+index 6d2b9d260d92c5cc243db2a6c60bc6c25d789769..2f0f1622dbfeff46473f0ae910b24ea636ddb690 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c
+@@ -2156,7 +2156,11 @@ static int gmc_v9_0_sw_init(void *handle)
+ 	 */
+ 	adev->gmc.mc_mask = 0xffffffffffffULL; /* 48 bit MC */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	dma_addr_bits = 34;
++#else
+ 	dma_addr_bits = adev->ip_versions[GC_HWIP][0] >= IP_VERSION(9, 4, 2) ? 48:44;
++#endif
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(dma_addr_bits));
+ 	if (r) {
+ 		dev_warn(adev->dev, "amdgpu: No suitable DMA available.\n");
+diff --git a/drivers/gpu/drm/radeon/radeon_device.c b/drivers/gpu/drm/radeon/radeon_device.c
+index afbb3a80c0c6b581ba85bc39027cb9c09094ee65..42e6510eccf0b2e9ab90e831b4e5cc7561df39dd 100644
+--- a/drivers/gpu/drm/radeon/radeon_device.c
++++ b/drivers/gpu/drm/radeon/radeon_device.c
+@@ -1361,7 +1361,7 @@ int radeon_device_init(struct radeon_device *rdev,
+ 	 * AGP - generally dma32 is safest
+ 	 * PCI - dma32 for legacy pci gart, 40 bits on newer asics
+ 	 */
+-	dma_bits = 40;
++	dma_bits = 32;
+ 	if (rdev->flags & RADEON_IS_AGP)
+ 		dma_bits = 32;
+ 	if ((rdev->flags & RADEON_IS_PCI) &&
+diff --git a/drivers/gpu/drm/radeon/radeon_irq_kms.c b/drivers/gpu/drm/radeon/radeon_irq_kms.c
+index c4dda908666cfc4f9a312517698c7c0c7870af1f..8d0f2a16e39f46d35626c0f4211ce11c9d1780b4 100644
+--- a/drivers/gpu/drm/radeon/radeon_irq_kms.c
++++ b/drivers/gpu/drm/radeon/radeon_irq_kms.c
+@@ -245,6 +245,11 @@ static bool radeon_msi_ok(struct radeon_device *rdev)
+ 	if (rdev->flags & RADEON_IS_AGP)
+ 		return false;
+ 
++#if IS_ENABLED(CONFIG_SOC_SPACEMIT_K1X)
++	/* Chips <= GCN1 cannot get MSI to work on K1 */
++	return false;
++#endif
++
+ 	/*
+ 	 * Older chips have a HW limitation, they can only generate 40 bits
+ 	 * of address for "64-bit" MSIs which breaks on some platforms, notably
+diff --git a/drivers/gpu/drm/radeon/radeon_ttm.c b/drivers/gpu/drm/radeon/radeon_ttm.c
+index 4eb83ccc4906ad4574c09f2ed37ea020b7c6ab52..4ae8c37dcf91849f29ab95e5ecf139f7478f3aa3 100644
+--- a/drivers/gpu/drm/radeon/radeon_ttm.c
++++ b/drivers/gpu/drm/radeon/radeon_ttm.c
+@@ -288,7 +288,11 @@ static int radeon_ttm_io_mem_reserve(struct ttm_device *bdev, struct ttm_resourc
+ 			return -EINVAL;
+ 		mem->bus.offset += rdev->mc.aper_base;
+ 		mem->bus.is_iomem = true;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++		mem->bus.caching = ttm_uncached;
++#else
+ 		mem->bus.caching = ttm_write_combined;
++#endif
+ #ifdef __alpha__
+ 		/*
+ 		 * Alpha: use bus.addr to hold the ioremap() return,
+@@ -511,7 +515,7 @@ static struct ttm_tt *radeon_ttm_tt_create(struct ttm_buffer_object *bo,
+ 		caching = ttm_write_combined;
+ 	else
+ 		caching = ttm_cached;
+-
++	caching = ttm_write_combined;
+ 	if (ttm_sg_tt_init(&gtt->ttm, bo, page_flags, caching)) {
+ 		kfree(gtt);
+ 		return NULL;
+diff --git a/drivers/gpu/drm/ttm/ttm_module.c b/drivers/gpu/drm/ttm/ttm_module.c
+index b3fffe7b5062a9dd076a09d5b6099023006f19a3..1319178edf03ebf0f966194c193f7af357bede5e 100644
+--- a/drivers/gpu/drm/ttm/ttm_module.c
++++ b/drivers/gpu/drm/ttm/ttm_module.c
+@@ -74,7 +74,8 @@ pgprot_t ttm_prot_from_caching(enum ttm_caching caching, pgprot_t tmp)
+ #endif /* CONFIG_UML */
+ #endif /* __i386__ || __x86_64__ */
+ #if defined(__ia64__) || defined(__arm__) || defined(__aarch64__) || \
+-	defined(__powerpc__) || defined(__mips__) || defined(__loongarch__)
++	defined(__powerpc__) || defined(__mips__) || defined(__loongarch__) \
++	|| defined(__riscv)
+ 	if (caching == ttm_write_combined)
+ 		tmp = pgprot_writecombine(tmp);
+ 	else

@@ -1,0 +1,656 @@
+riscv: add shadow call stack and separate IRQ stack support
+
+Backport, together with the consolidated IRQ stack switching and global pointer
+loading.
+
+---
+ arch/riscv/Kconfig                 |  6 +++++
+ arch/riscv/Makefile                |  4 +++
+ arch/riscv/include/asm/asm.h       | 19 +++++++++++++++
+ arch/riscv/include/asm/irq_stack.h |  3 +++
+ arch/riscv/include/asm/scs.h       | 54 ++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/kernel/asm-offsets.c    |  8 ++++++
+ arch/riscv/kernel/entry.S          | 77 +++++++++++++++++++++++++++++++++++++++++++++++++---------
+ arch/riscv/kernel/head.S           | 53 ++++++++++++++++++----------------------
+ arch/riscv/kernel/irq.c            | 58 ++++++++++++++++++++++---------------------
+ arch/riscv/kernel/pi/Makefile      |  3 +++
+ arch/riscv/purgatory/Makefile      |  4 +++
+ 11 files changed, 220 insertions(+), 69 deletions(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index 3fc7487ec815464fa08303c82b6f7dfb99b312d3..f2ef531342a973905e72737b37e565019d98719c 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -49,6 +49,7 @@ config RISCV
+ 	select ARCH_SUPPORTS_HUGETLBFS if MMU
+ 	select ARCH_SUPPORTS_PAGE_TABLE_CHECK if MMU
+ 	select ARCH_SUPPORTS_PER_VMA_LOCK if MMU
++	select ARCH_SUPPORTS_SHADOW_CALL_STACK if HAVE_SHADOW_CALL_STACK
+ 	select ARCH_USE_MEMTEST
+ 	select ARCH_USE_QUEUED_RWLOCKS
+ 	select ARCH_USES_CFI_TRAPS if CFI_CLANG
+@@ -175,6 +176,11 @@ config GCC_SUPPORTS_DYNAMIC_FTRACE
+ 	def_bool CC_IS_GCC
+ 	depends on $(cc-option,-fpatchable-function-entry=8)
+ 
++config HAVE_SHADOW_CALL_STACK
++	def_bool $(cc-option,-fsanitize=shadow-call-stack)
++	# https://github.com/riscv-non-isa/riscv-elf-psabi-doc/commit/a484e843e6eeb51f0cb7b8819e50da6d2444d769
++	depends on $(ld-option,--no-relax-gp)
++
+ config ARCH_MMAP_RND_BITS_MIN
+ 	default 18 if 64BIT
+ 	default 8
+diff --git a/arch/riscv/Makefile b/arch/riscv/Makefile
+index 4d06f3402674017a9e8fb030965cf8a041b2ee55..a74be78678eb0bcabf3d9571669a125401adb64d 100644
+--- a/arch/riscv/Makefile
++++ b/arch/riscv/Makefile
+@@ -54,6 +54,10 @@ endif
+ endif
+ endif
+ 
++ifeq ($(CONFIG_SHADOW_CALL_STACK),y)
++	KBUILD_LDFLAGS += --no-relax-gp
++endif
++
+ # ISA string setting
+ riscv-march-$(CONFIG_ARCH_RV32I)	:= rv32ima
+ riscv-march-$(CONFIG_ARCH_RV64I)	:= rv64ima
+diff --git a/arch/riscv/include/asm/asm.h b/arch/riscv/include/asm/asm.h
+index da818b39a24cc4dc7c940f663b9acb8fa65b1d00..96a52344b2fb55c9815d09290e0ea30f4dbc8d88 100644
+--- a/arch/riscv/include/asm/asm.h
++++ b/arch/riscv/include/asm/asm.h
+@@ -104,6 +104,25 @@
+ .endm
+ #endif /* CONFIG_SMP */
+ 
++.macro load_per_cpu dst ptr tmp
++	asm_per_cpu \dst \ptr \tmp
++	REG_L \dst, 0(\dst)
++.endm
++
++#ifdef CONFIG_SHADOW_CALL_STACK
++/* gp is used as the shadow call stack pointer instead */
++.macro load_global_pointer
++.endm
++#else
++/* load __global_pointer to gp */
++.macro load_global_pointer
++.option push
++.option norelax
++	la gp, __global_pointer$
++.option pop
++.endm
++#endif /* CONFIG_SHADOW_CALL_STACK */
++
+ 	/* save all GPs except x1 ~ x5 */
+ 	.macro save_from_x6_to_x31
+ 	REG_S x6,  PT_T1(sp)
+diff --git a/arch/riscv/include/asm/irq_stack.h b/arch/riscv/include/asm/irq_stack.h
+index e4042d297580080c0c3dfffed0dd711f5f371ca1..6441ded3b0cf2cf894312be28aa9e731e151f2a8 100644
+--- a/arch/riscv/include/asm/irq_stack.h
++++ b/arch/riscv/include/asm/irq_stack.h
+@@ -12,6 +12,9 @@
+ 
+ DECLARE_PER_CPU(ulong *, irq_stack_ptr);
+ 
++asmlinkage void call_on_irq_stack(struct pt_regs *regs,
++				  void (*func)(struct pt_regs *));
++
+ #ifdef CONFIG_VMAP_STACK
+ /*
+  * To ensure that VMAP'd stack overflow detection works correctly, all VMAP'd
+diff --git a/arch/riscv/include/asm/scs.h b/arch/riscv/include/asm/scs.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e45db78b24bf201c7f70c1819d95d258323b8bd
+--- /dev/null
++++ b/arch/riscv/include/asm/scs.h
+@@ -0,0 +1,54 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _ASM_SCS_H
++#define _ASM_SCS_H
++
++#ifdef __ASSEMBLY__
++#include <asm/asm-offsets.h>
++
++#ifdef CONFIG_SHADOW_CALL_STACK
++
++/* Load init_shadow_call_stack to gp. */
++.macro scs_load_init_stack
++	la	gp, init_shadow_call_stack
++	XIP_FIXUP_OFFSET gp
++.endm
++
++/* Load the per-CPU IRQ shadow call stack to gp. */
++.macro scs_load_irq_stack tmp
++	load_per_cpu gp, irq_shadow_call_stack_ptr, \tmp
++.endm
++
++/* Load task_scs_sp(current) to gp. */
++.macro scs_load_current
++	REG_L	gp, TASK_TI_SCS_SP(tp)
++.endm
++
++/* Load task_scs_sp(current) to gp, but only if tp has changed. */
++.macro scs_load_current_if_task_changed prev
++	beq	\prev, tp, _skip_scs
++	scs_load_current
++_skip_scs:
++.endm
++
++/* Save gp to task_scs_sp(current). */
++.macro scs_save_current
++	REG_S	gp, TASK_TI_SCS_SP(tp)
++.endm
++
++#else /* CONFIG_SHADOW_CALL_STACK */
++
++.macro scs_load_init_stack
++.endm
++.macro scs_load_irq_stack tmp
++.endm
++.macro scs_load_current
++.endm
++.macro scs_load_current_if_task_changed prev
++.endm
++.macro scs_save_current
++.endm
++
++#endif /* CONFIG_SHADOW_CALL_STACK */
++#endif /* __ASSEMBLY__ */
++
++#endif /* _ASM_SCS_H */
+diff --git a/arch/riscv/kernel/asm-offsets.c b/arch/riscv/kernel/asm-offsets.c
+index 5eed44f90323222acf624ed6351b66f13012803a..20004bdc5a601c7afb4c88eb6602b016d0e7f864 100644
+--- a/arch/riscv/kernel/asm-offsets.c
++++ b/arch/riscv/kernel/asm-offsets.c
+@@ -13,6 +13,7 @@
+ #include <asm/thread_info.h>
+ #include <asm/ptrace.h>
+ #include <asm/cpu_ops_sbi.h>
++#include <asm/stacktrace.h>
+ #include <asm/suspend.h>
+ 
+ void asm_offsets(void);
+@@ -38,6 +39,9 @@ void asm_offsets(void)
+ 	OFFSET(TASK_TI_PREEMPT_COUNT, task_struct, thread_info.preempt_count);
+ 	OFFSET(TASK_TI_KERNEL_SP, task_struct, thread_info.kernel_sp);
+ 	OFFSET(TASK_TI_USER_SP, task_struct, thread_info.user_sp);
++#ifdef CONFIG_SHADOW_CALL_STACK
++	OFFSET(TASK_TI_SCS_SP, task_struct, thread_info.scs_sp);
++#endif
+ 
+ 	OFFSET(TASK_TI_CPU_NUM, task_struct, thread_info.cpu);
+ 	OFFSET(TASK_THREAD_F0,  task_struct, thread.fstate.f[0]);
+@@ -484,4 +488,8 @@ void asm_offsets(void)
+ 	OFFSET(KERNEL_MAP_VIRT_ADDR, kernel_mapping, virt_addr);
+ 	OFFSET(SBI_HART_BOOT_TASK_PTR_OFFSET, sbi_hart_boot_data, task_ptr);
+ 	OFFSET(SBI_HART_BOOT_STACK_PTR_OFFSET, sbi_hart_boot_data, stack_ptr);
++
++	DEFINE(STACKFRAME_SIZE_ON_STACK, ALIGN(sizeof(struct stackframe), STACK_ALIGN));
++	OFFSET(STACKFRAME_FP, stackframe, fp);
++	OFFSET(STACKFRAME_RA, stackframe, ra);
+ }
+diff --git a/arch/riscv/kernel/entry.S b/arch/riscv/kernel/entry.S
+index f25ab9aed2209fe1eb9103df2c762a1338b3eff6..f09743e7c0db9dfafe1badd45b4e490ca503e758 100644
+--- a/arch/riscv/kernel/entry.S
++++ b/arch/riscv/kernel/entry.S
+@@ -9,6 +9,7 @@
+ 
+ #include <asm/asm.h>
+ #include <asm/csr.h>
++#include <asm/scs.h>
+ #include <asm/unistd.h>
+ #include <asm/page.h>
+ #include <asm/thread_info.h>
+@@ -25,9 +26,9 @@ SYM_CODE_START(handle_exception)
+ 	 * register will contain 0, and we should continue on the current TP.
+ 	 */
+ 	csrrw tp, CSR_SCRATCH, tp
+-	bnez tp, _save_context
++	bnez tp, .Lsave_context
+ 
+-_restore_kernel_tpsp:
++.Lrestore_kernel_tpsp:
+ 	csrr tp, CSR_SCRATCH
+ 	REG_S sp, TASK_TI_KERNEL_SP(tp)
+ 
+@@ -39,7 +40,7 @@ _restore_kernel_tpsp:
+ 	REG_L sp, TASK_TI_KERNEL_SP(tp)
+ #endif
+ 
+-_save_context:
++.Lsave_context:
+ 	REG_S sp, TASK_TI_USER_SP(tp)
+ 	REG_L sp, TASK_TI_KERNEL_SP(tp)
+ 	addi sp, sp, -(PT_SIZE_ON_STACK)
+@@ -77,10 +78,15 @@ _save_context:
+ 	csrw CSR_SCRATCH, x0
+ 
+ 	/* Load the global pointer */
+-.option push
+-.option norelax
+-	la gp, __global_pointer$
+-.option pop
++	load_global_pointer
++
++	/* Load the kernel shadow call stack pointer if coming from userspace */
++	scs_load_current_if_task_changed s5
++
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++	move a0, sp
++	call riscv_v_context_nesting_start
++#endif
+ 	move a0, sp /* pt_regs */
+ 
+ 	/*
+@@ -131,12 +137,19 @@ SYM_CODE_START_NOALIGN(ret_from_exception)
+ 	addi s0, sp, PT_SIZE_ON_STACK
+ 	REG_S s0, TASK_TI_KERNEL_SP(tp)
+ 
++	/* Save the kernel shadow call stack pointer */
++	scs_save_current
++
+ 	/*
+ 	 * Save TP into the scratch register , so we can find the kernel data
+ 	 * structures again.
+ 	 */
+ 	csrw CSR_SCRATCH, tp
+ 1:
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++	move a0, sp
++	call riscv_v_context_nesting_end
++#endif
+ 	REG_L a0, PT_STATUS(sp)
+ 	/*
+ 	 * The current load reservation is effectively part of the processor's
+@@ -227,6 +240,43 @@ SYM_CODE_START(ret_from_fork)
+ 	j ret_from_exception
+ SYM_CODE_END(ret_from_fork)
+ 
++#ifdef CONFIG_IRQ_STACKS
++/*
++ * void call_on_irq_stack(struct pt_regs *regs,
++ * 		          void (*func)(struct pt_regs *));
++ *
++ * Calls func(regs) using the per-CPU IRQ stack.
++ */
++SYM_FUNC_START(call_on_irq_stack)
++	/* Create a frame record to save ra and s0 (fp) */
++	addi	sp, sp, -STACKFRAME_SIZE_ON_STACK
++	REG_S	ra, STACKFRAME_RA(sp)
++	REG_S	s0, STACKFRAME_FP(sp)
++	addi	s0, sp, STACKFRAME_SIZE_ON_STACK
++
++	/* Switch to the per-CPU shadow call stack */
++	scs_save_current
++	scs_load_irq_stack t0
++
++	/* Switch to the per-CPU IRQ stack and call the handler */
++	load_per_cpu t0, irq_stack_ptr, t1
++	li	t1, IRQ_STACK_SIZE
++	add	sp, t0, t1
++	jalr	a1
++
++	/* Switch back to the thread shadow call stack */
++	scs_load_current
++
++	/* Switch back to the thread stack and restore ra and s0 */
++	addi	sp, s0, -STACKFRAME_SIZE_ON_STACK
++	REG_L	ra, STACKFRAME_RA(sp)
++	REG_L	s0, STACKFRAME_FP(sp)
++	addi	sp, sp, STACKFRAME_SIZE_ON_STACK
++
++	ret
++SYM_FUNC_END(call_on_irq_stack)
++#endif /* CONFIG_IRQ_STACKS */
++
+ /*
+  * Integer register context switch
+  * The callee-saved registers must be saved and restored.
+@@ -263,6 +313,8 @@ SYM_FUNC_START(__switch_to)
+ 	and   s1, s1, s0
+ 	REG_S s1, TASK_THREAD_STATUS_RA(a3)
+ 
++	/* Save the kernel shadow call stack pointer */
++	scs_save_current
+ 	/* Restore context from next->thread */
+ 	REG_L s0,  TASK_THREAD_STATUS_RA(a4)
+ 	csrs  CSR_STATUS, s0
+@@ -282,6 +334,8 @@ SYM_FUNC_START(__switch_to)
+ 	REG_L s11, TASK_THREAD_S11_RA(a4)
+ 	/* The offset of thread_info in task_struct is zero. */
+ 	move tp, a1
++	/* Switch to the next shadow call stack */
++	scs_load_current
+ 	ret
+ SYM_FUNC_END(__switch_to)
+ 
+@@ -292,7 +346,7 @@ SYM_FUNC_END(__switch_to)
+ 	.section ".rodata"
+ 	.align LGREG
+ 	/* Exception vector table */
+-SYM_CODE_START(excp_vect_table)
++SYM_DATA_START_LOCAL(excp_vect_table)
+ 	RISCV_PTR do_trap_insn_misaligned
+ 	ALT_INSN_FAULT(RISCV_PTR do_trap_insn_fault)
+ 	RISCV_PTR do_trap_insn_illegal
+@@ -310,12 +364,11 @@ SYM_CODE_START(excp_vect_table)
+ 	RISCV_PTR do_page_fault   /* load page fault */
+ 	RISCV_PTR do_trap_unknown
+ 	RISCV_PTR do_page_fault   /* store page fault */
+-excp_vect_table_end:
+-SYM_CODE_END(excp_vect_table)
++SYM_DATA_END_LABEL(excp_vect_table, SYM_L_LOCAL, excp_vect_table_end)
+ 
+ #ifndef CONFIG_MMU
+-SYM_CODE_START(__user_rt_sigreturn)
++SYM_DATA_START(__user_rt_sigreturn)
+ 	li a7, __NR_rt_sigreturn
+ 	ecall
+-SYM_CODE_END(__user_rt_sigreturn)
++SYM_DATA_END(__user_rt_sigreturn)
+ #endif
+diff --git a/arch/riscv/kernel/head.S b/arch/riscv/kernel/head.S
+index 9691fa8f2faa7b54a3c86ac97bda1ad89f694c87..f592f68c2d2be76ae6d56ea89ba827f4fe4d5a87 100644
+--- a/arch/riscv/kernel/head.S
++++ b/arch/riscv/kernel/head.S
+@@ -14,11 +14,12 @@
+ #include <asm/cpu_ops_sbi.h>
+ #include <asm/hwcap.h>
+ #include <asm/image.h>
++#include <asm/scs.h>
+ #include <asm/xip_fixup.h>
+ #include "efi-header.S"
+ 
+ __HEAD
+-ENTRY(_start)
++SYM_CODE_START(_start)
+ 	/*
+ 	 * Image header expected by Linux boot-loaders. The image header data
+ 	 * structure is described in asm/image.h.
+@@ -43,8 +44,8 @@ ENTRY(_start)
+ 	.dword 0
+ #else
+ #if __riscv_xlen == 64
+-	/* Image load offset(2MB) from start of RAM */
+-	.dword 0x200000
++	/* Image load offset(2MB ?) from start of RAM */
++	.dword CONFIG_IMAGE_LOAD_OFFSET
+ #else
+ 	/* Image load offset(4MB) from start of RAM */
+ 	.dword 0x400000
+@@ -111,10 +112,7 @@ relocate_enable_mmu:
+ 	csrw CSR_TVEC, a0
+ 
+ 	/* Reload the global pointer */
+-.option push
+-.option norelax
+-	la gp, __global_pointer$
+-.option pop
++	load_global_pointer
+ 
+ 	/*
+ 	 * Switch to kernel page tables.  A full fence is necessary in order to
+@@ -135,10 +133,7 @@ secondary_start_sbi:
+ 	csrw CSR_IP, zero
+ 
+ 	/* Load the global pointer */
+-	.option push
+-	.option norelax
+-		la gp, __global_pointer$
+-	.option pop
++	load_global_pointer
+ 
+ 	/*
+ 	 * Disable FPU & VECTOR to detect illegal usage of
+@@ -160,6 +155,7 @@ secondary_start_sbi:
+ 	XIP_FIXUP_OFFSET a3
+ 	add a3, a3, a1
+ 	REG_L sp, (a3)
++	scs_load_current
+ 
+ .Lsecondary_start_common:
+ 
+@@ -169,12 +165,12 @@ secondary_start_sbi:
+ 	XIP_FIXUP_OFFSET a0
+ 	call relocate_enable_mmu
+ #endif
+-	call setup_trap_vector
++	call .Lsetup_trap_vector
+ 	tail smp_callin
+ #endif /* CONFIG_SMP */
+ 
+ .align 2
+-setup_trap_vector:
++.Lsetup_trap_vector:
+ 	/* Set trap vector to exception handler */
+ 	la a0, handle_exception
+ 	csrw CSR_TVEC, a0
+@@ -192,9 +188,9 @@ setup_trap_vector:
+ 	wfi
+ 	j .Lsecondary_park
+ 
+-END(_start)
++SYM_CODE_END(_start)
+ 
+-ENTRY(_start_kernel)
++SYM_CODE_START(_start_kernel)
+ 	/* Mask all interrupts */
+ 	csrw CSR_IE, zero
+ 	csrw CSR_IP, zero
+@@ -211,7 +207,7 @@ ENTRY(_start_kernel)
+ 	 * not implement PMPs, so we set up a quick trap handler to just skip
+ 	 * touching the PMPs on any trap.
+ 	 */
+-	la a0, pmp_done
++	la a0, .Lpmp_done
+ 	csrw CSR_TVEC, a0
+ 
+ 	li a0, -1
+@@ -219,7 +215,7 @@ ENTRY(_start_kernel)
+ 	li a0, (PMP_A_NAPOT | PMP_R | PMP_W | PMP_X)
+ 	csrw CSR_PMPCFG0, a0
+ .align 2
+-pmp_done:
++.Lpmp_done:
+ 
+ 	/*
+ 	 * The hartid in a0 is expected later on, and we have no firmware
+@@ -229,10 +225,7 @@ pmp_done:
+ #endif /* CONFIG_RISCV_M_MODE */
+ 
+ 	/* Load the global pointer */
+-.option push
+-.option norelax
+-	la gp, __global_pointer$
+-.option pop
++	load_global_pointer
+ 
+ 	/*
+ 	 * Disable FPU & VECTOR to detect illegal usage of
+@@ -283,12 +276,12 @@ pmp_done:
+ 	/* Clear BSS for flat non-ELF images */
+ 	la a3, __bss_start
+ 	la a4, __bss_stop
+-	ble a4, a3, clear_bss_done
+-clear_bss:
++	ble a4, a3, .Lclear_bss_done
++.Lclear_bss:
+ 	REG_S zero, (a3)
+ 	add a3, a3, RISCV_SZPTR
+-	blt a3, a4, clear_bss
+-clear_bss_done:
++	blt a3, a4, .Lclear_bss
++.Lclear_bss_done:
+ #endif
+ 	la a2, boot_cpu_hartid
+ 	XIP_FIXUP_OFFSET a2
+@@ -299,6 +292,7 @@ clear_bss_done:
+ 	la sp, init_thread_union + THREAD_SIZE
+ 	XIP_FIXUP_OFFSET sp
+ 	addi sp, sp, -PT_SIZE_ON_STACK
++	scs_load_init_stack
+ #ifdef CONFIG_BUILTIN_DTB
+ 	la a0, __dtb_start
+ 	XIP_FIXUP_OFFSET a0
+@@ -315,11 +309,12 @@ clear_bss_done:
+ 	call relocate_enable_mmu
+ #endif /* CONFIG_MMU */
+ 
+-	call setup_trap_vector
++	call .Lsetup_trap_vector
+ 	/* Restore C environment */
+ 	la tp, init_task
+ 	la sp, init_thread_union + THREAD_SIZE
+ 	addi sp, sp, -PT_SIZE_ON_STACK
++	scs_load_current
+ 
+ #ifdef CONFIG_KASAN
+ 	call kasan_early_init
+@@ -357,10 +352,10 @@ clear_bss_done:
+ 	tail .Lsecondary_start_common
+ #endif /* CONFIG_RISCV_BOOT_SPINWAIT */
+ 
+-END(_start_kernel)
++SYM_CODE_END(_start_kernel)
+ 
+ #ifdef CONFIG_RISCV_M_MODE
+-ENTRY(reset_regs)
++SYM_CODE_START_LOCAL(reset_regs)
+ 	li	sp, 0
+ 	li	gp, 0
+ 	li	tp, 0
+@@ -458,5 +453,5 @@ ENTRY(reset_regs)
+ .Lreset_regs_done_vector:
+ #endif /* CONFIG_RISCV_ISA_V */
+ 	ret
+-END(reset_regs)
++SYM_CODE_END(reset_regs)
+ #endif /* CONFIG_RISCV_M_MODE */
+diff --git a/arch/riscv/kernel/irq.c b/arch/riscv/kernel/irq.c
+index 9cc0a76692715ea6ff2ec56630f7b60ed0a37f92..2f31a9caa11338aa0dc1f73f91525fda6d3550cb 100644
+--- a/arch/riscv/kernel/irq.c
++++ b/arch/riscv/kernel/irq.c
+@@ -9,6 +9,7 @@
+ #include <linux/irqchip.h>
+ #include <linux/irqdomain.h>
+ #include <linux/module.h>
++#include <linux/scs.h>
+ #include <linux/seq_file.h>
+ #include <asm/sbi.h>
+ #include <asm/smp.h>
+@@ -34,6 +35,24 @@ EXPORT_SYMBOL_GPL(riscv_get_intc_hwnode);
+ #ifdef CONFIG_IRQ_STACKS
+ #include <asm/irq_stack.h>
+ 
++DECLARE_PER_CPU(ulong *, irq_shadow_call_stack_ptr);
++
++#ifdef CONFIG_SHADOW_CALL_STACK
++DEFINE_PER_CPU(ulong *, irq_shadow_call_stack_ptr);
++#endif
++
++static void init_irq_scs(void)
++{
++	int cpu;
++
++	if (!scs_is_enabled())
++		return;
++
++	for_each_possible_cpu(cpu)
++		per_cpu(irq_shadow_call_stack_ptr, cpu) =
++			scs_alloc(cpu_to_node(cpu));
++}
++
+ DEFINE_PER_CPU(ulong *, irq_stack_ptr);
+ 
+ #ifdef CONFIG_VMAP_STACK
+@@ -60,41 +79,23 @@ static void init_irq_stacks(void)
+ }
+ #endif /* CONFIG_VMAP_STACK */
+ 
+-#ifdef CONFIG_SOFTIRQ_ON_OWN_STACK
++#ifdef CONFIG_HAVE_SOFTIRQ_ON_OWN_STACK
++static void ___do_softirq(struct pt_regs *regs)
++{
++	__do_softirq();
++}
++
+ void do_softirq_own_stack(void)
+ {
+-#ifdef CONFIG_IRQ_STACKS
+-	if (on_thread_stack()) {
+-		ulong *sp = per_cpu(irq_stack_ptr, smp_processor_id())
+-					+ IRQ_STACK_SIZE/sizeof(ulong);
+-		__asm__ __volatile(
+-		"addi	sp, sp, -"RISCV_SZPTR  "\n"
+-		REG_S"  ra, (sp)		\n"
+-		"addi	sp, sp, -"RISCV_SZPTR  "\n"
+-		REG_S"  s0, (sp)		\n"
+-		"addi	s0, sp, 2*"RISCV_SZPTR "\n"
+-		"move	sp, %[sp]		\n"
+-		"call	__do_softirq		\n"
+-		"addi	sp, s0, -2*"RISCV_SZPTR"\n"
+-		REG_L"  s0, (sp)		\n"
+-		"addi	sp, sp, "RISCV_SZPTR   "\n"
+-		REG_L"  ra, (sp)		\n"
+-		"addi	sp, sp, "RISCV_SZPTR   "\n"
+-		:
+-		: [sp] "r" (sp)
+-		: "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7",
+-		  "t0", "t1", "t2", "t3", "t4", "t5", "t6",
+-#ifndef CONFIG_FRAME_POINTER
+-		  "s0",
+-#endif
+-		  "memory");
+-	} else
+-#endif
++	if (on_thread_stack())
++		call_on_irq_stack(NULL, ___do_softirq);
++	else
+ 		__do_softirq();
+ }
+ #endif /* CONFIG_SOFTIRQ_ON_OWN_STACK */
+ 
+ #else
++static void init_irq_scs(void) {}
+ static void init_irq_stacks(void) {}
+ #endif /* CONFIG_IRQ_STACKS */
+ 
+@@ -106,6 +107,7 @@ int arch_show_interrupts(struct seq_file *p, int prec)
+ 
+ void __init init_IRQ(void)
+ {
++	init_irq_scs();
+ 	init_irq_stacks();
+ 	irqchip_init();
+ 	if (!handle_arch_irq)
+diff --git a/arch/riscv/kernel/pi/Makefile b/arch/riscv/kernel/pi/Makefile
+index 07915dc9279e9219fc2c7abc54ba749d4a48597e..b75f150b923d68c189e5017a9ddf0f171d099687 100644
+--- a/arch/riscv/kernel/pi/Makefile
++++ b/arch/riscv/kernel/pi/Makefile
+@@ -9,6 +9,9 @@ KBUILD_CFLAGS	:= $(subst $(CC_FLAGS_FTRACE),,$(KBUILD_CFLAGS)) -fpie \
+ 		   -fno-asynchronous-unwind-tables -fno-unwind-tables \
+ 		   $(call cc-option,-fno-addrsig)
+ 
++# Disable LTO
++KBUILD_CFLAGS	:= $(filter-out $(CC_FLAGS_LTO), $(KBUILD_CFLAGS))
++
+ KBUILD_CFLAGS	+= -mcmodel=medany
+ 
+ CFLAGS_cmdline_early.o += -D__NO_FORTIFY
+diff --git a/arch/riscv/purgatory/Makefile b/arch/riscv/purgatory/Makefile
+index 9e6476719abbbb4e9206cd89292be7f25261a5b6..6a3c16bd5ca3bb7fbd357e48f6b19cd5e7a360b0 100644
+--- a/arch/riscv/purgatory/Makefile
++++ b/arch/riscv/purgatory/Makefile
+@@ -81,6 +81,10 @@ ifdef CONFIG_CFI_CLANG
+ PURGATORY_CFLAGS_REMOVE		+= $(CC_FLAGS_CFI)
+ endif
+ 
++ifdef CONFIG_SHADOW_CALL_STACK
++PURGATORY_CFLAGS_REMOVE		+= $(CC_FLAGS_SCS)
++endif
++
+ CFLAGS_REMOVE_purgatory.o	+= $(PURGATORY_CFLAGS_REMOVE)
+ CFLAGS_purgatory.o		+= $(PURGATORY_CFLAGS)
+ 

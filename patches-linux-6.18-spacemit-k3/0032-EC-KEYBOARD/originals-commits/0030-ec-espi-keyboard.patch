@@ -1,0 +1,4922 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] platform: K3 eSPI, ChromeOS EC and i8042 keyboard support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (29):
+  d509d023333f (goumin) Add cros ec support.
+  74cce83c557c (goumin) Open cros ec support.
+  57a18fd17656 (goumin) platform/chrome: cros_ec_espi: add module parameter to disable driver
+  c8ad0aef01b3 (Zhang Meng) cros/espi: replace remove_new with remove
+  a4623d7195e5 (goumin) platform: cros_ec_espi: fix NULL deref by using cros_ec_device_alloc()
+  75a54dda0a1e (Zhang Meng) drv: cros: change file mode to 0644
+  2be5468565e0 (goumin) espi: remove cros_ec_espi.disable check
+  4972dc464d03 (goumin) Input: cros_ec_keyb: add lock LEDs synchronization support
+  cff76d803526 (goumin) Input: cros_ec_keyb - add function key support
+  5516fdb10dc3 (goumin) fix: add K3 eSPI PM clock glue and move cros-ec under espi0
+  c920799af124 (goumin) input: stop syncing lock LEDs when EC_CMD_OEM_KB_LOCK_LED is unsupported
+  ce217ec66f02 (goumin) espi:add espi reinit api.
+  fa63650dbb06 (goumin) ec:add espi reinit when communicate fail after ec reboot.
+  29b78afb484b (goumin) fix: improve eSPI recovery during EC reboot
+  c9bb140d90e6 (goumin) chrome: cros_ec_espi: Fix AB-BA deadlock in unlock path
+  e97a1a350670 (goumin) Input: cros_ec_keyb: Add Fn Lock toggle
+  ae466e1b4eb7 (goumin) espi: split PR into separate SHM and IO windows
+  6394644d5d70 (goumin) espi: core: add registers, structs and IO helpers
+  b4ba02a644ca (goumin) espi: core: add VW runtime and IRQ handler
+  85f530fcfc0a (goumin) espi: core: add OOB channel primitives
+  a143bd63f488 (goumin) espi: core: add Flash channel primitives
+  32754a874d41 (goumin) bus: spacemit-k3-espi: switch to generic device_property API
+  dfebaed2485e (goumin) bus: spacemit-k3-espi: add VW IRQ domain
+  b7055fa58fed (goumin) bus: spacemit-k3-espi: add EC SCI notifier
+  d9386e3a68c6 (goumin) bus: spacemit-k3-espi: add ACPI support and UEFI handoff
+  5279afad32a0 (goumin) acpi: spacemit-k3-ec-sci: add EC SCI glue driver for K3
+  4b4b0410a7cf (goumin) input: serio: spacemit-k3-kbc: add PS/2 KBC driver for K3 eSPI
+  a0b53a09ca6e (goumin) Input: i8042: support ACPI PNP resources on RISC-V
+  8ae4979af121 (goumin) ACPI: spacemit: use the assigned K3 eSPI hardware ID
+---
+ arch/riscv/Kconfig                                 |    1 +
+ drivers/acpi/Kconfig                               |   11 +
+ drivers/acpi/Makefile                              |    1 +
+ drivers/acpi/spacemit-k3-ec-sci.c                  |  170 +++
+ drivers/bus/Kconfig                                |   12 +
+ drivers/bus/Makefile                               |    1 +
+ drivers/bus/spacemit-k3-espi.c                     | 2417 ++++++++++++++++++++++++++++++++++++++++
+ drivers/input/keyboard/cros_ec_keyb.c              |  406 ++++++-
+ drivers/input/serio/Kconfig                        |   11 +
+ drivers/input/serio/Makefile                       |    1 +
+ drivers/input/serio/i8042-acpipnpio.h              |   63 +-
+ drivers/input/serio/i8042.h                        |    2 +-
+ drivers/input/serio/spacemit-k3-kbc.c              |  471 ++++++++
+ drivers/platform/chrome/Kconfig                    |   20 +-
+ drivers/platform/chrome/Makefile                   |    1 +
+ drivers/platform/chrome/cros_ec.c                  |    2 +-
+ drivers/platform/chrome/cros_ec_espi.c             |  868 +++++++++++++++
+ include/linux/platform_data/cros_ec_oem_commands.h |   28 +
+ include/linux/spacemit-k3-espi.h                   |   41 +
+ 19 files changed, 4501 insertions(+), 26 deletions(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index 17da8ac6ffcbcb5bdf5d4af405d4261bf4c8277c..18a381c46e522db0615984af684b2b2be7262825 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -57,6 +57,7 @@ config RISCV
+ 	select ARCH_HAS_VDSO_ARCH_DATA if HAVE_GENERIC_VDSO
+ 	select ARCH_HAVE_NMI_SAFE_CMPXCHG
+ 	select ARCH_KEEP_MEMBLOCK if ACPI
++	select ARCH_MIGHT_HAVE_PC_SERIO if ACPI
+ 	select ARCH_MHP_MEMMAP_ON_MEMORY_ENABLE	if 64BIT && MMU
+ 	select ARCH_OPTIONAL_KERNEL_RWX if ARCH_HAS_STRICT_KERNEL_RWX
+ 	select ARCH_OPTIONAL_KERNEL_RWX_DEFAULT
+diff --git a/drivers/acpi/Kconfig b/drivers/acpi/Kconfig
+index ca00a5dbcf750944f70e6c66e97af6fc78521621..b26c525ffb221983cbbab326c9be7867f703a326 100644
+--- a/drivers/acpi/Kconfig
++++ b/drivers/acpi/Kconfig
+@@ -158,6 +158,17 @@ config ACPI_EC_DEBUGFS
+ 	  Thus this option is a debug option that helps to write ACPI drivers
+ 	  and can be used to identify ACPI code or EC firmware bugs.
+ 
++config ACPI_SPACEMIT_K3_EC_SCI
++	bool "SpacemiT K3 EC SCI notifier glue"
++	depends on SPACEMIT_ESPI_BUS && ACPI_EC
++	default y
++	help
++	  Bridges the SpacemiT K3 eSPI VW SCI event to the ACPI EC driver's
++	  interrupt handler, enabling interrupt-driven processing of EC _Qxx
++	  queries (battery notifications, thermal events, hotkeys, etc.).
++
++	  Say Y if you have a SpacemiT K3 board with an ACPI EC.
++
+ config ACPI_AC
+ 	tristate "AC Adapter"
+ 	select POWER_SUPPLY
+diff --git a/drivers/acpi/Makefile b/drivers/acpi/Makefile
+index d1b0affb844f05a9d3f12d7f8af51cd2c3fe7317..61bd6a0f8ba1198b33d564f81dfa7a4d08bcc3ec 100644
+--- a/drivers/acpi/Makefile
++++ b/drivers/acpi/Makefile
+@@ -102,6 +102,7 @@ obj-$(CONFIG_ACPI_SBS)		+= sbshc.o
+ obj-$(CONFIG_ACPI_SBS)		+= sbs.o
+ obj-$(CONFIG_ACPI_HED)		+= hed.o
+ obj-$(CONFIG_ACPI_EC_DEBUGFS)	+= ec_sys.o
++obj-$(CONFIG_ACPI_SPACEMIT_K3_EC_SCI)	+= spacemit-k3-ec-sci.o
+ obj-$(CONFIG_ACPI_BGRT)		+= bgrt.o
+ obj-$(CONFIG_ACPI_CPPC_LIB)	+= cppc_acpi.o
+ obj-$(CONFIG_ACPI_SPCR_TABLE)	+= spcr.o
+diff --git a/drivers/acpi/spacemit-k3-ec-sci.c b/drivers/acpi/spacemit-k3-ec-sci.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2c7c46e3962fa24e29a96dc71325f4e2a458f9d
+--- /dev/null
++++ b/drivers/acpi/spacemit-k3-ec-sci.c
+@@ -0,0 +1,170 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * spacemit-k3-ec-sci.c - SpacemiT K3 EC SCI glue for ACPI event processing
++ *
++ * On K3, the EC signals SCI events (pending _Qxx ACPI queries) via an eSPI
++ * Virtual Wire: the SCI VW wire (s2m group 6 wire 0) transitions LOW when the
++ * EC has a query to service. This driver registers with the eSPI host for SCI
++ * notifications and triggers ACPI EC event processing when they fire.
++ */
++
++#define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
++
++#include <linux/acpi.h>
++#include <linux/module.h>
++#include <linux/notifier.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/spacemit-k3-espi.h>
++#include <acpi/acpi_bus.h>
++
++#include "internal.h"
++
++/*
++ * Symbols declared in drivers/acpi/internal.h (also included below):
++ *   first_ec             - the system ACPI EC instance
++ *   acpi_ec_notify_sci   - trigger EC event processing (IRQ-safe)
++ */
++
++struct k3_ec_sci {
++	struct device *espi_dev;
++	struct notifier_block nb;
++};
++
++static int k3_ec_sci_notifier(struct notifier_block *nb,
++			      unsigned long action, void *data)
++{
++	/* The eSPI wire can assert before ACPI has registered its EC. */
++	if (first_ec)
++		acpi_ec_notify_sci(first_ec);
++
++	return NOTIFY_OK;
++}
++
++static int k3_ec_sci_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct acpi_device *espi_adev;
++	struct k3_ec_sci *priv;
++	int ret;
++
++	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
++	if (!priv)
++		return -ENOMEM;
++
++	espi_adev = acpi_dev_get_first_match_dev("SPMT001B", NULL, -1);
++	if (!espi_adev)
++		return dev_err_probe(dev, -ENODEV, "eSPI ACPI device not found\n");
++
++	priv->espi_dev = get_device(acpi_get_first_physical_node(espi_adev));
++	acpi_dev_put(espi_adev);
++	if (!priv->espi_dev)
++		return dev_err_probe(dev, -ENODEV,
++				     "eSPI platform device not found\n");
++
++	if (!device_is_bound(priv->espi_dev)) {
++		ret = dev_err_probe(dev, -EPROBE_DEFER,
++				    "eSPI platform device not ready\n");
++		goto err_put_device;
++	}
++	if (!first_ec) {
++		ret = dev_err_probe(dev, -EPROBE_DEFER,
++				    "ACPI EC not ready\n");
++		goto err_put_device;
++	}
++
++	priv->nb.notifier_call = k3_ec_sci_notifier;
++	ret = spacemit_k3_espi_register_sci_notifier(priv->espi_dev, &priv->nb);
++	if (ret) {
++		ret = dev_err_probe(dev, ret,
++				    "failed to register SCI notifier\n");
++		goto err_put_device;
++	}
++
++	platform_set_drvdata(pdev, priv);
++	dev_info(dev, "EC SCI notifier registered\n");
++	return 0;
++
++err_put_device:
++	put_device(priv->espi_dev);
++	return ret;
++}
++
++static void k3_ec_sci_remove(struct platform_device *pdev)
++{
++	struct k3_ec_sci *priv = platform_get_drvdata(pdev);
++
++	if (!priv)
++		return;
++
++	spacemit_k3_espi_unregister_sci_notifier(priv->espi_dev, &priv->nb);
++	put_device(priv->espi_dev);
++}
++
++static struct platform_device *k3_ec_sci_pdev;
++
++static int __init k3_ec_sci_init(void)
++{
++	struct acpi_device *espi_adev;
++	int ret;
++
++	espi_adev = acpi_dev_get_first_match_dev("SPMT001B", NULL, -1);
++	if (!espi_adev)
++		return 0;
++	acpi_dev_put(espi_adev);
++
++	k3_ec_sci_pdev = platform_device_alloc("spacemit-k3-ec-sci", 0);
++	if (!k3_ec_sci_pdev)
++		return -ENOMEM;
++
++	ret = platform_device_add(k3_ec_sci_pdev);
++	if (ret) {
++		platform_device_put(k3_ec_sci_pdev);
++		k3_ec_sci_pdev = NULL;
++		return ret;
++	}
++
++	return 0;
++}
++
++static void __exit k3_ec_sci_exit(void)
++{
++	if (k3_ec_sci_pdev)
++		platform_device_unregister(k3_ec_sci_pdev);
++}
++
++static struct platform_driver k3_ec_sci_driver = {
++	.probe = k3_ec_sci_probe,
++	.remove = k3_ec_sci_remove,
++	.driver = {
++		.name = "spacemit-k3-ec-sci",
++	},
++};
++
++static int __init k3_ec_sci_module_init(void)
++{
++	int ret;
++
++	ret = platform_driver_register(&k3_ec_sci_driver);
++	if (ret)
++		return ret;
++
++	ret = k3_ec_sci_init();
++	if (ret)
++		platform_driver_unregister(&k3_ec_sci_driver);
++
++	return ret;
++}
++
++static void __exit k3_ec_sci_module_exit(void)
++{
++	k3_ec_sci_exit();
++	platform_driver_unregister(&k3_ec_sci_driver);
++}
++
++late_initcall(k3_ec_sci_module_init);
++module_exit(k3_ec_sci_module_exit);
++
++MODULE_AUTHOR("SpacemiT <kernel@spacemit.com>");
++MODULE_DESCRIPTION("SpacemiT K3 EC SCI -> ACPI event glue");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/bus/Kconfig b/drivers/bus/Kconfig
+index fe7600283e709f18975faba361fa402310c695f7..a2d3ea3fa2255a99aa592ba162447fe5699cba33 100644
+--- a/drivers/bus/Kconfig
++++ b/drivers/bus/Kconfig
+@@ -169,6 +169,18 @@ config QCOM_SSC_BLOCK_BUS
+ 	  i2c/spi/uart controllers, a hexagon core, and a clock controller
+ 	  which provides clocks for the above.
+ 
++config SPACEMIT_ESPI_BUS
++	bool "SpacemiT eSPI controller bus driver"
++	depends on (OF || ACPI) && SOC_SPACEMIT_K3
++	select INDIRECT_PIO
++	default y
++	help
++	  Enable the SpacemiT eSPI controller glue driver. It populates child
++	  devices, manages the controller clocks across system suspend/resume,
++	  and on ACPI boots registers the host I/O window as a logic_pio range
++	  so the ACPI Embedded Controller can reach the EC over the eSPI
++	  peripheral channel.
++
+ config STM32_FIREWALL
+ 	bool "STM32 Firewall framework"
+ 	depends on (ARCH_STM32 || COMPILE_TEST) && OF
+diff --git a/drivers/bus/Makefile b/drivers/bus/Makefile
+index 8e693fe8a03a5b42bc71bef236f7c5d47a61a20a..4a8729d8889751b1c7859faa9d6d626a334054fb 100644
+--- a/drivers/bus/Makefile
++++ b/drivers/bus/Makefile
+@@ -27,6 +27,7 @@ obj-$(CONFIG_OMAP_INTERCONNECT)	+= omap_l3_smx.o omap_l3_noc.o
+ obj-$(CONFIG_OMAP_OCP2SCP)	+= omap-ocp2scp.o
+ obj-$(CONFIG_QCOM_EBI2)		+= qcom-ebi2.o
+ obj-$(CONFIG_QCOM_SSC_BLOCK_BUS)	+= qcom-ssc-block-bus.o
++obj-$(CONFIG_SPACEMIT_ESPI_BUS)	+= spacemit-k3-espi.o
+ obj-$(CONFIG_STM32_FIREWALL)	+= stm32_firewall.o stm32_rifsc.o stm32_etzpc.o
+ obj-$(CONFIG_SUN50I_DE2_BUS)	+= sun50i-de2.o
+ obj-$(CONFIG_SUNXI_RSB)		+= sunxi-rsb.o
+diff --git a/drivers/bus/spacemit-k3-espi.c b/drivers/bus/spacemit-k3-espi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ad695667278ce031a940c78f2887fc0ce8c9740
+--- /dev/null
++++ b/drivers/bus/spacemit-k3-espi.c
+@@ -0,0 +1,2417 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * SpacemiT K3 eSPI controller driver
++ *
++ * This driver owns controller-level initialization and recovery so child
++ * devices such as cros_ec_espi can treat the peripheral shared memory window
++ * as a transport and ask the parent controller to recover the link when the
++ * EC reboots underneath Linux.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/ctype.h>
++#include <linux/debugfs.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/interrupt.h>
++#include <linux/irq.h>
++#include <linux/irqdomain.h>
++#include <linux/jiffies.h>
++#include <linux/ktime.h>
++#include <linux/math64.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/notifier.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/of_platform.h>
++#include <linux/acpi.h>
++#include <linux/property.h>
++#include <linux/logic_pio.h>
++#include <linux/mod_devicetable.h>
++#include <linux/platform_device.h>
++#include <linux/seq_file.h>
++#include <linux/reset.h>
++#include <linux/sizes.h>
++#include <linux/slab.h>
++#include <linux/spacemit-k3-espi.h>
++#include <linux/spinlock.h>
++#include <linux/string.h>
++#include <linux/wordpart.h>
++#include <linux/workqueue.h>
++
++#define ESPI_DN_TXHDR			0x00
++#define ESPI_DN_TXDATA_PORT		0x0c
++#define ESPI_UP_RXHDR			0x10
++#define ESPI_UP_RXDATA_PORT		0x18
++#define ESPI_MASTER_CAP			0x2c
++#define ESPI_GLOBAL_CONTROL_0		0x30
++#define ESPI_GLOBAL_CONTROL_1		0x34
++#define ESPI_PR_BASE_ADDR_MEM0		0x38
++#define ESPI_PR_BASE_ADDR_MEM1		0x3c
++#define ESPI_SLAVE0_CONFIG		0x68
++#define ESPI_SLAVE0_INT_EN		0x6c
++#define ESPI_SLAVE0_INT_STS		0x70
++#define ESPI_SLAVE0_RXVW_STS		0x98
++#define ESPI_SLAVE0_RXVW		0x9c
++#define ESPI_SLAVE0_RXVW_DATA		0xa0
++#define ESPI_SLAVE0_RXVW_INDEX		0xa4
++#define ESPI_SLAVE0_VW_CTL		0xa8
++#define ESPI_SLAVE0_VW_POLARITY	0xac
++#define ESPI_SLAVE0_M2S_STS		0xb0
++#define ESPI_SLAVE0_M2S_MASK		0xb4
++#define ESPI_SLAVE0_S2M_MASK		0xb8
++
++#define ESPI_DNCMD_TYPE_MASK		GENMASK(2, 0)
++#define ESPI_DNCMD_EN			BIT(3)
++#define ESPI_DNCMD_SLAVE_SEL_MASK	GENMASK(5, 4)
++
++#define ESPI_DNCMD_SET_CONFIGURATION	0x00
++#define ESPI_DNCMD_GET_CONFIGURATION	0x01
++#define ESPI_DNCMD_IN_BAND_RESET	0x02
++#define ESPI_DNCMD_PUT_VW		0x05
++#define ESPI_DNCMD_PUT_OOB		0x06
++#define ESPI_DNCMD_PUT_FLASH_C		0x07
++
++#define ESPI_UPCMD_TYPE_MASK		GENMASK(2, 0)
++#define ESPI_UPCMD_FLASH_CHANNEL	0x00
++#define ESPI_UPCMD_OOB_CHANNEL		0x01
++#define ESPI_UP_CMD_STATUS		BIT(3)
++
++#define ESPI_FLASH_REQ_INT		BIT(31)
++#define ESPI_RXOOB_INT			BIT(30)
++#define ESPI_RXMSG_INT			BIT(29)
++#define ESPI_DNCMD_INT			BIT(28)
++#define ESPI_RXVW_GRP3_INT		BIT(27)
++#define ESPI_RXVW_GRP2_INT		BIT(26)
++#define ESPI_RXVW_GRP1_INT		BIT(25)
++#define ESPI_RXVW_GRP0_INT		BIT(24)
++#define ESPI_RXVW_GRP_INT_MASK		(ESPI_RXVW_GRP3_INT | \
++					 ESPI_RXVW_GRP2_INT | \
++					 ESPI_RXVW_GRP1_INT | \
++					 ESPI_RXVW_GRP0_INT)
++#define ESPI_PROTOCOL_ERR_INT		BIT(15)
++#define ESPI_RXFLASH_OFLOW_INT		BIT(14)
++#define ESPI_RXMSG_OFLOW_INT		BIT(13)
++#define ESPI_RXOOB_OFLOW_INT		BIT(12)
++#define ESPI_ILLEGAL_LEN_INT		BIT(11)
++#define ESPI_ILLEGAL_TAG_INT		BIT(10)
++#define ESPI_UNSUCSS_CPL_INT		BIT(9)
++#define ESPI_INVALID_CT_RSP_INT		BIT(8)
++#define ESPI_UNKNOWN_RSP_INT		BIT(7)
++#define ESPI_NON_FATAL_INT		BIT(6)
++#define ESPI_FATAL_ERR_INT		BIT(5)
++#define ESPI_NO_RSP_INT			BIT(4)
++#define ESPI_CRC_ERR_INT		BIT(2)
++#define ESPI_WAIT_TIMEOUT_INT		BIT(1)
++#define ESPI_BUS_ERR_INT		BIT(0)
++
++#define ESPI_CALLBACK_INT		(ESPI_FLASH_REQ_INT | \
++					 ESPI_RXOOB_INT | \
++					 ESPI_RXMSG_INT | \
++					 ESPI_DNCMD_INT | \
++					 ESPI_RXVW_GRP3_INT | \
++					 ESPI_RXVW_GRP2_INT | \
++					 ESPI_RXVW_GRP1_INT | \
++					 ESPI_RXVW_GRP0_INT)
++#define ESPI_PROTOCOL_INT		(ESPI_PROTOCOL_ERR_INT | \
++					 ESPI_RXFLASH_OFLOW_INT | \
++					 ESPI_RXMSG_OFLOW_INT | \
++					 ESPI_RXOOB_OFLOW_INT | \
++					 ESPI_ILLEGAL_LEN_INT | \
++					 ESPI_ILLEGAL_TAG_INT | \
++					 ESPI_UNSUCSS_CPL_INT | \
++					 ESPI_INVALID_CT_RSP_INT | \
++					 ESPI_UNKNOWN_RSP_INT | \
++					 ESPI_CRC_ERR_INT | \
++					 ESPI_WAIT_TIMEOUT_INT | \
++					 ESPI_BUS_ERR_INT)
++#define ESPI_RESPONSE_INT		(ESPI_NON_FATAL_INT | \
++					 ESPI_FATAL_ERR_INT | \
++					 ESPI_NO_RSP_INT)
++#define ESPI_ALL_INT			(ESPI_CALLBACK_INT | \
++					 ESPI_PROTOCOL_INT | \
++					 ESPI_RESPONSE_INT)
++#define ESPI_VW_RX_INT			(ESPI_RXMSG_INT | \
++					 ESPI_RXVW_GRP_INT_MASK)
++
++#define ESPI_MST_STOP_EN		BIT(3)
++#define ESPI_CONTROL_WATCHDOG_EN	BIT(0)
++#define ESPI_CONTROL_WATCHDOG_CNT_MASK	GENMASK(23, 8)
++
++#define ESPI_CRC_CHECK_EN		BIT(31)
++#define ESPI_ALERT_MODE_SEL		BIT(30)
++#define ESPI_IO_MODE_SEL_MASK		GENMASK(29, 28)
++#define ESPI_CLK_FREQ_SEL_MASK		GENMASK(27, 25)
++#define ESPI_PR_CHANNEL_ENABLE		BIT(3)
++#define ESPI_VW_CHANNEL_ENABLE		BIT(2)
++#define ESPI_OOB_CHANNEL_ENABLE		BIT(1)
++#define ESPI_FLASH_CHANNEL_ENABLE	BIT(0)
++
++#define ESPI_ESPI_RSTN			BIT(5)
++#define ESPI_SW_RST			BIT(0)
++
++#define ESPI_SLAVE_GEN_CFG		0x08
++#define ESPI_SLAVE_PERI_CFG		0x10
++#define ESPI_SLAVE_VWIRE_CFG		0x20
++#define ESPI_SLAVE_OOB_CFG		0x30
++#define ESPI_SLAVE_FLASH_CFG		0x40
++
++#define ESPI_RXVW_SYS_EVT_STS		BIT(29)
++#define ESPI_RXVW_IRQ_STS_MASK		GENMASK(23, 0)
++/* Bit 16 of RXVW = s2m system group offset for SCI (group 6 wire 0, active-low) */
++#define ESPI_RXVW_SCI_BIT		BIT(16)
++
++#define ESPI_VW_CTL_IRQ_MASK(n)	BIT((n) + 8)
++
++#define ESPI_M2S_SYS_STS		BIT(31)
++
++#define ESPI_VWIRE_SYSTEM_VALID(n)	BIT((n) + 4)
++#define ESPI_VWIRE_SYSTEM_LEVEL(n)	BIT(n)
++#define ESPI_VWIRE_GPIO_VALID(n)	BIT((n) + 4)
++#define ESPI_VWIRE_GPIO_LEVEL(n)	BIT(n)
++#define ESPI_VWIRE_IRQ_LEVEL_HIGH	BIT(7)
++#define ESPI_VWIRE_IRQ_LINE_MASK	GENMASK(6, 0)
++
++#define ESPI_VWIRE_SYS_GROUP_MIN	2
++#define ESPI_VWIRE_SYS_GROUP_MAX	0x7f
++#define ESPI_VWIRE_GPIO_GROUP_MIN	128
++#define ESPI_VWIRE_GPIO_GROUP_MAX	131
++#define ESPI_VWIRE_IRQ_COUNT		24
++#define ESPI_VWIRE_RX_GROUP_COUNT	4
++#define ESPI_VWIRE_GPIO_PER_GROUP	4
++
++#define ESPI_OOB_MESSAGE_HDR_LEN		3
++#define ESPI_OOB_MESSAGE_FULL_HDR_LEN		6
++#define ESPI_OOB_MAX_SIZE			128
++#define ESPI_OOB_PING_DEFAULT_TIMEOUT_US	50000
++#define ESPI_OOB_PING_DEFAULT_SEED		0xa0
++#define ESPI_FLASH_ACCESS_REQUEST_HDR_LEN	7
++#define ESPI_FLASH_ACCESS_COMPLETION_HDR_LEN	3
++#define ESPI_FLASH_MAX_SIZE			128
++#define ESPI_FLASH_AUTO_DEFAULT_TIMEOUT_US	50000
++#define ESPI_FLASH_AUTO_FIRST_TIMEOUT_US	5000000
++#define ESPI_VW_BATCH_DEFAULT_HOLD_US		50000
++#define ESPI_VW_BATCH_SETTLE_US			20000
++#define ESPI_VW_BATCH_BASELINE_SETTLE_US	250000
++#define ESPI_S2M_SYS_POLL_WINDOW_MS		5000
++#define ESPI_S2M_SYS_POLL_INTERVAL_US		1000
++#define ESPI_S2M_SYS_EVENT_MASK		GENMASK(27, 0)
++#define ESPI_S2M_SYS_PCH_TO_EC0_INDEX		0x45
++#define ESPI_S2M_SYS_PCH_TO_EC1_INDEX		0x46
++
++#define ESPI_TAG_MASK			GENMASK(7, 4)
++#define ESPI_LEN_HIGH_MASK		GENMASK(3, 0)
++#define ESPI_CYCLE_SUCCESS		0x06
++#define ESPI_CYCLE_SUCCESS_DATA(p)	(0x09 | ((p) << 1))
++#define ESPI_CYCLE_UNSUCCESS(p)		(0x08 | ((p) << 1))
++#define ESPI_CYCLE_OOB			0x21
++#define ESPI_CYCLE_FLASH_READ		0x00
++#define ESPI_CYCLE_FLASH_WRITE		0x01
++#define ESPI_CYCLE_FLASH_ERASE		0x02
++
++#define ESPI_GEN_CRC_ENABLE		BIT(31)
++#define ESPI_GEN_ALERT_MODE_PIN		BIT(28)
++#define ESPI_GEN_IO_MODE_SUP_MASK	GENMASK(25, 24)
++#define ESPI_GEN_OPEN_DRAIN_ALERT_SEL	BIT(23)
++#define ESPI_GEN_OPEN_DRAIN_ALERT_SUP	BIT(19)
++#define ESPI_GEN_OP_FREQ_SUP_MASK	GENMASK(18, 16)
++#define ESPI_GEN_OP_FREQ_SEL_MASK	GENMASK(22, 20)
++#define ESPI_GEN_IO_MODE_SEL_MASK	GENMASK(27, 26)
++#define ESPI_GEN_FLASH_CHAN_SUP		BIT(3)
++#define ESPI_GEN_OOB_CHAN_SUP		BIT(2)
++#define ESPI_GEN_VWIRE_CHAN_SUP		BIT(1)
++#define ESPI_GEN_PERI_CHAN_SUP		BIT(0)
++
++#define ESPI_GEN_IO_MODE_SINGLE		0x0
++#define ESPI_GEN_IO_MODE_DUAL		0x1
++#define ESPI_GEN_IO_MODE_QUAD		0x2
++
++#define ESPI_GEN_OP_FREQ_20MHZ		0x0
++#define ESPI_GEN_OP_FREQ_25MHZ		0x1
++#define ESPI_GEN_OP_FREQ_33MHZ		0x2
++#define ESPI_GEN_OP_FREQ_50MHZ		0x3
++#define ESPI_GEN_OP_FREQ_66MHZ		0x4
++
++#define ESPI_ENABLE_PR_CHANNEL		0x1115
++#define ESPI_ENABLE_VW_CHANNEL		0x70701
++#define ESPI_ENABLE_OOB_CHANNEL		0x111
++#define ESPI_ENABLE_FLASH_CHANNEL	0x11125
++
++#define ESPI_CFG_TIMEOUT_US		50000
++#define ESPI_TX_IDLE_TIMEOUT_US		1000
++
++#define SPACEMIT_ESPI_DEFAULT_FREQ_MHZ	20
++#define SPACEMIT_ESPI_DEFAULT_WDT	0xffff
++#define SPACEMIT_ESPI_IO_ACPI_DATA_PORT_DEFAULT	0x62
++#define SPACEMIT_ESPI_IO_ACPI_CMD_PORT_DEFAULT	0x66
++#define SPACEMIT_ESPI_IO_KBC_DATA_PORT_DEFAULT	0x60
++#define SPACEMIT_ESPI_IO_KBC_CMD_PORT_DEFAULT	0x64
++#define SPACEMIT_ESPI_IO_DP80_PORT_BASE		0x80
++#define SPACEMIT_ESPI_IO_HOST2EC_PORT_BASE	0x200
++#define SPACEMIT_ESPI_IO_ACPI_TIMEOUT_US	100000
++#define SPACEMIT_ESPI_IO_READ_MAX_COUNT		256
++
++#define SPACEMIT_ESPI_ACPI_STS_OBF		BIT(0)
++#define SPACEMIT_ESPI_ACPI_STS_IBF		BIT(1)
++#define SPACEMIT_ESPI_ACPI_STS_OBE		BIT(2)
++#define SPACEMIT_ESPI_ACPI_STS_CMD		BIT(3)
++#define SPACEMIT_ESPI_ACPI_STS_BURST		BIT(4)
++#define SPACEMIT_ESPI_ACPI_STS_SCI_EVT		BIT(5)
++#define SPACEMIT_ESPI_ACPI_STS_SMI_EVT		BIT(6)
++
++#define SPACEMIT_ESPI_KBC_STS_OBF		BIT(0)
++#define SPACEMIT_ESPI_KBC_STS_IBF		BIT(1)
++#define SPACEMIT_ESPI_KBC_STS_OBE		BIT(2)
++#define SPACEMIT_ESPI_KBC_STS_CMD		BIT(3)
++
++#define SPACEMIT_ESPI_ACPI_CMD_READ		0x80
++#define SPACEMIT_ESPI_ACPI_CMD_WRITE		0x81
++#define SPACEMIT_ESPI_ACPI_CMD_BURST_ENABLE	0x82
++#define SPACEMIT_ESPI_ACPI_CMD_BURST_DISABLE	0x83
++#define SPACEMIT_ESPI_ACPI_CMD_QUERY_EVENT	0x84
++
++enum spacemit_espi_vw_view {
++	SPACEMIT_ESPI_VW_VIEW_ALL,
++	SPACEMIT_ESPI_VW_VIEW_REGS,
++	SPACEMIT_ESPI_VW_VIEW_IRQ,
++	SPACEMIT_ESPI_VW_VIEW_SYS,
++	SPACEMIT_ESPI_VW_VIEW_GPIO,
++	SPACEMIT_ESPI_VW_VIEW_RAW_RX_VW,
++};
++
++struct spacemit_espi {
++	struct device *dev;
++	struct clk_bulk_data *clks;
++	int num_clks;
++	struct clk *sclk;
++	struct reset_control *resets;
++	bool clocks_enabled;
++	void __iomem *regs;
++	void __iomem *shm_base;
++	resource_size_t shm_phys;
++	resource_size_t shm_size;
++	void __iomem *io_base;
++	resource_size_t io_phys;
++	resource_size_t io_size;
++	struct logic_pio_hwaddr *io_range;
++	unsigned long io_pio_start;
++	int irq;
++	int vw_irq;
++	struct irq_domain *vw_irq_domain;
++	raw_spinlock_t vw_irq_lock; /* protects VW_CTL register */
++	struct raw_notifier_head sci_notifier; /* called when SCI VW asserts */
++	u16 io_acpi_data_port;
++	u16 io_acpi_cmd_port;
++	u16 io_kbc_data_port;
++	u16 io_kbc_cmd_port;
++	u32 op_freq_mhz;
++	u32 watchdog_timeout;
++	u32 io_mode;
++	bool alert_pin_mode;
++	bool alert_open_drain;
++	bool crc_enable;
++	bool enable_peri;
++	bool enable_vwire;
++	bool enable_oob;
++	bool enable_flash;
++	bool auto_gating;
++	bool initialized;
++	bool slave_ready;
++	u32 m2s_sys_shadow;
++	u8 m2s_sys_level[ESPI_VWIRE_SYS_GROUP_MAX + 1];
++	u8 m2s_sys_valid[ESPI_VWIRE_SYS_GROUP_MAX + 1];
++	u32 s2m_sys_shadow;
++	bool s2m_sys_shadow_valid;
++	u8 s2m_sys_group_level[ESPI_VWIRE_SYS_GROUP_MAX + 1];
++	u8 s2m_sys_group_valid[ESPI_VWIRE_SYS_GROUP_MAX + 1];
++	spinlock_t s2m_sys_lock;
++	struct delayed_work s2m_sys_poll_work;
++	unsigned long s2m_sys_poll_until;
++	u16 m2s_gpio_level_shadow;
++	u16 m2s_gpio_valid_shadow;
++	enum spacemit_espi_vw_view vw_status_view;
++	u8 oob_rx_hdr[ESPI_OOB_MESSAGE_FULL_HDR_LEN];
++	u8 oob_rx[ESPI_OOB_MAX_SIZE];
++	u16 oob_rx_len;
++	bool oob_rx_valid;
++	u8 flash_rx_hdr[ESPI_FLASH_ACCESS_REQUEST_HDR_LEN];
++	u8 flash_rx[ESPI_FLASH_MAX_SIZE];
++	u16 flash_rx_len;
++	bool flash_rx_valid;
++	struct dentry *debugfs_dir;
++	struct mutex lock;
++};
++
++struct spacemit_espi_vw_event {
++	const char *name;
++	u8 group;
++	u8 wire;
++	u32 reg_bit;
++	bool active_low;
++	bool has_hw_status;
++};
++
++struct spacemit_espi_vw_snapshot {
++	u32 int_sts;
++	u32 rxvw_sts;
++	u32 rxvw;
++	u32 rxvw_data;
++	u32 rxvw_index;
++	u32 vw_ctl;
++	u32 vw_polarity;
++	u32 m2s_sts;
++	u32 m2s_mask;
++	u32 s2m_mask;
++};
++
++struct spacemit_espi_named_bit {
++	const char *name;
++	u32 bit;
++};
++
++static const struct spacemit_espi_named_bit spacemit_espi_int_bits[] = {
++	{ "FLASH_REQ", ESPI_FLASH_REQ_INT },
++	{ "RXOOB", ESPI_RXOOB_INT },
++	{ "RXMSG", ESPI_RXMSG_INT },
++	{ "DNCMD_DONE", ESPI_DNCMD_INT },
++	{ "RXVW_GRP3", ESPI_RXVW_GRP3_INT },
++	{ "RXVW_GRP2", ESPI_RXVW_GRP2_INT },
++	{ "RXVW_GRP1", ESPI_RXVW_GRP1_INT },
++	{ "RXVW_GRP0", ESPI_RXVW_GRP0_INT },
++	{ "PROTOCOL_ERR", ESPI_PROTOCOL_ERR_INT },
++	{ "RXFLASH_OFLOW", ESPI_RXFLASH_OFLOW_INT },
++	{ "RXMSG_OFLOW", ESPI_RXMSG_OFLOW_INT },
++	{ "RXOOB_OFLOW", ESPI_RXOOB_OFLOW_INT },
++	{ "ILLEGAL_LEN", ESPI_ILLEGAL_LEN_INT },
++	{ "ILLEGAL_TAG", ESPI_ILLEGAL_TAG_INT },
++	{ "UNSUCCESSFUL_CPL", ESPI_UNSUCSS_CPL_INT },
++	{ "INVALID_CT_RSP", ESPI_INVALID_CT_RSP_INT },
++	{ "UNKNOWN_RSP", ESPI_UNKNOWN_RSP_INT },
++	{ "NON_FATAL", ESPI_NON_FATAL_INT },
++	{ "FATAL", ESPI_FATAL_ERR_INT },
++	{ "NO_RSP", ESPI_NO_RSP_INT },
++	{ "CRC_ERR", ESPI_CRC_ERR_INT },
++	{ "WAIT_TIMEOUT", ESPI_WAIT_TIMEOUT_INT },
++	{ "BUS_ERR", ESPI_BUS_ERR_INT },
++};
++
++static const struct spacemit_espi_vw_event spacemit_espi_m2s_sys_events[] = {
++	{ "SLP_S3", 2, 0, BIT(0), true, true },
++	{ "SLP_S4", 2, 1, BIT(1), true, true },
++	{ "SLP_S5", 2, 2, BIT(2), true, true },
++	{ "SUS_STAT", 3, 0, BIT(3), true, true },
++	{ "PLTRST", 3, 1, BIT(4), true, true },
++	{ "OOB_RST_WARN", 3, 2, 0, false, false },
++	{ "HOST_RST_WARN", 7, 0, 0, false, false },
++	{ "SMIOUT", 7, 1, BIT(5), true, true },
++	{ "NMIOUT", 7, 2, BIT(6), true, true },
++	{ "SUS_WARN", 0x41, 0, 0, false, false },
++	{ "SUS_PWRDN_ACK", 0x41, 1, 0, false, false },
++	{ "SLP_A", 0x41, 3, 0, false, false },
++	{ "SLP_LAN", 0x42, 0, 0, false, false },
++	{ "SLP_WLAN", 0x42, 1, 0, false, false },
++	{ "PCH_TO_EC_0", 0x43, 0, 0, false, false },
++	{ "PCH_TO_EC_1", 0x43, 1, 0, false, false },
++	{ "PCH_TO_EC_2", 0x43, 2, 0, false, false },
++	{ "PCH_TO_EC_3", 0x43, 3, 0, false, false },
++	{ "PCH_TO_EC_4", 0x44, 0, 0, false, false },
++	{ "PCH_TO_EC_5", 0x44, 1, 0, false, false },
++	{ "PCH_TO_EC_6", 0x44, 2, 0, false, false },
++	{ "PCH_TO_EC_7", 0x44, 3, 0, false, false },
++	{ "HOST_C10", 0x47, 0, 0, false, false },
++};
++
++static const struct spacemit_espi_vw_event spacemit_espi_s2m_sys_events[] = {
++	{ "SUS_ACK", 0x40, 0, BIT(0), true, true },
++	{ "DNX_ACK", 0x40, 1, BIT(1), false, true },
++	{ "OOB_RST_ACK", 4, 0, BIT(8), false, true },
++	{ "WAKE", 4, 2, BIT(10), true, true },
++	{ "PME", 4, 3, BIT(11), true, true },
++	{ "SLV_BOOT_LOAD_DONE", 5, 0, BIT(12), false, true },
++	{ "ERROR_FATAL", 5, 1, BIT(13), false, true },
++	{ "ERROR_NONFATAL", 5, 2, BIT(14), false, true },
++	{ "SLV_BOOT_LOAD_STATUS", 5, 3, BIT(15), false, true },
++	{ "SCI", 6, 0, BIT(16), true, true },
++	{ "SMI", 6, 1, BIT(17), true, true },
++	{ "RCIN", 6, 2, BIT(18), true, true },
++	{ "HOST_RST_ACK", 6, 3, BIT(19), false, true },
++	{ "PCH_TO_EC_0", 0x45, 0, BIT(20), false, true },
++	{ "PCH_TO_EC_1", 0x45, 1, BIT(21), false, true },
++	{ "PCH_TO_EC_2", 0x45, 2, BIT(22), false, true },
++	{ "PCH_TO_EC_3", 0x45, 3, BIT(23), false, true },
++	{ "PCH_TO_EC_4", 0x46, 0, BIT(24), false, true },
++	{ "PCH_TO_EC_5", 0x46, 1, BIT(25), false, true },
++	{ "PCH_TO_EC_6", 0x46, 2, BIT(26), false, true },
++	{ "PCH_TO_EC_7", 0x46, 3, BIT(27), false, true },
++};
++
++static const char * const spacemit_espi_m2s_gpio_names[] = {
++	"GPIO0", "GPIO1", "GPIO2", "GPIO3",
++	"GPIO4", "GPIO5", "GPIO6", "GPIO7",
++	"GPIO8", "GPIO9", "GPIO10", "GPIO11",
++	"GPIO12", "GPIO13", "GPIO14", "GPIO15",
++};
++
++static const char * const spacemit_espi_s2m_gpio_names[] = {
++	"GPIO0", "GPIO1", "GPIO2", "GPIO3",
++	"GPIO4", "GPIO5", "GPIO6", "GPIO7",
++	"GPIO8", "GPIO9", "GPIO10", "GPIO11",
++	"GPIO12", "GPIO13", "GPIO14", "GPIO15",
++};
++
++static int spacemit_espi_init_locked(struct spacemit_espi *espi);
++
++static bool spacemit_espi_property_enabled(struct device *dev,
++					   const char *name, bool default_value)
++{
++	if (device_property_present(dev, name))
++		return device_property_read_bool(dev, name);
++
++	return default_value;
++}
++
++static u32 spacemit_espi_txhdr_reg(unsigned int index)
++{
++	return ESPI_DN_TXHDR + ((index + 1) & ~0x3);
++}
++
++static u32 spacemit_espi_txhdr_shift(unsigned int index)
++{
++	return ((index + 1) & 0x3) * 8;
++}
++
++static void spacemit_espi_write_hdr(struct spacemit_espi *espi, unsigned int index,
++				    u8 value)
++{
++	u32 reg = spacemit_espi_txhdr_reg(index);
++	u32 shift = spacemit_espi_txhdr_shift(index);
++	u32 data;
++
++	data = readl(espi->regs + reg);
++	data &= ~(GENMASK(7, 0) << shift);
++	data |= (u32)value << shift;
++	writel(data, espi->regs + reg);
++}
++
++static u8 spacemit_espi_read_hdr(struct spacemit_espi *espi, unsigned int index)
++{
++	u32 reg = spacemit_espi_txhdr_reg(index);
++	u32 shift = spacemit_espi_txhdr_shift(index);
++
++	return (readl(espi->regs + reg) >> shift) & 0xff;
++}
++
++static u32 spacemit_espi_rxhdr_reg(unsigned int index)
++{
++	return ESPI_UP_RXHDR + ((index + 1) & ~0x3);
++}
++
++static u8 spacemit_espi_read_rxhdr(struct spacemit_espi *espi,
++				   unsigned int index)
++{
++	u32 reg = spacemit_espi_rxhdr_reg(index);
++	u32 shift = spacemit_espi_txhdr_shift(index);
++
++	return (readl(espi->regs + reg) >> shift) & 0xff;
++}
++
++static u16 spacemit_espi_hdr_len(const u8 *hdr)
++{
++	return ((u16)(hdr[1] & ESPI_LEN_HIGH_MASK) << 8) | hdr[2];
++}
++
++static __maybe_unused u8 spacemit_espi_hdr_tag(const u8 *hdr)
++{
++	return FIELD_GET(ESPI_TAG_MASK, hdr[1]);
++}
++
++static void spacemit_espi_write_fifo(struct spacemit_espi *espi,
++				     const u8 *buf, u16 len)
++{
++	u16 i;
++
++	for (i = 0; i < len; i += 4) {
++		u32 data = buf[i];
++
++		if (i + 1 < len)
++			data |= (u32)buf[i + 1] << 8;
++		if (i + 2 < len)
++			data |= (u32)buf[i + 2] << 16;
++		if (i + 3 < len)
++			data |= (u32)buf[i + 3] << 24;
++
++		writel(data, espi->regs + ESPI_DN_TXDATA_PORT);
++	}
++}
++
++static void spacemit_espi_read_fifo(struct spacemit_espi *espi, u8 *buf, u16 len)
++{
++	u16 i;
++
++	for (i = 0; i < len; i += 4) {
++		u32 data = readl(espi->regs + ESPI_UP_RXDATA_PORT);
++
++		buf[i] = data & 0xff;
++		if (i + 1 < len)
++			buf[i + 1] = (data >> 8) & 0xff;
++		if (i + 2 < len)
++			buf[i + 2] = (data >> 16) & 0xff;
++		if (i + 3 < len)
++			buf[i + 3] = (data >> 24) & 0xff;
++	}
++}
++
++static void spacemit_espi_clear_up_cmd_status(struct spacemit_espi *espi)
++{
++	if (readl(espi->regs + ESPI_UP_RXHDR) & ESPI_UP_CMD_STATUS)
++		writel(ESPI_UP_CMD_STATUS, espi->regs + ESPI_UP_RXHDR);
++}
++
++static void spacemit_espi_trigger_cmd(struct spacemit_espi *espi, u32 cmd_type)
++{
++	u32 val;
++
++	val = readl(espi->regs + ESPI_DN_TXHDR);
++	val &= ~(ESPI_DNCMD_TYPE_MASK | ESPI_DNCMD_EN |
++		 ESPI_DNCMD_SLAVE_SEL_MASK);
++	val |= FIELD_PREP(ESPI_DNCMD_TYPE_MASK, cmd_type);
++	val |= ESPI_DNCMD_EN;
++	writel(val, espi->regs + ESPI_DN_TXHDR);
++}
++
++static int spacemit_espi_wait_tx_idle(struct spacemit_espi *espi)
++{
++	unsigned int timeout = ESPI_TX_IDLE_TIMEOUT_US;
++
++	do {
++		if (!(readl(espi->regs + ESPI_DN_TXHDR) & ESPI_DNCMD_EN))
++			return 0;
++		udelay(1);
++	} while (--timeout);
++
++	return -EBUSY;
++}
++
++static int spacemit_espi_poll_status(struct spacemit_espi *espi, u32 expected)
++{
++	unsigned int timeout = ESPI_CFG_TIMEOUT_US / 10;
++	u32 status;
++
++	writel(expected, espi->regs + ESPI_SLAVE0_INT_STS);
++
++	do {
++		status = readl(espi->regs + ESPI_SLAVE0_INT_STS);
++		if (!status) {
++			udelay(10);
++			continue;
++		}
++
++		writel(status, espi->regs + ESPI_SLAVE0_INT_STS);
++
++		if (status & expected)
++			return 0;
++
++		if (status & (ESPI_PROTOCOL_INT | ESPI_RESPONSE_INT))
++			return -EIO;
++
++		udelay(10);
++	} while (--timeout);
++
++	return -ETIMEDOUT;
++}
++
++static int spacemit_espi_cmd_get_config(struct spacemit_espi *espi, u16 addr, u32 *value)
++{
++	int ret;
++
++	spacemit_espi_write_hdr(espi, 0, 0);
++	spacemit_espi_write_hdr(espi, 1, addr >> 8);
++	spacemit_espi_write_hdr(espi, 2, addr);
++	spacemit_espi_trigger_cmd(espi, ESPI_DNCMD_GET_CONFIGURATION);
++
++	ret = spacemit_espi_poll_status(espi, ESPI_DNCMD_INT);
++	if (ret)
++		return ret;
++
++	*value = spacemit_espi_read_hdr(espi, 3);
++	*value |= (u32)spacemit_espi_read_hdr(espi, 4) << 8;
++	*value |= (u32)spacemit_espi_read_hdr(espi, 5) << 16;
++	*value |= (u32)spacemit_espi_read_hdr(espi, 6) << 24;
++
++	return 0;
++}
++
++static int spacemit_espi_cmd_set_config(struct spacemit_espi *espi, u16 addr, u32 value)
++{
++	spacemit_espi_write_hdr(espi, 0, 0);
++	spacemit_espi_write_hdr(espi, 1, addr >> 8);
++	spacemit_espi_write_hdr(espi, 2, addr);
++	spacemit_espi_write_hdr(espi, 3, value);
++	spacemit_espi_write_hdr(espi, 4, value >> 8);
++	spacemit_espi_write_hdr(espi, 5, value >> 16);
++	spacemit_espi_write_hdr(espi, 6, value >> 24);
++	spacemit_espi_trigger_cmd(espi, ESPI_DNCMD_SET_CONFIGURATION);
++
++	return spacemit_espi_poll_status(espi, ESPI_DNCMD_INT);
++}
++
++static u32 spacemit_espi_vw_shadow_bit(u8 group, u8 wire)
++{
++	return BIT(group * 4 + wire);
++}
++
++static __maybe_unused const struct spacemit_espi_vw_event *
++spacemit_espi_vw_find_m2s_sys_event(const char *name)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(spacemit_espi_m2s_sys_events); i++) {
++		if (!strcasecmp(name, spacemit_espi_m2s_sys_events[i].name))
++			return &spacemit_espi_m2s_sys_events[i];
++	}
++
++	return NULL;
++}
++
++static __maybe_unused const struct spacemit_espi_vw_event *
++spacemit_espi_vw_find_s2m_sys_event_by_wire(u8 index, u8 wire)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(spacemit_espi_s2m_sys_events); i++) {
++		const struct spacemit_espi_vw_event *event =
++			&spacemit_espi_s2m_sys_events[i];
++
++		if (event->group == index && event->wire == wire)
++			return event;
++	}
++
++	return NULL;
++}
++
++static bool spacemit_espi_vw_s2m_sys_uses_group_data(u8 index)
++{
++	return index == ESPI_S2M_SYS_PCH_TO_EC0_INDEX ||
++	       index == ESPI_S2M_SYS_PCH_TO_EC1_INDEX;
++}
++
++static void spacemit_espi_vw_clear_s2m_sys_group_cache(struct spacemit_espi *espi,
++						       u8 index)
++{
++	unsigned long flags;
++
++	if (!spacemit_espi_vw_s2m_sys_uses_group_data(index))
++		return;
++
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	espi->s2m_sys_group_level[index] = 0;
++	espi->s2m_sys_group_valid[index] = 0;
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++}
++
++static bool
++spacemit_espi_vw_s2m_sys_group_snapshot(const struct spacemit_espi_vw_snapshot *st,
++					u8 index, u8 wire, bool *level)
++{
++	int group;
++
++	for (group = 0; group < ESPI_VWIRE_RX_GROUP_COUNT; group++) {
++		u8 group_index = (st->rxvw_index >> (group * 8)) & 0xff;
++		u8 data = (st->rxvw_data >> (group * 8)) & 0xff;
++
++		if (group_index != index || !(st->vw_ctl & BIT(group)) ||
++		    !(data & ESPI_VWIRE_SYSTEM_VALID(wire)))
++			continue;
++
++		*level = !!(data & ESPI_VWIRE_SYSTEM_LEVEL(wire));
++		return true;
++	}
++
++	return false;
++}
++
++static int spacemit_espi_vw_put_locked(struct spacemit_espi *espi, u8 index, u8 data)
++{
++	int ret;
++
++	ret = spacemit_espi_wait_tx_idle(espi);
++	if (ret)
++		return ret;
++
++	spacemit_espi_write_hdr(espi, 0, 0);
++	writel(index | ((u32)data << 8), espi->regs + ESPI_DN_TXDATA_PORT);
++	spacemit_espi_trigger_cmd(espi, ESPI_DNCMD_PUT_VW);
++
++	return spacemit_espi_poll_status(espi, ESPI_DNCMD_INT);
++}
++
++static __maybe_unused int spacemit_espi_vw_put_irq_locked(struct spacemit_espi *espi,
++					   u8 irq, bool level)
++{
++	if (irq >= ESPI_VWIRE_IRQ_COUNT)
++		return -EINVAL;
++
++	dev_warn_once(espi->dev,
++		 "[eSPI][VW][IRQ] IRQ%u: Host->EC IRQ virtual wires are S2M (EC->Host) only\n",
++		 irq);
++	return -EOPNOTSUPP;
++}
++
++static __maybe_unused int spacemit_espi_vw_put_sys_locked(struct spacemit_espi *espi,
++					   u8 group, u8 wire, bool level)
++{
++	int ret;
++	u8 data;
++
++	if (group < ESPI_VWIRE_SYS_GROUP_MIN ||
++	    group > ESPI_VWIRE_SYS_GROUP_MAX || wire > 3)
++		return -EINVAL;
++
++	data = ESPI_VWIRE_SYSTEM_VALID(wire);
++	if (level)
++		data |= ESPI_VWIRE_SYSTEM_LEVEL(wire);
++
++	ret = spacemit_espi_vw_put_locked(espi, group, data);
++	if (ret)
++		return ret;
++
++	if (group * 4 + wire < 32) {
++		if (level)
++			espi->m2s_sys_shadow |=
++				spacemit_espi_vw_shadow_bit(group, wire);
++		else
++			espi->m2s_sys_shadow &=
++				~spacemit_espi_vw_shadow_bit(group, wire);
++	}
++	espi->m2s_sys_valid[group] |= BIT(wire);
++	if (level)
++		espi->m2s_sys_level[group] |= BIT(wire);
++	else
++		espi->m2s_sys_level[group] &= ~BIT(wire);
++
++	dev_info(espi->dev,
++		 "[eSPI][VW][M2S Host->EC][SYS] index=0x%02x wire=%u state=%s\n",
++		 group, wire, level ? "high" : "low");
++	return 0;
++}
++
++static __maybe_unused int spacemit_espi_vw_put_gpio_locked(struct spacemit_espi *espi,
++					    u8 group, u8 wire, bool level)
++{
++	int ret;
++	u8 data;
++	u16 bit;
++
++	if (group < ESPI_VWIRE_GPIO_GROUP_MIN ||
++	    group > ESPI_VWIRE_GPIO_GROUP_MAX || wire > 3)
++		return -EINVAL;
++
++	data = ESPI_VWIRE_GPIO_VALID(wire);
++	if (level)
++		data |= ESPI_VWIRE_GPIO_LEVEL(wire);
++
++	ret = spacemit_espi_vw_put_locked(espi, group, data);
++	if (ret)
++		return ret;
++
++	bit = BIT((group - ESPI_VWIRE_GPIO_GROUP_MIN) * 4 + wire);
++	espi->m2s_gpio_valid_shadow |= bit;
++	if (level)
++		espi->m2s_gpio_level_shadow |= bit;
++	else
++		espi->m2s_gpio_level_shadow &= ~bit;
++
++	dev_info(espi->dev,
++		 "[eSPI][VW][M2S Host->EC][GPIO] index=0x%02x wire=%u state=%s\n",
++		 group, wire, level ? "high" : "low");
++	return 0;
++}
++
++static const char *spacemit_espi_vw_level_str(bool high)
++{
++	return high ? "high" : "low";
++}
++
++static __maybe_unused const char *spacemit_espi_yes_no(bool value)
++{
++	return value ? "yes" : "no";
++}
++
++static const char *spacemit_espi_vw_asserted_str(bool level, bool active_low)
++{
++	return (active_low ? !level : level) ? "yes" : "no";
++}
++
++static __maybe_unused void spacemit_espi_vw_read_snapshot(struct spacemit_espi *espi,
++					   struct spacemit_espi_vw_snapshot *st)
++{
++	st->int_sts = readl(espi->regs + ESPI_SLAVE0_INT_STS);
++	st->rxvw_sts = readl(espi->regs + ESPI_SLAVE0_RXVW_STS);
++	st->rxvw = readl(espi->regs + ESPI_SLAVE0_RXVW);
++	st->rxvw_data = readl(espi->regs + ESPI_SLAVE0_RXVW_DATA);
++	st->rxvw_index = readl(espi->regs + ESPI_SLAVE0_RXVW_INDEX);
++	st->vw_ctl = readl(espi->regs + ESPI_SLAVE0_VW_CTL);
++	st->vw_polarity = readl(espi->regs + ESPI_SLAVE0_VW_POLARITY);
++	st->m2s_sts = readl(espi->regs + ESPI_SLAVE0_M2S_STS);
++	st->m2s_mask = readl(espi->regs + ESPI_SLAVE0_M2S_MASK);
++	st->s2m_mask = readl(espi->regs + ESPI_SLAVE0_S2M_MASK);
++}
++
++static __maybe_unused bool spacemit_espi_vw_s2m_sys_current_level(struct spacemit_espi *espi,
++						   const struct spacemit_espi_vw_snapshot *st,
++						   const struct spacemit_espi_vw_event *event)
++{
++	bool level;
++
++	if (spacemit_espi_vw_s2m_sys_uses_group_data(event->group)) {
++		if (spacemit_espi_vw_s2m_sys_group_snapshot(st, event->group,
++							    event->wire,
++							    &level))
++			return level;
++
++		return !!(espi->s2m_sys_group_level[event->group] &
++			  BIT(event->wire));
++	}
++
++	return !!(st->rxvw & event->reg_bit);
++}
++
++static __maybe_unused bool spacemit_espi_vw_s2m_sys_current_valid(struct spacemit_espi *espi,
++						   const struct spacemit_espi_vw_snapshot *st,
++						   const struct spacemit_espi_vw_event *event)
++{
++	bool level;
++
++	if (!spacemit_espi_vw_s2m_sys_uses_group_data(event->group))
++		return true;
++
++	if (spacemit_espi_vw_s2m_sys_group_snapshot(st, event->group,
++						    event->wire, &level))
++		return true;
++
++	return !!(espi->s2m_sys_group_valid[event->group] &
++		  BIT(event->wire));
++}
++
++static void spacemit_espi_vw_seed_s2m_sys_shadow(struct spacemit_espi *espi)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	espi->s2m_sys_shadow = readl(espi->regs + ESPI_SLAVE0_RXVW);
++	espi->s2m_sys_shadow_valid = true;
++	memset(espi->s2m_sys_group_level, 0,
++	       sizeof(espi->s2m_sys_group_level));
++	memset(espi->s2m_sys_group_valid, 0,
++	       sizeof(espi->s2m_sys_group_valid));
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++}
++
++static void spacemit_espi_vw_stop_s2m_sys_poll(struct spacemit_espi *espi)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	espi->s2m_sys_poll_until = 0;
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++
++	cancel_delayed_work_sync(&espi->s2m_sys_poll_work);
++}
++
++static __maybe_unused void spacemit_espi_vw_stop_s2m_sys_poll_locked(struct spacemit_espi *espi)
++{
++	lockdep_assert_held(&espi->s2m_sys_lock);
++	espi->s2m_sys_poll_until = 0;
++	cancel_delayed_work(&espi->s2m_sys_poll_work);
++}
++
++static void spacemit_espi_vw_map_rx_group(struct spacemit_espi *espi,
++					  u8 group, u8 index)
++{
++	u32 val;
++	u8 old_index;
++
++	val = readl(espi->regs + ESPI_SLAVE0_RXVW_INDEX);
++	old_index = (val >> (group * 8)) & 0xff;
++	val &= ~(0xff << (group * 8));
++	val |= (u32)index << (group * 8);
++	writel(val, espi->regs + ESPI_SLAVE0_RXVW_INDEX);
++
++	val = readl(espi->regs + ESPI_SLAVE0_VW_CTL);
++	val |= BIT(group);
++	writel(val, espi->regs + ESPI_SLAVE0_VW_CTL);
++
++	if (old_index != index)
++		spacemit_espi_vw_clear_s2m_sys_group_cache(espi, old_index);
++	spacemit_espi_vw_clear_s2m_sys_group_cache(espi, index);
++}
++
++static void spacemit_espi_vw_map_s2m_sys_pch(struct spacemit_espi *espi)
++{
++	spacemit_espi_vw_map_rx_group(espi, 0,
++				      ESPI_S2M_SYS_PCH_TO_EC0_INDEX);
++	spacemit_espi_vw_map_rx_group(espi, 1,
++				      ESPI_S2M_SYS_PCH_TO_EC1_INDEX);
++}
++
++static __maybe_unused int spacemit_espi_oob_put_locked(struct spacemit_espi *espi,
++					u8 cycle, u8 tag,
++					const u8 *buf, u16 len)
++{
++	int ret;
++
++	if (len < 3 || len > ESPI_OOB_MAX_SIZE || tag > 0xf)
++		return -EINVAL;
++
++	ret = spacemit_espi_wait_tx_idle(espi);
++	if (ret)
++		return ret;
++
++	spacemit_espi_write_hdr(espi, 0, cycle);
++	spacemit_espi_write_hdr(espi, 1, FIELD_PREP(ESPI_TAG_MASK, tag) |
++				((len >> 8) & ESPI_LEN_HIGH_MASK));
++	spacemit_espi_write_hdr(espi, 2, len);
++	spacemit_espi_write_hdr(espi, 3, buf[0]);
++	spacemit_espi_write_hdr(espi, 4, buf[1]);
++	spacemit_espi_write_hdr(espi, 5, buf[2]);
++	spacemit_espi_write_fifo(espi, buf + 3, len - 3);
++
++	spacemit_espi_trigger_cmd(espi, ESPI_DNCMD_PUT_OOB);
++	return spacemit_espi_poll_status(espi, ESPI_DNCMD_INT);
++}
++
++static __maybe_unused void spacemit_espi_oob_clear_locked(struct spacemit_espi *espi)
++{
++	spacemit_espi_clear_up_cmd_status(espi);
++	writel(ESPI_RXOOB_INT | ESPI_RXOOB_OFLOW_INT,
++	       espi->regs + ESPI_SLAVE0_INT_STS);
++	espi->oob_rx_valid = false;
++	espi->oob_rx_len = 0;
++}
++
++static __maybe_unused int spacemit_espi_oob_recv_locked(struct spacemit_espi *espi)
++{
++	u32 up_hdr = readl(espi->regs + ESPI_UP_RXHDR);
++	u32 int_sts = readl(espi->regs + ESPI_SLAVE0_INT_STS);
++	u16 len;
++	int i;
++
++	if (!(up_hdr & ESPI_UP_CMD_STATUS))
++		return -ENODATA;
++
++	if (FIELD_GET(ESPI_UPCMD_TYPE_MASK, up_hdr) != ESPI_UPCMD_OOB_CHANNEL)
++		return -EBUSY;
++
++	for (i = 0; i < ESPI_OOB_MESSAGE_FULL_HDR_LEN; i++)
++		espi->oob_rx_hdr[i] = spacemit_espi_read_rxhdr(espi, i);
++
++	len = spacemit_espi_hdr_len(espi->oob_rx_hdr);
++	if (len < 3 || len > ESPI_OOB_MAX_SIZE) {
++		spacemit_espi_oob_clear_locked(espi);
++		return -EMSGSIZE;
++	}
++
++	espi->oob_rx[0] = espi->oob_rx_hdr[3];
++	espi->oob_rx[1] = espi->oob_rx_hdr[4];
++	espi->oob_rx[2] = espi->oob_rx_hdr[5];
++	spacemit_espi_read_fifo(espi, espi->oob_rx + 3, len - 3);
++	espi->oob_rx_len = len;
++	espi->oob_rx_valid = true;
++
++	spacemit_espi_clear_up_cmd_status(espi);
++	if (int_sts & ESPI_RXOOB_INT)
++		writel(ESPI_RXOOB_INT, espi->regs + ESPI_SLAVE0_INT_STS);
++
++	return 0;
++}
++
++static __maybe_unused int spacemit_espi_flash_put_completion_locked(struct spacemit_espi *espi,
++						    bool success, u8 code,
++						    u8 tag, const u8 *buf,
++						    u16 len)
++{
++	u8 cycle;
++	int ret;
++
++	if (len > ESPI_FLASH_MAX_SIZE || tag > 0xf)
++		return -EINVAL;
++	if (!success && len)
++		return -EINVAL;
++
++	ret = spacemit_espi_wait_tx_idle(espi);
++	if (ret)
++		return ret;
++
++	code &= 0x3;
++	if (!success)
++		cycle = ESPI_CYCLE_UNSUCCESS(code);
++	else if (len)
++		cycle = ESPI_CYCLE_SUCCESS_DATA(code);
++	else
++		cycle = ESPI_CYCLE_SUCCESS;
++
++	spacemit_espi_write_hdr(espi, 0, cycle);
++	spacemit_espi_write_hdr(espi, 1, FIELD_PREP(ESPI_TAG_MASK, tag) |
++				((len >> 8) & ESPI_LEN_HIGH_MASK));
++	spacemit_espi_write_hdr(espi, 2, len);
++	spacemit_espi_write_fifo(espi, buf, len);
++
++	spacemit_espi_trigger_cmd(espi, ESPI_DNCMD_PUT_FLASH_C);
++	return spacemit_espi_poll_status(espi, ESPI_DNCMD_INT);
++}
++
++static __maybe_unused int spacemit_espi_flash_recv_locked(struct spacemit_espi *espi)
++{
++	u32 up_hdr = readl(espi->regs + ESPI_UP_RXHDR);
++	u32 int_sts = readl(espi->regs + ESPI_SLAVE0_INT_STS);
++	u16 len;
++	u16 payload_len = 0;
++	u8 cycle;
++	int i;
++
++	if (!(up_hdr & ESPI_UP_CMD_STATUS))
++		return -ENODATA;
++
++	if (FIELD_GET(ESPI_UPCMD_TYPE_MASK, up_hdr) != ESPI_UPCMD_FLASH_CHANNEL)
++		return -EBUSY;
++
++	for (i = 0; i < ESPI_FLASH_ACCESS_REQUEST_HDR_LEN; i++)
++		espi->flash_rx_hdr[i] = spacemit_espi_read_rxhdr(espi, i);
++
++	cycle = espi->flash_rx_hdr[0];
++	len = spacemit_espi_hdr_len(espi->flash_rx_hdr);
++	if (len > ESPI_FLASH_MAX_SIZE) {
++		spacemit_espi_clear_up_cmd_status(espi);
++		writel(ESPI_FLASH_REQ_INT, espi->regs + ESPI_SLAVE0_INT_STS);
++		return -EMSGSIZE;
++	}
++
++	if (cycle != ESPI_CYCLE_FLASH_READ &&
++	    cycle != ESPI_CYCLE_FLASH_WRITE &&
++	    cycle != ESPI_CYCLE_FLASH_ERASE) {
++		spacemit_espi_clear_up_cmd_status(espi);
++		writel(ESPI_FLASH_REQ_INT, espi->regs + ESPI_SLAVE0_INT_STS);
++		return -EPROTO;
++	}
++
++	if (cycle == ESPI_CYCLE_FLASH_WRITE)
++		payload_len = len;
++
++	spacemit_espi_read_fifo(espi, espi->flash_rx, payload_len);
++	espi->flash_rx_len = len;
++	espi->flash_rx_valid = true;
++
++	spacemit_espi_clear_up_cmd_status(espi);
++	if (int_sts & ESPI_FLASH_REQ_INT)
++		writel(ESPI_FLASH_REQ_INT, espi->regs + ESPI_SLAVE0_INT_STS);
++
++	return 0;
++}
++
++/*
++ * VW IRQ domain — bridges eSPI SERIRQ lines (0-23) to Linux IRQs.
++ * The hardware ack (RXVW_STS clear) is done in the parent ISR before
++ * generic_handle_domain_irq() is called, so the irq_chip ack is a no-op.
++ */
++static void spacemit_espi_vw_irq_mask(struct irq_data *d)
++{
++	struct spacemit_espi *espi = irq_data_get_irq_chip_data(d);
++	unsigned long flags;
++	u32 val;
++
++	raw_spin_lock_irqsave(&espi->vw_irq_lock, flags);
++	val = readl(espi->regs + ESPI_SLAVE0_VW_CTL);
++	val |= ESPI_VW_CTL_IRQ_MASK(d->hwirq);
++	writel(val, espi->regs + ESPI_SLAVE0_VW_CTL);
++	raw_spin_unlock_irqrestore(&espi->vw_irq_lock, flags);
++}
++
++static void spacemit_espi_vw_irq_unmask(struct irq_data *d)
++{
++	struct spacemit_espi *espi = irq_data_get_irq_chip_data(d);
++	unsigned long flags;
++	u32 val;
++
++	raw_spin_lock_irqsave(&espi->vw_irq_lock, flags);
++	val = readl(espi->regs + ESPI_SLAVE0_VW_CTL);
++	val &= ~ESPI_VW_CTL_IRQ_MASK(d->hwirq);
++	writel(val, espi->regs + ESPI_SLAVE0_VW_CTL);
++	raw_spin_unlock_irqrestore(&espi->vw_irq_lock, flags);
++}
++
++static struct irq_chip spacemit_espi_vw_irq_chip = {
++	.name		= "eSPI-VW",
++	.irq_mask	= spacemit_espi_vw_irq_mask,
++	.irq_unmask	= spacemit_espi_vw_irq_unmask,
++	.flags		= IRQCHIP_SKIP_SET_WAKE,
++};
++
++static int spacemit_espi_vw_domain_map(struct irq_domain *d,
++				       unsigned int virq,
++				       irq_hw_number_t hw)
++{
++	irq_set_chip_and_handler(virq, &spacemit_espi_vw_irq_chip,
++				 handle_simple_irq);
++	irq_set_chip_data(virq, d->host_data);
++	irq_set_noprobe(virq);
++	return 0;
++}
++
++static const struct irq_domain_ops spacemit_espi_vw_domain_ops = {
++	.map	= spacemit_espi_vw_domain_map,
++	.xlate	= irq_domain_xlate_onecell,
++};
++
++/* Forward declarations: VW runtime helpers used by the IRQ handler and
++ * controller init path below, defined in the Virtual Wire core section. */
++static const char *spacemit_espi_vw_asserted_str(bool level, bool active_low);
++static const struct spacemit_espi_vw_event * spacemit_espi_vw_find_s2m_sys_event_by_wire(u8 index, u8 wire);
++static const char *spacemit_espi_vw_level_str(bool high);
++static void spacemit_espi_vw_map_s2m_sys_pch(struct spacemit_espi *espi);
++static bool spacemit_espi_vw_s2m_sys_uses_group_data(u8 index);
++static void spacemit_espi_vw_seed_s2m_sys_shadow(struct spacemit_espi *espi);
++static void spacemit_espi_vw_stop_s2m_sys_poll(struct spacemit_espi *espi);
++
++static void spacemit_espi_irq_log_errors(struct spacemit_espi *espi, u32 status)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(spacemit_espi_int_bits); i++) {
++		u32 bit = spacemit_espi_int_bits[i].bit;
++
++		if (!(status & bit) ||
++		    !(bit & (ESPI_PROTOCOL_INT | ESPI_RESPONSE_INT)))
++			continue;
++
++		dev_err(espi->dev,
++			"[eSPI][Host][INTR][ERR] %s INT_STS=0x%08x\n",
++			spacemit_espi_int_bits[i].name, status);
++	}
++}
++
++static bool spacemit_espi_vw_log_s2m_sys_changes(struct spacemit_espi *espi,
++						  u32 rxvw, const char *source,
++						  int linux_irq)
++{
++	u32 s2m_mask = readl(espi->regs + ESPI_SLAVE0_S2M_MASK);
++	bool logged = false;
++	unsigned long flags;
++	u32 changed;
++	int i;
++
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	changed = espi->s2m_sys_shadow_valid ?
++		  (rxvw ^ espi->s2m_sys_shadow) :
++		  ESPI_S2M_SYS_EVENT_MASK;
++	espi->s2m_sys_shadow = rxvw;
++	espi->s2m_sys_shadow_valid = true;
++
++	/* Fire SCI notifier under s2m_sys_lock to serialise against
++	 * register/unregister which also hold this lock. */
++	if ((changed & ESPI_RXVW_SCI_BIT) && !(rxvw & ESPI_RXVW_SCI_BIT))
++		raw_notifier_call_chain(&espi->sci_notifier, 0, NULL);
++
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++
++	changed &= ESPI_S2M_SYS_EVENT_MASK;
++
++	for (i = 0; i < ARRAY_SIZE(spacemit_espi_s2m_sys_events); i++) {
++		const struct spacemit_espi_vw_event *event =
++			&spacemit_espi_s2m_sys_events[i];
++		bool level = !!(rxvw & event->reg_bit);
++
++		if (spacemit_espi_vw_s2m_sys_uses_group_data(event->group))
++			continue;
++
++		if (!(changed & event->reg_bit))
++			continue;
++
++		dev_dbg(espi->dev,
++			 "[eSPI][Host][INTR][VW][SYS][%s] name=%s index=0x%02x wire=%u level=%s asserted=%s mask=%d linux_irq=%d\n",
++			 source, event->name, event->group, event->wire,
++			 spacemit_espi_vw_level_str(level),
++			 spacemit_espi_vw_asserted_str(level,
++						      event->active_low),
++			 !!(s2m_mask & event->reg_bit), linux_irq);
++		logged = true;
++	}
++
++	return logged;
++}
++
++static bool spacemit_espi_vw_log_s2m_sys_group(struct spacemit_espi *espi,
++					       u8 rx_group, u8 index, u8 data,
++					       const char *source, int linux_irq)
++{
++	u32 s2m_mask = readl(espi->regs + ESPI_SLAVE0_S2M_MASK);
++	bool logged = false;
++	unsigned long flags;
++	u8 level_bits = data & GENMASK(3, 0);
++	u8 valid_bits = (data >> 4) & GENMASK(3, 0);
++	u8 changed;
++	int wire;
++
++	if (!spacemit_espi_vw_s2m_sys_uses_group_data(index))
++		return false;
++
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	changed = (level_bits ^ espi->s2m_sys_group_level[index]) |
++		  (valid_bits & ~espi->s2m_sys_group_valid[index]);
++	espi->s2m_sys_group_level[index] = level_bits;
++	espi->s2m_sys_group_valid[index] |= valid_bits;
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++
++	for (wire = 0; wire < ESPI_VWIRE_GPIO_PER_GROUP; wire++) {
++		const struct spacemit_espi_vw_event *event;
++		bool level;
++
++		if (!(data & ESPI_VWIRE_SYSTEM_VALID(wire)) ||
++		    !(changed & ESPI_VWIRE_SYSTEM_LEVEL(wire)))
++			continue;
++
++		event = spacemit_espi_vw_find_s2m_sys_event_by_wire(index,
++								    wire);
++		if (!event)
++			continue;
++
++		level = !!(data & ESPI_VWIRE_SYSTEM_LEVEL(wire));
++		dev_dbg(espi->dev,
++			 "[eSPI][Host][INTR][VW][SYS][%s] name=%s index=0x%02x wire=%u level=%s asserted=%s mask=%d rx_group=%u linux_irq=%d\n",
++			 source, event->name, event->group, event->wire,
++			 spacemit_espi_vw_level_str(level),
++			 spacemit_espi_vw_asserted_str(level,
++						      event->active_low),
++			 !!(s2m_mask & event->reg_bit), rx_group, linux_irq);
++		logged = true;
++	}
++
++	return logged;
++}
++
++static void spacemit_espi_vw_poll_s2m_sys_groups(struct spacemit_espi *espi,
++						 const char *source,
++						 int linux_irq)
++{
++	u32 rxvw_data = readl(espi->regs + ESPI_SLAVE0_RXVW_DATA);
++	u32 rxvw_index = readl(espi->regs + ESPI_SLAVE0_RXVW_INDEX);
++	u32 vw_ctl = readl(espi->regs + ESPI_SLAVE0_VW_CTL);
++	int group;
++
++	for (group = 0; group < ESPI_VWIRE_RX_GROUP_COUNT; group++) {
++		u8 index;
++		u8 data;
++
++		if (!(vw_ctl & BIT(group)))
++			continue;
++
++		index = (rxvw_index >> (group * 8)) & 0xff;
++		if (!spacemit_espi_vw_s2m_sys_uses_group_data(index))
++			continue;
++
++		data = (rxvw_data >> (group * 8)) & 0xff;
++		spacemit_espi_vw_log_s2m_sys_group(espi, group, index, data,
++						   source, linux_irq);
++	}
++}
++
++static void spacemit_espi_vw_arm_s2m_sys_poll(struct spacemit_espi *espi)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	espi->s2m_sys_poll_until =
++		jiffies + msecs_to_jiffies(ESPI_S2M_SYS_POLL_WINDOW_MS);
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++
++	mod_delayed_work(system_wq, &espi->s2m_sys_poll_work, 0);
++}
++
++static void spacemit_espi_s2m_sys_poll_work(struct work_struct *work)
++{
++	struct spacemit_espi *espi =
++		container_of(to_delayed_work(work), struct spacemit_espi,
++			     s2m_sys_poll_work);
++	unsigned long flags;
++	bool again;
++	u32 rxvw;
++
++	rxvw = readl(espi->regs + ESPI_SLAVE0_RXVW);
++	spacemit_espi_vw_log_s2m_sys_changes(espi, rxvw, "poll", -1);
++	spacemit_espi_vw_poll_s2m_sys_groups(espi, "poll", -1);
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	again = espi->s2m_sys_poll_until &&
++		time_before(jiffies, espi->s2m_sys_poll_until);
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++
++	if (again)
++		queue_delayed_work(system_wq, &espi->s2m_sys_poll_work,
++				   usecs_to_jiffies(ESPI_S2M_SYS_POLL_INTERVAL_US));
++}
++
++static u32 spacemit_espi_irq_log_vw(struct spacemit_espi *espi,
++				    int linux_irq, u32 int_sts,
++				    u32 rxvw_sts)
++{
++	u32 rxvw = readl(espi->regs + ESPI_SLAVE0_RXVW);
++	u32 rxvw_data = readl(espi->regs + ESPI_SLAVE0_RXVW_DATA);
++	u32 rxvw_index = readl(espi->regs + ESPI_SLAVE0_RXVW_INDEX);
++	u32 vw_ctl = readl(espi->regs + ESPI_SLAVE0_VW_CTL);
++	u32 vw_polarity = readl(espi->regs + ESPI_SLAVE0_VW_POLARITY);
++	u32 int_ack = int_sts & ESPI_VW_RX_INT;
++	int group, wire;
++
++	if (rxvw_sts)
++		writel(rxvw_sts, espi->regs + ESPI_SLAVE0_RXVW_STS);
++	if (int_ack)
++		writel(int_ack, espi->regs + ESPI_SLAVE0_INT_STS);
++
++	if (rxvw_sts & ESPI_RXVW_SYS_EVT_STS) {
++		spacemit_espi_vw_log_s2m_sys_changes(espi, rxvw, "irq",
++						     linux_irq);
++		spacemit_espi_vw_arm_s2m_sys_poll(espi);
++	}
++
++	{
++		u32 irq_sts = rxvw_sts & ESPI_RXVW_IRQ_STS_MASK;
++
++		while (irq_sts) {
++			int hw = __ffs(irq_sts);
++
++			irq_sts &= irq_sts - 1;
++			dev_dbg(espi->dev,
++				"[eSPI][Host][INTR][VW][IRQ] hw_irq=%d polarity=%s mask=%d\n",
++				hw, spacemit_espi_vw_level_str(vw_polarity & BIT(hw)),
++				!!(vw_ctl & ESPI_VW_CTL_IRQ_MASK(hw)));
++
++			if (espi->vw_irq_domain)
++				generic_handle_domain_irq(espi->vw_irq_domain, hw);
++		}
++	}
++
++	for (group = 0; group < 4; group++) {
++		u32 grp_int = ESPI_RXVW_GRP0_INT << group;
++		u8 index, data, gpio_base;
++
++		if (!(int_sts & grp_int))
++			continue;
++
++		index = (rxvw_index >> (group * 8)) & 0xff;
++		data = (rxvw_data >> (group * 8)) & 0xff;
++		if (spacemit_espi_vw_log_s2m_sys_group(espi, group, index,
++							data, "grp", linux_irq)) {
++			spacemit_espi_vw_arm_s2m_sys_poll(espi);
++			continue;
++		}
++
++		if (index >= ESPI_VWIRE_GPIO_GROUP_MIN &&
++		    index <= ESPI_VWIRE_GPIO_GROUP_MAX)
++			gpio_base = (index - ESPI_VWIRE_GPIO_GROUP_MIN) *
++				    ESPI_VWIRE_GPIO_PER_GROUP;
++		else
++			continue;
++
++		for (wire = 0; wire < ESPI_VWIRE_GPIO_PER_GROUP; wire++) {
++			u8 gpio = gpio_base == 0xff ? 0xff : gpio_base + wire;
++			const char *name = gpio < ARRAY_SIZE(spacemit_espi_s2m_gpio_names) ?
++					   spacemit_espi_s2m_gpio_names[gpio] :
++					   "N/A";
++
++			dev_dbg(espi->dev,
++				 "[eSPI][Host][INTR][VW][GPIO] group=%d index=0x%02x name=%s wire=%d level=%s valid=%d linux_irq=%d\n",
++				 group, index, name, wire,
++				 spacemit_espi_vw_level_str(data & BIT(wire)),
++				 !!(data & ESPI_VWIRE_GPIO_VALID(wire)),
++				 linux_irq);
++		}
++	}
++
++	return int_ack;
++}
++
++static irqreturn_t spacemit_espi_irq(int irq, void *dev_id)
++{
++	struct spacemit_espi *espi = dev_id;
++	u32 status = readl(espi->regs + ESPI_SLAVE0_INT_STS);
++	u32 ack = status & (ESPI_ALL_INT & ~ESPI_DNCMD_INT);
++	u32 rxvw_sts = readl(espi->regs + ESPI_SLAVE0_RXVW_STS);
++	u32 vw_ack = 0;
++	bool vw_line = irq == espi->vw_irq;
++	bool log_vw = (status & ESPI_VW_RX_INT) || (vw_line && rxvw_sts);
++
++	if (!status && !log_vw)
++		return IRQ_NONE;
++
++	if (status & ESPI_RXMSG_INT)
++		dev_dbg(espi->dev,
++			 "[eSPI][Host][INTR][VW][MSG] RXMSG_INT RXVW_STS=0x%08x RXVW=0x%08x linux_irq=%d\n",
++			 readl(espi->regs + ESPI_SLAVE0_RXVW_STS),
++			 readl(espi->regs + ESPI_SLAVE0_RXVW), irq);
++
++	if (log_vw)
++		vw_ack = spacemit_espi_irq_log_vw(espi, irq, status,
++						  rxvw_sts);
++
++	if (status & ESPI_RXOOB_INT)
++		dev_dbg(espi->dev,
++			 "[eSPI][Host][INTR][OOB] RXOOB_INT UP_RXHDR0=0x%08x linux_irq=%d\n",
++			 readl(espi->regs + ESPI_UP_RXHDR), irq);
++
++	if (status & ESPI_FLASH_REQ_INT)
++		dev_dbg(espi->dev,
++			 "[eSPI][Host][INTR][FLASH] FLASH_REQ_INT UP_RXHDR0=0x%08x linux_irq=%d\n",
++			 readl(espi->regs + ESPI_UP_RXHDR), irq);
++
++	spacemit_espi_irq_log_errors(espi, status);
++
++	ack &= ~vw_ack;
++	if (ack)
++		writel(ack, espi->regs + ESPI_SLAVE0_INT_STS);
++
++	return IRQ_HANDLED;
++}
++
++static void spacemit_espi_enable_irqs(struct spacemit_espi *espi)
++{
++	writel(ESPI_ALL_INT & ~ESPI_DNCMD_INT, espi->regs + ESPI_SLAVE0_INT_EN);
++}
++
++static void spacemit_espi_reset_controller(struct spacemit_espi *espi)
++{
++	u32 val;
++
++	val = readl(espi->regs + ESPI_GLOBAL_CONTROL_1);
++	val &= ~ESPI_ESPI_RSTN;
++	writel(val, espi->regs + ESPI_GLOBAL_CONTROL_1);
++
++	val = readl(espi->regs + ESPI_GLOBAL_CONTROL_1);
++	val |= ESPI_ESPI_RSTN | ESPI_SW_RST;
++	writel(val, espi->regs + ESPI_GLOBAL_CONTROL_1);
++}
++
++static void spacemit_espi_send_inband_reset(struct spacemit_espi *espi)
++{
++	spacemit_espi_trigger_cmd(espi, ESPI_DNCMD_IN_BAND_RESET);
++	spacemit_espi_wait_tx_idle(espi);
++	udelay(1000);
++}
++
++static u32 spacemit_espi_freq_to_sel(u32 mhz)
++{
++	switch (mhz) {
++	case 66:
++		return ESPI_GEN_OP_FREQ_66MHZ;
++	case 50:
++		return ESPI_GEN_OP_FREQ_50MHZ;
++	case 33:
++		return ESPI_GEN_OP_FREQ_33MHZ;
++	case 25:
++		return ESPI_GEN_OP_FREQ_25MHZ;
++	case 20:
++	default:
++		return ESPI_GEN_OP_FREQ_20MHZ;
++	}
++}
++
++static u32 spacemit_espi_build_master_only_config(struct spacemit_espi *espi)
++{
++	u32 cfg = 0;
++
++	if (espi->crc_enable)
++		cfg |= ESPI_GEN_CRC_ENABLE;
++
++	if (espi->alert_pin_mode) {
++		cfg |= ESPI_GEN_ALERT_MODE_PIN;
++		if (espi->alert_open_drain)
++			cfg |= ESPI_GEN_OPEN_DRAIN_ALERT_SEL;
++	}
++
++	cfg |= FIELD_PREP(ESPI_GEN_IO_MODE_SEL_MASK, espi->io_mode);
++	cfg |= FIELD_PREP(ESPI_GEN_OP_FREQ_SEL_MASK,
++			  spacemit_espi_freq_to_sel(espi->op_freq_mhz));
++
++	if (espi->enable_peri)
++		cfg |= ESPI_GEN_PERI_CHAN_SUP;
++	if (espi->enable_vwire)
++		cfg |= ESPI_GEN_VWIRE_CHAN_SUP;
++	if (espi->enable_oob)
++		cfg |= ESPI_GEN_OOB_CHAN_SUP;
++	if (espi->enable_flash)
++		cfg |= ESPI_GEN_FLASH_CHAN_SUP;
++
++	return cfg;
++}
++
++static u32 spacemit_espi_build_negotiated_config(struct spacemit_espi *espi,
++						 u32 slave_caps)
++{
++	u32 cfg = 0;
++	u32 io_mode;
++	u32 freq;
++
++	if (espi->crc_enable)
++		cfg |= ESPI_GEN_CRC_ENABLE;
++
++	if (espi->alert_pin_mode) {
++		cfg |= ESPI_GEN_ALERT_MODE_PIN;
++		if (espi->alert_open_drain &&
++		    (slave_caps & ESPI_GEN_OPEN_DRAIN_ALERT_SUP))
++			cfg |= ESPI_GEN_OPEN_DRAIN_ALERT_SEL;
++	}
++
++	io_mode = min_t(u32, espi->io_mode,
++			FIELD_GET(ESPI_GEN_IO_MODE_SUP_MASK, slave_caps));
++	freq = min_t(u32, spacemit_espi_freq_to_sel(espi->op_freq_mhz),
++		     FIELD_GET(ESPI_GEN_OP_FREQ_SUP_MASK, slave_caps));
++	cfg |= FIELD_PREP(ESPI_GEN_IO_MODE_SEL_MASK, io_mode);
++	cfg |= FIELD_PREP(ESPI_GEN_OP_FREQ_SEL_MASK, freq);
++
++	if (espi->enable_peri && (slave_caps & ESPI_GEN_PERI_CHAN_SUP))
++		cfg |= ESPI_GEN_PERI_CHAN_SUP;
++	if (espi->enable_vwire && (slave_caps & ESPI_GEN_VWIRE_CHAN_SUP))
++		cfg |= ESPI_GEN_VWIRE_CHAN_SUP;
++	if (espi->enable_oob && (slave_caps & ESPI_GEN_OOB_CHAN_SUP))
++		cfg |= ESPI_GEN_OOB_CHAN_SUP;
++	if (espi->enable_flash && (slave_caps & ESPI_GEN_FLASH_CHAN_SUP))
++		cfg |= ESPI_GEN_FLASH_CHAN_SUP;
++
++	return cfg;
++}
++
++static int spacemit_espi_configure_channels(struct spacemit_espi *espi, u32 cfg)
++{
++	int ret;
++
++	if (cfg & ESPI_GEN_PERI_CHAN_SUP) {
++		ret = spacemit_espi_cmd_set_config(espi, ESPI_SLAVE_PERI_CFG,
++						   ESPI_ENABLE_PR_CHANNEL);
++		if (ret)
++			return ret;
++	}
++
++	if (cfg & ESPI_GEN_VWIRE_CHAN_SUP) {
++		ret = spacemit_espi_cmd_set_config(espi, ESPI_SLAVE_VWIRE_CFG,
++						   ESPI_ENABLE_VW_CHANNEL);
++		if (ret)
++			return ret;
++	}
++
++	if (cfg & ESPI_GEN_OOB_CHAN_SUP) {
++		ret = spacemit_espi_cmd_set_config(espi, ESPI_SLAVE_OOB_CFG,
++						   ESPI_ENABLE_OOB_CHANNEL);
++		if (ret)
++			return ret;
++	}
++
++	if (cfg & ESPI_GEN_FLASH_CHAN_SUP) {
++		ret = spacemit_espi_cmd_set_config(espi, ESPI_SLAVE_FLASH_CFG,
++						   ESPI_ENABLE_FLASH_CHANNEL);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static void spacemit_espi_apply_controller_config(struct spacemit_espi *espi, u32 cfg)
++{
++	u32 val;
++	u32 mask = ESPI_CRC_CHECK_EN | ESPI_ALERT_MODE_SEL |
++		   ESPI_IO_MODE_SEL_MASK | ESPI_CLK_FREQ_SEL_MASK |
++		   ESPI_PR_CHANNEL_ENABLE | ESPI_VW_CHANNEL_ENABLE |
++		   ESPI_OOB_CHANNEL_ENABLE | ESPI_FLASH_CHANNEL_ENABLE;
++
++	val = readl(espi->regs + ESPI_SLAVE0_CONFIG);
++	val &= ~mask;
++
++	if (cfg & ESPI_GEN_CRC_ENABLE)
++		val |= ESPI_CRC_CHECK_EN;
++	if (cfg & ESPI_GEN_ALERT_MODE_PIN)
++		val |= ESPI_ALERT_MODE_SEL;
++
++	val |= FIELD_PREP(ESPI_IO_MODE_SEL_MASK,
++			  FIELD_GET(ESPI_GEN_IO_MODE_SEL_MASK, cfg));
++	val |= FIELD_PREP(ESPI_CLK_FREQ_SEL_MASK,
++			  FIELD_GET(ESPI_GEN_OP_FREQ_SEL_MASK, cfg));
++
++	if (cfg & ESPI_GEN_PERI_CHAN_SUP)
++		val |= ESPI_PR_CHANNEL_ENABLE;
++	if (cfg & ESPI_GEN_VWIRE_CHAN_SUP)
++		val |= ESPI_VW_CHANNEL_ENABLE;
++	if (cfg & ESPI_GEN_OOB_CHAN_SUP)
++		val |= ESPI_OOB_CHANNEL_ENABLE;
++	if (cfg & ESPI_GEN_FLASH_CHAN_SUP)
++		val |= ESPI_FLASH_CHANNEL_ENABLE;
++
++	writel(val, espi->regs + ESPI_SLAVE0_CONFIG);
++}
++
++static void spacemit_espi_program_window(struct spacemit_espi *espi)
++{
++	u32 val;
++
++	val = readl(espi->regs + ESPI_GLOBAL_CONTROL_0);
++	val &= ~(ESPI_CONTROL_WATCHDOG_CNT_MASK | ESPI_MST_STOP_EN);
++	val |= ESPI_CONTROL_WATCHDOG_EN;
++	val |= FIELD_PREP(ESPI_CONTROL_WATCHDOG_CNT_MASK,
++			  espi->watchdog_timeout);
++	if (espi->auto_gating)
++		val |= ESPI_MST_STOP_EN;
++	writel(val, espi->regs + ESPI_GLOBAL_CONTROL_0);
++
++	writel(lower_32_bits(espi->shm_phys),
++	       espi->regs + ESPI_PR_BASE_ADDR_MEM0);
++	writel(lower_32_bits(espi->io_phys),
++	       espi->regs + ESPI_PR_BASE_ADDR_MEM1);
++}
++
++static int spacemit_espi_parse_properties(struct platform_device *pdev,
++				  struct spacemit_espi *espi)
++{
++	struct device *dev = &pdev->dev;
++	const char *str;
++	u32 value;
++	int ret;
++
++	espi->op_freq_mhz = SPACEMIT_ESPI_DEFAULT_FREQ_MHZ;
++	device_property_read_u32(dev, "operating-frequency", &espi->op_freq_mhz);
++
++	espi->watchdog_timeout = SPACEMIT_ESPI_DEFAULT_WDT;
++	device_property_read_u32(dev, "watchdog-timeout", &espi->watchdog_timeout);
++
++	ret = device_property_read_u32(dev, "pr-mem-base-shm", &value);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "missing eSPI SHM PR base\n");
++	espi->shm_phys = value;
++
++	ret = device_property_read_u32(dev, "pr-mem-size-shm", &value);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "missing eSPI SHM PR size\n");
++	espi->shm_size = value;
++
++	ret = device_property_read_u32(dev, "pr-mem-base-io", &value);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "missing eSPI IO PR base\n");
++	espi->io_phys = value;
++
++	ret = device_property_read_u32(dev, "pr-mem-size-io", &value);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "missing eSPI IO PR size\n");
++	espi->io_size = value;
++
++	if (!espi->shm_size || !espi->io_size)
++		return dev_err_probe(dev, -EINVAL,
++				     "invalid eSPI PR window size\n");
++
++	if (!device_property_read_string(dev, "io-mode", &str)) {
++		if (!strcmp(str, "quad"))
++			espi->io_mode = ESPI_GEN_IO_MODE_QUAD;
++		else if (!strcmp(str, "dual"))
++			espi->io_mode = ESPI_GEN_IO_MODE_DUAL;
++		else
++			espi->io_mode = ESPI_GEN_IO_MODE_SINGLE;
++	} else {
++		espi->io_mode = ESPI_GEN_IO_MODE_SINGLE;
++	}
++
++	if (!device_property_read_string(dev, "alert-mode", &str))
++		espi->alert_pin_mode = !strcmp(str, "pin");
++	else
++		espi->alert_pin_mode = false;
++
++	if (!device_property_read_string(dev, "alert-type", &str))
++		espi->alert_open_drain = !strcmp(str, "open-drain");
++	else
++		espi->alert_open_drain = true;
++
++	espi->crc_enable = spacemit_espi_property_enabled(dev, "crc-enable", true);
++	espi->enable_peri = spacemit_espi_property_enabled(dev,
++						"peripheral-channel-enable",
++						true);
++	espi->enable_vwire = spacemit_espi_property_enabled(dev,
++						"vwire-channel-enable",
++						true);
++	espi->enable_oob = spacemit_espi_property_enabled(dev,
++						"oob-channel-enable",
++						true);
++	espi->enable_flash = spacemit_espi_property_enabled(dev,
++						"flash-channel-enable",
++						true);
++	espi->auto_gating = spacemit_espi_property_enabled(dev,
++						"auto-gating-enable",
++						true);
++
++	return 0;
++}
++
++static int spacemit_espi_enable_clks(struct device *dev, struct spacemit_espi *espi)
++{
++	int ret;
++
++	if (!espi->num_clks || espi->clocks_enabled)
++		return 0;
++
++	ret = clk_bulk_prepare_enable(espi->num_clks, espi->clks);
++	if (ret) {
++		dev_err(dev, "failed to enable clocks: %d\n", ret);
++		return ret;
++	}
++
++	espi->clocks_enabled = true;
++	return 0;
++}
++
++static void spacemit_espi_disable_clks(struct spacemit_espi *espi)
++{
++	if (!espi->num_clks || !espi->clocks_enabled)
++		return;
++
++	clk_bulk_disable_unprepare(espi->num_clks, espi->clks);
++	espi->clocks_enabled = false;
++}
++
++static int spacemit_espi_init_locked(struct spacemit_espi *espi)
++{
++	u32 slave_caps = 0;
++	u32 cfg;
++	int ret;
++
++	/*
++	 * Clear the cached link state before starting a new recovery cycle so
++	 * callers never observe a stale "ready" state after an early failure.
++	 */
++	espi->initialized = false;
++	espi->slave_ready = false;
++	espi->oob_rx_valid = false;
++	espi->oob_rx_len = 0;
++	espi->flash_rx_valid = false;
++	espi->flash_rx_len = 0;
++
++	if (has_acpi_companion(espi->dev)) {
++		/*
++		 * ACPI / UEFI handoff path.
++		 *
++		 * UEFI has already completed the full eSPI bring-up: pin-mux,
++		 * clock/reset ungating, in-band reset, capability negotiation
++		 * with the EC slave, and IO/SHM window programming.
++		 * Re-doing any of that would send a second in-band reset to an
++		 * already-running EC, disrupting VW state and ACPI OpRegion
++		 * operation.
++		 *
++		 * Limit Linux-side init to what is genuinely required:
++		 *   - re-arm the interrupt mask (UEFI may have left it in an
++		 *     arbitrary state after ExitBootServices)
++		 *   - clear any stale pending interrupts
++		 *   - re-program the host-side window registers so the kernel's
++		 *     parsed addresses are reflected in the controller
++		 *   - set up VW mappings for the Linux VW state machine
++		 *
++		 * Trust the slave as ready; capability negotiation is not
++		 * repeated.
++		 */
++		spacemit_espi_enable_irqs(espi);
++		writel(ESPI_ALL_INT, espi->regs + ESPI_SLAVE0_INT_STS);
++		spacemit_espi_program_window(espi);
++		espi->slave_ready = true;
++		espi->initialized = true;
++		spacemit_espi_vw_map_s2m_sys_pch(espi);
++		spacemit_espi_vw_seed_s2m_sys_shadow(espi);
++		dev_dbg(espi->dev,
++			"controller resumed from firmware, slave_ready=1\n");
++		return 0;
++	}
++
++	/*
++	 * OF / DT path: full hardware initialisation.
++	 */
++	ret = spacemit_espi_enable_clks(espi->dev, espi);
++	if (ret)
++		return ret;
++
++	ret = reset_control_deassert(espi->resets);
++	if (ret)
++		return ret;
++
++	if (espi->sclk && !IS_ERR(espi->sclk) && espi->op_freq_mhz) {
++		ret = clk_set_rate(espi->sclk, espi->op_freq_mhz * 1000000UL);
++		if (ret)
++			dev_dbg(espi->dev, "failed to set sclk rate: %d\n", ret);
++	}
++
++	spacemit_espi_enable_irqs(espi);
++	writel(ESPI_ALL_INT, espi->regs + ESPI_SLAVE0_INT_STS);
++
++	spacemit_espi_reset_controller(espi);
++	spacemit_espi_send_inband_reset(espi);
++
++	ret = spacemit_espi_cmd_get_config(espi, ESPI_SLAVE_GEN_CFG, &slave_caps);
++	if (ret) {
++		cfg = spacemit_espi_build_master_only_config(espi);
++		espi->slave_ready = false;
++		dev_warn(espi->dev, "slave capability negotiation failed: %d\n", ret);
++	} else {
++		cfg = spacemit_espi_build_negotiated_config(espi, slave_caps);
++		ret = spacemit_espi_configure_channels(espi, cfg);
++		if (ret) {
++			dev_warn(espi->dev, "channel configuration failed: %d\n", ret);
++			cfg = spacemit_espi_build_master_only_config(espi);
++			espi->slave_ready = false;
++		} else {
++			ret = spacemit_espi_cmd_set_config(espi, ESPI_SLAVE_GEN_CFG, cfg);
++			if (ret) {
++				dev_warn(espi->dev, "general configuration failed: %d\n", ret);
++				cfg = spacemit_espi_build_master_only_config(espi);
++				espi->slave_ready = false;
++			} else {
++				espi->slave_ready = true;
++			}
++		}
++	}
++
++	spacemit_espi_apply_controller_config(espi, cfg);
++	spacemit_espi_program_window(espi);
++	espi->initialized = true;
++	spacemit_espi_vw_map_s2m_sys_pch(espi);
++	spacemit_espi_vw_seed_s2m_sys_shadow(espi);
++
++	dev_dbg(espi->dev, "controller ready, slave_ready=%d master_cap=0x%08x\n",
++		espi->slave_ready,
++		readl(espi->regs + ESPI_MASTER_CAP));
++
++	return 0;
++}
++
++int spacemit_k3_espi_recover(struct device *dev)
++{
++	struct spacemit_espi *espi;
++	int ret;
++
++	if (!dev)
++		return -EINVAL;
++
++	espi = dev_get_drvdata(dev);
++	if (!espi)
++		return -ENODEV;
++
++	spacemit_espi_vw_stop_s2m_sys_poll(espi);
++
++	mutex_lock(&espi->lock);
++	ret = spacemit_espi_init_locked(espi);
++	mutex_unlock(&espi->lock);
++
++	return ret;
++}
++EXPORT_SYMBOL_GPL(spacemit_k3_espi_recover);
++
++static int spacemit_espi_request_irq(struct platform_device *pdev,
++				     struct spacemit_espi *espi,
++				     unsigned int index, const char *name,
++				     int *irq_store)
++{
++	struct device *dev = &pdev->dev;
++	int irq;
++	int ret;
++
++	irq = platform_get_irq_optional(pdev, index);
++	*irq_store = irq;
++
++	if (irq >= 0) {
++		ret = devm_request_irq(dev, irq, spacemit_espi_irq, 0,
++				       dev_name(dev), espi);
++		if (ret)
++			return dev_err_probe(dev, ret,
++					     "failed to request %s irq\n",
++					     name);
++
++		dev_info(dev,
++			 "[eSPI][Host][INTR] registered %s linux_irq=%d\n",
++			 name, irq);
++		return 0;
++	}
++
++	if (irq == -ENXIO || irq == -ENODEV || irq == -EINVAL) {
++		if (!strcmp(name, "main"))
++			dev_warn(dev,
++				 "[eSPI][Host][INTR] no %s irq resource\n",
++				 name);
++		else
++			dev_info(dev,
++				 "[eSPI][Host][INTR] no %s irq resource\n",
++				 name);
++		return 0;
++	}
++
++	return dev_err_probe(dev, irq, "failed to get %s irq\n", name);
++}
++
++/*
++ * logic_pio callbacks — dispatch inb()/outb() from the ACPI EC driver
++ * (and other consumers) into the eSPI IO window aperture.
++ */
++static u32 spacemit_espi_pio_in(void *hostdata, unsigned long port,
++				size_t dwidth)
++{
++	struct spacemit_espi *espi = hostdata;
++	unsigned long off = port - espi->io_pio_start;
++
++	if (WARN_ON_ONCE(off >= espi->io_size))
++		return (u32)~0;
++
++	switch (dwidth) {
++	case 1: return ioread8(espi->io_base + off);
++	case 2: return ioread16(espi->io_base + off);
++	default: return ioread32(espi->io_base + off);
++	}
++}
++
++static void spacemit_espi_pio_out(void *hostdata, unsigned long port,
++				  u32 value, size_t dwidth)
++{
++	struct spacemit_espi *espi = hostdata;
++	unsigned long off = port - espi->io_pio_start;
++
++	if (WARN_ON_ONCE(off >= espi->io_size))
++		return;
++
++	switch (dwidth) {
++	case 1: iowrite8(value,  espi->io_base + off); break;
++	case 2: iowrite16(value, espi->io_base + off); break;
++	default: iowrite32(value, espi->io_base + off); break;
++	}
++}
++
++static const struct logic_pio_host_ops spacemit_espi_pio_ops = {
++	.in  = spacemit_espi_pio_in,
++	.out = spacemit_espi_pio_out,
++};
++
++/*
++ * Register the eSPI host IO window as a logic_pio INDIRECT range so that
++ * inb()/outb() calls (e.g. from the ACPI EC driver for ports 0x62/0x66)
++ * are dispatched into the eSPI IO aperture.
++ */
++static int spacemit_espi_register_pio(struct spacemit_espi *espi)
++{
++	struct logic_pio_hwaddr *range;
++	int ret;
++
++	range = devm_kzalloc(espi->dev, sizeof(*range), GFP_KERNEL);
++	if (!range)
++		return -ENOMEM;
++
++	range->fwnode  = dev_fwnode(espi->dev);
++	range->flags   = LOGIC_PIO_INDIRECT;
++	range->size    = PIO_INDIRECT_SIZE;
++	range->hw_start = 0;
++	range->hostdata = espi;
++	range->ops     = &spacemit_espi_pio_ops;
++
++	ret = logic_pio_register_range(range);
++	if (ret == -EEXIST) {
++		/* A range covering this fwnode already exists (e.g. reprobe).
++		 * Use the existing entry so io_start is valid. */
++		range = find_io_range_by_fwnode(dev_fwnode(espi->dev));
++		if (!range)
++			return -ENODEV;
++	} else if (ret) {
++		return ret;
++	}
++
++	espi->io_range    = range;
++	espi->io_pio_start = range->io_start;
++	return 0;
++}
++
++#ifdef CONFIG_ACPI
++static int spacemit_espi_acpi_add_child(struct acpi_device *child, void *data)
++{
++	struct device *hostdev = data;
++	struct logic_pio_hwaddr *range;
++	LIST_HEAD(resource_list);
++	struct resource *resources;
++	struct platform_device *pdev;
++	struct resource_entry *rentry;
++	int count, i, ret;
++
++	/*
++	 * Skip PNP0C09 (ACPI EC): the ACPI EC driver enumerates and claims
++	 * this device directly via acpi_bus_scan(); registering a duplicate
++	 * platform_device would cause a probe conflict.
++	 */
++	if (!strcmp(acpi_device_hid(child), "PNP0C09"))
++		return 0;
++
++	dev_info(hostdev, "enumerating ACPI child %s\n",
++		 acpi_device_hid(child));
++
++	range = find_io_range_by_fwnode(acpi_fwnode_handle(ACPI_COMPANION(hostdev)));
++	if (!range)
++		return -ENODEV;
++
++	count = acpi_dev_get_resources(child, &resource_list, NULL, NULL);
++	if (count <= 0)
++		return count ? count : -EIO;
++
++	resources = devm_kcalloc(hostdev, count, sizeof(*resources), GFP_KERNEL);
++	if (!resources) {
++		acpi_dev_free_resource_list(&resource_list);
++		return -ENOMEM;
++	}
++
++	count = 0;
++	list_for_each_entry(rentry, &resource_list, node)
++		resources[count++] = *rentry->res;
++	acpi_dev_free_resource_list(&resource_list);
++
++	/* Translate IO ports from hw addresses to logic_pio logical addresses. */
++	for (i = 0; i < count; i++) {
++		unsigned long sys_port;
++		resource_size_t len;
++
++		if (!(resources[i].flags & IORESOURCE_IO))
++			continue;
++
++		len = resource_size(&resources[i]);
++		sys_port = logic_pio_trans_hwaddr(
++				acpi_fwnode_handle(ACPI_COMPANION(hostdev)),
++				resources[i].start, len);
++		if (sys_port == ~0UL) {
++			dev_err(hostdev, "IO xlat failed for %pR\n",
++				&resources[i]);
++			return -EFAULT;
++		}
++		resources[i].start = sys_port;
++		resources[i].end   = sys_port + len - 1;
++	}
++
++	/*
++	 * Set the ACPI companion BEFORE platform_device_add(): device_add()
++	 * immediately triggers bus matching, and without a companion the
++	 * ACPI HID is not visible to the bus, so the child driver never probes.
++	 */
++	pdev = platform_device_alloc(acpi_device_hid(child), PLATFORM_DEVID_AUTO);
++	if (!pdev)
++		return -ENOMEM;
++
++	pdev->dev.parent = hostdev;
++
++	ret = platform_device_add_resources(pdev, resources, count);
++	if (ret) {
++		dev_err(hostdev, "failed to add resources for %s: %d\n",
++			acpi_device_hid(child), ret);
++		platform_device_put(pdev);
++		return ret;
++	}
++
++	ACPI_COMPANION_SET(&pdev->dev, child);
++
++	ret = platform_device_add(pdev);
++	if (ret) {
++		dev_err(hostdev, "failed to register child %s: %d\n",
++			acpi_device_hid(child), ret);
++		platform_device_put(pdev);
++		return ret;
++	}
++
++	acpi_device_set_enumerated(child);
++	return 0;
++}
++
++static int spacemit_espi_acpi_probe(struct device *dev)
++{
++	return acpi_dev_for_each_child(ACPI_COMPANION(dev),
++				       spacemit_espi_acpi_add_child, dev);
++}
++#else
++static inline int spacemit_espi_acpi_probe(struct device *dev) { return 0; }
++#endif
++
++static int spacemit_espi_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct spacemit_espi *espi;
++	struct resource *res;
++	int ret;
++
++	espi = devm_kzalloc(dev, sizeof(*espi), GFP_KERNEL);
++	if (!espi)
++		return -ENOMEM;
++
++	espi->dev = dev;
++	espi->irq = -ENXIO;
++	espi->vw_irq = -ENXIO;
++	espi->vw_status_view = SPACEMIT_ESPI_VW_VIEW_ALL;
++	espi->io_acpi_data_port = SPACEMIT_ESPI_IO_ACPI_DATA_PORT_DEFAULT;
++	espi->io_acpi_cmd_port = SPACEMIT_ESPI_IO_ACPI_CMD_PORT_DEFAULT;
++	espi->io_kbc_data_port = SPACEMIT_ESPI_IO_KBC_DATA_PORT_DEFAULT;
++	espi->io_kbc_cmd_port = SPACEMIT_ESPI_IO_KBC_CMD_PORT_DEFAULT;
++	mutex_init(&espi->lock);
++	spin_lock_init(&espi->s2m_sys_lock);
++	raw_spin_lock_init(&espi->vw_irq_lock);
++	RAW_INIT_NOTIFIER_HEAD(&espi->sci_notifier);
++	INIT_DELAYED_WORK(&espi->s2m_sys_poll_work,
++			  spacemit_espi_s2m_sys_poll_work);
++
++	espi->num_clks = devm_clk_bulk_get_all(dev, &espi->clks);
++	if (espi->num_clks < 0)
++		return dev_err_probe(dev, espi->num_clks,
++				     "failed to get clocks\n");
++
++	espi->sclk = devm_clk_get_optional(dev, "sclk");
++	if (IS_ERR(espi->sclk))
++		return dev_err_probe(dev, PTR_ERR(espi->sclk),
++				     "failed to get sclk\n");
++
++	espi->resets = devm_reset_control_array_get_optional_exclusive(dev);
++	if (IS_ERR(espi->resets))
++		return dev_err_probe(dev, PTR_ERR(espi->resets),
++				     "failed to get resets\n");
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	espi->regs = devm_ioremap_resource(dev, res);
++	if (IS_ERR(espi->regs))
++		return PTR_ERR(espi->regs);
++
++	ret = spacemit_espi_parse_properties(pdev, espi);
++	if (ret)
++		return ret;
++
++	espi->shm_base = devm_ioremap(dev, espi->shm_phys, espi->shm_size);
++	if (!espi->shm_base)
++		return dev_err_probe(dev, -ENOMEM,
++				     "failed to map eSPI SHM window %pa size=0x%zx\n",
++				     &espi->shm_phys, (size_t)espi->shm_size);
++
++	espi->io_base = devm_ioremap(dev, espi->io_phys, espi->io_size);
++	if (!espi->io_base)
++		return dev_err_probe(dev, -ENOMEM,
++				     "failed to map eSPI IO window %pa size=0x%zx\n",
++				     &espi->io_phys, (size_t)espi->io_size);
++
++	if (has_acpi_companion(dev)) {
++		ret = spacemit_espi_register_pio(espi);
++		if (ret)
++			return dev_err_probe(dev, ret,
++					     "failed to register logic PIO range\n");
++	}
++
++	espi->vw_irq_domain = irq_domain_create_linear(dev_fwnode(dev),
++						       ESPI_VWIRE_IRQ_COUNT,
++						       &spacemit_espi_vw_domain_ops,
++						       espi);
++	if (!espi->vw_irq_domain)
++		return dev_err_probe(dev, -ENOMEM,
++				     "failed to create VW IRQ domain\n");
++
++	platform_set_drvdata(pdev, espi);
++
++	if (!has_acpi_companion(dev)) {
++		/*
++		 * OF / DT path: clocks and resets are managed by the framework.
++		 * Enable them here before calling recover() which performs the
++		 * full hardware initialisation sequence.
++		 */
++		ret = spacemit_espi_enable_clks(dev, espi);
++		if (ret)
++			goto err_remove_domain;
++
++		ret = reset_control_deassert(espi->resets);
++		if (ret) {
++			dev_err_probe(dev, ret, "failed to deassert resets\n");
++			goto err_disable_clks;
++		}
++	}
++
++	/*
++	 * On the ACPI path this calls the lightweight UEFI-handoff init;
++	 * on the OF path this performs full reset + capability negotiation.
++	 */
++	ret = spacemit_k3_espi_recover(dev);
++	if (ret)
++		dev_warn(dev, "controller init failed, keeping bootloader state: %d\n",
++			 ret);
++
++	ret = spacemit_espi_request_irq(pdev, espi, 0, "main", &espi->irq);
++	if (ret)
++		goto err_assert_resets;
++
++	ret = spacemit_espi_request_irq(pdev, espi, 1, "vw", &espi->vw_irq);
++	if (ret)
++		goto err_assert_resets;
++
++	if (dev->of_node) {
++		ret = devm_of_platform_populate(dev);
++		if (ret) {
++			dev_err_probe(dev, ret, "failed to populate child devices\n");
++			goto err_assert_resets;
++		}
++	}
++
++	if (has_acpi_companion(dev)) {
++		ret = spacemit_espi_acpi_probe(dev);
++		if (ret) {
++			dev_err_probe(dev, ret, "failed to probe ACPI children\n");
++			goto err_assert_resets;
++		}
++	}
++
++	return 0;
++
++err_assert_resets:
++	reset_control_assert(espi->resets);
++err_disable_clks:
++	spacemit_espi_disable_clks(espi);
++err_remove_domain:
++	if (espi->vw_irq_domain) {
++		irq_domain_remove(espi->vw_irq_domain);
++		espi->vw_irq_domain = NULL;
++	}
++	return ret;
++}
++
++static void spacemit_espi_remove(struct platform_device *pdev)
++{
++	struct spacemit_espi *espi = platform_get_drvdata(pdev);
++	int i;
++
++	spacemit_espi_vw_stop_s2m_sys_poll(espi);
++	if (espi->io_range)
++		logic_pio_unregister_range(espi->io_range);
++	if (espi->vw_irq_domain) {
++		for (i = 0; i < ESPI_VWIRE_IRQ_COUNT; i++) {
++			unsigned int virq = irq_find_mapping(espi->vw_irq_domain, i);
++
++			if (virq)
++				irq_dispose_mapping(virq);
++		}
++		irq_domain_remove(espi->vw_irq_domain);
++		espi->vw_irq_domain = NULL;
++	}
++	reset_control_assert(espi->resets);
++	spacemit_espi_disable_clks(espi);
++}
++
++/**
++ * spacemit_k3_espi_get_vw_irq - Map a VW SERIRQ hardware line to a Linux IRQ.
++ * @espi_dev: The eSPI host platform_device's &struct device.
++ * @hw_irq:   VW IRQ hardware number (SERIRQ 0-23; 1 = KBC OBF, 12 = AUX).
++ *
++ * Returns a valid Linux IRQ number (>= 1) or a negative error code.
++ * The mapping is created on first call and cached; idempotent thereafter.
++ */
++int spacemit_k3_espi_get_vw_irq(struct device *espi_dev, unsigned int hw_irq)
++{
++	struct spacemit_espi *espi = dev_get_drvdata(espi_dev);
++	int virq;
++
++	if (!espi)
++		return -ENODEV;
++	if (!espi->vw_irq_domain)
++		return -EPROBE_DEFER;
++	if (hw_irq >= ESPI_VWIRE_IRQ_COUNT)
++		return -EINVAL;
++
++	virq = irq_create_mapping(espi->vw_irq_domain, hw_irq);
++	return virq > 0 ? virq : -ENXIO;
++}
++EXPORT_SYMBOL_GPL(spacemit_k3_espi_get_vw_irq);
++
++/**
++ * spacemit_k3_espi_register_sci_notifier - Register a callback for EC SCI events.
++ * @espi_dev: The eSPI host platform_device's &struct device.
++ * @nb:       Notifier block. May be called in either hardirq context (from the
++ *            VW ISR) or process context (from the s2m poll work). Callbacks
++ *            must not sleep and must be safe to invoke from either context.
++ *
++ * The notifier is called whenever the EC SCI virtual wire transitions to
++ * asserted (active-low: ESPI_RXVW_SCI_BIT goes 0 in RXVW register).
++ */
++int spacemit_k3_espi_register_sci_notifier(struct device *espi_dev,
++					   struct notifier_block *nb)
++{
++	struct spacemit_espi *espi = dev_get_drvdata(espi_dev);
++	unsigned long flags;
++	int ret;
++
++	if (!espi)
++		return -ENODEV;
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	ret = raw_notifier_chain_register(&espi->sci_notifier, nb);
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(spacemit_k3_espi_register_sci_notifier);
++
++/**
++ * spacemit_k3_espi_unregister_sci_notifier - Remove a previously registered SCI notifier.
++ */
++int spacemit_k3_espi_unregister_sci_notifier(struct device *espi_dev,
++					     struct notifier_block *nb)
++{
++	struct spacemit_espi *espi = dev_get_drvdata(espi_dev);
++	unsigned long flags;
++	int ret;
++
++	if (!espi)
++		return -ENODEV;
++	spin_lock_irqsave(&espi->s2m_sys_lock, flags);
++	ret = raw_notifier_chain_unregister(&espi->sci_notifier, nb);
++	spin_unlock_irqrestore(&espi->s2m_sys_lock, flags);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(spacemit_k3_espi_unregister_sci_notifier);
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_espi_suspend_noirq(struct device *dev)
++{
++	struct spacemit_espi *espi = dev_get_drvdata(dev);
++
++	spacemit_espi_vw_stop_s2m_sys_poll(espi);
++	spacemit_espi_disable_clks(espi);
++	return 0;
++}
++
++static int spacemit_espi_resume_noirq(struct device *dev)
++{
++	return spacemit_k3_espi_recover(dev);
++}
++#endif
++
++static const struct dev_pm_ops spacemit_espi_pm_ops = {
++	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(spacemit_espi_suspend_noirq,
++				      spacemit_espi_resume_noirq)
++};
++
++static const struct of_device_id spacemit_espi_of_match[] = {
++	{ .compatible = "spacemit,k3-espi" },
++	{}
++};
++MODULE_DEVICE_TABLE(of, spacemit_espi_of_match);
++
++#ifdef CONFIG_ACPI
++static const struct acpi_device_id spacemit_espi_acpi_match[] = {
++	{ "SPMT001B" },
++	{}
++};
++MODULE_DEVICE_TABLE(acpi, spacemit_espi_acpi_match);
++#endif
++
++static struct platform_driver spacemit_espi_driver = {
++	.probe  = spacemit_espi_probe,
++	.remove = spacemit_espi_remove,
++	.driver = {
++		.name             = "spacemit-k3-espi",
++		.of_match_table   = spacemit_espi_of_match,
++		.acpi_match_table = ACPI_PTR(spacemit_espi_acpi_match),
++		.pm               = pm_ptr(&spacemit_espi_pm_ops),
++	},
++};
++module_platform_driver(spacemit_espi_driver);
++
++MODULE_DESCRIPTION("SpacemiT K3 eSPI controller driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/input/keyboard/cros_ec_keyb.c b/drivers/input/keyboard/cros_ec_keyb.c
+index 1c6b0461dc35475c963d936c68c02fb636ee8650..917698f595ce4d125f12045de296156d75c44b81 100644
+--- a/drivers/input/keyboard/cros_ec_keyb.c
++++ b/drivers/input/keyboard/cros_ec_keyb.c
+@@ -25,10 +25,23 @@
+ #include <linux/sysrq.h>
+ #include <linux/input/matrix_keypad.h>
+ #include <linux/platform_data/cros_ec_commands.h>
++#include <linux/platform_data/cros_ec_oem_commands.h>
+ #include <linux/platform_data/cros_ec_proto.h>
++#include <linux/workqueue.h>
+ 
+ #include <linux/unaligned.h>
+ 
++/* Maximum size of the normal key matrix, this is limited by the host command
++ * key_matrix field defined in ec_response_get_next_data_v3
++ */
++#define CROS_EC_KEYBOARD_COLS_MAX 18
++
++static_assert(EC_CMD_OEM_KB_LOCK_LED <
++	      EC_CMD_PASSTHRU_OFFSET(CROS_EC_DEV_PD_INDEX));
++
++#define CROS_EC_KB_LED_RETRY_DELAY_MS	100
++#define CROS_EC_KB_LED_MAX_RETRIES	5
++
+ /**
+  * struct cros_ec_keyb - Structure representing EC keyboard device
+  *
+@@ -43,7 +56,13 @@
+  * @idev: The input device for the matrix keys.
+  * @bs_idev: The input device for non-matrix buttons and switches (or NULL).
+  * @notifier: interrupt event notifier for transport devices
++ * @led_sync_disabled: EC does not support the board-specific lock LED command
+  * @vdata: vivaldi function row data
++ * @has_fn_map: whether the driver uses an fn function-map layer
++ * @normal_key_status: active normal keys map
++ * @fn_key_status: active function keys map
++ * @fn_key_pressed: tracks the function key status
++ * @fn_key_triggered: tracks where any function key fired
+  */
+ struct cros_ec_keyb {
+ 	unsigned int rows;
+@@ -60,7 +79,22 @@ struct cros_ec_keyb {
+ 	struct input_dev *bs_idev;
+ 	struct notifier_block notifier;
+ 
++	struct delayed_work led_sync_work;
++	spinlock_t led_sync_lock;
++	u8 desired_lock_led_state;
++	u8 synced_lock_led_state;
++	u8 led_sync_retry_count;
++	bool led_sync_valid;
++	bool led_sync_disabled;
++
+ 	struct vivaldi_data vdata;
++
++	bool has_fn_map;
++	u8 normal_key_status[CROS_EC_KEYBOARD_COLS_MAX];
++	u8 fn_key_status[CROS_EC_KEYBOARD_COLS_MAX];
++	bool fn_key_pressed;
++	bool fn_key_triggered;
++	bool fn_locked;
+ };
+ 
+ /**
+@@ -166,16 +200,138 @@ static bool cros_ec_keyb_has_ghosting(struct cros_ec_keyb *ckdev, uint8_t *buf)
+ 	return false;
+ }
+ 
++/*
++ * Process a function key state change, send an event report if appropriate.
++ */
++static void cros_ec_keyb_process_fn_key(struct cros_ec_keyb *ckdev,
++					int row, int col, bool state)
++{
++	struct input_dev *idev = ckdev->idev;
++	int pos = MATRIX_SCAN_CODE(row, col, ckdev->row_shift);
++
++	ckdev->fn_key_pressed = state;
++	dev_dbg(ckdev->dev, "FN key %s (r=%d c=%d)\n",
++			     state ? "pressed" : "released", row, col);
++
++	if (state) {
++		ckdev->fn_key_triggered = false;
++	} else if (!ckdev->fn_key_triggered) {
++		/*
++		 * Send the original code if nothing else has been pressed
++		 * together with Fn.
++		 */
++		input_event(idev, EV_MSC, MSC_SCAN, pos);
++		input_report_key(idev, KEY_FN, true);
++		input_sync(idev);
++
++		input_event(idev, EV_MSC, MSC_SCAN, pos);
++		input_report_key(idev, KEY_FN, false);
++	}
++}
++
++/*
++ * Return the Fn code for a normal key row, col combination, optionally set a
++ * position code too.
++ */
++static unsigned int cros_ec_keyb_fn_code(struct cros_ec_keyb *ckdev,
++					 int row, int col, int *pos)
++{
++	struct input_dev *idev = ckdev->idev;
++	const unsigned short *keycodes = idev->keycode;
++	int fn_pos = MATRIX_SCAN_CODE(row + ckdev->rows, col, ckdev->row_shift);
++
++	if (pos)
++		*pos = fn_pos;
++
++	return keycodes[fn_pos];
++}
++
++/*
++ * Process the new state for a single key.
++ */
++static void cros_ec_keyb_process_one(struct cros_ec_keyb *ckdev,
++				     int row, int col, bool state)
++{
++	struct input_dev *idev = ckdev->idev;
++	const unsigned short *keycodes = idev->keycode;
++	int pos = MATRIX_SCAN_CODE(row, col, ckdev->row_shift);
++	unsigned int normal_code = keycodes[pos];
++	unsigned int code = normal_code;
++	bool effective_fn;
++	bool is_f_key = (normal_code >= KEY_F1 && normal_code <= KEY_F12);
++
++	dev_dbg(ckdev->dev, "changed: [r%d c%d]: byte %02x\n", row, col, state);
++
++	if (ckdev->has_fn_map) {
++		if (code == KEY_FN) {
++			cros_ec_keyb_process_fn_key(ckdev, row, col, state);
++			return;
++		}
++
++		if (state && ckdev->fn_key_pressed && normal_code == KEY_ESC) {
++			ckdev->fn_locked = !ckdev->fn_locked;
++			ckdev->fn_key_triggered = true;
++			dev_dbg(ckdev->dev, "Fn Lock: %d\n", ckdev->fn_locked);
++			return;
++		}
++
++		if (!state) {
++			if (ckdev->fn_key_status[col] & BIT(row)) {
++				code = cros_ec_keyb_fn_code(ckdev, row, col, &pos);
++
++				ckdev->fn_key_status[col] &= ~BIT(row);
++			} else if (ckdev->normal_key_status[col] & BIT(row)) {
++				ckdev->normal_key_status[col] &= ~BIT(row);
++			} else {
++				/* Discard, key press code was not sent */
++				return;
++			}
++		} else {
++			if (is_f_key)
++				effective_fn = ckdev->fn_key_pressed ^ ckdev->fn_locked;
++			else
++				effective_fn = ckdev->fn_key_pressed;
++
++			if (effective_fn) {
++				code = cros_ec_keyb_fn_code(ckdev, row, col, &pos);
++
++				if (!code && !ckdev->fn_key_pressed) {
++					code = normal_code;
++					effective_fn = false;
++					pos = MATRIX_SCAN_CODE(row, col, ckdev->row_shift);
++				}
++
++				ckdev->fn_key_triggered = true;
++				if (!code)
++					return;
++
++				if (effective_fn) {
++					ckdev->fn_key_status[col] |= BIT(row);
++					dev_dbg(
++						ckdev->dev,
++						"FN map: r=%d c=%d state=%d normal=%u -> fn=%u\n",
++						row, col, state, normal_code, code);
++				} else {
++					ckdev->normal_key_status[col] |= BIT(row);
++				}
++			} else {
++				ckdev->normal_key_status[col] |= BIT(row);
++			}
++		}
++	}
++
++	input_event(idev, EV_MSC, MSC_SCAN, pos);
++	input_report_key(idev, code, state);
++}
+ 
+ /*
+  * Compares the new keyboard state to the old one and produces key
+- * press/release events accordingly.  The keyboard state is 13 bytes (one byte
++ * press/release events accordingly.  The keyboard state is one byte
+  * per column)
+  */
+ static void cros_ec_keyb_process(struct cros_ec_keyb *ckdev,
+ 			 uint8_t *kb_state, int len)
+ {
+-	struct input_dev *idev = ckdev->idev;
+ 	int col, row;
+ 	int new_state;
+ 	int old_state;
+@@ -192,26 +348,178 @@ static void cros_ec_keyb_process(struct cros_ec_keyb *ckdev,
+ 
+ 	for (col = 0; col < ckdev->cols; col++) {
+ 		for (row = 0; row < ckdev->rows; row++) {
+-			int pos = MATRIX_SCAN_CODE(row, col, ckdev->row_shift);
+-			const unsigned short *keycodes = idev->keycode;
+-
+ 			new_state = kb_state[col] & (1 << row);
+ 			old_state = ckdev->old_kb_state[col] & (1 << row);
+-			if (new_state != old_state) {
+-				dev_dbg(ckdev->dev,
+-					"changed: [r%d c%d]: byte %02x\n",
+-					row, col, new_state);
+-
+-				input_event(idev, EV_MSC, MSC_SCAN, pos);
+-				input_report_key(idev, keycodes[pos],
+-						 new_state);
+-			}
++
++			if (new_state == old_state)
++				continue;
++
++			cros_ec_keyb_process_one(ckdev, row, col, new_state);
+ 		}
+ 		ckdev->old_kb_state[col] = kb_state[col];
+ 	}
+ 	input_sync(ckdev->idev);
+ }
+ 
++static u8 cros_ec_keyb_get_lock_led_state(struct input_dev *idev)
++{
++	u8 state = 0;
++
++	if (test_bit(LED_SCROLLL, idev->led))
++		state |= EC_OEM_KB_LOCK_LED_SCROLL;
++	if (test_bit(LED_NUML, idev->led))
++		state |= EC_OEM_KB_LOCK_LED_NUM;
++	if (test_bit(LED_CAPSL, idev->led))
++		state |= EC_OEM_KB_LOCK_LED_CAPS;
++
++	return state;
++}
++
++static int cros_ec_keyb_send_lock_led_cmd(struct cros_ec_keyb *ckdev, u8 lock_leds)
++{
++	DEFINE_RAW_FLEX(struct cros_ec_command, msg, data,
++			sizeof(struct ec_params_oem_kb_lock_led));
++	struct ec_params_oem_kb_lock_led *params =
++		(struct ec_params_oem_kb_lock_led *)msg->data;
++
++	msg->command = EC_CMD_OEM_KB_LOCK_LED;
++	msg->version = 0;
++	msg->outsize = sizeof(*params);
++	params->lock_leds = lock_leds;
++
++	return cros_ec_cmd_xfer_status(ckdev->ec, msg);
++}
++
++static bool cros_ec_keyb_led_sync_should_retry(int ret)
++{
++	switch (ret) {
++	case -EMSGSIZE:
++	case -EINVAL:
++	case -EOPNOTSUPP:
++	case -ENOPROTOOPT:
++		return false;
++	default:
++		return true;
++	}
++}
++
++static bool cros_ec_keyb_led_sync_is_unsupported(int ret)
++{
++	switch (ret) {
++	case -EOPNOTSUPP:
++	case -ENOPROTOOPT:
++		return true;
++	default:
++		return false;
++	}
++}
++
++static void cros_ec_keyb_queue_led_sync(struct cros_ec_keyb *ckdev, bool force)
++{
++	unsigned long flags;
++
++	if (!ckdev->idev)
++		return;
++
++	spin_lock_irqsave(&ckdev->led_sync_lock, flags);
++	if (ckdev->led_sync_disabled) {
++		spin_unlock_irqrestore(&ckdev->led_sync_lock, flags);
++		return;
++	}
++	ckdev->desired_lock_led_state = cros_ec_keyb_get_lock_led_state(ckdev->idev);
++	if (force)
++		ckdev->led_sync_valid = false;
++	spin_unlock_irqrestore(&ckdev->led_sync_lock, flags);
++
++	mod_delayed_work(system_wq, &ckdev->led_sync_work, 0);
++}
++
++static void cros_ec_keyb_led_sync_work(struct work_struct *work)
++{
++	struct cros_ec_keyb *ckdev = container_of(to_delayed_work(work),
++						   struct cros_ec_keyb,
++						   led_sync_work);
++	unsigned long flags;
++	u8 desired_state;
++	u8 synced_state;
++	bool is_synced_valid;
++	bool is_disabled;
++	bool retry = false;
++	int ret;
++
++	if (!ckdev->idev)
++		return;
++
++	spin_lock_irqsave(&ckdev->led_sync_lock, flags);
++	desired_state = ckdev->desired_lock_led_state;
++	synced_state = ckdev->synced_lock_led_state;
++	is_synced_valid = ckdev->led_sync_valid;
++	is_disabled = ckdev->led_sync_disabled;
++	spin_unlock_irqrestore(&ckdev->led_sync_lock, flags);
++
++	if (is_disabled)
++		return;
++
++	if (is_synced_valid && desired_state == synced_state)
++		return;
++
++	ret = cros_ec_keyb_send_lock_led_cmd(ckdev, desired_state);
++
++	spin_lock_irqsave(&ckdev->led_sync_lock, flags);
++	if (!ret) {
++		ckdev->synced_lock_led_state = desired_state;
++		ckdev->led_sync_valid = true;
++		ckdev->led_sync_retry_count = 0;
++	} else if (cros_ec_keyb_led_sync_is_unsupported(ret)) {
++		ckdev->led_sync_disabled = true;
++		ckdev->led_sync_retry_count = 0;
++	} else if (cros_ec_keyb_led_sync_should_retry(ret) &&
++		   ckdev->led_sync_retry_count < CROS_EC_KB_LED_MAX_RETRIES) {
++		ckdev->led_sync_retry_count++;
++		retry = true;
++	} else {
++		ckdev->led_sync_retry_count = 0;
++	}
++	spin_unlock_irqrestore(&ckdev->led_sync_lock, flags);
++
++	if (ret) {
++		if (cros_ec_keyb_led_sync_is_unsupported(ret)) {
++			dev_dbg(ckdev->dev,
++				"lock LED sync unsupported by EC, disabling\n");
++			return;
++		}
++
++		dev_warn_ratelimited(ckdev->dev,
++				     "failed to sync lock LEDs to EC: %d\n",
++				     ret);
++		if (retry) {
++			mod_delayed_work(system_wq, &ckdev->led_sync_work,
++					 msecs_to_jiffies(CROS_EC_KB_LED_RETRY_DELAY_MS));
++		}
++	}
++}
++
++static int cros_ec_keyb_event(struct input_dev *idev, unsigned int type,
++			      unsigned int code, int value)
++{
++	struct cros_ec_keyb *ckdev = input_get_drvdata(idev);
++
++	if (type != EV_LED)
++		return 0;
++
++	switch (code) {
++	case LED_CAPSL:
++	case LED_NUML:
++	case LED_SCROLLL:
++		cros_ec_keyb_queue_led_sync(ckdev, false);
++		break;
++	default:
++		break;
++	}
++
++	return 0;
++}
++
+ /**
+  * cros_ec_keyb_report_bs - Report non-matrixed buttons or switches
+  *
+@@ -437,9 +745,15 @@ static int cros_ec_keyb_query_switches(struct cros_ec_keyb *ckdev)
+ static int cros_ec_keyb_resume(struct device *dev)
+ {
+ 	struct cros_ec_keyb *ckdev = dev_get_drvdata(dev);
++	int ret;
++
++	if (ckdev->bs_idev) {
++		ret = cros_ec_keyb_query_switches(ckdev);
++		if (ret)
++			return ret;
++	}
+ 
+-	if (ckdev->bs_idev)
+-		return cros_ec_keyb_query_switches(ckdev);
++	cros_ec_keyb_queue_led_sync(ckdev, true);
+ 
+ 	return 0;
+ }
+@@ -582,6 +896,48 @@ static void cros_ec_keyb_parse_vivaldi_physmap(struct cros_ec_keyb *ckdev)
+ 	ckdev->vdata.num_function_row_keys = n_physmap;
+ }
+ 
++/* Returns true if there is a KEY_FN code defined in the normal keymap */
++static bool cros_ec_keyb_has_fn_key(struct cros_ec_keyb *ckdev)
++{
++	struct input_dev *idev = ckdev->idev;
++	const unsigned short *keycodes = idev->keycode;
++	int row;
++	int col;
++
++	for (row = 0; row < ckdev->rows; row++) {
++		for (col = 0; col < ckdev->cols; col++) {
++			int pos = MATRIX_SCAN_CODE(row, col, ckdev->row_shift);
++
++			if (keycodes[pos] == KEY_FN)
++				return true;
++		}
++	}
++
++	return false;
++}
++
++/*
++ * Returns true if there is a KEY_FN defined and at least one key in the fn
++ * layer keymap
++ */
++static bool cros_ec_keyb_has_fn_map(struct cros_ec_keyb *ckdev)
++{
++	int row;
++	int col;
++
++	if (!cros_ec_keyb_has_fn_key(ckdev))
++		return false;
++
++	for (row = 0; row < ckdev->rows; row++) {
++		for (col = 0; col < ckdev->cols; col++) {
++			if (cros_ec_keyb_fn_code(ckdev, row, col, NULL) != 0)
++				return true;
++		}
++	}
++
++	return false;
++}
++
+ /**
+  * cros_ec_keyb_register_matrix - Register matrix keys
+  *
+@@ -603,6 +959,12 @@ static int cros_ec_keyb_register_matrix(struct cros_ec_keyb *ckdev)
+ 	if (err)
+ 		return err;
+ 
++	if (ckdev->cols > CROS_EC_KEYBOARD_COLS_MAX) {
++		dev_err(dev, "keypad,num-columns too large: %d (max: %d)\n",
++			ckdev->cols, CROS_EC_KEYBOARD_COLS_MAX);
++		return -EINVAL;
++	}
++
+ 	ckdev->valid_keys = devm_kzalloc(dev, ckdev->cols, GFP_KERNEL);
+ 	if (!ckdev->valid_keys)
+ 		return -ENOMEM;
+@@ -635,7 +997,7 @@ static int cros_ec_keyb_register_matrix(struct cros_ec_keyb *ckdev)
+ 	ckdev->ghost_filter = device_property_read_bool(dev,
+ 					"google,needs-ghost-filter");
+ 
+-	err = matrix_keypad_build_keymap(NULL, NULL, ckdev->rows, ckdev->cols,
++	err = matrix_keypad_build_keymap(NULL, NULL, ckdev->rows * 2, ckdev->cols,
+ 					 NULL, idev);
+ 	if (err) {
+ 		dev_err(dev, "cannot build key matrix\n");
+@@ -645,10 +1007,15 @@ static int cros_ec_keyb_register_matrix(struct cros_ec_keyb *ckdev)
+ 	ckdev->row_shift = get_count_order(ckdev->cols);
+ 
+ 	input_set_capability(idev, EV_MSC, MSC_SCAN);
++	input_set_capability(idev, EV_LED, LED_NUML);
++	input_set_capability(idev, EV_LED, LED_CAPSL);
++	input_set_capability(idev, EV_LED, LED_SCROLLL);
++	idev->event = cros_ec_keyb_event;
+ 	input_set_drvdata(idev, ckdev);
+ 	ckdev->idev = idev;
+ 	cros_ec_keyb_compute_valid_keys(ckdev);
+ 	cros_ec_keyb_parse_vivaldi_physmap(ckdev);
++	ckdev->has_fn_map = cros_ec_keyb_has_fn_map(ckdev);
+ 
+ 	err = input_register_device(ckdev->idev);
+ 	if (err) {
+@@ -724,7 +1091,10 @@ static int cros_ec_keyb_probe(struct platform_device *pdev)
+ 
+ 	ckdev->ec = ec;
+ 	ckdev->dev = dev;
++	ckdev->fn_locked = true;
+ 	dev_set_drvdata(dev, ckdev);
++	spin_lock_init(&ckdev->led_sync_lock);
++	INIT_DELAYED_WORK(&ckdev->led_sync_work, cros_ec_keyb_led_sync_work);
+ 
+ 	if (!buttons_switches_only) {
+ 		err = cros_ec_keyb_register_matrix(ckdev);
+@@ -750,6 +1120,7 @@ static int cros_ec_keyb_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	device_init_wakeup(ckdev->dev, true);
++	cros_ec_keyb_queue_led_sync(ckdev, true);
+ 	return 0;
+ }
+ 
+@@ -757,6 +1128,7 @@ static void cros_ec_keyb_remove(struct platform_device *pdev)
+ {
+ 	struct cros_ec_keyb *ckdev = dev_get_drvdata(&pdev->dev);
+ 
++	cancel_delayed_work_sync(&ckdev->led_sync_work);
+ 	blocking_notifier_chain_unregister(&ckdev->ec->event_notifier,
+ 					   &ckdev->notifier);
+ }
+diff --git a/drivers/input/serio/Kconfig b/drivers/input/serio/Kconfig
+index c7ef347a4dffc71e16c17a778c58efbab3678837..de60e64262fe18c39f7d0f625ede3e82c100dbe3 100644
+--- a/drivers/input/serio/Kconfig
++++ b/drivers/input/serio/Kconfig
+@@ -319,4 +319,15 @@ config USERIO
+ 
+ 	  If you are unsure, say N.
+ 
++config SERIO_SPACEMIT_K3_KBC
++	tristate "SpacemiT K3 PS/2 KBC serio driver"
++	depends on ACPI && SPACEMIT_ESPI_BUS && HAS_IOPORT
++	default y
++	help
++	  Serio driver for the 8042-compatible PS/2 Keyboard Controller
++	  exposed by the EC over the SpacemiT K3 eSPI bus. Enables
++	  interrupt-driven keyboard input via the eSPI VW IRQ domain.
++
++	  Say Y or M here if you have a SpacemiT K3 board with a PS/2 keyboard.
++
+ endif
+diff --git a/drivers/input/serio/Makefile b/drivers/input/serio/Makefile
+index 6d97bad7b844eccb972f1e6cc1f21776e46511f9..42e713b23a812ed9664f2eef56909cb553908e38 100644
+--- a/drivers/input/serio/Makefile
++++ b/drivers/input/serio/Makefile
+@@ -33,3 +33,4 @@ obj-$(CONFIG_HYPERV_KEYBOARD)	+= hyperv-keyboard.o
+ obj-$(CONFIG_SERIO_SUN4I_PS2)	+= sun4i-ps2.o
+ obj-$(CONFIG_SERIO_GPIO_PS2)	+= ps2-gpio.o
+ obj-$(CONFIG_USERIO)		+= userio.o
++obj-$(CONFIG_SERIO_SPACEMIT_K3_KBC)	+= spacemit-k3-kbc.o
+diff --git a/drivers/input/serio/i8042-acpipnpio.h b/drivers/input/serio/i8042-acpipnpio.h
+index 654771275ce87893d44a1f99fc9c886b8f90301e..dd52e075c4b0c6b515fe0264b83228437fb88345 100644
+--- a/drivers/input/serio/i8042-acpipnpio.h
++++ b/drivers/input/serio/i8042-acpipnpio.h
+@@ -1463,16 +1463,62 @@ static void i8042_pnp_id_to_string(struct pnp_id *id, char *dst, int dst_size)
+ 	}
+ }
+ 
++static int i8042_pnp_get_irq(struct pnp_dev *dev, unsigned int index)
++{
++	struct resource *res = pnp_get_resource(dev, IORESOURCE_IRQ, index);
++#ifdef CONFIG_RISCV
++	int irq;
++#endif
++
++	if (!res) {
++#ifdef CONFIG_RISCV
++		return -ENXIO;
++#else
++		return 0;
++#endif
++	}
++
++#ifdef CONFIG_RISCV
++	/*
++	 * PNPACPI may parse _CRS before the RISC-V interrupt controller has
++	 * created its IRQ domain. In that case it preserves the GSI in a
++	 * disabled resource; resolve it now that PNP drivers are probing.
++	 */
++	if (!pnp_resource_enabled(res)) {
++		int triggering = res->flags & (IORESOURCE_IRQ_HIGHEDGE |
++						    IORESOURCE_IRQ_LOWEDGE) ?
++				 ACPI_EDGE_SENSITIVE : ACPI_LEVEL_SENSITIVE;
++		int polarity = res->flags & (IORESOURCE_IRQ_LOWEDGE |
++						  IORESOURCE_IRQ_LOWLEVEL) ?
++			       ACPI_ACTIVE_LOW : ACPI_ACTIVE_HIGH;
++
++		irq = acpi_register_gsi(&dev->dev, res->start,
++					triggering, polarity);
++		if (irq <= 0)
++			return irq < 0 ? irq : -EINVAL;
++
++		return irq;
++	}
++#endif
++
++	return res->start;
++}
++
+ static int i8042_pnp_kbd_probe(struct pnp_dev *dev, const struct pnp_device_id *did)
+ {
++	int irq;
++
+ 	if (pnp_port_valid(dev, 0) && pnp_port_len(dev, 0) == 1)
+ 		i8042_pnp_data_reg = pnp_port_start(dev,0);
+ 
+ 	if (pnp_port_valid(dev, 1) && pnp_port_len(dev, 1) == 1)
+ 		i8042_pnp_command_reg = pnp_port_start(dev, 1);
+ 
+-	if (pnp_irq_valid(dev,0))
+-		i8042_pnp_kbd_irq = pnp_irq(dev, 0);
++	irq = i8042_pnp_get_irq(dev, 0);
++	if (irq < 0)
++		return dev_err_probe(&dev->dev, irq,
++				     "failed to map keyboard IRQ\n");
++	i8042_pnp_kbd_irq = irq;
+ 
+ 	strscpy(i8042_pnp_kbd_name, did->id, sizeof(i8042_pnp_kbd_name));
+ 	if (strlen(pnp_dev_name(dev))) {
+@@ -1492,14 +1538,19 @@ static int i8042_pnp_kbd_probe(struct pnp_dev *dev, const struct pnp_device_id *
+ 
+ static int i8042_pnp_aux_probe(struct pnp_dev *dev, const struct pnp_device_id *did)
+ {
++	int irq;
++
+ 	if (pnp_port_valid(dev, 0) && pnp_port_len(dev, 0) == 1)
+ 		i8042_pnp_data_reg = pnp_port_start(dev,0);
+ 
+ 	if (pnp_port_valid(dev, 1) && pnp_port_len(dev, 1) == 1)
+ 		i8042_pnp_command_reg = pnp_port_start(dev, 1);
+ 
+-	if (pnp_irq_valid(dev, 0))
+-		i8042_pnp_aux_irq = pnp_irq(dev, 0);
++	irq = i8042_pnp_get_irq(dev, 0);
++	if (irq < 0)
++		return dev_err_probe(&dev->dev, irq,
++				     "failed to map auxiliary IRQ\n");
++	i8042_pnp_aux_irq = irq;
+ 
+ 	strscpy(i8042_pnp_aux_name, did->id, sizeof(i8042_pnp_aux_name));
+ 	if (strlen(pnp_dev_name(dev))) {
+@@ -1605,6 +1656,8 @@ static int __init i8042_pnp_init(void)
+ 		i8042_pnp_exit();
+ #if defined(__ia64__)
+ 		return -ENODEV;
++#elif defined(CONFIG_RISCV)
++		return -ENODEV;
+ #else
+ 		pr_info("PNP: No PS/2 controller found.\n");
+ #if defined(__loongarch__)
+@@ -1634,7 +1687,7 @@ static int __init i8042_pnp_init(void)
+ 		kbd_irq_str, (i8042_pnp_kbd_devices && i8042_pnp_aux_devices) ? "," : "",
+ 		aux_irq_str);
+ 
+-#if defined(__ia64__)
++#if defined(__ia64__) || defined(CONFIG_RISCV)
+ 	if (!i8042_pnp_kbd_devices)
+ 		i8042_nokbd = true;
+ 	if (!i8042_pnp_aux_devices)
+diff --git a/drivers/input/serio/i8042.h b/drivers/input/serio/i8042.h
+index 5f61672d55b73aaa02aebe38a4c61a92b107d97d..92043ff151bf7c62d5565e2c23d6db2ebc84cbbe 100644
+--- a/drivers/input/serio/i8042.h
++++ b/drivers/input/serio/i8042.h
+@@ -19,7 +19,7 @@
+ #include "i8042-snirm.h"
+ #elif defined(CONFIG_SPARC)
+ #include "i8042-sparcio.h"
+-#elif defined(CONFIG_X86) || defined(CONFIG_LOONGARCH)
++#elif defined(CONFIG_X86) || defined(CONFIG_LOONGARCH) || defined(CONFIG_RISCV)
+ #include "i8042-acpipnpio.h"
+ #else
+ #include "i8042-io.h"
+diff --git a/drivers/input/serio/spacemit-k3-kbc.c b/drivers/input/serio/spacemit-k3-kbc.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..0c17857e0054198f5eceb439074292d369099c4c
+--- /dev/null
++++ b/drivers/input/serio/spacemit-k3-kbc.c
+@@ -0,0 +1,471 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * spacemit-k3-kbc.c — SpacemiT K3 PS/2 Keyboard Controller serio driver
++ *
++ * Drives the 8042-compatible KBC exposed by the EC over the K3 eSPI peripheral
++ * channel.  The eSPI host driver enumerates this device as a platform_device
++ * with HID "PNP0303", translated IO resources (data=0x60, cmd=0x64 in the
++ * logic_pio address space), and parent = the eSPI platform_device.
++ *
++ * Two interrupt paths coexist:
++ *
++ * 1. VW SERIRQ (interrupt mode): eSPI VW SERIRQ 1 fires when EC puts data in
++ *    the KBC output buffer.  Requires EC firmware to send the VW IRQ packet.
++ *
++ * 2. hrtimer polling (fallback): a 1 ms periodic timer drains the KBC output
++ *    buffer.  This works even when the EC does not send VW SERIRQ 1, and also
++ *    ensures atkbd command responses (0xFA/0xAA) are delivered in time for the
++ *    keyboard reset sequence.
++ *
++ * Both paths call k3_kbc_drain_obf() which is idempotent: whichever fires
++ * first reads the available byte(s); the other finds OBF=0 and returns.
++ *
++ * Copyright (c) 2026, SpacemiT Co., Ltd. All rights reserved.
++ */
++
++#define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
++
++#include <linux/acpi.h>
++#include <linux/atomic.h>
++#include <linux/delay.h>
++#include <linux/hrtimer.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/property.h>
++#include <linux/serio.h>
++#include <linux/slab.h>
++#include <linux/spacemit-k3-espi.h>
++#include <linux/sysfs.h>
++
++#define K3_KBC_DATA_RES		0	/* platform resource index: data port */
++#define K3_KBC_CMD_RES		1	/* platform resource index: cmd/status */
++
++/* KBC status register bits */
++#define KBC_STS_OBF	BIT(0)	/* output buffer full — data ready for host */
++#define KBC_STS_IBF	BIT(1)	/* input buffer full  — EC processing cmd   */
++#define KBC_STS_AUX	BIT(5)	/* data is from aux (mouse) port            */
++
++/* Write: wait up to 100 ms for IBF to clear before sending a byte */
++#define KBC_WRITE_TIMEOUT_US	100000
++#define KBC_WRITE_POLL_US	10
++
++/* Default VW SERIRQ for KBC OBF (standard PC SERIRQ 1 = keyboard) */
++#define K3_KBC_DEFAULT_VW_IRQ	1
++
++/*
++ * Polling intervals for the hrtimer fallback.
++ *
++ * K3_KBC_POLL_NS (1 ms): active polling mode, used when the VW SERIRQ path
++ * is not yet confirmed.  Must be shorter than the EC's send_kb_data_to_host()
++ * OBF-clear timeout (10 ms = 100×100 µs) so the EC can deliver multi-byte
++ * responses (ACK+BAT, ACK+ID+ID) without timing out between bytes.
++ *
++ * K3_KBC_POLL_IDLE_NS (50 ms): safety-net mode, used once the VW SERIRQ path
++ * is confirmed active.  The timer keeps running as a backstop in case the EC
++ * misses a VW packet, but at a rate low enough to have negligible CPU cost.
++ */
++#define K3_KBC_POLL_NS		(1  * NSEC_PER_MSEC)
++#define K3_KBC_POLL_IDLE_NS	(50 * NSEC_PER_MSEC)
++
++struct k3_kbc {
++	unsigned long	 data_port;	/* logic_pio translated data port  */
++	unsigned long	 cmd_port;	/* logic_pio translated cmd/status */
++	int		 irq;		/* Linux IRQ for KBC OBF (VW path) */
++	struct serio	*serio;		/* registered serio port           */
++	struct hrtimer	 poll_timer;	/* fallback OBF polling timer      */
++	atomic_t	 irq_bytes;	/* bytes delivered via VW IRQ path  */
++	atomic_t	 poll_bytes;	/* bytes delivered via hrtimer path */
++	bool		 poll_enabled;	/* hrtimer polling on/off (sysfs)   */
++};
++
++/* --------------------------------------------------------------------------
++ * Low-level KBC I/O
++ * -------------------------------------------------------------------------- */
++
++static inline u8 k3_kbc_status(struct k3_kbc *kbc)
++{
++	return inb(kbc->cmd_port);
++}
++
++/*
++ * Drain all bytes currently in the KBC output buffer and deliver them to the
++ * serio layer.  Safe to call from hard-IRQ or softirq context.
++ * Returns the number of bytes delivered.
++ */
++static int k3_kbc_drain_obf(struct k3_kbc *kbc)
++{
++	int count = 0;
++	u8 status;
++
++	while ((status = k3_kbc_status(kbc)) & KBC_STS_OBF) {
++		u8 data = inb(kbc->data_port);
++
++		/* Skip aux/mouse bytes — only handle keyboard data for now */
++		if (!(status & KBC_STS_AUX)) {
++			dev_dbg(&kbc->serio->dev, "rx 0x%02x\n", data);
++			serio_interrupt(kbc->serio, data, 0);
++			count++;
++		}
++	}
++	return count;
++}
++
++/*
++ * Write one byte to the KBC data port.  Blocks until the input buffer is free
++ * (IBF=0) or returns -ETIMEDOUT if the EC never becomes ready.
++ */
++static int k3_kbc_write_data(struct k3_kbc *kbc, u8 data)
++{
++	int waited = 0;
++
++	while (k3_kbc_status(kbc) & KBC_STS_IBF) {
++		if (waited >= KBC_WRITE_TIMEOUT_US)
++			return -ETIMEDOUT;
++		usleep_range(KBC_WRITE_POLL_US, KBC_WRITE_POLL_US * 2);
++		waited += KBC_WRITE_POLL_US;
++	}
++	outb(data, kbc->data_port);
++	return 0;
++}
++
++/* --------------------------------------------------------------------------
++ * VW IRQ handler
++ * -------------------------------------------------------------------------- */
++
++static irqreturn_t k3_kbc_irq(int irq, void *dev_id)
++{
++	struct k3_kbc *kbc = dev_id;
++	int bytes = k3_kbc_drain_obf(kbc);
++
++	if (!bytes)
++		return IRQ_NONE;
++
++	/*
++	 * Log once when the VW SERIRQ path fires for the first time —
++	 * this confirms the EC firmware is generating VW SERIRQ 1.
++	 */
++	if (atomic_add_return(bytes, &kbc->irq_bytes) == bytes)
++		dev_info(&kbc->serio->dev,
++			 "VW SERIRQ 1 confirmed active — switching to IRQ+safety-net mode\n");
++
++	return IRQ_HANDLED;
++}
++
++/* --------------------------------------------------------------------------
++ * hrtimer polling fallback
++ * -------------------------------------------------------------------------- */
++
++static enum hrtimer_restart k3_kbc_poll(struct hrtimer *timer)
++{
++	struct k3_kbc *kbc = container_of(timer, struct k3_kbc, poll_timer);
++	bool irq_active = kbc->irq >= 0 && atomic_read(&kbc->irq_bytes) > 0;
++	ktime_t interval;
++
++	/* Polling disabled — stop timer until re-enabled via sysfs */
++	if (!READ_ONCE(kbc->poll_enabled))
++		return HRTIMER_NORESTART;
++
++	if (!irq_active) {
++		/*
++		 * VW SERIRQ not yet confirmed active.  Drain OBF at 1 ms so
++		 * that atkbd's keyboard-reset sequence completes reliably
++		 * before the first VW interrupt is established.
++		 */
++		int bytes = k3_kbc_drain_obf(kbc);
++
++		if (bytes)
++			atomic_add(bytes, &kbc->poll_bytes);
++		interval = ns_to_ktime(K3_KBC_POLL_NS);
++	} else {
++		/*
++		 * VW SERIRQ confirmed active — do NOT drain OBF here.
++		 * k3_kbc_irq() is the sole OBF consumer from this point on.
++		 * Draining in both paths creates a race: the hrtimer may win
++		 * and the VW ISR finds OBF=0, causing irq_bytes to stall
++		 * while poll_bytes keeps growing.
++		 *
++		 * The timer keeps firing at the idle interval as a passive
++		 * watchdog.  Use sysfs poll_enable=0 to stop it entirely.
++		 */
++		interval = ns_to_ktime(K3_KBC_POLL_IDLE_NS);
++	}
++
++	hrtimer_forward_now(timer, interval);
++	return HRTIMER_RESTART;
++}
++
++/* --------------------------------------------------------------------------
++ * serio port callbacks
++ * -------------------------------------------------------------------------- */
++
++/*
++ * serio open: called by atkbd when it attaches.  Start the polling timer here
++ * so that atkbd's keyboard-reset sequence (0xFF → wait for 0xFA/0xAA) can
++ * succeed even before the first VW IRQ arrives.
++ */
++static int k3_kbc_serio_open(struct serio *serio)
++{
++	struct k3_kbc *kbc = serio->port_data;
++
++	if (kbc->poll_enabled)
++		hrtimer_start(&kbc->poll_timer, ns_to_ktime(K3_KBC_POLL_NS),
++			      HRTIMER_MODE_REL);
++	return 0;
++}
++
++static void k3_kbc_serio_close(struct serio *serio)
++{
++	struct k3_kbc *kbc = serio->port_data;
++
++	hrtimer_cancel(&kbc->poll_timer);
++}
++
++static int k3_kbc_serio_write(struct serio *serio, unsigned char data)
++{
++	struct k3_kbc *kbc = serio->port_data;
++
++	return k3_kbc_write_data(kbc, data);
++}
++
++/* --------------------------------------------------------------------------
++ * Platform driver probe / remove
++ * -------------------------------------------------------------------------- */
++
++static int k3_kbc_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct k3_kbc *kbc;
++	struct serio *serio;
++	struct resource *res;
++	u32 hw_irq = K3_KBC_DEFAULT_VW_IRQ;
++	int ret;
++
++	dev_info(dev, "probing KBC platform device\n");
++
++	kbc = devm_kzalloc(dev, sizeof(*kbc), GFP_KERNEL);
++	if (!kbc)
++		return -ENOMEM;
++
++	/* IO resources are already translated to logic_pio addresses by
++	 * the eSPI parent driver's spacemit_espi_acpi_add_child(). */
++	res = platform_get_resource(pdev, IORESOURCE_IO, K3_KBC_DATA_RES);
++	if (!res)
++		return dev_err_probe(dev, -ENODEV, "no data port resource\n");
++	kbc->data_port = res->start;
++
++	res = platform_get_resource(pdev, IORESOURCE_IO, K3_KBC_CMD_RES);
++	if (!res)
++		return dev_err_probe(dev, -ENODEV, "no cmd port resource\n");
++	kbc->cmd_port = res->start;
++
++	/* Allow _DSD to override the default VW IRQ line */
++	device_property_read_u32(dev, "espi-vw-irq", &hw_irq);
++
++	if (!dev->parent)
++		return dev_err_probe(dev, -ENODEV, "no parent eSPI device\n");
++
++	kbc->irq = spacemit_k3_espi_get_vw_irq(dev->parent, hw_irq);
++	if (kbc->irq < 0)
++		return dev_err_probe(dev, kbc->irq,
++				     "failed to get VW IRQ %u\n", hw_irq);
++
++	atomic_set(&kbc->irq_bytes,  0);
++	atomic_set(&kbc->poll_bytes, 0);
++	kbc->poll_enabled = true;	/* hrtimer on by default */
++
++	dev_info(dev, "KBC ports: data=0x%lx cmd=0x%lx vw_irq=%u -> linux_irq=%d\n",
++		 kbc->data_port, kbc->cmd_port, hw_irq, kbc->irq);
++	dev_info(dev, "polling fallback: active=%lums idle=%lums\n",
++		 K3_KBC_POLL_NS / NSEC_PER_MSEC,
++		 K3_KBC_POLL_IDLE_NS / NSEC_PER_MSEC);
++
++	/* Initialise hrtimer (not yet started — started in serio_open) */
++	hrtimer_setup(&kbc->poll_timer, k3_kbc_poll, CLOCK_MONOTONIC,
++		      HRTIMER_MODE_REL);
++
++	serio = kzalloc(sizeof(*serio), GFP_KERNEL);
++	if (!serio)
++		return -ENOMEM;
++
++	serio->id.type   = SERIO_8042_XL;
++	serio->id.proto  = SERIO_ANY;
++	serio->id.id     = SERIO_ANY;
++	serio->id.extra  = SERIO_ANY;
++	serio->open      = k3_kbc_serio_open;
++	serio->close     = k3_kbc_serio_close;
++	serio->write     = k3_kbc_serio_write;
++	serio->port_data = kbc;
++	serio->dev.parent = dev;
++	strscpy(serio->name, "SpacemiT K3 KBC", sizeof(serio->name));
++	strscpy(serio->phys, "espi/kbc0",       sizeof(serio->phys));
++
++	kbc->serio = serio;
++
++	/*
++	 * Request the VW IRQ exclusively.  VW SERIRQ 1 is dedicated to the
++	 * KBC keyboard OBF — no sharing with other devices.  If the EC
++	 * firmware doesn't assert VW SERIRQ 1 after OBF is set (e.g. not yet
++	 * implemented), this handler will simply never fire; the hrtimer
++	 * polling covers that case transparently.
++	 */
++	ret = request_irq(kbc->irq, k3_kbc_irq, 0, dev_name(dev), kbc);
++	if (ret) {
++		dev_warn(dev, "VW IRQ %d request failed (%d) — polling only\n",
++			 kbc->irq, ret);
++		kbc->irq = -1;
++	}
++
++	platform_set_drvdata(pdev, kbc);
++
++	/*
++	 * serio_register_port() triggers atkbd to attach synchronously.
++	 * atkbd calls serio_open() which starts the poll timer, then probes
++	 * the keyboard (sends 0xFF and waits for 0xAA).  The timer delivers
++	 * the EC's 0xFA/0xAA response within one poll interval.
++	 */
++	serio_register_port(serio);
++
++	return 0;
++}
++
++static void k3_kbc_remove(struct platform_device *pdev)
++{
++	struct k3_kbc *kbc = platform_get_drvdata(pdev);
++
++	/* Stop IRQ first so k3_kbc_irq() cannot fire against a being-torn-down
++	 * serio port. free_irq() synchronises against in-flight handlers. */
++	if (kbc->irq >= 0)
++		free_irq(kbc->irq, kbc);
++
++	/* Timer may have been restarted by the last IRQ; cancel it now. */
++	hrtimer_cancel(&kbc->poll_timer);
++
++	serio_unregister_port(kbc->serio);
++
++	dev_info(&pdev->dev,
++		 "KBC removed: irq_bytes=%d poll_bytes=%d (%s)\n",
++		 atomic_read(&kbc->irq_bytes),
++		 atomic_read(&kbc->poll_bytes),
++		 atomic_read(&kbc->irq_bytes) > 0 ? "VW IRQ active" : "poll-only");
++}
++
++/* --------------------------------------------------------------------------
++ * sysfs diagnostics
++ * -------------------------------------------------------------------------- */
++
++/*
++ * /sys/bus/platform/devices/<dev>/vw_irq_stats
++ *
++ * Reports the cumulative byte counts for the two data paths:
++ *   irq_bytes  — delivered by the VW SERIRQ 1 hard-IRQ handler
++ *   poll_bytes — delivered by the 1/50 ms hrtimer polling fallback
++ *
++ * If irq_bytes is zero after typing several keys, the VW SERIRQ path is not
++ * yet active (EC firmware hasn't confirmed VW SERIRQ 1 generation).  Enable
++ * dynamic debug on the eSPI driver to inspect RXVW_STS:
++ *   echo 'file drivers/bus/spacemit-k3-espi.c +p' \
++ *        > /sys/kernel/debug/dynamic_debug/control
++ */
++static ssize_t vw_irq_stats_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	struct k3_kbc *kbc = platform_get_drvdata(to_platform_device(dev));
++
++	return sysfs_emit(buf, "irq_bytes=%d poll_bytes=%d irq_active=%s\n",
++			  atomic_read(&kbc->irq_bytes),
++			  atomic_read(&kbc->poll_bytes),
++			  atomic_read(&kbc->irq_bytes) > 0 ? "yes" : "no");
++}
++static DEVICE_ATTR_RO(vw_irq_stats);
++
++/*
++ * /sys/bus/platform/devices/<dev>/poll_enable
++ *
++ * Controls the hrtimer OBF polling fallback at runtime.
++ *
++ * Write "0" to disable polling — keyboard data will ONLY be delivered via
++ * VW SERIRQ 1.  Use this to confirm the interrupt path works end-to-end.
++ * Write "1" to re-enable polling (default).
++ *
++ * Example:
++ *   echo 0 > .../poll_enable   # disable poll, IRQ-only mode
++ *   kb set1                    # press key from EC console
++ *   cat .../vw_irq_stats       # irq_bytes should increase
++ *   echo 1 > .../poll_enable   # restore safety-net polling
++ */
++static ssize_t poll_enable_show(struct device *dev,
++				struct device_attribute *attr, char *buf)
++{
++	struct k3_kbc *kbc = platform_get_drvdata(to_platform_device(dev));
++
++	return sysfs_emit(buf, "%d\n", kbc->poll_enabled ? 1 : 0);
++}
++
++static ssize_t poll_enable_store(struct device *dev,
++				 struct device_attribute *attr,
++				 const char *buf, size_t count)
++{
++	struct k3_kbc *kbc = platform_get_drvdata(to_platform_device(dev));
++	bool enable;
++	int ret;
++
++	ret = kstrtobool(buf, &enable);
++	if (ret)
++		return ret;
++
++	WRITE_ONCE(kbc->poll_enabled, enable);
++
++	if (enable) {
++		/* Restart timer only when serio port is open.
++		 * serio->drv is set under serio->drv_mutex; reading it here
++		 * is a best-effort check — a concurrent open/close is benign
++		 * since the timer callback is idempotent. */
++		if (kbc->serio && READ_ONCE(kbc->serio->drv))
++			hrtimer_start(&kbc->poll_timer,
++				      ns_to_ktime(K3_KBC_POLL_NS),
++				      HRTIMER_MODE_REL);
++		dev_info(dev, "hrtimer polling enabled\n");
++	} else {
++		hrtimer_cancel(&kbc->poll_timer);
++		dev_info(dev, "hrtimer polling disabled — IRQ-only mode\n");
++	}
++
++	return count;
++}
++static DEVICE_ATTR_RW(poll_enable);
++
++static struct attribute *k3_kbc_attrs[] = {
++	&dev_attr_vw_irq_stats.attr,
++	&dev_attr_poll_enable.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(k3_kbc);
++
++/* --------------------------------------------------------------------------
++ * Module / driver registration
++ * -------------------------------------------------------------------------- */
++
++#ifdef CONFIG_ACPI
++static const struct acpi_device_id k3_kbc_acpi_ids[] = {
++	{ "PNP0303", 0 },	/* Standard AT/PS2 keyboard controller */
++	{ }
++};
++MODULE_DEVICE_TABLE(acpi, k3_kbc_acpi_ids);
++#endif
++
++static struct platform_driver k3_kbc_driver = {
++	.probe  = k3_kbc_probe,
++	.remove = k3_kbc_remove,
++	.driver = {
++		.name             = "spacemit-k3-kbc",
++		.acpi_match_table = ACPI_PTR(k3_kbc_acpi_ids),
++		.dev_groups       = k3_kbc_groups,
++	},
++};
++module_platform_driver(k3_kbc_driver);
++
++MODULE_AUTHOR("SpacemiT <kernel@spacemit.com>");
++MODULE_DESCRIPTION("SpacemiT K3 PS/2 Keyboard Controller serio driver (IRQ + polling)");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/platform/chrome/Kconfig b/drivers/platform/chrome/Kconfig
+index 2281d6dacc9bc5c0d719a2c42a0148968f11a121..232bc17b3a49b6879020d12922c5990140e1f4f8 100644
+--- a/drivers/platform/chrome/Kconfig
++++ b/drivers/platform/chrome/Kconfig
+@@ -5,7 +5,7 @@
+ 
+ menuconfig CHROME_PLATFORMS
+ 	bool "Platform support for Chrome hardware"
+-	depends on X86 || ARM || ARM64 || COMPILE_TEST
++	depends on X86 || ARM || ARM64 || RISCV || COMPILE_TEST
+ 	help
+ 	  Say Y here to get to see options for platform support for
+ 	  various Chromebooks and Chromeboxes. This option alone does
+@@ -75,7 +75,7 @@ config CHROMEOS_OF_HW_PROBER
+ config CROS_EC
+ 	tristate "ChromeOS Embedded Controller"
+ 	select CROS_EC_PROTO
+-	depends on X86 || ARM || ARM64 || COMPILE_TEST
++	depends on X86 || ARM || ARM64 || RISCV || COMPILE_TEST
+ 	help
+ 	  If you say Y here you get support for the ChromeOS Embedded
+ 	  Controller (EC) providing keyboard, battery and power services.
+@@ -154,6 +154,22 @@ config CROS_EC_LPC
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called cros_ec_lpcs.
+ 
++config CROS_EC_ESPI
++	tristate "ChromeOS Embedded Controller (eSPI)"
++	depends on CROS_EC && (X86 || ARM || ARM64 || RISCV || COMPILE_TEST)
++	help
++	  If you say Y here, you get support for talking to the ChromeOS EC
++	  over an eSPI bus using shared memory access. This driver converts
++	  LPC I/O port accesses to eSPI shared memory accesses, maintaining
++	  compatibility with existing EC communication protocols while
++	  utilizing the eSPI interface.
++
++	  This uses a simple byte-level protocol with a checksum and supports
++	  both protocol v2 and v3 for EC communication.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called cros_ec_espi.
++
+ config CROS_EC_PROTO
+ 	tristate
+ 	help
+diff --git a/drivers/platform/chrome/Makefile b/drivers/platform/chrome/Makefile
+index b981a1bb5bd807382d468b556d6698808bf64a02..7edc0363705af6f6b5f5827610b1a3261ab820ad 100644
+--- a/drivers/platform/chrome/Makefile
++++ b/drivers/platform/chrome/Makefile
+@@ -25,6 +25,7 @@ endif
+ obj-$(CONFIG_CROS_EC_TYPEC)		+= cros-ec-typec.o
+ 
+ obj-$(CONFIG_CROS_EC_LPC)		+= cros_ec_lpcs.o
++obj-$(CONFIG_CROS_EC_ESPI)		+= cros_ec_espi.o
+ cros-ec-proto-objs			:= cros_ec_proto.o cros_ec_trace.o
+ obj-$(CONFIG_CROS_EC_PROTO)		+= cros-ec-proto.o
+ obj-$(CONFIG_CROS_KBD_LED_BACKLIGHT)	+= cros_kbd_led_backlight.o
+diff --git a/drivers/platform/chrome/cros_ec.c b/drivers/platform/chrome/cros_ec.c
+index 1da79e3d215bfadb6088ccbfd638b58904ff67bc..2b253850f1eb25c3ae97c973cff3724cca7f6b6e 100644
+--- a/drivers/platform/chrome/cros_ec.c
++++ b/drivers/platform/chrome/cros_ec.c
+@@ -247,7 +247,7 @@ int cros_ec_register(struct cros_ec_device *ec_dev)
+ 		err = devm_request_threaded_irq(dev, ec_dev->irq,
+ 						cros_ec_irq_handler,
+ 						cros_ec_irq_thread,
+-						IRQF_TRIGGER_LOW | IRQF_ONESHOT,
++						IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+ 						"chromeos-ec", ec_dev);
+ 		if (err) {
+ 			dev_err(dev, "Failed to request IRQ %d: %d\n",
+diff --git a/drivers/platform/chrome/cros_ec_espi.c b/drivers/platform/chrome/cros_ec_espi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3c415e7dc9728bbb8bf9d7dd4966d72f14283ac
+--- /dev/null
++++ b/drivers/platform/chrome/cros_ec_espi.c
+@@ -0,0 +1,868 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Chromium OS cros_ec driver - eSPI interface
++ *
++ * Copyright (c) 2012 The Chromium OS Authors.
++ * Copyright (c) 2024 SpacemiT, Inc.
++ *
++ * This driver provides eSPI shared memory interface for ChromeOS EC communication.
++ * It converts LPC I/O port accesses to eSPI shared memory accesses while maintaining
++ * compatibility with the existing ChromeOS EC protocol stack.
++ */
++
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/moduleparam.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_data/cros_ec_commands.h>
++#include <linux/platform_data/cros_ec_proto.h>
++#include <linux/platform_device.h>
++#include <linux/printk.h>
++#include <linux/reboot.h>
++#include <linux/spacemit-k3-espi.h>
++#include <linux/suspend.h>
++
++#include "cros_ec.h"
++
++#define DRV_NAME "cros_ec_espi"
++
++/* eSPI shared memory access timeout */
++#define ESPI_CMD_TIMEOUT_MS 5000
++/*
++ * After an EC reboot the transport may recover well before the EC firmware
++ * finishes repopulating the shared memory window. Allow a longer grace period
++ * here so the first post-reboot command does not immediately fall into another
++ * full timeout cycle.
++ */
++#define ESPI_READY_TIMEOUT_MS 20000
++#define ESPI_READY_POLL_INTERVAL_US 20000
++#define ESPI_RECOVERY_RETRY_INTERVAL_MS 5000
++#define ESPI_INVALID_STATUS_VALUE 0xff
++#define ESPI_INVALID_STATUS_MAX_POLLS 5
++
++/*
++ * eSPI Shared Memory Address Mapping for EC Communication
++ *
++ * This driver converts LPC I/O port accesses to eSPI shared memory accesses.
++ * The original LPC addresses are mapped to offsets within the eSPI shared memory region.
++ *
++ * Address Mapping Strategy:
++ * - LPC addresses are mapped to shared memory offsets
++ * - The mapping preserves the relative layout and functionality of the original LPC interface
++ * - All accesses go through espi_shared_mem_base + offset
++ *
++ * Memory Layout in eSPI Shared Memory:
++ * 0x000: Host command register (EC_LPC_ADDR_HOST_CMD -> 0x000)
++ * 0x001: Host data register (EC_LPC_ADDR_HOST_DATA -> 0x001)
++ * 0x010-0x017: Host arguments (8 bytes)
++ * 0x018-0x0FF: Host parameters (up to 232 bytes)
++ * 0x100-0x1FF: Packet data area (256 bytes for protocol v3)
++ * 0x200-0x2FF: Memory map region (256 bytes)
++ */
++
++/* eSPI shared memory offsets */
++#define ESPI_HOST_CMD_OFFSET 0x000 /* EC_LPC_ADDR_HOST_CMD -> 0x000 */
++#define ESPI_HOST_DATA_OFFSET 0x001 /* EC_LPC_ADDR_HOST_DATA -> 0x001 */
++#define ESPI_HOST_ARGS_OFFSET 0x010 /* EC_LPC_ADDR_HOST_ARGS -> 0x010 */
++#define ESPI_HOST_PARAM_OFFSET 0x018 /* EC_LPC_ADDR_HOST_PARAM -> 0x018 */
++#define ESPI_HOST_PACKET_OFFSET 0x100 /* EC_LPC_ADDR_HOST_PACKET -> 0x100 */
++#define ESPI_MEMMAP_OFFSET 0x200 /* EC_LPC_ADDR_MEMMAP -> 0x200 */
++
++/**
++ * struct cros_ec_espi - eSPI device-specific data
++ * @espi_shared_mem_base: Base address of eSPI shared memory region
++ * @mmio_memory_base: The first I/O port addressing EC mapped memory
++ * @io_mutex: Mutex to protect eSPI shared memory access
++ */
++struct cros_ec_espi {
++	void __iomem *espi_shared_mem_base;
++	u16 mmio_memory_base;
++	struct mutex io_mutex;
++};
++
++/**
++ * struct espi_driver_ops - eSPI driver operations
++ * @read: Copy length bytes from EC address offset into buffer dest.
++ *        Returns a negative error code on error, or the 8-bit checksum
++ *        of all bytes read.
++ * @write: Copy length bytes from buffer msg into EC address offset.
++ *         Returns a negative error code on error, or the 8-bit checksum
++ *         of all bytes written.
++ */
++struct espi_driver_ops {
++	int (*read)(unsigned int offset, unsigned int length, u8 *dest);
++	int (*write)(unsigned int offset, unsigned int length, const u8 *msg);
++};
++
++static struct espi_driver_ops cros_ec_espi_ops = {};
++
++/* Convert LPC address to eSPI shared memory offset */
++static inline u32 lpc_to_espi_offset(u32 lpc_addr)
++{
++	switch (lpc_addr & 0xFF00) {
++	case 0x200: /* HOST_CMD/DATA region */
++		if (lpc_addr == EC_LPC_ADDR_HOST_CMD)
++			return ESPI_HOST_CMD_OFFSET;
++		else if (lpc_addr == EC_LPC_ADDR_HOST_DATA)
++			return ESPI_HOST_DATA_OFFSET;
++		break;
++	case 0x800: /* HOST_ARGS/PARAM/PACKET region */
++		if (lpc_addr >= EC_LPC_ADDR_HOST_PACKET)
++			return ESPI_HOST_PACKET_OFFSET +
++			       (lpc_addr - EC_LPC_ADDR_HOST_PACKET);
++		else if (lpc_addr >= EC_LPC_ADDR_HOST_ARGS &&
++			 lpc_addr < EC_LPC_ADDR_HOST_PARAM)
++			return ESPI_HOST_ARGS_OFFSET +
++			       (lpc_addr - EC_LPC_ADDR_HOST_ARGS);
++		else if (lpc_addr >= EC_LPC_ADDR_HOST_PARAM)
++			return ESPI_HOST_PARAM_OFFSET +
++			       (lpc_addr - EC_LPC_ADDR_HOST_PARAM);
++		break;
++	case 0x900: /* MEMMAP region */
++		return ESPI_MEMMAP_OFFSET + (lpc_addr - EC_LPC_ADDR_MEMMAP);
++	}
++
++	/* Default mapping for unknown addresses */
++	pr_warn_once("Unknown LPC address 0x%x, using direct offset\n",
++		     lpc_addr);
++	return lpc_addr & 0xFF;
++}
++
++/* Global pointer to current eSPI device - protected by mutex */
++static struct cros_ec_espi *g_ec_espi = NULL;
++static DEFINE_MUTEX(g_espi_mutex);
++
++/**
++ * cros_ec_espi_lock() - Acquire mutex for eSPI shared memory access
++ *
++ * @out: Locked eSPI device on success.
++ * @return: Negative error code, or zero for success
++ */
++static int cros_ec_espi_lock(struct cros_ec_espi **out)
++{
++	struct cros_ec_espi *ec_espi;
++
++	mutex_lock(&g_espi_mutex);
++	ec_espi = g_ec_espi;
++	if (!ec_espi) {
++		mutex_unlock(&g_espi_mutex);
++		return -ENODEV;
++	}
++
++	mutex_lock(&ec_espi->io_mutex);
++	mutex_unlock(&g_espi_mutex);
++	*out = ec_espi;
++	return 0;
++}
++
++/**
++ * cros_ec_espi_unlock() - Release mutex for eSPI shared memory access
++ *
++ * @ec_espi: eSPI device returned by cros_ec_espi_lock().
++ */
++static void cros_ec_espi_unlock(struct cros_ec_espi *ec_espi)
++{
++	mutex_unlock(&ec_espi->io_mutex);
++}
++
++/*
++ * A generic instance of the read function of struct espi_driver_ops, used for
++ * the eSPI EC.
++ */
++static int cros_ec_espi_read_bytes(unsigned int offset, unsigned int length,
++				   u8 *dest)
++{
++	struct cros_ec_espi *ec_espi;
++	void __iomem *addr;
++	u32 espi_offset;
++	u8 sum = 0;
++	int i, ret;
++
++	ret = cros_ec_espi_lock(&ec_espi);
++	if (ret)
++		return ret;
++
++	if (!ec_espi->espi_shared_mem_base) {
++		cros_ec_espi_unlock(ec_espi);
++		return -ENODEV;
++	}
++
++	for (i = 0; i < length; ++i) {
++		espi_offset = lpc_to_espi_offset(offset + i);
++		addr = ec_espi->espi_shared_mem_base + espi_offset;
++
++		/* eSPI shared memory: 1-byte access */
++		dest[i] = readb(addr);
++		sum += dest[i];
++	}
++
++	cros_ec_espi_unlock(ec_espi);
++
++	/* Return checksum of all bytes read */
++	return sum;
++}
++
++/*
++ * A generic instance of the write function of struct espi_driver_ops, used for
++ * the eSPI EC.
++ */
++static int cros_ec_espi_write_bytes(unsigned int offset, unsigned int length,
++				    const u8 *msg)
++{
++	struct cros_ec_espi *ec_espi;
++	void __iomem *addr;
++	u32 espi_offset;
++	u8 sum = 0;
++	int i, ret;
++
++	ret = cros_ec_espi_lock(&ec_espi);
++	if (ret)
++		return ret;
++
++	if (!ec_espi->espi_shared_mem_base) {
++		cros_ec_espi_unlock(ec_espi);
++		return -ENODEV;
++	}
++
++	for (i = 0; i < length; ++i) {
++		espi_offset = lpc_to_espi_offset(offset + i);
++		addr = ec_espi->espi_shared_mem_base + espi_offset;
++
++		/* eSPI shared memory: 1-byte access */
++		writeb(msg[i], addr);
++		sum += msg[i];
++	}
++
++	cros_ec_espi_unlock(ec_espi);
++
++	/* Return checksum of all bytes written */
++	return sum;
++}
++
++static int ec_response_timed_out(void)
++{
++	unsigned long timeout = jiffies + msecs_to_jiffies(ESPI_CMD_TIMEOUT_MS);
++	unsigned int invalid_status_polls = 0;
++	u8 data;
++	int ret;
++
++	usleep_range(200, 300);
++	do {
++		ret = cros_ec_espi_ops.read(EC_LPC_ADDR_HOST_CMD, 1, &data);
++		if (ret < 0)
++			return ret;
++
++		if (!(data & EC_LPC_STATUS_BUSY_MASK))
++			return 0;
++
++		/*
++		 * While the EC is rebooting the shared window reads back as 0xff.
++		 * Escalate to controller recovery quickly instead of burning the
++		 * whole command timeout on an absent endpoint.
++		 */
++		if (data == ESPI_INVALID_STATUS_VALUE) {
++			if (++invalid_status_polls >= ESPI_INVALID_STATUS_MAX_POLLS)
++				return 1;
++		} else {
++			invalid_status_polls = 0;
++		}
++
++		usleep_range(100, 200);
++	} while (time_before(jiffies, timeout));
++
++	return 1;
++}
++
++static bool cros_ec_espi_valid_id(const u8 *buf)
++{
++	return buf[0] == 'E' && buf[1] == 'C';
++}
++
++static int cros_ec_espi_read_id(u8 *buf)
++{
++	return cros_ec_espi_ops.read(EC_LPC_ADDR_MEMMAP + EC_MEMMAP_ID, 2, buf);
++}
++
++static int cros_ec_espi_recover_bus(struct device *dev)
++{
++	struct cros_ec_espi *ec_espi;
++	int ret;
++
++	ret = cros_ec_espi_lock(&ec_espi);
++	if (ret)
++		return ret;
++
++	ret = spacemit_k3_espi_recover(dev->parent);
++	cros_ec_espi_unlock(ec_espi);
++
++	return ret;
++}
++
++static int cros_ec_espi_wait_ready(struct device *dev, const char *reason)
++{
++	unsigned long timeout = jiffies + msecs_to_jiffies(ESPI_READY_TIMEOUT_MS);
++	unsigned long next_recover =
++		jiffies + msecs_to_jiffies(ESPI_RECOVERY_RETRY_INTERVAL_MS);
++	u8 buf[2] = {};
++	int ret = 0;
++
++	do {
++		ret = cros_ec_espi_read_id(buf);
++		if (ret >= 0 && cros_ec_espi_valid_id(buf))
++			return 0;
++
++		/*
++		 * The first recover may happen while the EC is still updating and
++		 * leave the controller in a master-only state. Retry link recovery
++		 * periodically while waiting so we can renegotiate as soon as the
++		 * EC starts responding again.
++		 */
++		if (time_after_eq(jiffies, next_recover)) {
++			ret = cros_ec_espi_recover_bus(dev);
++			if (ret)
++				dev_dbg(dev, "background eSPI recovery failed: %d\n", ret);
++			next_recover = jiffies +
++				msecs_to_jiffies(ESPI_RECOVERY_RETRY_INTERVAL_MS);
++			continue;
++		}
++
++		usleep_range(ESPI_READY_POLL_INTERVAL_US,
++			     ESPI_READY_POLL_INTERVAL_US + 10000);
++	} while (time_before(jiffies, timeout));
++
++	if (ret < 0)
++		dev_warn(dev, "EC not ready after %s: %d\n", reason, ret);
++	else
++		dev_warn(dev, "EC not ready after %s (id: 0x%02x 0x%02x)\n",
++			 reason, buf[0], buf[1]);
++
++	return ret < 0 ? ret : -ETIMEDOUT;
++}
++
++static int cros_ec_espi_recover_controller(struct device *dev, const char *reason)
++{
++	int ret;
++
++	if (!dev->parent)
++		return -ENODEV;
++
++	dev_warn(dev, "attempting eSPI controller recovery after %s\n", reason);
++	ret = cros_ec_espi_recover_bus(dev);
++	if (ret)
++		dev_err(dev, "eSPI controller recovery failed: %d\n", ret);
++
++	if (ret)
++		return ret;
++
++	return cros_ec_espi_wait_ready(dev, reason);
++}
++
++static int cros_ec_pkt_xfer_espi_once(struct cros_ec_device *ec,
++				      struct cros_ec_command *msg)
++{
++	struct ec_host_response response;
++	u8 sum;
++	int ret = 0;
++	u8 *dout;
++
++	/*
++	 * Give EC some time between commands to avoid overwhelming it.
++	 * This prevents timing issues when multiple commands are sent rapidly.
++	 */
++	usleep_range(500, 1000);
++
++	ret = cros_ec_prepare_tx(ec, msg);
++	if (ret < 0) {
++		dev_err(ec->dev, "cros_ec_prepare_tx failed: %d\n", ret);
++		goto done;
++	}
++
++	/* Write buffer */
++	ret = cros_ec_espi_ops.write(EC_LPC_ADDR_HOST_PACKET, ret, ec->dout);
++	if (ret < 0) {
++		dev_err(ec->dev, "Write to HOST_PACKET failed: %d\n", ret);
++		goto done;
++	}
++
++	/* Here we go */
++	sum = EC_COMMAND_PROTOCOL_3;
++	ret = cros_ec_espi_ops.write(EC_LPC_ADDR_HOST_CMD, 1, &sum);
++	if (ret < 0) {
++		dev_err(ec->dev, "Write to HOST_CMD failed: %d\n", ret);
++		goto done;
++	}
++
++	ret = ec_response_timed_out();
++	if (ret < 0) {
++		dev_err(ec->dev, "ec_response_timed_out failed: %d\n", ret);
++		goto done;
++	}
++	if (ret) {
++		dev_warn(ec->dev, "EC response timed out\n");
++		ret = -ETIMEDOUT;
++		goto done;
++	}
++
++	/* Check result */
++	ret = cros_ec_espi_ops.read(EC_LPC_ADDR_HOST_DATA, 1, &sum);
++	if (ret < 0) {
++		dev_err(ec->dev, "Read from HOST_DATA failed: %d\n", ret);
++		goto done;
++	}
++
++	msg->result = sum;
++	ret = cros_ec_check_result(ec, msg);
++	if (ret) {
++		dev_err(ec->dev, "cros_ec_check_result failed: %d\n", ret);
++		goto done;
++	}
++
++	/* Read back response */
++	dout = (u8 *)&response;
++	ret = cros_ec_espi_ops.read(EC_LPC_ADDR_HOST_PACKET, sizeof(response),
++				    dout);
++	if (ret < 0) {
++		dev_err(ec->dev, "Read response header failed: %d\n", ret);
++		goto done;
++	}
++	sum = ret;
++
++	msg->result = response.result;
++
++	if (response.data_len > msg->insize) {
++		dev_err(ec->dev, "packet too long (%d bytes, expected %d)",
++			response.data_len, msg->insize);
++		ret = -EMSGSIZE;
++		goto done;
++	}
++
++	/* Read response and process checksum */
++	ret = cros_ec_espi_ops.read(EC_LPC_ADDR_HOST_PACKET + sizeof(response),
++				    response.data_len, msg->data);
++	if (ret < 0) {
++		dev_err(ec->dev, "Read response data failed: %d\n", ret);
++		goto done;
++	}
++	sum += ret;
++
++	if (sum) {
++		dev_err(ec->dev, "bad packet checksum %02x\n",
++			response.checksum);
++		ret = -EBADMSG;
++		goto done;
++	}
++
++	/* Return actual amount of data received */
++	ret = response.data_len;
++done:
++	return ret;
++}
++
++static int cros_ec_espi_xfer_retry(struct cros_ec_device *ec,
++				   struct cros_ec_command *msg,
++				   int (*xfer_once)(struct cros_ec_device *ec,
++						    struct cros_ec_command *msg),
++				   const char *name)
++{
++	int ret;
++
++	ret = xfer_once(ec, msg);
++	if (ret != -ETIMEDOUT)
++		return ret;
++
++	if (cros_ec_espi_recover_controller(ec->dev, name))
++		return ret;
++
++	dev_dbg(ec->dev, "eSPI controller recovered, retrying %s\n", name);
++	return xfer_once(ec, msg);
++}
++
++static int cros_ec_pkt_xfer_espi(struct cros_ec_device *ec,
++				 struct cros_ec_command *msg)
++{
++	return cros_ec_espi_xfer_retry(ec, msg, cros_ec_pkt_xfer_espi_once,
++				       "packet transfer timeout");
++}
++
++static int cros_ec_cmd_xfer_espi_once(struct cros_ec_device *ec,
++				      struct cros_ec_command *msg)
++{
++	struct ec_lpc_host_args args;
++	u8 sum;
++	int ret = 0;
++
++	if (msg->outsize > EC_PROTO2_MAX_PARAM_SIZE ||
++	    msg->insize > EC_PROTO2_MAX_PARAM_SIZE) {
++		dev_err(ec->dev, "invalid buffer sizes (out %d, in %d)\n",
++			msg->outsize, msg->insize);
++		return -EINVAL;
++	}
++
++	/*
++	 * Give EC some time between commands to avoid overwhelming it.
++	 * This prevents timing issues when multiple commands are sent rapidly.
++	 */
++	usleep_range(500, 1000);
++
++	/* Now actually send the command to the EC and get the result */
++	args.flags = EC_HOST_ARGS_FLAG_FROM_HOST;
++	args.command_version = msg->version;
++	args.data_size = msg->outsize;
++
++	/* Initialize checksum */
++	sum = msg->command + args.flags + args.command_version + args.data_size;
++
++	/* Copy data and update checksum */
++	ret = cros_ec_espi_ops.write(EC_LPC_ADDR_HOST_PARAM, msg->outsize,
++				     msg->data);
++	if (ret < 0) {
++		dev_err(ec->dev, "Write to HOST_PARAM failed: %d\n", ret);
++		goto done;
++	}
++	sum += ret;
++
++	/* Finalize checksum and write args */
++	args.checksum = sum;
++	ret = cros_ec_espi_ops.write(EC_LPC_ADDR_HOST_ARGS, sizeof(args),
++				     (u8 *)&args);
++	if (ret < 0) {
++		dev_err(ec->dev, "Write to HOST_ARGS failed: %d\n", ret);
++		goto done;
++	}
++
++	/* Here we go */
++	sum = msg->command;
++	ret = cros_ec_espi_ops.write(EC_LPC_ADDR_HOST_CMD, 1, &sum);
++	if (ret < 0) {
++		dev_err(ec->dev, "Write to HOST_CMD failed: %d\n", ret);
++		goto done;
++	}
++
++	ret = ec_response_timed_out();
++	if (ret < 0) {
++		dev_err(ec->dev, "ec_response_timed_out failed: %d\n", ret);
++		goto done;
++	}
++	if (ret) {
++		dev_warn(ec->dev, "EC response timed out\n");
++		ret = -ETIMEDOUT;
++		goto done;
++	}
++
++	/* Check result */
++	ret = cros_ec_espi_ops.read(EC_LPC_ADDR_HOST_DATA, 1, &sum);
++	if (ret < 0) {
++		dev_err(ec->dev, "Read from HOST_DATA failed: %d\n", ret);
++		goto done;
++	}
++
++	msg->result = sum;
++	ret = cros_ec_check_result(ec, msg);
++	if (ret) {
++		dev_err(ec->dev, "cros_ec_check_result failed: %d\n", ret);
++		goto done;
++	}
++
++	/* Read back args */
++	ret = cros_ec_espi_ops.read(EC_LPC_ADDR_HOST_ARGS, sizeof(args),
++				    (u8 *)&args);
++	if (ret < 0) {
++		dev_err(ec->dev, "Read HOST_ARGS failed: %d\n", ret);
++		goto done;
++	}
++
++	if (args.data_size > msg->insize) {
++		dev_err(ec->dev, "packet too long (%d bytes, expected %d)",
++			args.data_size, msg->insize);
++		ret = -ENOSPC;
++		goto done;
++	}
++
++	/* Start calculating response checksum */
++	sum = msg->command + args.flags + args.command_version + args.data_size;
++
++	/* Read response and update checksum */
++	ret = cros_ec_espi_ops.read(EC_LPC_ADDR_HOST_PARAM, args.data_size,
++				    msg->data);
++	if (ret < 0) {
++		dev_err(ec->dev, "Read response data failed: %d\n", ret);
++		goto done;
++	}
++	sum += ret;
++
++	/* Verify checksum */
++	if (args.checksum != sum) {
++		dev_err(ec->dev,
++			"bad packet checksum, expected %02x, got %02x\n",
++			args.checksum, sum);
++		ret = -EBADMSG;
++		goto done;
++	}
++
++	/* Return actual amount of data received */
++	ret = args.data_size;
++done:
++	return ret;
++}
++
++static int cros_ec_cmd_xfer_espi(struct cros_ec_device *ec,
++				 struct cros_ec_command *msg)
++{
++	return cros_ec_espi_xfer_retry(ec, msg, cros_ec_cmd_xfer_espi_once,
++				       "command transfer timeout");
++}
++
++/* Returns num bytes read, or negative on error. Doesn't need locking. */
++static int cros_ec_espi_readmem(struct cros_ec_device *ec, unsigned int offset,
++				unsigned int bytes, void *dest)
++{
++	struct cros_ec_espi *ec_espi = ec->priv;
++	int i = offset;
++	char *s = dest;
++	int cnt = 0;
++	int ret;
++
++	if (offset >= EC_MEMMAP_SIZE - bytes)
++		return -EINVAL;
++
++	/* fixed length */
++	if (bytes) {
++		ret = cros_ec_espi_ops.read(ec_espi->mmio_memory_base + offset,
++					    bytes, s);
++		if (ret < 0)
++			return ret;
++		return bytes;
++	}
++
++	/* string */
++	for (; i < EC_MEMMAP_SIZE; i++, s++) {
++		ret = cros_ec_espi_ops.read(ec_espi->mmio_memory_base + i, 1,
++					    s);
++		if (ret < 0)
++			return ret;
++		cnt++;
++		if (!*s)
++			break;
++	}
++
++	return cnt;
++}
++
++static int cros_ec_espi_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct cros_ec_device *ec_dev;
++	struct cros_ec_espi *ec_espi;
++	struct resource *res;
++	u8 buf[2] = {};
++	int irq, ret;
++
++	dev_dbg(dev, "ChromeOS EC eSPI driver probe - START\n");
++
++	ec_espi = devm_kzalloc(dev, sizeof(*ec_espi), GFP_KERNEL);
++	if (!ec_espi) {
++		dev_err(dev, "Failed to allocate ec_espi structure\n");
++		return -ENOMEM;
++	}
++	dev_dbg(dev, "ec_espi structure allocated successfully\n");
++
++	/* Get eSPI shared memory resource */
++	dev_dbg(dev, "Getting eSPI shared memory resource...\n");
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res) {
++		dev_err(dev, "Failed to get eSPI shared memory resource\n");
++		return -ENODEV;
++	}
++	dev_dbg(dev, "eSPI resource obtained: start=0x%llx, size=0x%llx\n",
++		 (unsigned long long)res->start, (unsigned long long)resource_size(res));
++
++	dev_dbg(dev, "Mapping eSPI shared memory...\n");
++	ec_espi->espi_shared_mem_base = devm_ioremap_resource(dev, res);
++	if (IS_ERR(ec_espi->espi_shared_mem_base)) {
++		dev_err(dev, "Failed to map eSPI shared memory\n");
++		return PTR_ERR(ec_espi->espi_shared_mem_base);
++	}
++	dev_dbg(dev, "eSPI shared memory mapped successfully at %p\n", ec_espi->espi_shared_mem_base);
++
++	ec_espi->mmio_memory_base = EC_LPC_ADDR_MEMMAP;
++	mutex_init(&ec_espi->io_mutex);
++	dev_dbg(dev, "ec_espi structure initialized, mmio_memory_base=0x%x\n", ec_espi->mmio_memory_base);
++
++	dev_dbg(dev, "eSPI shared memory mapped at %p (resource: %pR)\n",
++		 ec_espi->espi_shared_mem_base, res);
++
++	/* Set up driver operations */
++	dev_dbg(dev, "Setting up driver operations...\n");
++	cros_ec_espi_ops.read = cros_ec_espi_read_bytes;
++	cros_ec_espi_ops.write = cros_ec_espi_write_bytes;
++	dev_dbg(dev, "Driver operations set up successfully\n");
++
++	/* Set global pointer */
++	dev_dbg(dev, "Setting global pointer...\n");
++	mutex_lock(&g_espi_mutex);
++	g_ec_espi = ec_espi;
++	mutex_unlock(&g_espi_mutex);
++	dev_dbg(dev, "Global pointer set successfully\n");
++
++	/* Try to detect EC by reading ID */
++	dev_dbg(dev, "Attempting to read EC ID...\n");
++	ret = cros_ec_espi_read_id(buf);
++	if (ret < 0 || !cros_ec_espi_valid_id(buf)) {
++		if (!cros_ec_espi_recover_controller(dev, "probe-time EC detection"))
++			ret = cros_ec_espi_read_id(buf);
++	}
++	if (ret < 0) {
++		dev_err(dev, "Failed to read EC ID: %d\n", ret);
++		goto err_cleanup;
++	}
++	dev_dbg(dev, "EC ID read successfully, ret=%d, buf[0]=0x%02x, buf[1]=0x%02x\n",
++		ret, buf[0], buf[1]);
++
++	if (!cros_ec_espi_valid_id(buf)) {
++		dev_err(dev, "EC ID not detected (got: 0x%02x 0x%02x)\n",
++			buf[0], buf[1]);
++		ret = -ENODEV;
++		goto err_cleanup;
++	}
++
++	dev_dbg(dev, "ChromeOS EC detected via eSPI (ID: %c%c)\n", buf[0],
++		 buf[1]);
++
++	/*
++	 * Give EC some time to fully initialize before sending commands.
++	 * This helps avoid timing issues where EC is not ready to respond.
++	 */
++	msleep(100);
++
++	dev_dbg(dev, "Allocating ec_dev structure...\n");
++	ec_dev = cros_ec_device_alloc(dev);
++	if (!ec_dev) {
++		dev_err(dev, "Failed to allocate ec_dev structure\n");
++		ret = -ENOMEM;
++		goto err_cleanup;
++	}
++	dev_dbg(dev, "ec_dev structure allocated successfully\n");
++
++	dev_dbg(dev, "Setting up ec_dev structure...\n");
++	platform_set_drvdata(pdev, ec_dev);
++	ec_dev->phys_name = dev_name(dev);
++	ec_dev->cmd_xfer = cros_ec_cmd_xfer_espi;
++	ec_dev->pkt_xfer = cros_ec_pkt_xfer_espi;
++	ec_dev->cmd_readmem = cros_ec_espi_readmem;
++	ec_dev->priv = ec_espi;
++	dev_dbg(dev, "ec_dev structure configured successfully\n");
++
++	/*
++	 * Some boards do not have an IRQ allotted for cros_ec_espi,
++	 * which makes ENXIO an expected (and safe) scenario.
++	 */
++	dev_dbg(dev, "Getting IRQ...\n");
++	irq = platform_get_irq_optional(pdev, 0);
++	if (irq > 0) {
++		ec_dev->irq = irq;
++		dev_dbg(dev, "IRQ obtained: %d\n", irq);
++	} else if (irq != -ENXIO) {
++		dev_err(dev, "couldn't retrieve IRQ number (%d)\n", irq);
++		ret = irq;
++		goto err_cleanup;
++	} else {
++		dev_dbg(dev, "No IRQ available (ENXIO), continuing without IRQ\n");
++	}
++
++	dev_dbg(dev, "About to call cros_ec_register...\n");
++	ret = cros_ec_register(ec_dev);
++	if (ret) {
++		dev_err(dev, "couldn't register ec_dev (%d)\n", ret);
++		goto err_cleanup;
++	}
++	dev_dbg(dev, "cros_ec_register completed successfully\n");
++
++	dev_dbg(dev, "ChromeOS EC eSPI driver initialized successfully - COMPLETE\n");
++	return 0;
++
++err_cleanup:
++	dev_err(dev, "Probe failed, cleaning up...\n");
++	mutex_lock(&g_espi_mutex);
++	g_ec_espi = NULL;
++	mutex_unlock(&g_espi_mutex);
++	return ret;
++}
++
++static void cros_ec_espi_remove(struct platform_device *pdev)
++{
++	struct cros_ec_device *ec_dev = platform_get_drvdata(pdev);
++
++	cros_ec_unregister(ec_dev);
++
++	/* Clear global pointer */
++	mutex_lock(&g_espi_mutex);
++	g_ec_espi = NULL;
++	mutex_unlock(&g_espi_mutex);
++}
++
++static const struct of_device_id cros_ec_espi_of_match[] = {
++	{ .compatible = "google,cros-ec-espi" },
++	{ .compatible = "google,cros-ec-lpc" }, /* Keep LPC compatibility */
++	{}
++};
++MODULE_DEVICE_TABLE(of, cros_ec_espi_of_match);
++
++#ifdef CONFIG_PM_SLEEP
++static int cros_ec_espi_prepare(struct device *dev)
++{
++	struct cros_ec_device *ec_dev = dev_get_drvdata(dev);
++	return cros_ec_suspend_prepare(ec_dev);
++}
++
++static void cros_ec_espi_complete(struct device *dev)
++{
++	struct cros_ec_device *ec_dev = dev_get_drvdata(dev);
++	cros_ec_resume_complete(ec_dev);
++}
++
++static int cros_ec_espi_suspend_late(struct device *dev)
++{
++	struct cros_ec_device *ec_dev = dev_get_drvdata(dev);
++	return cros_ec_suspend_late(ec_dev);
++}
++
++static int cros_ec_espi_resume_early(struct device *dev)
++{
++	struct cros_ec_device *ec_dev = dev_get_drvdata(dev);
++	return cros_ec_resume_early(ec_dev);
++}
++#endif
++
++static const struct dev_pm_ops cros_ec_espi_pm_ops = {
++#ifdef CONFIG_PM_SLEEP
++	.prepare = cros_ec_espi_prepare,
++	.complete = cros_ec_espi_complete,
++#endif
++	SET_LATE_SYSTEM_SLEEP_PM_OPS(cros_ec_espi_suspend_late,
++				     cros_ec_espi_resume_early)
++};
++
++static struct platform_driver cros_ec_espi_driver = {
++	.driver = {
++		.name = DRV_NAME,
++		.of_match_table = cros_ec_espi_of_match,
++		.pm = &cros_ec_espi_pm_ops,
++		/*
++		 * Child devices may probe before us, and they racily
++		 * check our drvdata pointer. Force synchronous probe until
++		 * those races are resolved.
++		 */
++		.probe_type = PROBE_FORCE_SYNCHRONOUS,
++	},
++	.probe = cros_ec_espi_probe,
++	.remove = cros_ec_espi_remove,
++};
++
++module_platform_driver(cros_ec_espi_driver);
++
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("ChromeOS EC eSPI driver");
++MODULE_ALIAS("platform:" DRV_NAME);
+diff --git a/include/linux/platform_data/cros_ec_oem_commands.h b/include/linux/platform_data/cros_ec_oem_commands.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ab207c3fd9bf3f2c08d055af5827e962f4322a0
+--- /dev/null
++++ b/include/linux/platform_data/cros_ec_oem_commands.h
+@@ -0,0 +1,28 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef __CROS_EC_OEM_COMMANDS_H
++#define __CROS_EC_OEM_COMMANDS_H
++
++#include <linux/bits.h>
++#include <linux/platform_data/cros_ec_commands.h>
++#include <linux/types.h>
++
++/*
++ * Convert a board-specific command offset into a full host-command value.
++ * Keep this helper in a local OEM header so vendor extensions are easy to add.
++ */
++#ifndef EC_CMD_BOARD_SPECIFIC
++#define EC_CMD_BOARD_SPECIFIC(command) EC_PRIVATE_HOST_COMMAND_VALUE(command)
++#endif
++
++/* Board-specific command used to sync keyboard lock LEDs. */
++#define EC_CMD_OEM_KB_LOCK_LED EC_CMD_BOARD_SPECIFIC(0x00)
++
++#define EC_OEM_KB_LOCK_LED_SCROLL BIT(0)
++#define EC_OEM_KB_LOCK_LED_NUM    BIT(1)
++#define EC_OEM_KB_LOCK_LED_CAPS   BIT(2)
++
++struct ec_params_oem_kb_lock_led {
++	u8 lock_leds;
++} __packed;
++
++#endif /* __CROS_EC_OEM_COMMANDS_H */
+diff --git a/include/linux/spacemit-k3-espi.h b/include/linux/spacemit-k3-espi.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c54dec2e6b361e85c604719e2014220e382ee7f
+--- /dev/null
++++ b/include/linux/spacemit-k3-espi.h
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++#ifndef _LINUX_SPACEMIT_K3_ESPI_H
++#define _LINUX_SPACEMIT_K3_ESPI_H
++
++#include <linux/errno.h>
++#include <linux/kconfig.h>
++
++struct device;
++struct notifier_block;
++
++#if IS_ENABLED(CONFIG_SPACEMIT_ESPI_BUS)
++int spacemit_k3_espi_recover(struct device *dev);
++int spacemit_k3_espi_get_vw_irq(struct device *espi_dev, unsigned int hw_irq);
++int spacemit_k3_espi_register_sci_notifier(struct device *espi_dev,
++					   struct notifier_block *nb);
++int spacemit_k3_espi_unregister_sci_notifier(struct device *espi_dev,
++					     struct notifier_block *nb);
++#else
++static inline int spacemit_k3_espi_recover(struct device *dev)
++{
++	return -EOPNOTSUPP;
++}
++static inline int spacemit_k3_espi_get_vw_irq(struct device *espi_dev,
++					       unsigned int hw_irq)
++{
++	return -EOPNOTSUPP;
++}
++static inline int spacemit_k3_espi_register_sci_notifier(struct device *espi_dev,
++							  struct notifier_block *nb)
++{
++	return -EOPNOTSUPP;
++}
++static inline int spacemit_k3_espi_unregister_sci_notifier(struct device *espi_dev,
++							    struct notifier_block *nb)
++{
++	return -EOPNOTSUPP;
++}
++#endif
++
++#endif /* _LINUX_SPACEMIT_K3_ESPI_H */

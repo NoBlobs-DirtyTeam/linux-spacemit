@@ -1,0 +1,44 @@
+riscv: configs: enable CPU frequency on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 1 +
+ arch/riscv/configs/k3_defconfig           | 1 +
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 1 +
+ 3 files changed, 3 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index bbf7115adc0ddc610e8a7f48c9cd043da776db1f..6fd5077a9de135c6d16fb5981982e9709c2026ee 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -67,6 +67,7 @@ CONFIG_CPU_FREQ_GOV_POWERSAVE=y
+ CONFIG_CPU_FREQ_GOV_ONDEMAND=y
+ CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
+ CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
++CONFIG_SPACEMIT_K3_CPUFREQ=y
+ CONFIG_ACPI_CPPC_CPUFREQ=y
+ CONFIG_VIRTUALIZATION=y
+ CONFIG_KVM=m
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 9112532a76a1ee407d2589c85eb48d25a186a369..4052f1f6da77d603c356f0da968f28a1e1eabdf3 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -34,6 +34,7 @@ CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
+ CONFIG_CPU_FREQ_GOV_POWERSAVE=y
+ CONFIG_CPU_FREQ_GOV_ONDEMAND=y
+ CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
++CONFIG_SPACEMIT_K3_CPUFREQ=y
+ CONFIG_ACPI_CPPC_CPUFREQ=y
+ CONFIG_VIRTUALIZATION=y
+ CONFIG_KVM=m
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index f8317c7069eb102264b27e1beeeeb47eba23652c..14b55c52eadb05e8fa37ad549bd650b3fa4f9fda 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -52,6 +52,7 @@ CONFIG_CPU_FREQ_GOV_POWERSAVE=y
+ CONFIG_CPU_FREQ_GOV_USERSPACE=y
+ CONFIG_CPU_FREQ_GOV_ONDEMAND=y
+ CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
++CONFIG_SPACEMIT_K3_CPUFREQ=y
+ # CONFIG_STACKPROTECTOR is not set
+ # CONFIG_VMAP_STACK is not set
+ # CONFIG_STACKPROTECTOR_STRONG is not set

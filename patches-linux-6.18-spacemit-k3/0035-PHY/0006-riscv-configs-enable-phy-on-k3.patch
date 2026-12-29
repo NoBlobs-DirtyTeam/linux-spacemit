@@ -1,0 +1,50 @@
+riscv: configs: enable PHY on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 3 +++
+ arch/riscv/configs/k3_defconfig           | 3 +++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 3 +++
+ 3 files changed, 9 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 0046d5df95e5bddff270ff34841db269d2f80bb9..4308ba377a271c5339207420af143fc158880390 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -941,6 +941,9 @@ CONFIG_HID_SENSOR_DEVICE_ROTATION=m
+ CONFIG_PWM=y
+ CONFIG_PWM_CROS_EC=y
+ CONFIG_PWM_PXA=y
++CONFIG_PHY_SPACEMIT_K1_USB2=y
++CONFIG_PHY_SPACEMIT_K3_USB3=y
++CONFIG_PHY_SPACEMIT_K3_PCIE=y
+ CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_CORESIGHT=y
+ CONFIG_CORESIGHT_LINKS_AND_SINKS=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index b6103adf72f278e1ab3499e64c1482acf1695756..069397d70b1f252ba01b7102b022aa2e10fc2c28 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -455,6 +455,9 @@ CONFIG_SPACEMIT_DDR_BW=y
+ CONFIG_PWM=y
+ CONFIG_PWM_CROS_EC=y
+ CONFIG_PWM_PXA=y
++CONFIG_PHY_SPACEMIT_K1_USB2=y
++CONFIG_PHY_SPACEMIT_K3_USB3=y
++CONFIG_PHY_SPACEMIT_K3_PCIE=y
+ CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_CORESIGHT=y
+ CONFIG_CORESIGHT_LINKS_AND_SINKS=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index 322ce8556720a69ff2b58224a172b264fec2adf0..d02357b2dcf57df94b1a7cd17e588e1c6f3afc89 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -866,6 +866,9 @@ CONFIG_CM32181=m
+ CONFIG_PWM=y
+ CONFIG_PWM_CROS_EC=y
+ CONFIG_PWM_PXA=y
++CONFIG_PHY_SPACEMIT_K1_USB2=y
++CONFIG_PHY_SPACEMIT_K3_USB3=y
++CONFIG_PHY_SPACEMIT_K3_PCIE=y
+ CONFIG_CORESIGHT=y
+ CONFIG_CORESIGHT_LINKS_AND_SINKS=y
+ CONFIG_CORESIGHT_LINK_AND_SINK_TMC=y

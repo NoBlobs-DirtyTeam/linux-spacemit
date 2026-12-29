@@ -1,0 +1,509 @@
+riscv: dts: spacemit: describe PCIe on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                | 18 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 19 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      | 11 ++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 38 ++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               | 35 ++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                | 28 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts          |  4 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts              |  4 +++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    | 46 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 | 46 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 | 46 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts               |  6 +++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              | 46 ++++++++++++++++++++++++++++++++++
+ 13 files changed, 347 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index ac147a35494485d50659dfb6d96b8aa3637e1353..9ff57491f307f8e88a9601adad4f490fa8a8514d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -379,6 +379,24 @@ &phy5 {
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>, <&phy1>;
++	phy-names = "phy0", "phy1";
++	num-lanes = <4>;
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_0_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy0";
++	vpcie3v3-supply = <&vcc_wlan>;
++	status = "okay";
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 969301872e423c17eb453f369700a2f31520a7d5..ca2b0240350e2eb13fffc449b87390993a9ebfa7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -453,6 +453,25 @@ &phy5 {
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>, <&phy1>;
++	phy-names = "phy0", "phy1";
++	num-lanes = <4>;
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_1_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy0";
++	dma-ranges = <0x02000000 0x0 0x80000000 0x1 0xf0000000 0x0 0x02000000>;
++	memory-region = <&pcie_dma_pool>;
++	status = "okay";
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index b4f7caf43d1411d59d4812f8f146f89972ae1a23..ed9b269cfd40be77e11b621b5bbaea33884f9305 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -254,7 +254,18 @@ &phy1 {
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>, <&phy1>;
++	phy-names = "phy0", "phy1";
++
++	num-lanes = <4>;
++	vpcie3v3-supply = <&vcc3v3_pcie>;
++	status = "okay";
++};
+ #endif
++
+ #ifdef FF_GMAC0
+ &usb3_portd_u2phy {
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index ed129a15ae05cea0e44e9cb401a3ffa7c17682a6..06d58d5a98324008835d094887931f357e07f440 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -498,6 +498,44 @@ &phy5 {
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>, <&phy1>;
++	phy-names = "phy0", "phy1";
++	num-lanes = <4>;
++	spacemit,bifurcation-gpios = <&gpio 2 25 GPIO_ACTIVE_HIGH>;
++	status = "okay";
++};
++
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie1_1_cfg>;
++	phys = <&phy1>;
++	phy-names = "phy1";
++	num-lanes = <2>;
++	spacemit,device-detect-gpios = <&gpio 2 25 GPIO_ACTIVE_HIGH>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie2_1_cfg>;
++	phys = <&phy2>, <&phy3>;
++	phy-names = "phy2", "phy3";
++	num-lanes = <2>;
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_0_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy5";
++	num-lanes = <1>;
++	status = "okay";
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 12ee7171987c9989640e3c76d973940984af37b7..238401b218bb559ea2dd0033d660995a3f21b866 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -246,6 +246,41 @@ &phy5{
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>, <&phy1>;
++	phy-names = "phy0", "phy1";
++
++	num-lanes = <4>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie2_1_cfg>;
++	phys = <&phy2>, <&phy3>;
++	phy-names = "phy2", "phy3";
++
++	status = "okay";
++};
++
++&pcie3_rc {
++	phys = <&phy4>;
++	phy-names = "phy4";
++
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_1_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy5";
++
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index ab6eb2443a6062baef09d6bd064dae10e5279040..a7515bb806c412ea7f7e26006f506d186e04b5ae 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -377,6 +377,34 @@ &phy5 {
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>, <&phy1>;
++	phy-names = "phy0", "phy1";
++
++	num-lanes = <4>;
++	status = "okay";
++};
++
++&pcie3_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie3_0_cfg>;
++	phys = <&phy4>;
++	phy-names = "phy4";
++
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_1_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy5";
++
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+index d23c0f3d7b9a1825d8b3da36b630713f4a7d68c0..3162af857953dd0988c9953d58bdfcf6d1750d06 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+@@ -92,6 +92,10 @@ led-user-pins {
+ 	};
+ };
+ 
++&pcie0_rc {
++	vpcie3v3-supply = <&pcie0_pwr_en>;
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+index e55ac81ac5ebf6cd8f528e71c0802fe65e2461f3..0b19cbeecb13f71cd2c7da4a530aa8264bc2f7af 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -108,6 +108,10 @@ edcdc1: edcdc1 {
+ 	};
+ };
+ 
++&pcie0_rc {
++	vpcie3v3-supply = <&pcie0_pwr_en>;
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index bd7a8a90d6d24320ed193a5f0610bfc68225a138..ec8b59601643904588e7c6daf3d02159ac2bd3d5 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -537,6 +537,52 @@ &phy5{
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>;
++	phy-names = "phy0";
++
++	num-lanes = <2>;
++	status = "okay";
++};
++
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie1_1_cfg>;
++	phys = <&phy1>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie2_2_cfg>;
++	phys = <&phy2>, <&phy3>;
++	phy-names = "phy0", "phy1";
++
++	status = "okay";
++};
++
++&pcie3_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie3_1_cfg>;
++	phys = <&phy4>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_1_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 0f876acbe2d9ff2f0fcf637c4bbffd7ad967deee..1d2eff3d700d9b3adb60f182cdb3341e9686c8b9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -496,6 +496,52 @@ &phy5{
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>;
++	phy-names = "phy0";
++
++	num-lanes = <2>;
++	status = "okay";
++};
++
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie1_1_cfg>;
++	phys = <&phy1>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie2_2_cfg>;
++	phys = <&phy2>, <&phy3>;
++	phy-names = "phy0", "phy1";
++
++	status = "okay";
++};
++
++&pcie3_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie3_1_cfg>;
++	phys = <&phy4>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_1_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index ef15b48302e7ee9b490cbbf038a29eb94c1505b9..70efc6814c013f9f058aa5a9e1f73d6b019a151a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -496,6 +496,52 @@ &phy5{
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>;
++	phy-names = "phy0";
++
++	num-lanes = <2>;
++	status = "okay";
++};
++
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie1_1_cfg>;
++	phys = <&phy1>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie2_2_cfg>;
++	phys = <&phy2>, <&phy3>;
++	phy-names = "phy0", "phy1";
++
++	status = "okay";
++};
++
++&pcie3_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie3_1_cfg>;
++	phys = <&phy4>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_1_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy0";
++
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index 9b4a51a79ff31472066259c21009c3de971a4dfa..2581537cf7cc8a37859e72e0c4508c21baa94620 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -360,6 +360,12 @@ dldo7: dldo7 {
+ 	};
+ };
+ 
++&pcie0_rc {
++	max-link-speed = <1>;
++	num-lanes = <1>;
++	status = "disabled";
++};
++
+ 
+ &lcds {
+ 	status = "disabled";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index 58935702f9ccbe48194484561eb753ebbedf67b7..181d5eff9ca46bf8fb491ba6b0dc22bce7a51c1a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -348,6 +348,52 @@ &phy5{
+ 	status = "disabled";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_1_cfg>;
++	phys = <&phy0>;
++	phy-names = "phy0";
++
++	num-lanes = <2>;
++	status = "disabled";
++};
++
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie1_1_cfg>;
++	phys = <&phy1>;
++	phy-names = "phy0";
++
++	status = "disabled";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie2_2_cfg>;
++	phys = <&phy2>, <&phy3>;
++	phy-names = "phy0", "phy1";
++
++	status = "disabled";
++};
++
++&pcie3_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie3_1_cfg>;
++	phys = <&phy4>;
++	phy-names = "phy0";
++
++	status = "disabled";
++};
++
++&pcie4_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie4_1_cfg>;
++	phys = <&phy5>;
++	phy-names = "phy0";
++
++	status = "disabled";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;

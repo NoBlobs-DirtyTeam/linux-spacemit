@@ -1,0 +1,92 @@
+ACPI: RISC-V: skip implicit interrupt dependencies for PNP
+
+---
+ drivers/acpi/acpi_pnp.c  | 45 +++++++++++++++++++++++++++++++++++++++++++++
+ drivers/acpi/riscv/irq.c | 11 +++++++++++
+ 2 files changed, 56 insertions(+)
+
+diff --git a/drivers/acpi/acpi_pnp.c b/drivers/acpi/acpi_pnp.c
+index 7eb9561b95893cd697ee1faca9a1069b50ca49b0..ee1633d9f657869696da80cd49a8ce9e3ceb85d5 100644
+--- a/drivers/acpi/acpi_pnp.c
++++ b/drivers/acpi/acpi_pnp.c
+@@ -360,6 +360,51 @@ static const struct acpi_device_id acpi_nonpnp_device_ids[] = {
+ 	{""},
+ };
+ 
++static bool acpi_nonpnp_match(const char *idstr)
++{
++	const struct acpi_device_id *devid;
++
++	for (devid = acpi_nonpnp_device_ids; devid->id[0]; devid++)
++		if (matching_id(idstr, (char *)devid->id))
++			return true;
++
++	return false;
++}
++
++bool acpi_pnp_match_device(acpi_handle handle)
++{
++	struct acpi_pnp_device_id_list *cid_list;
++	struct acpi_device_info *info;
++	bool excluded = false;
++	bool match = false;
++	int i;
++
++	if (ACPI_FAILURE(acpi_get_object_info(handle, &info)))
++		return false;
++
++	if (info->valid & ACPI_VALID_HID) {
++		excluded = acpi_nonpnp_match(info->hardware_id.string);
++		if (!excluded)
++			match = acpi_pnp_match(info->hardware_id.string, NULL);
++	}
++
++	if (info->valid & ACPI_VALID_CID) {
++		cid_list = &info->compatible_id_list;
++		for (i = 0; i < cid_list->count; i++) {
++			if (acpi_nonpnp_match(cid_list->ids[i].string)) {
++				excluded = true;
++				break;
++			}
++
++			if (!match && acpi_pnp_match(cid_list->ids[i].string, NULL))
++				match = true;
++		}
++	}
++
++	kfree(info);
++	return match && !excluded;
++}
++
+ static int acpi_pnp_attach(struct acpi_device *adev,
+ 			   const struct acpi_device_id *id)
+ {
+diff --git a/drivers/acpi/riscv/irq.c b/drivers/acpi/riscv/irq.c
+index f41ab670403745e354367f256f26e10c6ad015f9..590f2841dcc1de682f2accdf60895c776af64cf1 100644
+--- a/drivers/acpi/riscv/irq.c
++++ b/drivers/acpi/riscv/irq.c
+@@ -9,6 +9,7 @@
+ #include <linux/irq.h>
+ 
+ #include "init.h"
++#include "../internal.h"
+ 
+ #define RISCV_ACPI_INTC_FLAG_PENDING BIT(0)
+ 
+@@ -412,6 +413,16 @@ static u32 riscv_acpi_add_irq_dep(acpi_handle handle)
+ 
+ u32 arch_acpi_add_auto_dep(acpi_handle handle)
+ {
++	/*
++	 * PNPACPI enumerates devices during fs_initcall, before platform IRQ
++	 * controllers are probed.  Deferring a PNP device on its GSI supplier
++	 * makes that one-shot enumeration miss the device.  PNP drivers request
++	 * their IRQs later, after the interrupt controllers have been probed, so
++	 * these implicit dependencies are neither useful nor safe for PNP nodes.
++	 */
++	if (acpi_pnp_match_device(handle))
++		return 0;
++
+ 	if (acpi_has_method(handle, "_PRT"))
+ 		return riscv_acpi_add_prt_dep(handle);
+ 

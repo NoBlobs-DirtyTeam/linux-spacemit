@@ -1,0 +1,4361 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] mmc: spacemit: add K1 SDHCI drivers and pstore panic backend
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (30):
+  6c2476057001 (wanlong) mmc: support spacemit k1-pro platform
+  4e9e370e088a (wanlong) mmc: support spacemit k1x platform
+  6d3d5fc2ecfd (wanlong) mmc: sdhci-of-k1x: support configure reset and clk from dts
+  1ac3d68013f5 (wanlong) mmc: k1x: add host capability MMC_CAP_NEED_RSP_BUSY
+  d8c4522aea29 (wanlong) mmc: sdhci-of-k1x: add quirks2 SDHCI_QUIRK2_BROKEN_64_BIT_DMA
+  99481d93a905 (wanlong) mmc: sdhci-of-k1x: update sdio scan interface
+  af454e43cd97 (wanlong) mmc: sdhci-of-k1x: add pm_runtime_get_sync during probe()
+  4a8df0b1e4a9 (wanlong) mmc: sdhci-of-k1x: improve the sd tuning process
+  6106eb888788 (wanlong) mmc: sdhci-of-k1x: update phy dll config
+  e4dd62a1c30c (wanlong) mmc: sdhci-of-k1x: optimize sdcard tuning procedure
+  61e7e87d8192 (wanlong) mmc: sdhci-of-k1x: support disable caps
+  5bdc1b9d667a (wanlong) mmc: sdhci-of-k1x: improve the tuning window select
+  276565eef5f5 (wanlong) mmc: sdhci-of-k1x: add tx delaycode attr for sd/sdio
+  814d9f1e52d9 (wanlong) mmc: sdhci-of-k1x: add get aib clk, avoid disable as clk_ignore_unused
+  42c2213485b9 (wanlong) mmc: sdhci-of-k1x: add tuning windows type configuration
+  7939ab4361e9 (wanlong) mmc: sdhci-of-k1x: fix cpufreq while execute sw tuning
+  63f2776dd10e (wanlong) mmc: sdhci-of-k1x: use remove_new() instead of remove()
+  e0fbca9e7e43 (wanlong) mmc: sdhci-of-k1x: avoid recovery sdr104 while dts disable MMC_CAP_UHS_SDR104
+  a67dea2fd5c9 (wanlong) mmc: sdhci-of-k1x: support MMC1 debug as uart0
+  fee2d39211e0 (wanlong) mmc: sdhci-of-k1x: fix bug about get invalid cpufreq_policy
+  71c8fbc69b5f (goumin) Linux:To speed up the startup process by setting some modules to start in parallel.
+  31f393cf2e12 (goumin) Revert "Linux:To speed up the startup process by setting some modules to start in parallel."
+  8aca75862777 (wanlong) mmc: sdhci-of-k1x: Do not recovery sdr104 if no-1-8-v is enabled
+  1cbac8b3c40c (Nell) sdhci: fix compling error when CPUfreq function disabled
+  3272bb39e2e9 (wanlong) mmc: sdhci-of-k1x: optimize debug from SD debug pinctrl
+  c0e6859eb018 (lijuan) pstore-blk: add mmc panic write when sys panic
+  6a4f6d85f147 (wanlong) mmc: sdhci-of-k1x: avoid disable auto clock multiple times during switch sequence
+  8151a6dbbca4 (wanlong) mmc: sdhci-of-k1x: adjust tx delaycode according to cpufreq
+  71908afd8579 (wanlong) mmc: sdhci-of-k1x: fix the bug of schedule on spacemit_sdhci_request()
+  ae6fb58943f8 (wanlong) mmc: sdhci-of-k1x: add detection of sdio tx delaycode array
+---
+ drivers/mmc/core/bus.c                  |    4 +
+ drivers/mmc/core/core.c                 |   20 +
+ drivers/mmc/core/mmc.c                  |   14 +
+ drivers/mmc/core/sd.c                   |   31 +
+ drivers/mmc/core/slot-gpio.c            |    9 +
+ drivers/mmc/host/Kconfig                |   39 +
+ drivers/mmc/host/Makefile               |    3 +
+ drivers/mmc/host/sdhci-k1-panic.c       |  599 +++++++++++++++
+ drivers/mmc/host/sdhci-k1-panic.h       |  420 +++++++++++
+ drivers/mmc/host/sdhci-of-k1pro.c       |  407 ++++++++++
+ drivers/mmc/host/sdhci-of-k1x.c         | 2091 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/mmc/host/sdhci.c                |   14 +-
+ drivers/mmc/host/sdhci.h                |   20 +
+ fs/pstore/blk.c                         |  131 +++-
+ include/dt-bindings/mmc/k1x_sdhci.h     |   53 ++
+ include/linux/mmc/host.h                |   12 +
+ include/linux/platform_data/k1x_sdhci.h |  101 +++
+ include/linux/pstore_blk.h              |   26 +
+ 18 files changed, 3986 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/mmc/core/bus.c b/drivers/mmc/core/bus.c
+index 0af96548e7da2e70a36f4694aa34a90dff9ef352..2b8919c60e48ceb979510d5aef8de3cfb42f5387 100644
+--- a/drivers/mmc/core/bus.c
++++ b/drivers/mmc/core/bus.c
+@@ -367,6 +367,10 @@ int mmc_add_card(struct mmc_card *card)
+ 
+ 	device_enable_async_suspend(&card->dev);
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (card->host->ops->encrypt_config)
++		card->host->ops->encrypt_config(card->host, 1);
++#endif
+ 	ret = device_add(&card->dev);
+ 	if (ret)
+ 		return ret;
+diff --git a/drivers/mmc/core/core.c b/drivers/mmc/core/core.c
+index a8c17b4cd737927bba95eea34ded3e28587b8084..429f5be63b8c525ab8ab4d74b7e0654fb6d6f439 100644
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -1421,6 +1421,12 @@ void _mmc_detect_change(struct mmc_host *host, unsigned long delay, bool cd_irq)
+ 		__pm_wakeup_event(host->ws, 5000);
+ 
+ 	host->detect_change = 1;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (!(host->caps2 & MMC_CAP2_NO_MMC)) {
++		mmc_rescan(&host->detect.work);
++		return;
++	}
++#endif
+ 	mmc_schedule_delayed_work(&host->detect, delay);
+ }
+ 
+@@ -2084,6 +2090,11 @@ static int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq)
+ 			return 0;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (host->ops->encrypt_config)
++		host->ops->encrypt_config(host, 0);
++#endif
++
+ 	/* Order's important: probe SDIO, then SD, then MMC */
+ 	if (!(host->caps2 & MMC_CAP2_NO_SDIO))
+ 		if (!mmc_attach_sdio(host))
+@@ -2097,6 +2108,11 @@ static int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq)
+ 		if (!mmc_attach_mmc(host))
+ 			return 0;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (host->ops->encrypt_config)
++		host->ops->encrypt_config(host, 1);
++#endif
++
+ out:
+ 	mmc_power_off(host);
+ 	return -EIO;
+@@ -2291,6 +2307,10 @@ void mmc_start_host(struct mmc_host *host)
+ 	}
+ 
+ 	mmc_gpiod_request_cd_irq(host);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (host->caps2 & MMC_CAP2_DISABLE_PROBE_SCAN)
++		return;
++#endif
+ 	_mmc_detect_change(host, 0, false);
+ }
+ 
+diff --git a/drivers/mmc/core/mmc.c b/drivers/mmc/core/mmc.c
+index 7e39017e440fb2275ed95e6b9aaff197884122d3..d7dcf7135022afa12af0873fb0ce644b79dbaf30 100644
+--- a/drivers/mmc/core/mmc.c
++++ b/drivers/mmc/core/mmc.c
+@@ -2160,14 +2160,28 @@ static int mmc_suspend(struct mmc_host *host)
+ static int _mmc_resume(struct mmc_host *host)
+ {
+ 	int err = 0;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	int retry = 3;
++#endif
+ 
+ 	mmc_claim_host(host);
+ 
+ 	if (!mmc_card_suspended(host->card))
+ 		goto out;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++retry_resume:
++#endif
+ 	mmc_power_up(host, host->card->ocr);
+ 	err = mmc_init_card(host, host->card->ocr, host->card);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (err && retry--) {
++		pr_err("%s: try to retry resume, err:%d\n",
++			mmc_hostname(host), err);
++		mmc_power_off(host);
++		goto retry_resume;
++	}
++#endif
+ 	mmc_card_clr_suspended(host->card);
+ 
+ out:
+diff --git a/drivers/mmc/core/sd.c b/drivers/mmc/core/sd.c
+index 240469a881a272a1d0c35495ff5c018aa3f5b822..faa3c6bf83d738f22fc36be8769a3300b25a8ce6 100644
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -1410,6 +1410,9 @@ static int mmc_sd_init_card(struct mmc_host *host, u32 ocr,
+ 	u32 rocr = 0;
+ 	bool v18_fixup_failed = false;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	u8 tuning_fail = 0;
++#endif
+ 	WARN_ON(!host->claimed);
+ retry:
+ 	err = mmc_sd_get_cid(host, ocr, cid, &rocr);
+@@ -1502,9 +1505,22 @@ retry:
+ 		goto cont;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (tuning_fail)
++		card->sw_caps.sd3_bus_mode &= ~SD_MODE_UHS_SDR104;
++#endif
+ 	/* Initialization sequence for UHS-I cards */
+ 	if (rocr & SD_ROCR_S18A && mmc_host_uhs(host)) {
+ 		err = mmc_sd_init_uhs_card(card);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++		if (err && err == -EIO) {
++			mmc_power_off(host);
++			mmc_delay(1);
++			mmc_power_up(host, host->ocr_avail);
++			tuning_fail = 1;
++			goto retry;
++		}
++#endif
+ 		if (err)
+ 			goto free_card;
+ 	} else {
+@@ -1807,8 +1823,23 @@ static int mmc_sd_runtime_resume(struct mmc_host *host)
+ 
+ static int mmc_sd_hw_reset(struct mmc_host *host)
+ {
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	int ret;
++	int sdr104;
++#endif
+ 	mmc_power_cycle(host, host->card->ocr);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	/* if all selected delaycode have crc, reset to DDR50 */
++	sdr104 = host->caps & MMC_CAP_UHS_SDR104;
++	if (sdr104)
++		host->caps &= ~MMC_CAP_UHS_SDR104;
++	ret = mmc_sd_init_card(host, host->card->ocr, host->card);
++	if (sdr104)
++		host->caps |= MMC_CAP_UHS_SDR104;
++	return ret;
++#else
+ 	return mmc_sd_init_card(host, host->card->ocr, host->card);
++#endif
+ }
+ 
+ static const struct mmc_bus_ops mmc_sd_ops = {
+diff --git a/drivers/mmc/core/slot-gpio.c b/drivers/mmc/core/slot-gpio.c
+index 8791656e9e20d2a9acba2ecd64dce984cbe332b2..b6497821e13592a307d086dd56d3a99c2b600648 100644
+--- a/drivers/mmc/core/slot-gpio.c
++++ b/drivers/mmc/core/slot-gpio.c
+@@ -16,6 +16,10 @@
+ 
+ #include "slot-gpio.h"
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++#include <linux/regulator/consumer.h>
++#endif
++
+ struct mmc_gpio {
+ 	struct gpio_desc *ro_gpio;
+ 	struct gpio_desc *cd_gpio;
+@@ -32,6 +36,11 @@ static irqreturn_t mmc_gpio_cd_irqt(int irq, void *dev_id)
+ 	struct mmc_host *host = dev_id;
+ 	struct mmc_gpio *ctx = host->slot.handler_priv;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (!(host->caps2 & MMC_CAP2_NO_SD) && !IS_ERR(host->supply.vqmmc) &&
++		host->card && (host->ios.signal_voltage != MMC_SIGNAL_VOLTAGE_330))
++		regulator_set_voltage(host->supply.vqmmc, 3300000, 3600000);
++#endif
+ 	host->trigger_card_event = true;
+ 	mmc_detect_change(host, msecs_to_jiffies(ctx->cd_debounce_delay_ms));
+ 
+diff --git a/drivers/mmc/host/Kconfig b/drivers/mmc/host/Kconfig
+index bc7e2ad370021557154bbeda9d1d2c0c49b5c81b..c2655e79d43174d7050f75b8b26d95bcae82e40d 100644
+--- a/drivers/mmc/host/Kconfig
++++ b/drivers/mmc/host/Kconfig
+@@ -251,6 +251,44 @@ config MMC_SDHCI_OF_SPARX5
+ 
+ 	  If unsure, say N.
+ 
++config MMC_SDHCI_OF_K1PRO
++	tristate "SDHCI OF support for the Spacemit K1PRO SDHCI controllers"
++	depends on MMC_SDHCI_PLTFM
++	depends on OF
++	depends on COMMON_CLK
++	help
++	  This selects the Secure Digital Host Controller Interface (SDHCI)
++	  found in the Spacemit SoC K1PRO.
++
++	  If you have a controller with this interface, say Y or M here.
++
++	  If unsure, say N.
++
++config MMC_SDHCI_OF_K1X
++	tristate "SDHCI OF support for the Spacemit K1X SDHCI controllers"
++	depends on MMC_SDHCI_PLTFM
++	depends on OF
++	depends on COMMON_CLK
++	help
++	  This selects the Secure Digital Host Controller Interface (SDHCI)
++	  found in the Spacemit SoC K1X.
++
++	  If you have a controller with this interface, say Y or M here.
++
++	  If unsure, say N.
++
++config MMC_SDHCI_OF_K1X_PANIC
++	tristate "SDHCI OF support for the Spacemit K1X SDHCI PANIC WIRTE"
++	depends on MMC_SDHCI_OF_K1X
++	depends on PSTORE_BLK
++	help
++	  This selects the Secure Digital Host Controller Interface (SDHCI)
++	  found in the Spacemit SoC K1X panic write for pstore.
++
++	  If you have a controller with this interface, say Y or M here.
++
++	  If unsure, say N.
++
+ config MMC_SDHCI_CADENCE
+ 	tristate "SDHCI support for the Cadence SD/SDIO/eMMC controller"
+ 	depends on MMC_SDHCI_PLTFM
+@@ -1071,3 +1109,4 @@ config MMC_LITEX
+ 	  module will be called litex_mmc.
+ 
+ 	  If unsure, say N.
++
+diff --git a/drivers/mmc/host/Makefile b/drivers/mmc/host/Makefile
+index a693fa3d3f1cc6fc6703c16beda8e8bd0f9374cc..3fe53a3e19e32993fbf9d139f701c67ab22dd8e5 100644
+--- a/drivers/mmc/host/Makefile
++++ b/drivers/mmc/host/Makefile
+@@ -87,6 +87,9 @@ obj-$(CONFIG_MMC_SDHCI_OF_ESDHC)	+= sdhci-of-esdhc.o
+ obj-$(CONFIG_MMC_SDHCI_OF_HLWD)		+= sdhci-of-hlwd.o
+ obj-$(CONFIG_MMC_SDHCI_OF_DWCMSHC)	+= sdhci-of-dwcmshc.o
+ obj-$(CONFIG_MMC_SDHCI_OF_SPARX5)	+= sdhci-of-sparx5.o
++obj-$(CONFIG_MMC_SDHCI_OF_K1PRO)	+= sdhci-of-k1pro.o
++obj-$(CONFIG_MMC_SDHCI_OF_K1X)		+= sdhci-of-k1x.o
++obj-$(CONFIG_MMC_SDHCI_OF_K1X_PANIC)+= sdhci-k1-panic.o
+ obj-$(CONFIG_MMC_SDHCI_BCM_KONA)	+= sdhci-bcm-kona.o
+ obj-$(CONFIG_MMC_SDHCI_IPROC)		+= sdhci-iproc.o
+ obj-$(CONFIG_MMC_SDHCI_MSM)		+= sdhci-msm.o
+diff --git a/drivers/mmc/host/sdhci-k1-panic.c b/drivers/mmc/host/sdhci-k1-panic.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..01eb6bbacc99940ffe87b627c84d3ea0aed5549c
+--- /dev/null
++++ b/drivers/mmc/host/sdhci-k1-panic.c
+@@ -0,0 +1,599 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Driver for Spacemit Mobile Storage Host Controller
++ *
++ * Copyright (C) 2023 Spacemit
++ */
++
++#include <linux/clk.h>
++#include <linux/gpio.h>
++#include <linux/platform_device.h>
++#include <linux/spinlock.h>
++#include <linux/scatterlist.h>
++#include <linux/dma-mapping.h>
++#include <linux/slab.h>
++#include <linux/reset.h>
++#include <linux/of_address.h>
++#include <linux/of_gpio.h>
++#include <linux/of_platform.h>
++#include <linux/regulator/consumer.h>
++#include <linux/delay.h>
++#include <linux/pstore_blk.h>
++#include "sdhci-k1-panic.h"
++
++extern struct bdev_info k1_bdev_info;
++extern int k1_pstore_blk_get_bdev_info(struct bdev_info *bdev);
++
++#define MWR_TO_NS		(250*1000*1000)
++#define MWR_RFAIL	-1
++#define MWR_ROK	0
++
++#define k1_SMHC_BASE  0xD4281000
++#define k1_PMU_BASE		0xD4282800
++
++static char *ghost_base_reg;
++
++static u8 __maybe_unused cur_com_reg[960]; /* 8 line, 120  character  per line */
++static u8 __maybe_unused cur_pri_reg[960];
++
++static int spacemit_reg[] = {
++	0x100, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118, 0x11c,
++	0x120, 0x124, 0x128, 0x12c, 0x130, 0x134, 0x160, 0x164,
++	0x168, 0x16c, 0x170, 0x174, 0x178, 0x17c, 0x180, 0x184,
++	0x188, 0x18c, 0x190, 0x1f0, 0x1f4, 0xFFF,
++};
++
++static void __maybe_unused dump_sdh_regs(char *host, u8 *com_reg, u8 *pri_reg)
++{
++	int val;
++	int offset;
++	int i;
++	int len;
++	u8 *buf;
++
++	buf = com_reg;
++	len = 0;
++	i = 0;
++	for (offset = 0; offset < 0x70; offset += 4) {
++		val = sdhci_readl(host, offset);
++		if (i % 4 == 0)
++			len += sprintf(buf + len, "\n");
++		len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t", offset, val);
++		i++;
++	}
++
++	if (i % 4 == 0)
++		len += sprintf(buf + len, "\n");
++	val = sdhci_readl(host, 0xe0);
++	len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t", 0xe0, val);
++	val = sdhci_readl(host, 0xfc);
++	len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t\n", 0xfc, val);
++
++	buf = pri_reg;
++	len = 0;
++	i = 0;
++	do {
++		if (spacemit_reg[i] > 0x134)
++			break;
++		val = sdhci_readl(host, spacemit_reg[i]);
++		if (i % 4 == 0)
++			len += sprintf(buf + len, "\n");
++		len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t", spacemit_reg[i], val);
++		i++;
++	} while (spacemit_reg[i] != 0xFFF);
++	len += sprintf(buf + len, "\n");
++}
++
++static void sdhci_reset(char *host, u8 mask)
++{
++	unsigned long timeout;
++
++	/* Wait max 100 ms */
++	timeout = 100;
++	sdhci_writeb(host, mask, SDHCI_SOFTWARE_RESET);
++	while (sdhci_readb(host, SDHCI_SOFTWARE_RESET) & mask) {
++		if (timeout == 0) {
++			pr_err("%s: Reset 0x%x never completed.\n",
++			       __func__, (int)mask);
++			return;
++		}
++		timeout--;
++		udelay(1000);
++	}
++}
++
++static void sdhci_cmd_done(char *host, struct mmc_cmd *cmd)
++{
++	int i;
++	if (cmd->resp_type & MMC_RSP_136) {
++		/* CRC is stripped so we need to do some shifting. */
++		for (i = 0; i < 4; i++) {
++			cmd->response[i] = sdhci_readl(host,
++					SDHCI_RESPONSE + (3-i)*4) << 8;
++			if (i != 3)
++				cmd->response[i] |= sdhci_readb(host,
++						SDHCI_RESPONSE + (3-i)*4-1);
++		}
++	} else {
++		cmd->response[0] = sdhci_readl(host, SDHCI_RESPONSE);
++	}
++}
++
++static void sdhci_transfer_pio(char *host, struct mmc_data *data)
++{
++	int i;
++	char *offs;
++	for (i = 0; i < data->blocksize; i += 4) {
++		offs = data->dest + i;
++		if (data->flags == MMC_DATA_READ)
++			*(u32 *)offs = sdhci_readl(host, SDHCI_BUFFER);
++		else
++			sdhci_writel(host, *(u32 *)offs, SDHCI_BUFFER);
++	}
++}
++
++static int sdhci_transfer_data(char *host, struct mmc_data *data)
++{
++	unsigned int stat, rdy, mask, timeout, block = 0;
++	bool transfer_done = false;
++
++	timeout = 1000000;
++	rdy = SDHCI_INT_SPACE_AVAIL | SDHCI_INT_DATA_AVAIL;
++	mask = SDHCI_DATA_AVAILABLE | SDHCI_SPACE_AVAILABLE;
++	do {
++		stat = sdhci_readl(host, SDHCI_INT_STATUS);
++		if (stat & SDHCI_INT_ERROR) {
++			pr_debug("%s: Error detected in status(0x%X)!\n",
++				 __func__, stat);
++			return -EIO;
++		}
++		if (!transfer_done && (stat & rdy)) {
++			if (!(sdhci_readl(host, SDHCI_PRESENT_STATE) & mask))
++				continue;
++			sdhci_writel(host, rdy, SDHCI_INT_STATUS);
++			sdhci_transfer_pio(host, data);
++			data->dest += data->blocksize;
++			if (++block >= data->blocks) {
++				/* Keep looping until the SDHCI_INT_DATA_END is
++				 * cleared, even if we finished sending all the
++				 * blocks.
++				 */
++				transfer_done = true;
++				continue;
++			}
++		}
++
++		if (timeout-- > 0)
++			udelay(10);
++		else {
++			pr_err("%s: Transfer data timeout\n", __func__);
++			return -ETIMEDOUT;
++		}
++	} while (!(stat & SDHCI_INT_DATA_END));
++
++	return 0;
++}
++
++static int sdhci_wait_dat0(char *host, int state,
++			   int timeout_us)
++{
++	int tmp;
++	unsigned long timeout = jiffies + usecs_to_jiffies(timeout_us);
++
++	// readx_poll_timeout is unsuitable because sdhci_readl accepts
++	// two arguments
++	do {
++		tmp = sdhci_readl(host, SDHCI_PRESENT_STATE);
++		if (!!(tmp & SDHCI_DATA_0_LVL_MASK) == !!state)
++			return 0;
++	} while (!timeout_us || !time_after(jiffies, timeout));
++
++	return -ETIMEDOUT;
++}
++
++#define SDHCI_CMD_MAX_TIMEOUT			3200
++#define SDHCI_CMD_DEFAULT_TIMEOUT		100
++#define SDHCI_READ_STATUS_TIMEOUT		1000
++
++static int sdhci_send_command(char *host, struct mmc_cmd *cmd,
++			      struct mmc_data *data)
++{
++	unsigned int stat = 0;
++	int ret = 0;
++	int trans_bytes = 0;
++	u32 mask, flags, mode;
++	unsigned int time = 0;
++	ulong start;
++
++	/* Timeout unit - ms */
++	static unsigned int cmd_timeout = SDHCI_CMD_DEFAULT_TIMEOUT;
++
++	mask = SDHCI_CMD_INHIBIT | SDHCI_DATA_INHIBIT;
++
++	/* We shouldn't wait for data inihibit for stop commands, even
++	   though they might use busy signaling */
++	if (cmd->cmdidx == MMC_CMD_STOP_TRANSMISSION ||
++	    ((cmd->cmdidx == MMC_CMD_SEND_TUNING_BLOCK ||
++	      cmd->cmdidx == MMC_CMD_SEND_TUNING_BLOCK_HS200) && !data))
++		mask &= ~SDHCI_DATA_INHIBIT;
++
++	while (sdhci_readl(host, SDHCI_PRESENT_STATE) & mask) {
++		if (time >= cmd_timeout) {
++			pr_err("%s: MMC busy ", __func__);
++			if (2 * cmd_timeout <= SDHCI_CMD_MAX_TIMEOUT) {
++				cmd_timeout += cmd_timeout;
++				pr_err("timeout increasing to: %u ms.\n",
++				       cmd_timeout);
++			} else {
++				return -ECOMM;
++			}
++		}
++		time++;
++		udelay(1000);
++	}
++
++	sdhci_writel(host, SDHCI_INT_ALL_MASK, SDHCI_INT_STATUS);
++
++	mask = SDHCI_INT_RESPONSE;
++	if ((cmd->cmdidx == MMC_CMD_SEND_TUNING_BLOCK ||
++	     cmd->cmdidx == MMC_CMD_SEND_TUNING_BLOCK_HS200) && !data)
++		mask = SDHCI_INT_DATA_AVAIL;
++
++	if (!(cmd->resp_type & MMC_RSP_PRESENT))
++		flags = SDHCI_CMD_RESP_NONE;
++	else if (cmd->resp_type & MMC_RSP_136)
++		flags = SDHCI_CMD_RESP_LONG;
++	else if (cmd->resp_type & MMC_RSP_BUSY) {
++		flags = SDHCI_CMD_RESP_SHORT_BUSY;
++		mask |= SDHCI_INT_DATA_END;
++	} else
++		flags = SDHCI_CMD_RESP_SHORT;
++
++	if (cmd->resp_type & MMC_RSP_CRC)
++		flags |= SDHCI_CMD_CRC;
++	if (cmd->resp_type & MMC_RSP_OPCODE)
++		flags |= SDHCI_CMD_INDEX;
++	if (data || cmd->cmdidx ==  MMC_CMD_SEND_TUNING_BLOCK ||
++	    cmd->cmdidx == MMC_CMD_SEND_TUNING_BLOCK_HS200)
++		flags |= SDHCI_CMD_DATA;
++
++	/* Set Transfer mode regarding to data flag */
++	if (data) {
++		sdhci_writeb(host, 0xe, SDHCI_TIMEOUT_CONTROL);
++		mode = SDHCI_TRNS_BLK_CNT_EN;
++		trans_bytes = data->blocks * data->blocksize;
++		if (data->blocks > 1)
++			mode |= SDHCI_TRNS_MULTI;
++
++		if (data->flags == MMC_DATA_READ)
++			mode |= SDHCI_TRNS_READ;
++
++		sdhci_writew(host, SDHCI_MAKE_BLKSZ(SDHCI_DEFAULT_BOUNDARY_ARG,
++				data->blocksize),
++				SDHCI_BLOCK_SIZE);
++		sdhci_writew(host, data->blocks, SDHCI_BLOCK_COUNT);
++		sdhci_writew(host, mode, SDHCI_TRANSFER_MODE);
++	} else if (cmd->resp_type & MMC_RSP_BUSY) {
++		sdhci_writeb(host, 0xe, SDHCI_TIMEOUT_CONTROL);
++	}
++
++	sdhci_writel(host, cmd->cmdarg, SDHCI_ARGUMENT);
++	sdhci_writew(host, SDHCI_MAKE_CMD(cmd->cmdidx, flags), SDHCI_COMMAND);
++	start = jiffies;
++	do {
++		stat = sdhci_readl(host, SDHCI_INT_STATUS);
++		if (stat & SDHCI_INT_ERROR)
++			break;
++
++		if (time_after(jiffies, start + usecs_to_jiffies(SDHCI_READ_STATUS_TIMEOUT))) {
++			pr_err("%s: Timeout for status update!\n",
++					__func__);
++			return -ETIMEDOUT;
++		}
++	} while ((stat & mask) != mask);
++
++	if ((stat & (SDHCI_INT_ERROR | mask)) == mask) {
++		sdhci_cmd_done(host, cmd);
++		sdhci_writel(host, mask, SDHCI_INT_STATUS);
++	} else
++		ret = -1;
++
++	if (!ret && data)
++		ret = sdhci_transfer_data(host, data);
++
++	stat = sdhci_readl(host, SDHCI_INT_STATUS);
++	sdhci_writel(host, SDHCI_INT_ALL_MASK, SDHCI_INT_STATUS);
++	if (!ret) {
++		return 0;
++	}
++
++	sdhci_reset(host, SDHCI_RESET_CMD);
++	sdhci_reset(host, SDHCI_RESET_DATA);
++	if (stat & SDHCI_INT_TIMEOUT)
++		return -ETIMEDOUT;
++	else
++		return -ECOMM;
++}
++
++static int sdhci_send_cmd_retry(char *host, struct mmc_cmd *cmd,
++			      struct mmc_data *data, uint retries)
++{
++	int ret;
++
++	do {
++		ret = sdhci_send_command(host, cmd, data);
++	} while (ret && retries--);
++
++	return ret;
++}
++
++static int sdhci_send_status(char *host, unsigned int *status)
++{
++	struct mmc_cmd cmd;
++	int ret;
++
++	cmd.cmdidx = MMC_CMD_SEND_STATUS;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = 0x1 << 16;
++
++	ret = sdhci_send_cmd_retry(host, &cmd, NULL, 4);
++	if (!ret)
++		*status = cmd.response[0];
++
++	return ret;
++}
++
++static int sdhci_poll_for_busy(char *host, int timeout_ms)
++{
++	unsigned int status;
++	int err;
++
++	err = sdhci_wait_dat0(host, 1, timeout_ms * 1000);
++	if (err != -ENOSYS)
++		return err;
++
++	while (1) {
++		err = sdhci_send_status(host, &status);
++		if (err)
++			return err;
++
++		if ((status & MMC_STATUS_RDY_FOR_DATA) &&
++		    (status & MMC_STATUS_CURR_STATE) !=
++		     MMC_STATE_PRG)
++			break;
++
++		if (status & MMC_STATUS_MASK) {
++			return -ECOMM;
++		}
++
++		if (timeout_ms-- <= 0)
++			break;
++
++		udelay(1000);
++	}
++
++	if (timeout_ms <= 0) {
++		return -ETIMEDOUT;
++	}
++
++	return 0;
++}
++
++static int __maybe_unused sdhci_set_blocklen(char *host, int len)
++{
++	struct mmc_cmd cmd;
++
++	cmd.cmdidx = MMC_CMD_SET_BLOCKLEN;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = len;
++
++	return sdhci_send_cmd_retry(host, &cmd, NULL, 4);
++}
++
++static ulong sdhci_write_blocks(char *host, ulong start,
++		ulong blkcnt, const void *src, bool high_capacity)
++{
++	struct mmc_cmd cmd;
++	struct mmc_data data;
++	int timeout_ms = 1000;
++
++	printk("sdhci_write_blocks start:0x%lx blkcnt:0x%lx src:0x%p\n",
++			start, blkcnt, src);
++
++	if (blkcnt > 1) {
++		cmd.cmdidx = MMC_CMD_SET_BLOCK_COUNT;
++		cmd.cmdarg = blkcnt & 0x0000FFFF;
++		cmd.resp_type = MMC_RSP_R1;
++		if (sdhci_send_command(host, &cmd, NULL)) {
++			printk("fail to set block count\n");
++			return 0;
++		}
++	}
++
++	if (blkcnt == 0)
++		return 0;
++	else if (blkcnt == 1)
++		cmd.cmdidx = MMC_CMD_WRITE_SINGLE_BLOCK;
++	else
++		cmd.cmdidx = MMC_CMD_WRITE_MULTIPLE_BLOCK;
++
++	if (high_capacity)
++		cmd.cmdarg = start;
++	else
++		cmd.cmdarg = start * MMC_BLOCK_SIZE;
++
++	cmd.resp_type = MMC_RSP_R1;
++
++	data.src = src;
++	data.blocks = blkcnt;
++	data.blocksize = MMC_BLOCK_SIZE;
++	data.flags = MMC_DATA_WRITE;
++
++	if (sdhci_send_command(host, &cmd, &data)) {
++		printk("write failed\n");
++		return 0;
++	}
++
++	/* Waiting for the ready status */
++	if (sdhci_poll_for_busy(host, timeout_ms)) {
++		printk("poll for busy failed\n");
++		return 0;
++	}
++
++	return blkcnt;
++}
++
++static ulong sdhci_bwrite(char *host, ulong start,
++		ulong blkcnt, const void *src)
++{
++	ulong cur, blocks_todo = blkcnt;
++	int b_max = MMC_MAX_BLK_COUNT;
++
++	do {
++		cur = (blocks_todo > b_max) ? b_max : blocks_todo;
++		if (sdhci_write_blocks(host, start, cur, src, true) != cur)
++			return 0;
++		blocks_todo -= cur;
++		start += cur;
++		src += cur * MMC_BLOCK_SIZE;
++	} while (blocks_todo > 0);
++
++	return blkcnt;
++}
++
++static int sdhci_init(char *host)
++{
++	/* Enable only interrupts served by the SD controller */
++	sdhci_writel(host, SDHCI_INT_DATA_MASK | SDHCI_INT_CMD_MASK,
++		     SDHCI_INT_ENABLE);
++	/* Mask all sdhci interrupt sources */
++	sdhci_writel(host, 0x0, SDHCI_SIGNAL_ENABLE);
++
++	return 0;
++}
++
++/**use for panic situation,no irq,no lock,no dma**/
++int k1_mmc_panic_write(u32 sec_addr, u32 sec_cnt, const char *inbuf)
++{
++	char *reg = ghost_base_reg;
++
++	BUG_ON(inbuf == NULL);
++	if (!ghost_base_reg) {
++		printk("hostreg has not init\n");
++		return MWR_RFAIL;
++	}
++
++	sdhci_init(reg);
++	return sdhci_bwrite(reg, sec_addr, sec_cnt, inbuf);
++}
++
++ssize_t k1_mmc_panic_write_ps(const char *buf, size_t bytes, loff_t pos)
++{
++	ssize_t ret;
++	printk("%s, %d\n", __func__, __LINE__);
++	if (((pos + bytes) >> SECTOR_SHIFT) > k1_bdev_info.nr_sects) {
++		printk("%s size + off (%llu + %llu) exceed (%llu)\n", __func__,
++				(unsigned long long)bytes, (unsigned long long)pos, k1_bdev_info.nr_sects);
++		return -EOVERFLOW;
++	}
++	ghost_base_reg = ioremap(k1_SMHC_BASE, 0x1F4);
++	if (!ghost_base_reg) {
++		printk("*iormap host failed*\n");
++		return -1;
++	}
++
++	ret =  k1_mmc_panic_write(k1_bdev_info.start_sect + (pos >> SECTOR_SHIFT), bytes >> SECTOR_SHIFT, buf);
++	if (ret)
++		return ret;
++	return 0;
++}
++#if 0
++int k1_mmc_panic_init_ps(void *data)
++{
++	int ret = 0;
++	struct pstore_zone_info zone = {};
++	//struct pstore_device_info dev = {};
++
++	printk("%s, %d\n", __func__, __LINE__);
++
++
++	ret = k1_mmc_panic_init();
++	if (ret <= MWR_RFAIL)
++		return ret;
++
++	zone.owner = THIS_MODULE;
++	zone.max_reason = CONFIG_PSTORE_BLK_MAX_REASON;
++	zone.panic_write = k1_mmc_panic_write_ps;
++	ret = register_pstore_zone(&zone);
++	if (ret == -ENODEV) {
++		printk("%s, %d\n", __func__, __LINE__);
++	}
++	if (ret)
++		goto exit_panic;
++
++	return 0;
++
++exit_panic:
++	k1_mmc_panic_exit();
++	return ret;
++}
++#endif
++
++static void k1_mmc_panic_resource_release(void)
++{
++	iounmap(ghost_base_reg);
++}
++
++static int k1_mmc_register_pstore_panic(enum pstore_blk_notifier_type type,
++		struct pstore_device_info *pdi)
++{
++	switch (type) {
++	case PSTORE_BLK_BACKEND_REGISTER:
++	case PSTORE_BLK_BACKEND_PANIC_DRV_REGISTER:
++		pdi->zone.panic_write = k1_mmc_panic_write_ps;
++		pr_info("register pstore backend %s panic write\n", pdi->zone.name);
++		break;
++
++	case PSTORE_BLK_BACKEND_UNREGISTER:
++	case PSTORE_BLK_BACKEND_PANIC_DRV_UNREGISTER:
++		pdi->zone.panic_write = NULL;
++
++		break;
++	default:
++		goto err;
++
++	}
++
++	return NOTIFY_OK;
++
++err:
++	return NOTIFY_BAD;
++}
++
++static struct pstore_blk_notifier k1_mmc_panic = {
++	.notifier_call = k1_mmc_register_pstore_panic,
++};
++
++static int __init k1_mmc_panic_init(void)
++{
++	if (register_pstore_blk_panic_notifier(&k1_mmc_panic) == NOTIFY_OK)
++		return 0;
++	else
++		return -1;
++}
++
++
++static void __exit k1_mmc_panic_exit(void)
++{
++	unregister_pstore_blk_panic_notifier(&k1_mmc_panic);
++
++	k1_mmc_panic_resource_release();
++}
++
++
++module_init(k1_mmc_panic_init);
++module_exit(k1_mmc_panic_exit);
++
++MODULE_DESCRIPTION("Spacemit SD/MMC Card Panic Pstore backend Support");
++MODULE_LICENSE("GPL v2");
++MODULE_VERSION("1.0.0");
+diff --git a/drivers/mmc/host/sdhci-k1-panic.h b/drivers/mmc/host/sdhci-k1-panic.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..35c1cc0bd479718b2978899c345900b65fc2ceeb
+--- /dev/null
++++ b/drivers/mmc/host/sdhci-k1-panic.h
+@@ -0,0 +1,420 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Driver for Spacemit Mobile Storage Host Controller
++ *
++ * Copyright (C) 2023 Spacemit
++ */
++
++#ifndef __K1_MMC_PANIC_H__
++#define __K1_MMC_PANIC_H__
++
++/*
++ * Controller registers
++ */
++
++#define SDHCI_DMA_ADDRESS	0x00
++#define SDHCI_ARGUMENT2		SDHCI_DMA_ADDRESS
++#define SDHCI_32BIT_BLK_CNT	SDHCI_DMA_ADDRESS
++
++#define SDHCI_BLOCK_SIZE	0x04
++#define  SDHCI_MAKE_BLKSZ(dma, blksz) (((dma & 0x7) << 12) | (blksz & 0xFFF))
++
++#define SDHCI_BLOCK_COUNT	0x06
++
++#define SDHCI_ARGUMENT		0x08
++
++#define SDHCI_TRANSFER_MODE	0x0C
++#define  SDHCI_TRNS_DMA		0x01
++#define  SDHCI_TRNS_BLK_CNT_EN	0x02
++#define  SDHCI_TRNS_AUTO_CMD12	0x04
++#define  SDHCI_TRNS_AUTO_CMD23	0x08
++#define  SDHCI_TRNS_AUTO_SEL	0x0C
++#define  SDHCI_TRNS_READ	0x10
++#define  SDHCI_TRNS_MULTI	0x20
++
++#define SDHCI_COMMAND		0x0E
++#define  SDHCI_CMD_RESP_MASK	0x03
++#define  SDHCI_CMD_CRC		0x08
++#define  SDHCI_CMD_INDEX	0x10
++#define  SDHCI_CMD_DATA		0x20
++#define  SDHCI_CMD_ABORTCMD	0xC0
++
++#define  SDHCI_CMD_RESP_NONE	0x00
++#define  SDHCI_CMD_RESP_LONG	0x01
++#define  SDHCI_CMD_RESP_SHORT	0x02
++#define  SDHCI_CMD_RESP_SHORT_BUSY 0x03
++
++#define SDHCI_MAKE_CMD(c, f) (((c & 0xff) << 8) | (f & 0xff))
++#define SDHCI_GET_CMD(c) ((c>>8) & 0x3f)
++
++#define SDHCI_RESPONSE		0x10
++
++#define SDHCI_BUFFER		0x20
++
++#define SDHCI_PRESENT_STATE	0x24
++#define  SDHCI_CMD_INHIBIT	0x00000001
++#define  SDHCI_DATA_INHIBIT	0x00000002
++#define  SDHCI_DOING_WRITE	0x00000100
++#define  SDHCI_DOING_READ	0x00000200
++#define  SDHCI_SPACE_AVAILABLE	0x00000400
++#define  SDHCI_DATA_AVAILABLE	0x00000800
++#define  SDHCI_CARD_PRESENT	0x00010000
++#define   SDHCI_CARD_PRES_SHIFT	16
++#define  SDHCI_CD_STABLE	0x00020000
++#define  SDHCI_CD_LVL		0x00040000
++#define   SDHCI_CD_LVL_SHIFT	18
++#define  SDHCI_WRITE_PROTECT	0x00080000
++#define  SDHCI_DATA_LVL_MASK	0x00F00000
++#define   SDHCI_DATA_LVL_SHIFT	20
++#define   SDHCI_DATA_0_LVL_MASK	0x00100000
++#define  SDHCI_CMD_LVL		0x01000000
++
++#define SDHCI_HOST_CONTROL	0x28
++#define  SDHCI_CTRL_LED		0x01
++#define  SDHCI_CTRL_4BITBUS	0x02
++#define  SDHCI_CTRL_HISPD	0x04
++#define  SDHCI_CTRL_DMA_MASK	0x18
++#define   SDHCI_CTRL_SDMA	0x00
++#define   SDHCI_CTRL_ADMA1	0x08
++#define   SDHCI_CTRL_ADMA32	0x10
++#define   SDHCI_CTRL_ADMA64	0x18
++#define   SDHCI_CTRL_ADMA3	0x18
++#define  SDHCI_CTRL_8BITBUS	0x20
++#define  SDHCI_CTRL_CDTEST_INS	0x40
++#define  SDHCI_CTRL_CDTEST_EN	0x80
++
++#define SDHCI_POWER_CONTROL	0x29
++#define  SDHCI_POWER_ON		0x01
++#define  SDHCI_POWER_180	0x0A
++#define  SDHCI_POWER_300	0x0C
++#define  SDHCI_POWER_330	0x0E
++/*
++ * VDD2 - UHS2 or PCIe/NVMe
++ * VDD2 power on/off and voltage select
++ */
++#define  SDHCI_VDD2_POWER_ON	0x10
++#define  SDHCI_VDD2_POWER_120	0x80
++#define  SDHCI_VDD2_POWER_180	0xA0
++
++#define SDHCI_BLOCK_GAP_CONTROL	0x2A
++
++#define SDHCI_WAKE_UP_CONTROL	0x2B
++#define  SDHCI_WAKE_ON_INT	0x01
++#define  SDHCI_WAKE_ON_INSERT	0x02
++#define  SDHCI_WAKE_ON_REMOVE	0x04
++
++#define SDHCI_CLOCK_CONTROL	0x2C
++#define  SDHCI_DIVIDER_SHIFT	8
++#define  SDHCI_DIVIDER_HI_SHIFT	6
++#define  SDHCI_DIV_MASK	0xFF
++#define  SDHCI_DIV_MASK_LEN	8
++#define  SDHCI_DIV_HI_MASK	0x300
++#define  SDHCI_PROG_CLOCK_MODE	0x0020
++#define  SDHCI_CLOCK_CARD_EN	0x0004
++#define  SDHCI_CLOCK_PLL_EN	0x0008
++#define  SDHCI_CLOCK_INT_STABLE	0x0002
++#define  SDHCI_CLOCK_INT_EN	0x0001
++
++#define SDHCI_TIMEOUT_CONTROL	0x2E
++
++#define SDHCI_SOFTWARE_RESET	0x2F
++#define  SDHCI_RESET_ALL	0x01
++#define  SDHCI_RESET_CMD	0x02
++#define  SDHCI_RESET_DATA	0x04
++
++#define SDHCI_INT_STATUS	0x30
++#define SDHCI_INT_ENABLE	0x34
++#define SDHCI_SIGNAL_ENABLE	0x38
++#define  SDHCI_INT_RESPONSE	0x00000001
++#define  SDHCI_INT_DATA_END	0x00000002
++#define  SDHCI_INT_BLK_GAP	0x00000004
++#define  SDHCI_INT_DMA_END	0x00000008
++#define  SDHCI_INT_SPACE_AVAIL	0x00000010
++#define  SDHCI_INT_DATA_AVAIL	0x00000020
++#define  SDHCI_INT_CARD_INSERT	0x00000040
++#define  SDHCI_INT_CARD_REMOVE	0x00000080
++#define  SDHCI_INT_CARD_INT	0x00000100
++#define  SDHCI_INT_RETUNE	0x00001000
++#define  SDHCI_INT_CQE		0x00004000
++#define  SDHCI_INT_ERROR	0x00008000
++#define  SDHCI_INT_TIMEOUT	0x00010000
++#define  SDHCI_INT_CRC		0x00020000
++#define  SDHCI_INT_END_BIT	0x00040000
++#define  SDHCI_INT_INDEX	0x00080000
++#define  SDHCI_INT_DATA_TIMEOUT	0x00100000
++#define  SDHCI_INT_DATA_CRC	0x00200000
++#define  SDHCI_INT_DATA_END_BIT	0x00400000
++#define  SDHCI_INT_BUS_POWER	0x00800000
++#define  SDHCI_INT_AUTO_CMD_ERR	0x01000000
++#define  SDHCI_INT_ADMA_ERROR	0x02000000
++#define  SDHCI_INT_TUNING_ERROR	0x04000000
++
++#define  SDHCI_INT_NORMAL_MASK	0x00007FFF
++#define  SDHCI_INT_ERROR_MASK	0xFFFF8000
++
++#define  SDHCI_INT_CMD_MASK	(SDHCI_INT_RESPONSE | SDHCI_INT_TIMEOUT | \
++		SDHCI_INT_CRC | SDHCI_INT_END_BIT | SDHCI_INT_INDEX | \
++		SDHCI_INT_AUTO_CMD_ERR)
++#define  SDHCI_INT_DATA_MASK	(SDHCI_INT_DATA_END | SDHCI_INT_DMA_END | \
++		SDHCI_INT_DATA_AVAIL | SDHCI_INT_SPACE_AVAIL | \
++		SDHCI_INT_DATA_TIMEOUT | SDHCI_INT_DATA_CRC | \
++		SDHCI_INT_DATA_END_BIT | SDHCI_INT_ADMA_ERROR | \
++		SDHCI_INT_BLK_GAP | SDHCI_INT_TUNING_ERROR)
++#define SDHCI_INT_ALL_MASK	((unsigned int)-1)
++
++#define SDHCI_CQE_INT_ERR_MASK ( \
++	SDHCI_INT_ADMA_ERROR | SDHCI_INT_BUS_POWER | SDHCI_INT_DATA_END_BIT | \
++	SDHCI_INT_DATA_CRC | SDHCI_INT_DATA_TIMEOUT | SDHCI_INT_INDEX | \
++	SDHCI_INT_END_BIT | SDHCI_INT_CRC | SDHCI_INT_TIMEOUT)
++
++#define SDHCI_CQE_INT_MASK (SDHCI_CQE_INT_ERR_MASK | SDHCI_INT_CQE)
++
++#define SDHCI_AUTO_CMD_STATUS	0x3C
++#define  SDHCI_AUTO_CMD_TIMEOUT	0x00000002
++#define  SDHCI_AUTO_CMD_CRC	0x00000004
++#define  SDHCI_AUTO_CMD_END_BIT	0x00000008
++#define  SDHCI_AUTO_CMD_INDEX	0x00000010
++
++#define SDHCI_HOST_CONTROL2		0x3E
++#define  SDHCI_CTRL_UHS_MASK		0x0007
++#define   SDHCI_CTRL_UHS_SDR12		0x0000
++#define   SDHCI_CTRL_UHS_SDR25		0x0001
++#define   SDHCI_CTRL_UHS_SDR50		0x0002
++#define   SDHCI_CTRL_UHS_SDR104		0x0003
++#define   SDHCI_CTRL_UHS_DDR50		0x0004
++#define   SDHCI_CTRL_HS400		0x0005 /* Non-standard */
++#define  SDHCI_CTRL_VDD_180		0x0008
++#define  SDHCI_CTRL_DRV_TYPE_MASK	0x0030
++#define   SDHCI_CTRL_DRV_TYPE_B		0x0000
++#define   SDHCI_CTRL_DRV_TYPE_A		0x0010
++#define   SDHCI_CTRL_DRV_TYPE_C		0x0020
++#define   SDHCI_CTRL_DRV_TYPE_D		0x0030
++#define  SDHCI_CTRL_EXEC_TUNING		0x0040
++#define  SDHCI_CTRL_TUNED_CLK		0x0080
++#define  SDHCI_CMD23_ENABLE		0x0800
++#define  SDHCI_CTRL_V4_MODE		0x1000
++#define  SDHCI_CTRL_64BIT_ADDR		0x2000
++#define  SDHCI_CTRL_PRESET_VAL_ENABLE	0x8000
++
++#define SDHCI_CAPABILITIES	0x40
++#define  SDHCI_TIMEOUT_CLK_MASK		GENMASK(5, 0)
++#define  SDHCI_TIMEOUT_CLK_SHIFT 0
++#define  SDHCI_TIMEOUT_CLK_UNIT	0x00000080
++#define  SDHCI_CLOCK_BASE_MASK		GENMASK(13, 8)
++#define  SDHCI_CLOCK_BASE_SHIFT	8
++#define  SDHCI_CLOCK_V3_BASE_MASK	GENMASK(15, 8)
++#define  SDHCI_MAX_BLOCK_MASK	0x00030000
++#define  SDHCI_MAX_BLOCK_SHIFT  16
++#define  SDHCI_CAN_DO_8BIT	0x00040000
++#define  SDHCI_CAN_DO_ADMA2	0x00080000
++#define  SDHCI_CAN_DO_ADMA1	0x00100000
++#define  SDHCI_CAN_DO_HISPD	0x00200000
++#define  SDHCI_CAN_DO_SDMA	0x00400000
++#define  SDHCI_CAN_DO_SUSPEND	0x00800000
++#define  SDHCI_CAN_VDD_330	0x01000000
++#define  SDHCI_CAN_VDD_300	0x02000000
++#define  SDHCI_CAN_VDD_180	0x04000000
++#define  SDHCI_CAN_64BIT_V4	0x08000000
++#define  SDHCI_CAN_64BIT	0x10000000
++
++#define SDHCI_CAPABILITIES_1	0x44
++#define  SDHCI_SUPPORT_SDR50	0x00000001
++#define  SDHCI_SUPPORT_SDR104	0x00000002
++#define  SDHCI_SUPPORT_DDR50	0x00000004
++#define  SDHCI_DRIVER_TYPE_A	0x00000010
++#define  SDHCI_DRIVER_TYPE_C	0x00000020
++#define  SDHCI_DRIVER_TYPE_D	0x00000040
++#define  SDHCI_RETUNING_TIMER_COUNT_MASK	GENMASK(11, 8)
++#define  SDHCI_USE_SDR50_TUNING			0x00002000
++#define  SDHCI_RETUNING_MODE_MASK		GENMASK(15, 14)
++#define  SDHCI_CLOCK_MUL_MASK			GENMASK(23, 16)
++#define  SDHCI_CAN_DO_ADMA3	0x08000000
++#define  SDHCI_SUPPORT_HS400	0x80000000 /* Non-standard */
++
++#define SDHCI_MAX_CURRENT		0x48
++#define  SDHCI_MAX_CURRENT_LIMIT	GENMASK(7, 0)
++#define  SDHCI_MAX_CURRENT_330_MASK	GENMASK(7, 0)
++#define  SDHCI_MAX_CURRENT_300_MASK	GENMASK(15, 8)
++#define  SDHCI_MAX_CURRENT_180_MASK	GENMASK(23, 16)
++#define   SDHCI_MAX_CURRENT_MULTIPLIER	4
++
++/* 4C-4F reserved for more max current */
++
++#define SDHCI_SET_ACMD12_ERROR	0x50
++#define SDHCI_SET_INT_ERROR	0x52
++
++#define SDHCI_ADMA_ERROR	0x54
++
++/* 55-57 reserved */
++
++#define SDHCI_ADMA_ADDRESS	0x58
++#define SDHCI_ADMA_ADDRESS_HI	0x5C
++
++/* 60-FB reserved */
++
++#define SDHCI_PRESET_FOR_HIGH_SPEED	0x64
++#define SDHCI_PRESET_FOR_SDR12 0x66
++#define SDHCI_PRESET_FOR_SDR25 0x68
++#define SDHCI_PRESET_FOR_SDR50 0x6A
++#define SDHCI_PRESET_FOR_SDR104        0x6C
++#define SDHCI_PRESET_FOR_DDR50 0x6E
++#define SDHCI_PRESET_FOR_HS400 0x74 /* Non-standard */
++#define SDHCI_PRESET_DRV_MASK		GENMASK(15, 14)
++#define SDHCI_PRESET_CLKGEN_SEL		BIT(10)
++#define SDHCI_PRESET_SDCLK_FREQ_MASK	GENMASK(9, 0)
++
++#define SDHCI_SLOT_INT_STATUS	0xFC
++
++#define SDHCI_HOST_VERSION	0xFE
++#define  SDHCI_VENDOR_VER_MASK	0xFF00
++#define  SDHCI_VENDOR_VER_SHIFT	8
++#define  SDHCI_SPEC_VER_MASK	0x00FF
++#define  SDHCI_SPEC_VER_SHIFT	0
++#define   SDHCI_SPEC_100	0
++#define   SDHCI_SPEC_200	1
++#define   SDHCI_SPEC_300	2
++#define   SDHCI_SPEC_400	3
++#define   SDHCI_SPEC_410	4
++#define   SDHCI_SPEC_420	5
++
++/*
++ * Host SDMA buffer boundary. Valid values from 4K to 512K in powers of 2.
++ */
++#define SDHCI_DEFAULT_BOUNDARY_SIZE	(512 * 1024)
++#define SDHCI_DEFAULT_BOUNDARY_ARG	(7)
++
++/*
++ * End of controller registers.
++ */
++
++#define MMC_DATA_READ		1
++#define MMC_DATA_WRITE		2
++
++#define MMC_CMD_GO_IDLE_STATE		0
++#define MMC_CMD_SEND_OP_COND		1
++#define MMC_CMD_ALL_SEND_CID		2
++#define MMC_CMD_SET_RELATIVE_ADDR	3
++#define MMC_CMD_SET_DSR			4
++#define MMC_CMD_SWITCH			6
++#define MMC_CMD_SELECT_CARD		7
++#define MMC_CMD_SEND_EXT_CSD		8
++#define MMC_CMD_SEND_CSD		9
++#define MMC_CMD_SEND_CID		10
++#define MMC_CMD_STOP_TRANSMISSION	12
++#define MMC_CMD_SEND_STATUS		13
++#define MMC_CMD_SET_BLOCKLEN		16
++#define MMC_CMD_READ_SINGLE_BLOCK	17
++#define MMC_CMD_READ_MULTIPLE_BLOCK	18
++#define MMC_CMD_SEND_TUNING_BLOCK		19
++#define MMC_CMD_SEND_TUNING_BLOCK_HS200	21
++#define MMC_CMD_SET_BLOCK_COUNT         23
++#define MMC_CMD_WRITE_SINGLE_BLOCK	24
++#define MMC_CMD_WRITE_MULTIPLE_BLOCK	25
++#define MMC_CMD_ERASE_GROUP_START	35
++#define MMC_CMD_ERASE_GROUP_END		36
++#define MMC_CMD_ERASE			38
++#define MMC_CMD_APP_CMD			55
++#define MMC_CMD_SPI_READ_OCR		58
++#define MMC_CMD_SPI_CRC_ON_OFF		59
++#define MMC_CMD_RES_MAN			62
++
++#define MMC_CMD62_ARG1			0xefac62ec
++#define MMC_CMD62_ARG2			0xcbaea7
++
++
++#define SD_CMD_SEND_RELATIVE_ADDR	3
++#define SD_CMD_SWITCH_FUNC		6
++#define SD_CMD_SEND_IF_COND		8
++#define SD_CMD_SWITCH_UHS18V		11
++
++#define SD_CMD_APP_SET_BUS_WIDTH	6
++#define SD_CMD_APP_SD_STATUS		13
++#define SD_CMD_ERASE_WR_BLK_START	32
++#define SD_CMD_ERASE_WR_BLK_END		33
++#define SD_CMD_APP_SEND_OP_COND		41
++#define SD_CMD_APP_SEND_SCR		51
++
++#define MMC_RSP_PRESENT (1 << 0)
++#define MMC_RSP_136	(1 << 1)		/* 136 bit response */
++#define MMC_RSP_CRC	(1 << 2)		/* expect valid crc */
++#define MMC_RSP_BUSY	(1 << 3)		/* card may send busy */
++#define MMC_RSP_OPCODE	(1 << 4)		/* response contains opcode */
++
++#define MMC_RSP_NONE	(0)
++#define MMC_RSP_R1	(MMC_RSP_PRESENT|MMC_RSP_CRC|MMC_RSP_OPCODE)
++#define MMC_RSP_R1b	(MMC_RSP_PRESENT|MMC_RSP_CRC|MMC_RSP_OPCODE| \
++			MMC_RSP_BUSY)
++#define MMC_RSP_R2	(MMC_RSP_PRESENT|MMC_RSP_136|MMC_RSP_CRC)
++#define MMC_RSP_R3	(MMC_RSP_PRESENT)
++#define MMC_RSP_R4	(MMC_RSP_PRESENT)
++#define MMC_RSP_R5	(MMC_RSP_PRESENT|MMC_RSP_CRC|MMC_RSP_OPCODE)
++#define MMC_RSP_R6	(MMC_RSP_PRESENT|MMC_RSP_CRC|MMC_RSP_OPCODE)
++#define MMC_RSP_R7	(MMC_RSP_PRESENT|MMC_RSP_CRC|MMC_RSP_OPCODE)
++
++
++#define MMC_STATUS_MASK		(~0x0206BF7F)
++#define MMC_STATUS_SWITCH_ERROR	(1 << 7)
++#define MMC_STATUS_RDY_FOR_DATA (1 << 8)
++#define MMC_STATUS_CURR_STATE	(0xf << 9)
++#define MMC_STATUS_ERROR	(1 << 19)
++
++#define MMC_STATE_PRG		(7 << 9)
++#define MMC_STATE_TRANS		(4 << 9)
++
++#define MMC_BLOCK_SIZE				512
++#define MMC_MAX_BLK_COUNT			65535
++
++struct mmc_cmd {
++	unsigned short cmdidx;
++	unsigned int resp_type;
++	unsigned int cmdarg;
++	unsigned int response[4];
++};
++
++struct mmc_data {
++	union {
++		char *dest;
++		const char *src; /* src buffers don't get written to */
++	};
++	unsigned int flags;
++	unsigned int blocks;
++	unsigned int blocksize;
++};
++
++static inline void sdhci_writel(char *host, unsigned int val, int reg)
++{
++	writel(val, host + reg);
++}
++
++static inline void sdhci_writew(char *host, unsigned short val, int reg)
++{
++	writew(val, host + reg);
++}
++
++static inline void sdhci_writeb(char *host, unsigned char val, int reg)
++{
++	writeb(val, host + reg);
++}
++
++static inline unsigned int sdhci_readl(char *host, int reg)
++{
++	return readl(host + reg);
++}
++
++static inline unsigned short sdhci_readw(char *host, int reg)
++{
++	return readw(host + reg);
++}
++
++static inline unsigned char sdhci_readb(char *host, int reg)
++{
++	return readb(host + reg);
++}
++
++ssize_t
++k1_mmc_panic_rtest(struct device *dev, struct device_attribute *attr, char *buf);
++ssize_t
++k1_mmc_pancic_wrtest(struct device *dev, struct device_attribute *attr,
++		const char *buf, size_t count);
++int k1_mmc_panic_init_ps(void *data);
++#endif
+diff --git a/drivers/mmc/host/sdhci-of-k1pro.c b/drivers/mmc/host/sdhci-of-k1pro.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d190b996b8be4146f540722d4af0a48571fd2cfb
+--- /dev/null
++++ b/drivers/mmc/host/sdhci-of-k1pro.c
+@@ -0,0 +1,407 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Driver for Spacemit Mobile Storage Host Controller
++ *
++ * Copyright (C) 2023 Spacemit 
++ *
++ * Author: Wilson Wan <long.wan@spacemit.com>
++ */
++
++#include <linux/acpi.h>
++#include <linux/clk.h>
++#include <linux/dma-mapping.h>
++#include <linux/iopoll.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/reset.h>
++#include <linux/sizes.h>
++
++#include "sdhci-pltfm.h"
++
++#define SDHCI_DWCMSHC_ARG2_STUFF	GENMASK(31, 16)
++
++/* DWCMSHC specific Mode Select value */
++#define DWCMSHC_CTRL_HS400		0x7
++
++/* DWC IP vendor area 1 pointer */
++#define DWCMSHC_P_VENDOR_AREA1		0xe8
++#define DWCMSHC_AREA1_MASK		GENMASK(11, 0)
++/* Offset inside the  vendor area 1 */
++#define DWCMSHC_HOST_CTRL3		0x8
++#define DWCMSHC_EMMC_CONTROL		0x2c
++#define DWCMSHC_CARD_IS_EMMC		BIT(0)
++#define DWCMSHC_ENHANCED_STROBE		BIT(8)
++#define DWCMSHC_EMMC_ATCTRL		0x40
++
++#define MAX_CLKS 1
++
++#define BOUNDARY_OK(addr, len) \
++	((addr | (SZ_128M - 1)) == ((addr + len - 1) | (SZ_128M - 1)))
++
++struct spacemit_priv {
++	/* Rockchip specified optional clocks */
++	struct clk_bulk_data clks[MAX_CLKS];
++	struct reset_control *reset;
++	u8 txclk_tapnum;
++};
++
++struct dwcmshc_priv {
++	struct clk	*bus_clk;
++	int vendor_specific_area1; /* P_VENDOR_SPECIFIC_AREA reg */
++	void *priv; /* pointer to SoC private stuff */
++};
++
++/*
++ * If DMA addr spans 128MB boundary, we split the DMA transfer into two
++ * so that each DMA transfer doesn't exceed the boundary.
++ */
++static void dwcmshc_adma_write_desc(struct sdhci_host *host, void **desc,
++				    dma_addr_t addr, int len, unsigned int cmd)
++{
++	int tmplen, offset;
++
++	if (likely(!len || BOUNDARY_OK(addr, len))) {
++		sdhci_adma_write_desc(host, desc, addr, len, cmd);
++		return;
++	}
++
++	offset = addr & (SZ_128M - 1);
++	tmplen = SZ_128M - offset;
++	sdhci_adma_write_desc(host, desc, addr, tmplen, cmd);
++
++	addr += tmplen;
++	len -= tmplen;
++	sdhci_adma_write_desc(host, desc, addr, len, cmd);
++}
++
++static unsigned int dwcmshc_get_max_clock(struct sdhci_host *host)
++{
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++
++	if (pltfm_host->clk)
++		return sdhci_pltfm_clk_get_max_clock(host);
++	else
++		return pltfm_host->clock;
++}
++
++static void dwcmshc_check_auto_cmd23(struct mmc_host *mmc,
++				     struct mmc_request *mrq)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	/*
++	 * No matter V4 is enabled or not, ARGUMENT2 register is 32-bit
++	 * block count register which doesn't support stuff bits of
++	 * CMD23 argument on dwcmsch host controller.
++	 */
++	if (mrq->sbc && (mrq->sbc->arg & SDHCI_DWCMSHC_ARG2_STUFF))
++		host->flags &= ~SDHCI_AUTO_CMD23;
++	else
++		host->flags |= SDHCI_AUTO_CMD23;
++}
++
++static void dwcmshc_request(struct mmc_host *mmc, struct mmc_request *mrq)
++{
++	dwcmshc_check_auto_cmd23(mmc, mrq);
++
++	sdhci_request(mmc, mrq);
++}
++
++static void dwcmshc_set_uhs_signaling(struct sdhci_host *host,
++				      unsigned int timing)
++{
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
++	u16 ctrl, ctrl_2;
++
++	ctrl_2 = sdhci_readw(host, SDHCI_HOST_CONTROL2);
++	/* Select Bus Speed Mode for host */
++	ctrl_2 &= ~SDHCI_CTRL_UHS_MASK;
++	if ((timing == MMC_TIMING_MMC_HS200) ||
++	    (timing == MMC_TIMING_UHS_SDR104))
++		ctrl_2 |= SDHCI_CTRL_UHS_SDR104;
++	else if (timing == MMC_TIMING_UHS_SDR12)
++		ctrl_2 |= SDHCI_CTRL_UHS_SDR12;
++	else if ((timing == MMC_TIMING_UHS_SDR25) ||
++		 (timing == MMC_TIMING_MMC_HS))
++		ctrl_2 |= SDHCI_CTRL_UHS_SDR25;
++	else if (timing == MMC_TIMING_UHS_SDR50)
++		ctrl_2 |= SDHCI_CTRL_UHS_SDR50;
++	else if ((timing == MMC_TIMING_UHS_DDR50) ||
++		 (timing == MMC_TIMING_MMC_DDR52))
++		ctrl_2 |= SDHCI_CTRL_UHS_DDR50;
++	else if (timing == MMC_TIMING_MMC_HS400) {
++		/* set CARD_IS_EMMC bit to enable Data Strobe for HS400 */
++		ctrl = sdhci_readw(host, priv->vendor_specific_area1 + DWCMSHC_EMMC_CONTROL);
++		ctrl |= DWCMSHC_CARD_IS_EMMC;
++		sdhci_writew(host, ctrl, priv->vendor_specific_area1 + DWCMSHC_EMMC_CONTROL);
++
++		ctrl_2 |= DWCMSHC_CTRL_HS400;
++	}
++
++	sdhci_writew(host, ctrl_2, SDHCI_HOST_CONTROL2);
++}
++
++static void dwcmshc_hs400_enhanced_strobe(struct mmc_host *mmc,
++					  struct mmc_ios *ios)
++{
++	u32 vendor;
++	struct sdhci_host *host = mmc_priv(mmc);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
++	int reg = priv->vendor_specific_area1 + DWCMSHC_EMMC_CONTROL;
++
++	vendor = sdhci_readl(host, reg);
++	if (ios->enhanced_strobe)
++		vendor |= DWCMSHC_ENHANCED_STROBE;
++	else
++		vendor &= ~DWCMSHC_ENHANCED_STROBE;
++
++	sdhci_writel(host, vendor, reg);
++}
++
++static const struct sdhci_ops sdhci_dwcmshc_ops = {
++	.set_clock		= sdhci_set_clock,
++	.set_bus_width		= sdhci_set_bus_width,
++	.set_uhs_signaling	= dwcmshc_set_uhs_signaling,
++	.get_max_clock		= dwcmshc_get_max_clock,
++	.reset			= sdhci_reset,
++	.adma_write_desc	= dwcmshc_adma_write_desc,
++};
++
++static const struct sdhci_pltfm_data sdhci_dwcmshc_pdata = {
++	.ops = &sdhci_dwcmshc_ops,
++	.quirks = SDHCI_QUIRK_CAP_CLOCK_BASE_BROKEN |
++		  SDHCI_QUIRK_BROKEN_TIMEOUT_VAL,
++	.quirks2 = SDHCI_QUIRK2_PRESET_VALUE_BROKEN,
++};
++
++static int dwcmshc_spacemit_init(struct sdhci_host *host, struct dwcmshc_priv *dwc_priv)
++{
++	int err;
++	struct spacemit_priv *priv = dwc_priv->priv;
++
++	priv->reset = devm_reset_control_array_get_optional_exclusive(mmc_dev(host->mmc));
++	if (IS_ERR(priv->reset)) {
++		err = PTR_ERR(priv->reset);
++		dev_err(mmc_dev(host->mmc), "failed to get reset control %d\n", err);
++		return err;
++	}
++	reset_control_assert(priv->reset);
++	udelay(1);
++	reset_control_deassert(priv->reset);
++
++	priv->clks[0].id = "axi";
++	err = devm_clk_bulk_get_optional(mmc_dev(host->mmc), MAX_CLKS,
++					 priv->clks);
++	if (err) {
++		dev_err(mmc_dev(host->mmc), "failed to get clocks %d\n", err);
++		return err;
++	}
++
++	err = clk_bulk_prepare_enable(MAX_CLKS, priv->clks);
++	if (err) {
++		dev_err(mmc_dev(host->mmc), "failed to enable clocks %d\n", err);
++		return err;
++	}
++
++	return 0;
++}
++static const struct of_device_id sdhci_dwcmshc_dt_ids[] = {
++	{
++		.compatible = "spacemit,k1-pro-sdhci",
++		.data = &sdhci_dwcmshc_pdata,
++	},
++	{},
++};
++MODULE_DEVICE_TABLE(of, sdhci_dwcmshc_dt_ids);
++
++static int dwcmshc_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct sdhci_pltfm_host *pltfm_host;
++	struct sdhci_host *host;
++	struct dwcmshc_priv *priv;
++	struct spacemit_priv *sm_priv = NULL;
++	const struct sdhci_pltfm_data *pltfm_data;
++	int err;
++	u32 extra;
++
++	pltfm_data = device_get_match_data(&pdev->dev);
++	if (!pltfm_data) {
++		dev_err(&pdev->dev, "Error: No device match data found\n");
++		return -ENODEV;
++	}
++
++	host = sdhci_pltfm_init(pdev, pltfm_data,
++				sizeof(struct dwcmshc_priv));
++	if (IS_ERR(host))
++		return PTR_ERR(host);
++
++	/*
++	 * extra adma table cnt for cross 128M boundary handling.
++	 */
++	extra = DIV_ROUND_UP_ULL(dma_get_required_mask(dev), SZ_128M);
++	if (extra > SDHCI_MAX_SEGS)
++		extra = SDHCI_MAX_SEGS;
++	host->adma_table_cnt += extra;
++
++	pltfm_host = sdhci_priv(host);
++	priv = sdhci_pltfm_priv(pltfm_host);
++
++	if (dev->of_node) {
++		pltfm_host->clk = devm_clk_get(dev, "core");
++		if (IS_ERR(pltfm_host->clk)) {
++			err = PTR_ERR(pltfm_host->clk);
++			dev_err(dev, "failed to get core clk: %d\n", err);
++			goto free_pltfm;
++		}
++		err = clk_prepare_enable(pltfm_host->clk);
++		if (err)
++			goto free_pltfm;
++
++		priv->bus_clk = devm_clk_get(dev, "bus");
++		if (!IS_ERR(priv->bus_clk))
++			clk_prepare_enable(priv->bus_clk);
++	}
++
++	err = mmc_of_parse(host->mmc);
++	if (err)
++		goto free_pltfm;
++
++	sdhci_get_of_property(pdev);
++
++	priv->vendor_specific_area1 =
++		sdhci_readl(host, DWCMSHC_P_VENDOR_AREA1) & DWCMSHC_AREA1_MASK;
++
++	host->mmc_host_ops.request = dwcmshc_request;
++	host->mmc_host_ops.hs400_enhanced_strobe = dwcmshc_hs400_enhanced_strobe;
++
++	sm_priv = devm_kzalloc(&pdev->dev, sizeof(struct spacemit_priv), GFP_KERNEL);
++	if (!sm_priv) {
++		err = -ENOMEM;
++		goto free_pltfm;
++	}
++
++	priv->priv = sm_priv;
++
++	err = dwcmshc_spacemit_init(host, priv);
++	if (err)
++		goto free_pltfm;
++	host->mmc->caps |= MMC_CAP_WAIT_WHILE_BUSY;
++
++	sdhci_enable_v4_mode(host);
++
++	err = sdhci_setup_host(host);
++	if (err)
++		goto err_clk;
++
++	err = __sdhci_add_host(host);
++	if (err)
++		goto err_setup_host;
++
++	return 0;
++
++err_setup_host:
++	sdhci_cleanup_host(host);
++err_clk:
++	clk_disable_unprepare(pltfm_host->clk);
++	clk_disable_unprepare(priv->bus_clk);
++	if (sm_priv)
++		clk_bulk_disable_unprepare(MAX_CLKS,
++					   sm_priv->clks);
++free_pltfm:
++	sdhci_pltfm_free(pdev);
++	return err;
++}
++
++static int dwcmshc_remove(struct platform_device *pdev)
++{
++	struct sdhci_host *host = platform_get_drvdata(pdev);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
++	struct spacemit_priv *sm_priv = priv->priv;
++
++	sdhci_remove_host(host, 0);
++
++	clk_disable_unprepare(pltfm_host->clk);
++	clk_disable_unprepare(priv->bus_clk);
++	if (sm_priv)
++		clk_bulk_disable_unprepare(MAX_CLKS, sm_priv->clks);
++	sdhci_pltfm_free(pdev);
++
++	return 0;
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int dwcmshc_suspend(struct device *dev)
++{
++	struct sdhci_host *host = dev_get_drvdata(dev);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
++	struct spacemit_priv *sm_priv = priv->priv;
++	int ret;
++
++	ret = sdhci_suspend_host(host);
++	if (ret)
++		return ret;
++
++	clk_disable_unprepare(pltfm_host->clk);
++	if (!IS_ERR(priv->bus_clk))
++		clk_disable_unprepare(priv->bus_clk);
++
++	if (sm_priv)
++		clk_bulk_disable_unprepare(MAX_CLKS,
++					   sm_priv->clks);
++
++	return ret;
++}
++
++static int dwcmshc_resume(struct device *dev)
++{
++	struct sdhci_host *host = dev_get_drvdata(dev);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
++	struct spacemit_priv *sm_priv = priv->priv;
++	int ret;
++
++	ret = clk_prepare_enable(pltfm_host->clk);
++	if (ret)
++		return ret;
++
++	if (!IS_ERR(priv->bus_clk)) {
++		ret = clk_prepare_enable(priv->bus_clk);
++		if (ret)
++			return ret;
++	}
++
++	if (sm_priv) {
++		ret = clk_bulk_prepare_enable(MAX_CLKS, sm_priv->clks);
++		if (ret)
++			return ret;
++	}
++
++	return sdhci_resume_host(host);
++}
++#endif
++
++static SIMPLE_DEV_PM_OPS(dwcmshc_pmops, dwcmshc_suspend, dwcmshc_resume);
++
++static struct platform_driver sdhci_dwcmshc_driver = {
++	.driver	= {
++		.name	= "sdhci-dwcmshc",
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
++		.of_match_table = sdhci_dwcmshc_dt_ids,
++		.acpi_match_table = ACPI_PTR(sdhci_dwcmshc_acpi_ids),
++		.pm = &dwcmshc_pmops,
++	},
++	.probe	= dwcmshc_probe,
++	.remove	= dwcmshc_remove,
++};
++module_platform_driver(sdhci_dwcmshc_driver);
++
++MODULE_DESCRIPTION("SDHCI platform driver for Spacemit");
++MODULE_AUTHOR("Wilson Wan <long.wan@spacemit.com>");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/mmc/host/sdhci-of-k1x.c b/drivers/mmc/host/sdhci-of-k1x.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3f31c1b6aa0730808af3f26ca37b5a0903b2fc4
+--- /dev/null
++++ b/drivers/mmc/host/sdhci-of-k1x.c
+@@ -0,0 +1,2091 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Driver for Spacemit Mobile Storage Host Controller
++ *
++ * Copyright (C) 2023 Spacemit
++ */
++
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/delay.h>
++#include <linux/dma-mapping.h>
++#include <linux/err.h>
++#include <linux/gpio.h>
++#include <linux/io.h>
++#include <linux/init.h>
++#include <linux/mmc/card.h>
++#include <linux/mmc/host.h>
++#include <linux/mmc/mmc.h>
++#include <linux/mmc/sd.h>
++#include <linux/mmc/sdio.h>
++#include <linux/mmc/slot-gpio.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/of_gpio.h>
++#include <linux/platform_data/k1x_sdhci.h>
++#include <linux/platform_device.h>
++#include <linux/pinctrl/consumer.h>
++#include <linux/regulator/consumer.h>
++#include <linux/pm.h>
++#include <linux/pm_runtime.h>
++#include <linux/slab.h>
++#include <linux/reset.h>
++#include <linux/cpufreq.h>
++
++#include "sdhci.h"
++#include "sdhci-pltfm.h"
++
++#define CONFIG_K1X_MMC_DEBUG 		1
++#define BOOTPART_NOACC_DEFAULT 		0
++
++/* SDH registers define */
++#define SDHC_OP_EXT_REG			0x108
++#define OVRRD_CLK_OEN			0x0800
++#define FORCE_CLK_ON			0x1000
++
++#define SDHC_LEGACY_CTRL_REG		0x10C
++#define GEN_PAD_CLK_ON			0x0040
++
++#define SDHC_MMC_CTRL_REG		0x114
++#define MISC_INT_EN			0x0002
++#define MISC_INT			0x0004
++#define ENHANCE_STROBE_EN		0x0100
++#define MMC_HS400			0x0200
++#define MMC_HS200			0x0400
++#define MMC_CARD_MODE			0x1000
++
++#define SDHC_TX_CFG_REG			0x11C
++#define TX_INT_CLK_SEL			0x40000000
++#define TX_MUX_SEL			0x80000000
++
++#define SDHC_PHY_CTRL_REG		0x160
++#define PHY_FUNC_EN			0x0001
++#define PHY_PLL_LOCK			0x0002
++#define HOST_LEGACY_MODE		0x80000000
++
++#define SDHC_PHY_FUNC_REG		0x164
++#define PHY_TEST_EN			0x0080
++#define HS200_USE_RFIFO			0x8000
++
++#define SDHC_PHY_DLLCFG			0x168
++#define DLL_PREDLY_NUM			0x04
++#define DLL_FULLDLY_RANGE		0x10
++#define DLL_VREG_CTRL			0x40
++#define DLL_ENABLE			0x80000000
++#define DLL_REFRESH_SWEN_SHIFT		0x1C
++#define DLL_REFRESH_SW_SHIFT		0x1D
++
++#define SDHC_PHY_DLLCFG1		0x16C
++#define DLL_REG2_CTRL			0x0C
++#define DLL_REG3_CTRL_MASK		0xFF
++#define DLL_REG3_CTRL_SHIFT		0x10
++#define DLL_REG2_CTRL_MASK		0xFF
++#define DLL_REG2_CTRL_SHIFT		0x08
++#define DLL_REG1_CTRL			0x92
++#define DLL_REG1_CTRL_MASK		0xFF
++#define DLL_REG1_CTRL_SHIFT		0x00
++
++#define SDHC_PHY_DLLSTS			0x170
++#define DLL_LOCK_STATE			0x01
++
++#define SDHC_PHY_DLLSTS1		0x174
++#define DLL_MASTER_DELAY_MASK		0xFF
++#define DLL_MASTER_DELAY_SHIFT		0x10
++
++#define SDHC_PHY_PADCFG_REG		0x178
++#define RX_BIAS_CTRL_SHIFT		0x5
++#define PHY_DRIVE_SEL_SHIFT		0x0
++#define PHY_DRIVE_SEL_MASK		0x7
++#define PHY_DRIVE_SEL_DEFAULT		0x4
++
++#define RPM_DELAY			50
++#define MAX_74CLK_WAIT_COUNT		100
++
++#define MMC1_IO_V18EN			0x04
++#define AKEY_ASFAR			0xBABA
++#define AKEY_ASSAR			0xEB10
++
++#define SDHC_RX_CFG_REG			0x118
++#define RX_SDCLK_SEL0_MASK		0x03
++#define RX_SDCLK_SEL0_SHIFT		0x00
++#define RX_SDCLK_SEL0			0x02
++#define RX_SDCLK_SEL1_MASK		0x03
++#define RX_SDCLK_SEL1_SHIFT		0x02
++#define RX_SDCLK_SEL1			0x01
++
++#define SDHC_DLINE_CTRL_REG		0x130
++#define DLINE_PU			0x01
++#define RX_DLINE_CODE_MASK		0xFF
++#define RX_DLINE_CODE_SHIFT		0x10
++#define TX_DLINE_CODE_MASK		0xFF
++#define TX_DLINE_CODE_SHIFT		0x18
++
++#define SDHC_DLINE_CFG_REG		0x134
++#define RX_DLINE_REG_MASK		0xFF
++#define RX_DLINE_REG_SHIFT		0x00
++#define RX_DLINE_GAIN_MASK		0x1
++#define RX_DLINE_GAIN_SHIFT		0x8
++#define RX_DLINE_GAIN			0x1
++#define TX_DLINE_REG_MASK		0xFF
++#define TX_DLINE_REG_SHIFT		0x10
++
++#define SDHC_RX_TUNE_DELAY_MIN		0x0
++#define SDHC_RX_TUNE_DELAY_MAX		0xFF
++#define SDHC_RX_TUNE_DELAY_STEP		0x1
++
++static struct sdhci_host* sdio_host;
++
++#define MMC_CAP2_QUIRK_BREAK_SDR104	(1 << 30)
++
++struct sdhci_spacemit {
++	struct clk *clk_core;
++	struct clk *clk_io;
++	struct clk *clk_aib;
++	struct reset_control *reset;
++	unsigned char power_mode;
++	struct pinctrl_state *pin;
++	struct pinctrl *pinctrl;
++};
++
++static int spacemit_reg[] = {
++	0x100, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118, 0x11c,
++	0x120, 0x124, 0x128, 0x12c, 0x130, 0x134, 0x160, 0x164,
++	0x168, 0x16c, 0x170, 0x174, 0x178, 0x17c, 0x180, 0x184,
++	0x188, 0x18c, 0x190, 0x1f0, 0x1f4, 0xFFF,
++};
++
++#ifdef CONFIG_K1X_MMC_DEBUG
++static u8 cur_com_reg[960]; /* 8 line, 120  character  per line */
++static u8 cur_pri_reg[960];
++static u8 pre_com_reg[960];
++static u8 pre_pri_reg[960];
++#endif
++
++#define spacemit_monitor_cmd(cmd) (((cmd) == MMC_READ_SINGLE_BLOCK) || \
++				((cmd) == MMC_READ_MULTIPLE_BLOCK) || \
++				((cmd) == MMC_WRITE_BLOCK) || \
++				((cmd) == MMC_WRITE_MULTIPLE_BLOCK) || \
++				((cmd) == MMC_SWITCH) || \
++				((cmd) == MMC_ERASE))
++
++static const u32 tuning_patten4[16] = {
++	0x00ff0fff, 0xccc3ccff, 0xffcc3cc3, 0xeffefffe,
++	0xddffdfff, 0xfbfffbff, 0xff7fffbf, 0xefbdf777,
++	0xf0fff0ff, 0x3cccfc0f, 0xcfcc33cc, 0xeeffefff,
++	0xfdfffdff, 0xffbfffdf, 0xfff7ffbb, 0xde7b7ff7,
++};
++
++static const u32 tuning_patten8[32] = {
++	0xff00ffff, 0x0000ffff, 0xccccffff, 0xcccc33cc,
++	0xcc3333cc, 0xffffcccc, 0xffffeeff, 0xffeeeeff,
++	0xffddffff, 0xddddffff, 0xbbffffff, 0xbbffffff,
++	0xffffffbb, 0xffffff77, 0x77ff7777, 0xffeeddbb,
++	0x00ffffff, 0x00ffffff, 0xccffff00, 0xcc33cccc,
++	0x3333cccc, 0xffcccccc, 0xffeeffff, 0xeeeeffff,
++	0xddffffff, 0xddffffff, 0xffffffdd, 0xffffffbb,
++	0xffffbbbb, 0xffff77ff, 0xff7777ff, 0xeeddbb77,
++};
++
++static int is_recovery_boot;
++static int __init recovery_boot_mode(char *str)
++{
++	if ((str != NULL) && (str[0] == '1'))
++		is_recovery_boot = 1;
++
++	return 0;
++}
++#ifndef MODULE
++__setup("recovery=", recovery_boot_mode);
++#endif
++
++static void __maybe_unused dump_sdh_regs(struct sdhci_host *host, u8 *com_reg, u8 *pri_reg)
++{
++	int val;
++	int offset;
++	int i;
++	int len;
++	u8 *buf;
++
++	buf = com_reg;
++	len = 0;
++	i = 0;
++	for (offset = 0; offset < 0x70; offset += 4) {
++		val = sdhci_readl(host, offset);
++		if (i % 4 == 0)
++			len += sprintf(buf + len, "\n");
++		len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t", offset, val);
++		i++;
++	}
++
++	if (i % 4 == 0)
++		len += sprintf(buf + len, "\n");
++	val = sdhci_readl(host, 0xe0);
++	len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t", 0xe0, val);
++	val = sdhci_readl(host, 0xfc);
++	len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t\n", 0xfc, val);
++
++	buf = pri_reg;
++	len = 0;
++	i = 0;
++	do {
++		if (((host->mmc->caps2 & MMC_CAP2_NO_MMC) || (host->quirks2 & SDHCI_QUIRK2_BROKEN_PHY_MODULE)) &&
++		    (spacemit_reg[i] > 0x134))
++			break;
++		val = sdhci_readl(host, spacemit_reg[i]);
++		if (i % 4 == 0)
++			len += sprintf(buf + len, "\n");
++		len += sprintf(buf + len, "\toffset:0x%03x 0x%08x\t", spacemit_reg[i], val);
++		i++;
++	} while (spacemit_reg[i] != 0xFFF);
++	len += sprintf(buf + len, "\n");
++}
++
++static void spacemit_reset_dllcfg1_reg(struct sdhci_host *host, u32 dllcfg1)
++{
++	u32 reg;
++
++	sdhci_writel(host, dllcfg1, SDHC_PHY_DLLCFG1);
++
++	reg = sdhci_readl(host, SDHC_PHY_DLLCFG);
++	reg |= 1 << DLL_REFRESH_SWEN_SHIFT;
++	sdhci_writel(host, reg, SDHC_PHY_DLLCFG);
++
++	reg = sdhci_readl(host, SDHC_PHY_DLLCFG);
++	reg |= 1 << DLL_REFRESH_SW_SHIFT;
++	sdhci_writel(host, reg, SDHC_PHY_DLLCFG);
++
++	reg = sdhci_readl(host, SDHC_PHY_DLLCFG);
++	reg &= ~(1 << DLL_REFRESH_SW_SHIFT);
++	sdhci_writel(host, reg, SDHC_PHY_DLLCFG);
++
++	reg = sdhci_readl(host, SDHC_PHY_DLLCFG);
++	reg &= ~(1 << DLL_REFRESH_SWEN_SHIFT);
++	sdhci_writel(host, reg, SDHC_PHY_DLLCFG);
++
++	udelay(1);
++}
++
++static __maybe_unused void spacemit_handle_emmc_read_crc(struct sdhci_host *host)
++{
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++
++	u32 data;
++	u32 dllcfg1, dlldelay;
++	u32 dll_reg3_ctrl, dll_master_delay;
++
++	pdata->prev_dllcfg1 = pdata->curr_dllcfg1;
++	pdata->curr_dllcfg1 = sdhci_readl(host, SDHC_PHY_DLLCFG1);
++
++	dllcfg1 = pdata->curr_dllcfg1;
++	dll_reg3_ctrl = (dllcfg1 >> DLL_REG3_CTRL_SHIFT) & DLL_REG3_CTRL_MASK;
++	dlldelay = sdhci_readl(host, SDHC_PHY_DLLSTS1);
++	dll_master_delay = (dlldelay >> DLL_MASTER_DELAY_SHIFT) & DLL_MASTER_DELAY_MASK;
++
++	if (!dll_reg3_ctrl) {
++		/* first time reset */
++		data = dll_master_delay / 3;
++		pdata->dllcfg1_odd_reset = 1;
++	} else if (pdata->dllcfg1_odd_reset & 0x1) {
++		/* odd time */
++		data = 0xFF - (dll_master_delay - dll_reg3_ctrl) / 3;
++		pdata->dllcfg1_odd_reset = 2;
++	} else {
++		/* even time */
++		data = dll_master_delay + 0xFF - dll_reg3_ctrl;
++		data = data / 3;
++		pdata->dllcfg1_odd_reset = 1;
++	}
++
++	/* reset DLL_REG3_CTRL */
++	dllcfg1 &= (~(DLL_REG3_CTRL_MASK << DLL_REG3_CTRL_SHIFT));
++	dllcfg1 |= (data << DLL_REG3_CTRL_SHIFT);
++
++	if (unlikely(dllcfg1 == pdata->prev_dllcfg1)) {
++		/* reset the default: 0x0000000c */
++		pr_warn("%s: maybe fail to fix crc!\n", mmc_hostname(mmc));
++		/* debug purpose */
++		BUG_ON(1);
++		spacemit_reset_dllcfg1_reg(host, 0x0000000c);
++		pdata->new_dllcfg1 = 0x0000000c;
++		pdata->need_reset_dllcfg1 = 0;
++	} else {
++		spacemit_reset_dllcfg1_reg(host, dllcfg1);
++		pdata->new_dllcfg1 = dllcfg1;
++		pdata->need_reset_dllcfg1 = 1;
++	}
++}
++
++static u32 spacemit_handle_interrupt(struct sdhci_host *host, u32 intmask)
++{
++	u32 cmd;
++
++	/* handle sdio SDHCI_INT_CARD_INT */
++	if ((intmask & SDHCI_INT_CARD_INT) && (host->ier & SDHCI_INT_CARD_INT)) {
++		if (!(host->flags & SDHCI_DEVICE_DEAD)) {
++			host->ier &= ~SDHCI_INT_CARD_INT;
++			sdhci_writel(host, host->ier, SDHCI_INT_ENABLE);
++			sdhci_writel(host, host->ier, SDHCI_SIGNAL_ENABLE);
++		}
++
++		/* wakeup ksdioirqd thread */
++		host->mmc->sdio_irq_pending = true;
++		if (host->mmc->sdio_irq_thread)
++			wake_up_process(host->mmc->sdio_irq_thread);
++	}
++
++	/* handle error interrupts */
++	if (intmask & SDHCI_INT_ERROR) {
++		cmd = SDHCI_GET_CMD(sdhci_readw(host, SDHCI_COMMAND));
++		if (spacemit_monitor_cmd(cmd)) {
++			printk_ratelimited(KERN_ERR "%s: cmd%d error(INT status:0x%08x).\n",
++				mmc_hostname(host->mmc), cmd, intmask);
++#ifdef CONFIG_K1X_MMC_DEBUG
++			/* dump host register */
++			dump_sdh_regs(host, &cur_com_reg[0], &cur_pri_reg[0]);
++			printk_ratelimited(KERN_INFO "%s", cur_com_reg);
++			printk_ratelimited(KERN_INFO "%s", cur_pri_reg);
++			//pr_err("register before cmd%d trigger %s", cmd, pre_com_reg);
++			//pr_err("%s", pre_pri_reg);
++#endif
++		}
++
++		if (intmask & (SDHCI_INT_CRC | SDHCI_INT_DATA_CRC | SDHCI_INT_DATA_END_BIT | SDHCI_INT_AUTO_CMD_ERR)) {
++			/* handle crc error for sd device */
++			if (host->mmc->caps2 & MMC_CAP2_NO_MMC) {
++				host->mmc->caps2 |= MMC_CAP2_QUIRK_BREAK_SDR104;
++			}
++		}
++	}
++
++	return intmask;
++}
++
++#ifdef CONFIG_K1X_MMC_DEBUG
++void __maybe_unused spacemit_save_sdhci_regs(struct sdhci_host *host, u32 cmd)
++{
++	if (host->mmc->card && spacemit_monitor_cmd(cmd))
++		dump_sdh_regs(host, &pre_com_reg[0], &pre_pri_reg[0]);
++}
++EXPORT_SYMBOL(spacemit_save_sdhci_regs);
++#endif
++
++extern int __mmc_claim_host(struct mmc_host *host, struct mmc_ctx *ctx, atomic_t *abort);
++extern void mmc_release_host(struct mmc_host *host);
++
++void spacemit_sdio_detect_change(int enable_scan)
++{
++#define MMC_CARD_REMOVED	(1<<4) /* card has been removed */
++	struct mmc_card	*sdio_card;
++
++	if (sdio_host) {
++		if (enable_scan) {
++			sdio_card = sdio_host->mmc->card;
++			if (sdio_card && (sdio_card->sdio_funcs)) {
++				__mmc_claim_host(sdio_host->mmc, NULL, NULL);
++				mmc_sw_reset(sdio_host->mmc->card);
++				mmc_release_host(sdio_host->mmc);
++			} else {
++				/* first insmod */
++				sdio_host->mmc->rescan_entered = 0;
++				mmc_detect_change(sdio_host->mmc, 0);
++			}
++		} else {
++			/* can not directly use the mmc_stop_host helper due to GKI restrictions.
++			 * use the detect process to remove the card.
++			 */
++			if (!sdio_host->mmc || !sdio_host->mmc->card) {
++				/* sdio card does not exist */
++				return;
++			}
++			sdio_host->mmc->rescan_entered = 0;
++			sdio_host->mmc->card->state |= MMC_CARD_REMOVED;
++			mmc_detect_change(sdio_host->mmc, 0);
++		}
++	}
++}
++EXPORT_SYMBOL(spacemit_sdio_detect_change);
++
++static void spacemit_sdhci_reset(struct sdhci_host *host, u8 mask)
++{
++	struct platform_device *pdev;
++	struct k1x_sdhci_platdata *pdata;
++	unsigned int reg;
++
++	pdev = to_platform_device(mmc_dev(host->mmc));
++	pdata = pdev->dev.platform_data;
++	sdhci_reset(host, mask);
++
++	if (mask != SDHCI_RESET_ALL)
++		return;
++
++	/* sd/sdio only be SDHCI_QUIRK2_BROKEN_PHY_MODULE */
++	if (!(host->quirks2 & SDHCI_QUIRK2_BROKEN_PHY_MODULE)) {
++		if (host->quirks2 & SDHCI_QUIRK2_SUPPORT_PHY_BYPASS) {
++			/* use phy bypass */
++			reg = sdhci_readl(host, SDHC_TX_CFG_REG);
++			reg |= TX_INT_CLK_SEL;
++			sdhci_writel (host, reg, SDHC_TX_CFG_REG);
++
++			reg = sdhci_readl(host, SDHC_PHY_CTRL_REG);
++			reg |= HOST_LEGACY_MODE;
++			sdhci_writel (host, reg, SDHC_PHY_CTRL_REG);
++
++			reg = sdhci_readl(host, SDHC_PHY_FUNC_REG);
++			reg |= PHY_TEST_EN;
++			sdhci_writel (host, reg, SDHC_PHY_FUNC_REG);
++		} else {
++			/* use phy func mode */
++			reg = sdhci_readl(host, SDHC_PHY_CTRL_REG);
++			reg |= (PHY_FUNC_EN | PHY_PLL_LOCK);
++			sdhci_writel(host, reg, SDHC_PHY_CTRL_REG);
++
++			reg = sdhci_readl(host, SDHC_PHY_PADCFG_REG);
++			reg |= (1 << RX_BIAS_CTRL_SHIFT);
++
++			reg &= ~(PHY_DRIVE_SEL_MASK);
++			reg |= (pdata->phy_driver_sel & PHY_DRIVE_SEL_MASK) << PHY_DRIVE_SEL_SHIFT;
++			sdhci_writel(host, reg, SDHC_PHY_PADCFG_REG);
++		}
++	} else {
++		reg = sdhci_readl(host, SDHC_TX_CFG_REG);
++		reg |= TX_INT_CLK_SEL;
++		sdhci_writel (host, reg, SDHC_TX_CFG_REG);
++	}
++
++	/* for emmc */
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_MMC)) {
++		/* mmc card mode */
++		reg = sdhci_readl(host, SDHC_MMC_CTRL_REG);
++		reg |= MMC_CARD_MODE;
++		sdhci_writel(host, reg, SDHC_MMC_CTRL_REG);
++	}
++}
++
++static void spacemit_sdhci_gen_init_74_clocks(struct sdhci_host *host, u8 power_mode)
++{
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct sdhci_spacemit *spacemit = sdhci_pltfm_priv(pltfm_host);
++	unsigned int reg;
++	int count;
++
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_SDIO))
++		return;
++
++	if ((spacemit->power_mode == MMC_POWER_UP) &&
++		(power_mode == MMC_POWER_ON)) {
++		reg = sdhci_readl(host, SDHC_MMC_CTRL_REG);
++		reg |= MISC_INT_EN;
++		sdhci_writel(host, reg, SDHC_MMC_CTRL_REG);
++
++		reg = sdhci_readl(host, SDHC_LEGACY_CTRL_REG);
++		reg |= GEN_PAD_CLK_ON;
++		sdhci_writel(host, reg, SDHC_LEGACY_CTRL_REG);
++
++		count = 0;
++		while (count++ < MAX_74CLK_WAIT_COUNT) {
++			if (sdhci_readl(host, SDHC_MMC_CTRL_REG) & MISC_INT)
++				break;
++			udelay(10);
++		}
++
++		if (count == MAX_74CLK_WAIT_COUNT)
++			pr_warn("%s: gen 74 clock interrupt timeout\n",
++				mmc_hostname(host->mmc));
++
++		reg = sdhci_readl(host, SDHC_MMC_CTRL_REG);
++		reg |= MISC_INT;
++		sdhci_writel(host, reg, SDHC_MMC_CTRL_REG);
++	}
++	spacemit->power_mode = power_mode;
++}
++
++static void __maybe_unused spacemit_sdhci_caps_disable(struct sdhci_host *host)
++{
++	struct platform_device *pdev;
++	struct k1x_sdhci_platdata *pdata;
++
++	pdev = to_platform_device(mmc_dev(host->mmc));
++	pdata = pdev->dev.platform_data;
++
++	if (pdata->host_caps_disable)
++		host->mmc->caps &= ~(pdata->host_caps_disable);
++	if (pdata->host_caps2_disable)
++		host->mmc->caps2 &= ~(pdata->host_caps2_disable);
++}
++
++static void spacemit_sdhci_set_uhs_signaling(struct sdhci_host *host, unsigned timing)
++{
++	u16 reg;
++
++	if ((timing == MMC_TIMING_MMC_HS200) ||
++	    (timing == MMC_TIMING_MMC_HS400)) {
++		reg = sdhci_readw(host, SDHC_MMC_CTRL_REG);
++		reg |= (timing == MMC_TIMING_MMC_HS200) ? MMC_HS200 : MMC_HS400;
++		sdhci_writew(host, reg, SDHC_MMC_CTRL_REG);
++	}
++	sdhci_set_uhs_signaling(host, timing);
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_SDIO)) {
++		reg = sdhci_readw(host, SDHCI_HOST_CONTROL2);
++		sdhci_writew(host, reg | SDHCI_CTRL_VDD_180, SDHCI_HOST_CONTROL2);
++	}
++}
++
++static void spacemit_sdhci_set_clk_gate(struct sdhci_host *host, unsigned int auto_gate)
++{
++	unsigned int reg;
++
++	reg = sdhci_readl(host, SDHC_OP_EXT_REG);
++	if (auto_gate)
++		reg &= ~(OVRRD_CLK_OEN | FORCE_CLK_ON);
++	else
++		reg |= (OVRRD_CLK_OEN | FORCE_CLK_ON);
++	sdhci_writel(host, reg, SDHC_OP_EXT_REG);
++}
++
++static int spacemit_sdhci_card_busy(struct mmc_host *mmc)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++	u32 present_state;
++	u32 ret;
++	u32 cmd;
++
++	/* Check whether DAT[0] is 0 */
++	present_state = sdhci_readl(host, SDHCI_PRESENT_STATE);
++	ret = !(present_state & SDHCI_DATA_0_LVL_MASK);
++
++	if (host->mmc->caps2 & MMC_CAP2_NO_MMC) {
++		cmd = SDHCI_GET_CMD(sdhci_readw(host, SDHCI_COMMAND));
++		if ((cmd == SD_SWITCH_VOLTAGE) && (host->mmc->ios.signal_voltage == MMC_SIGNAL_VOLTAGE_180)) {
++			/* recover the auto clock */
++			spacemit_sdhci_set_clk_gate(host, 1);
++		}
++	}
++
++	return ret;
++}
++
++static void spacemit_init_card_quriks(struct mmc_host *mmc, struct mmc_card *card)
++{
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++	struct sdhci_host *host = mmc_priv(mmc);
++	struct rx_tuning *rxtuning = &pdata->rxtuning;
++
++	if (mmc->caps2 & MMC_CAP2_NO_MMC) {
++		/* break sdr104 */
++		if (mmc->caps2 & MMC_CAP2_QUIRK_BREAK_SDR104) {
++			mmc->caps &= ~MMC_CAP_UHS_SDR104;
++			mmc->caps2 &= ~MMC_CAP2_QUIRK_BREAK_SDR104;
++		 } else {
++			if (rxtuning->tuning_fail) {
++				/* fallback bus speed */
++				mmc->caps &= ~MMC_CAP_UHS_SDR104;
++				rxtuning->tuning_fail = 0;
++			} else if (!(pdata->host_caps_disable & MMC_CAP_UHS_SDR104)
++				&& !(host->quirks2 & SDHCI_QUIRK2_NO_1_8_V)) {
++				/* recovery sdr104 capability */
++				mmc->caps |= MMC_CAP_UHS_SDR104;
++			}
++		 }
++	}
++
++	if (!(mmc->caps2 & MMC_CAP2_NO_SDIO)) {
++		/* disable MMC_CAP2_SDIO_IRQ_NOTHREAD */
++		mmc->caps2 &= ~MMC_CAP2_SDIO_IRQ_NOTHREAD;
++
++		/* use the fake irq pending to avoid to read the SDIO_CCCR_INTx
++		 * which sometimes return an abnormal value.
++		 */
++		mmc->sdio_irq_pending = true;
++	}
++}
++
++static void spacemit_sdhci_enable_sdio_irq_nolock(struct sdhci_host *host, int enable)
++{
++	if (!(host->flags & SDHCI_DEVICE_DEAD)) {
++		if (enable)
++			host->ier |= SDHCI_INT_CARD_INT;
++		else
++			host->ier &= ~SDHCI_INT_CARD_INT;
++
++		sdhci_writel(host, host->ier, SDHCI_INT_ENABLE);
++		sdhci_writel(host, host->ier, SDHCI_SIGNAL_ENABLE);
++	}
++}
++
++static void spacemit_sdhci_enable_sdio_irq(struct mmc_host *mmc, int enable)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++	unsigned long flags;
++
++	spin_lock_irqsave(&host->lock, flags);
++	spacemit_sdhci_enable_sdio_irq_nolock(host, enable);
++	spin_unlock_irqrestore(&host->lock, flags);
++}
++
++static void spacemit_enable_sdio_irq(struct mmc_host *mmc, int enable)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++	unsigned long flags;
++
++	spacemit_sdhci_enable_sdio_irq(mmc, enable);
++
++	/* avoid to read the SDIO_CCCR_INTx */
++	spin_lock_irqsave(&host->lock, flags);
++	mmc->sdio_irq_pending = true;
++	spin_unlock_irqrestore(&host->lock, flags);
++}
++
++static void spacemit_sdhci_request(struct mmc_host *mmc, struct mmc_request *mrq)
++{
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++
++	if (!(mmc->caps2 & MMC_CAP2_NO_SDIO)) {
++		while (atomic_inc_return(&pdata->ref_count) > 1) {
++			atomic_dec(&pdata->ref_count);
++			wait_event(pdata->wait_queue, atomic_read(&pdata->ref_count) == 0);
++		}
++	}
++
++	sdhci_request(mmc, mrq);
++}
++
++static void spacemit_sdhci_set_clock(struct sdhci_host *host, unsigned int clock)
++{
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct sdhci_spacemit *spacemit = sdhci_pltfm_priv(pltfm_host);
++	struct mmc_host *mmc = host->mmc;
++	unsigned int reg;
++	u32 cmd;
++
++	/* according to the SDHC_TX_CFG_REG(0x11c<bit>),
++	 * set TX_INT_CLK_SEL to gurantee the hold time
++	 * at default speed mode or HS/SDR12/SDR25/SDR50 mode.
++	 */
++	reg = sdhci_readl(host, SDHC_TX_CFG_REG);
++	if ((mmc->ios.timing == MMC_TIMING_LEGACY) ||
++	    (mmc->ios.timing == MMC_TIMING_SD_HS) ||
++	    (mmc->ios.timing == MMC_TIMING_UHS_SDR12) ||
++	    (mmc->ios.timing == MMC_TIMING_UHS_SDR25) ||
++	    (mmc->ios.timing == MMC_TIMING_UHS_SDR50) ||
++	    (mmc->ios.timing == MMC_TIMING_MMC_HS)) {
++		reg |= TX_INT_CLK_SEL;
++	} else {
++		reg &= ~TX_INT_CLK_SEL;
++	}
++	sdhci_writel(host, reg, SDHC_TX_CFG_REG);
++
++	/* set pinctrl state */
++	if (spacemit->pinctrl && !IS_ERR(spacemit->pinctrl)) {
++		if (clock >= 200000000) {
++			spacemit->pin = pinctrl_lookup_state(spacemit->pinctrl, "fast");
++			if (IS_ERR(spacemit->pin))
++				pr_warn("could not get sdhci fast pinctrl state.\n");
++			else
++				pinctrl_select_state(spacemit->pinctrl, spacemit->pin);
++		} else if ((clock == 0) || (mmc->ios.bus_width < MMC_BUS_WIDTH_4)) {
++			spacemit->pin = pinctrl_lookup_state(spacemit->pinctrl, "debug");
++			if (IS_ERR(spacemit->pin))
++				pr_debug("could not get sdhci debug pinctrl state. ignore it\n");
++			else
++				pinctrl_select_state(spacemit->pinctrl, spacemit->pin);
++		} else {
++			spacemit->pin = pinctrl_lookup_state(spacemit->pinctrl, "default");
++			if (IS_ERR(spacemit->pin))
++				pr_warn("could not get sdhci default pinctrl state.\n");
++			else
++				pinctrl_select_state(spacemit->pinctrl, spacemit->pin);
++		}
++	}
++
++	sdhci_set_clock(host, clock);
++
++	if (host->mmc->caps2 & MMC_CAP2_NO_MMC) {
++		/*
++		* according to the SD spec, during a signal voltage level switch,
++		* the clock must be closed for 5 ms.
++		* then, the host starts providing clk at 1.8 and the host checks whether
++		* DAT[3:0] is high after 1ms clk.
++		*
++		* for the above goal, temporarily disable the auto clk and keep clk always on for 1ms.
++		*/
++		cmd = SDHCI_GET_CMD(sdhci_readw(host, SDHCI_COMMAND));
++		if ((cmd == SD_SWITCH_VOLTAGE) && (host->mmc->ios.signal_voltage == MMC_SIGNAL_VOLTAGE_180)) {
++			/* disable auto clock */
++			if (clock)
++				/*
++				 * some sdio device's signal level is already 1.8V before voltage switch,
++				 * so we should avoid generating clock multiple times during switch sequence.
++				 */
++				spacemit_sdhci_set_clk_gate(host, 0);
++		}
++	}
++};
++
++static void spacemit_sdhci_phy_dll_init(struct sdhci_host *host)
++{
++	u32 reg;
++	int i;
++
++	/* config dll_reg1 & dll_reg2 */
++	reg = sdhci_readl(host, SDHC_PHY_DLLCFG);
++	reg |= (DLL_PREDLY_NUM | DLL_FULLDLY_RANGE | DLL_VREG_CTRL);
++	sdhci_writel(host, reg, SDHC_PHY_DLLCFG);
++
++	reg = sdhci_readl(host, SDHC_PHY_DLLCFG1);
++	reg |= (DLL_REG1_CTRL & DLL_REG1_CTRL_MASK);
++	sdhci_writel(host, reg, SDHC_PHY_DLLCFG1);
++
++	/* dll enable */
++	reg = sdhci_readl(host, SDHC_PHY_DLLCFG);
++	reg |= DLL_ENABLE;
++	sdhci_writel(host, reg, SDHC_PHY_DLLCFG);
++
++	/* wait dll lock */
++	i = 0;
++	while (i++ < 100) {
++		if (sdhci_readl(host, SDHC_PHY_DLLSTS) & DLL_LOCK_STATE)
++			break;
++		udelay(10);
++	}
++	if (i == 100)
++		pr_err("%s: dll lock timeout\n", mmc_hostname(host->mmc));
++}
++
++static void spacemit_sdhci_hs400_enhanced_strobe(struct mmc_host *mmc,
++					struct mmc_ios *ios)
++{
++	u32 reg;
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	reg = sdhci_readl(host, SDHC_MMC_CTRL_REG);
++	if (ios->enhanced_strobe)
++		reg |= ENHANCE_STROBE_EN;
++	else
++		reg &= ~ENHANCE_STROBE_EN;
++	sdhci_writel(host, reg, SDHC_MMC_CTRL_REG);
++
++	if (ios->enhanced_strobe)
++		spacemit_sdhci_phy_dll_init(host);
++}
++
++static int spacemit_sdhci_start_signal_voltage_switch(struct mmc_host *mmc,
++					struct mmc_ios *ios)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++	u16 ctrl;
++	int ret;
++
++	/*
++	 * Signal Voltage Switching is only applicable for Host Controllers
++	 * v3.00 and above.
++	 */
++	if (host->version < SDHCI_SPEC_300)
++		return 0;
++
++	ctrl = sdhci_readw(host, SDHCI_HOST_CONTROL2);
++
++	switch (ios->signal_voltage) {
++	case MMC_SIGNAL_VOLTAGE_330:
++		if (!(host->flags & SDHCI_SIGNALING_330))
++			return -EINVAL;
++		/* Set 1.8V Signal Enable in the Host Control2 register to 0 */
++		ctrl &= ~SDHCI_CTRL_VDD_180;
++		sdhci_writew(host, ctrl, SDHCI_HOST_CONTROL2);
++
++		/* Some controller need to do more when switching */
++		if (host->ops->voltage_switch)
++			host->ops->voltage_switch(host);
++
++		if (!IS_ERR(mmc->supply.vqmmc)) {
++			ret = mmc_regulator_set_vqmmc(mmc, ios);
++			if (ret < 0) {
++				pr_warn("%s: Switching to 3.3V signalling voltage failed\n",
++					mmc_hostname(mmc));
++				return -EIO;
++			}
++		}
++		/* Wait for 5ms */
++		usleep_range(5000, 5500);
++
++		/* 3.3V regulator output should be stable within 5 ms */
++		ctrl = sdhci_readw(host, SDHCI_HOST_CONTROL2);
++		if (!(ctrl & SDHCI_CTRL_VDD_180))
++			return 0;
++
++		pr_warn("%s: 3.3V regulator output did not become stable\n",
++			mmc_hostname(mmc));
++
++		return -EAGAIN;
++	case MMC_SIGNAL_VOLTAGE_180:
++		if (!(host->flags & SDHCI_SIGNALING_180))
++			return -EINVAL;
++		if (!IS_ERR(mmc->supply.vqmmc)) {
++			ret = mmc_regulator_set_vqmmc(mmc, ios);
++			if (ret < 0) {
++				pr_warn("%s: Switching to 1.8V signalling voltage failed\n",
++					mmc_hostname(mmc));
++				return -EIO;
++			}
++		}
++
++		/*
++		 * Enable 1.8V Signal Enable in the Host Control2
++		 * register
++		 */
++		ctrl |= SDHCI_CTRL_VDD_180;
++		sdhci_writew(host, ctrl, SDHCI_HOST_CONTROL2);
++
++		/* Some controller need to do more when switching */
++		if (host->ops->voltage_switch)
++			host->ops->voltage_switch(host);
++
++		/* 1.8V regulator output should be stable within 5 ms */
++		ctrl = sdhci_readw(host, SDHCI_HOST_CONTROL2);
++		if (ctrl & SDHCI_CTRL_VDD_180)
++			return 0;
++
++		pr_warn("%s: 1.8V regulator output did not become stable\n",
++			mmc_hostname(mmc));
++
++		return -EAGAIN;
++	case MMC_SIGNAL_VOLTAGE_120:
++		if (!(host->flags & SDHCI_SIGNALING_120))
++			return -EINVAL;
++		if (!IS_ERR(mmc->supply.vqmmc)) {
++			ret = mmc_regulator_set_vqmmc(mmc, ios);
++			if (ret < 0) {
++				pr_warn("%s: Switching to 1.2V signalling voltage failed\n",
++					mmc_hostname(mmc));
++				return -EIO;
++			}
++		}
++		return 0;
++	default:
++		/* No signal voltage switch required */
++		return 0;
++	}
++}
++
++static void spacemit_set_aib_mmc1_io(struct sdhci_host *host, int vol)
++{
++	void __iomem *aib_mmc1_io;
++	void __iomem *apbc_asfar;
++	void __iomem *apbc_assar;
++	u32 reg;
++	struct platform_device *pdev;
++	struct k1x_sdhci_platdata *pdata;
++
++	pdev = to_platform_device(mmc_dev(host->mmc));
++	pdata = pdev->dev.platform_data;
++
++	if (!pdata->aib_mmc1_io_reg ||
++	    !pdata->apbc_asfar_reg ||
++	    !pdata->apbc_assar_reg)
++		return;
++
++	aib_mmc1_io = ioremap(pdata->aib_mmc1_io_reg, 4);
++	apbc_asfar = ioremap(pdata->apbc_asfar_reg, 4);
++	apbc_assar = ioremap(pdata->apbc_assar_reg, 4);
++
++	writel(AKEY_ASFAR, apbc_asfar);
++	writel(AKEY_ASSAR, apbc_assar);
++	reg = readl(aib_mmc1_io);
++
++	switch (vol) {
++	case MMC_SIGNAL_VOLTAGE_180:
++		reg |= MMC1_IO_V18EN;
++		break;
++	default:
++		reg &= ~MMC1_IO_V18EN;
++		break;
++	}
++	writel(AKEY_ASFAR, apbc_asfar);
++	writel(AKEY_ASSAR, apbc_assar);
++	writel(reg, aib_mmc1_io);
++
++	iounmap(apbc_assar);
++	iounmap(apbc_asfar);
++	iounmap(aib_mmc1_io);
++}
++
++static void spacemit_sdhci_voltage_switch(struct sdhci_host *host)
++{
++	struct mmc_host *mmc = host->mmc;
++	struct mmc_ios ios = mmc->ios;
++
++	/*
++	 * v18en(MS) bit should meet TSMC's requirement when switch SOC SD
++	 * IO voltage from 3.3(3.0)v to 1.8v
++	 */
++	if (host->quirks2 & SDHCI_QUIRK2_SET_AIB_MMC)
++		spacemit_set_aib_mmc1_io(host, ios.signal_voltage);
++}
++
++static void spacemit_sw_rx_tuning_prepare(struct sdhci_host *host, u8 dline_reg)
++{
++	struct mmc_host *mmc = host->mmc;
++	struct mmc_ios ios = mmc->ios;
++	u32 reg;
++
++	reg = sdhci_readl(host, SDHC_DLINE_CFG_REG);
++	reg &= ~(RX_DLINE_REG_MASK << RX_DLINE_REG_SHIFT);
++	reg |= dline_reg << RX_DLINE_REG_SHIFT;
++	reg &= ~(RX_DLINE_GAIN_MASK << RX_DLINE_GAIN_SHIFT);
++	if ((ios.timing == MMC_TIMING_UHS_SDR50) && (reg & 0x40))
++		reg |= RX_DLINE_GAIN << RX_DLINE_GAIN_SHIFT;
++	sdhci_writel(host, reg, SDHC_DLINE_CFG_REG);
++
++	reg = sdhci_readl(host, SDHC_DLINE_CTRL_REG);
++	reg |= DLINE_PU;
++	sdhci_writel(host, reg, SDHC_DLINE_CTRL_REG);
++	udelay(5);
++
++	reg = sdhci_readl(host, SDHC_RX_CFG_REG);
++	reg &= ~(RX_SDCLK_SEL1_MASK << RX_SDCLK_SEL1_SHIFT);
++	reg |= RX_SDCLK_SEL1 << RX_SDCLK_SEL1_SHIFT;
++	sdhci_writel(host, reg, SDHC_RX_CFG_REG);
++
++	if ((mmc->ios.timing == MMC_TIMING_MMC_HS200)
++		&& !(host->quirks2 & SDHCI_QUIRK2_BROKEN_PHY_MODULE)) {
++		reg = sdhci_readl(host, SDHC_PHY_FUNC_REG);
++		reg |= HS200_USE_RFIFO;
++		sdhci_writel(host, reg, SDHC_PHY_FUNC_REG);
++	}
++}
++
++static void spacemit_sw_rx_set_delaycode(struct sdhci_host *host, u32 delay)
++{
++	u32 reg;
++
++	reg = sdhci_readl(host, SDHC_DLINE_CTRL_REG);
++	reg &= ~(RX_DLINE_CODE_MASK << RX_DLINE_CODE_SHIFT);
++	reg |= (delay & RX_DLINE_CODE_MASK) << RX_DLINE_CODE_SHIFT;
++	sdhci_writel(host, reg, SDHC_DLINE_CTRL_REG);
++}
++
++static void spacemit_sw_tx_tuning_prepare(struct sdhci_host *host)
++{
++	u32 reg;
++
++	/* set TX_MUX_SEL */
++	reg = sdhci_readl(host, SDHC_TX_CFG_REG);
++	reg |= TX_MUX_SEL;
++	sdhci_writel(host, reg, SDHC_TX_CFG_REG);
++
++	reg = sdhci_readl(host, SDHC_DLINE_CTRL_REG);
++	reg |= DLINE_PU;
++	sdhci_writel(host, reg, SDHC_DLINE_CTRL_REG);
++	udelay(5);
++}
++
++static void spacemit_sw_tx_set_dlinereg(struct sdhci_host *host, u8 dline_reg)
++{
++	u32 reg;
++
++	reg = sdhci_readl(host, SDHC_DLINE_CFG_REG);
++	reg &= ~(TX_DLINE_REG_MASK << TX_DLINE_REG_SHIFT);
++	reg |= dline_reg << TX_DLINE_REG_SHIFT;
++	sdhci_writel(host, reg, SDHC_DLINE_CFG_REG);
++}
++
++static void spacemit_sw_tx_set_delaycode(struct sdhci_host *host, u32 delay)
++{
++	u32 reg;
++
++	reg = sdhci_readl(host, SDHC_DLINE_CTRL_REG);
++	reg &= ~(TX_DLINE_CODE_MASK << TX_DLINE_CODE_SHIFT);
++	reg |= (delay & TX_DLINE_CODE_MASK) << TX_DLINE_CODE_SHIFT;
++	sdhci_writel(host, reg, SDHC_DLINE_CTRL_REG);
++}
++
++static void spacemit_sdhci_clear_set_irqs(struct sdhci_host *host, u32 clr, u32 set)
++{
++	u32 ier;
++
++	ier = sdhci_readl(host, SDHCI_INT_ENABLE);
++	ier &= ~clr;
++	ier |= set;
++	sdhci_writel(host, ier, SDHCI_INT_ENABLE);
++	sdhci_writel(host, ier, SDHCI_SIGNAL_ENABLE);
++}
++
++static int spacemit_tuning_patten_check(struct sdhci_host *host, int point)
++{
++	u32 read_patten;
++	unsigned int i;
++	u32 *tuning_patten;
++	int patten_len;
++	int err = 0;
++
++	if (host->mmc->ios.bus_width == MMC_BUS_WIDTH_8) {
++		tuning_patten = (u32 *)tuning_patten8;
++		patten_len = ARRAY_SIZE(tuning_patten8);
++	} else {
++		tuning_patten = (u32 *)tuning_patten4;
++		patten_len = ARRAY_SIZE(tuning_patten4);
++	}
++
++	for (i = 0; i < patten_len; i++) {
++		read_patten = sdhci_readl(host, SDHCI_BUFFER);
++		if (read_patten != tuning_patten[i])
++			err++;
++	}
++
++	return err;
++}
++
++static int spacemit_send_tuning_cmd(struct sdhci_host *host, u32 opcode,
++					int point, unsigned long flags)
++{
++	int err = 0;
++
++	spin_unlock_irqrestore(&host->lock, flags);
++
++	sdhci_send_tuning(host, opcode);
++
++	spin_lock_irqsave(&host->lock, flags);
++	if (!host->tuning_done) {
++		pr_err("%s: Timeout waiting for Buffer Read Ready interrupt "
++			"during tuning procedure, resetting CMD and DATA\n",
++			mmc_hostname(host->mmc));
++		sdhci_reset(host, SDHCI_RESET_CMD|SDHCI_RESET_DATA);
++		/* err = -EIO; */
++	} else
++		err = spacemit_tuning_patten_check(host, point);
++
++	host->tuning_done = 0;
++	return err;
++}
++
++static int spacemit_sw_rx_select_window(struct sdhci_host *host, u32 opcode)
++{
++	int min;
++	int max;
++	u16 ctrl;
++	u32 ier;
++	unsigned long flags = 0;
++	int err = 0;
++	int i, j, len;
++	struct tuning_window tmp;
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++	struct rx_tuning *rxtuning = &pdata->rxtuning;
++
++	/* change to pio mode during the tuning stage */
++	spin_lock_irqsave(&host->lock, flags);
++	ier = sdhci_readl(host, SDHCI_INT_ENABLE);
++	spacemit_sdhci_clear_set_irqs(host, ier, SDHCI_INT_DATA_AVAIL);
++
++	min = SDHC_RX_TUNE_DELAY_MIN;
++	do {
++		/* find the mininum delay first which can pass tuning */
++		while (min < SDHC_RX_TUNE_DELAY_MAX) {
++			spacemit_sw_rx_set_delaycode(host, min);
++			if (!mmc->ops->get_cd(mmc)) {
++				spin_unlock_irqrestore(&host->lock, flags);
++				return -ENODEV;
++			}
++			err = spacemit_send_tuning_cmd(host, opcode, min, flags);
++			if (err == -EIO) {
++				spin_unlock_irqrestore(&host->lock, flags);
++				return -EIO;
++			}
++			if (!err)
++				break;
++			ctrl = sdhci_readw(host, SDHCI_HOST_CONTROL2);
++			ctrl &= ~(SDHCI_CTRL_TUNED_CLK | SDHCI_CTRL_EXEC_TUNING);
++			sdhci_writew(host, ctrl, SDHCI_HOST_CONTROL2);
++			min += SDHC_RX_TUNE_DELAY_STEP;
++		}
++
++		/* find the maxinum delay which can not pass tuning */
++		max = min + SDHC_RX_TUNE_DELAY_STEP;
++		while (max < SDHC_RX_TUNE_DELAY_MAX) {
++			spacemit_sw_rx_set_delaycode(host, max);
++			if (!mmc->ops->get_cd(mmc)) {
++				spin_unlock_irqrestore(&host->lock, flags);
++				return -ENODEV;
++			}
++			err = spacemit_send_tuning_cmd(host, opcode, max, flags);
++			if (err) {
++				ctrl = sdhci_readw(host, SDHCI_HOST_CONTROL2);
++				ctrl &= ~(SDHCI_CTRL_TUNED_CLK | SDHCI_CTRL_EXEC_TUNING);
++				sdhci_writew(host, ctrl, SDHCI_HOST_CONTROL2);
++				if (err == -EIO) {
++					spin_unlock_irqrestore(&host->lock, flags);
++					return -EIO;
++				}
++				break;
++			}
++			max += SDHC_RX_TUNE_DELAY_STEP;
++		}
++
++		pr_notice("%s: pass window [%d %d) \n", mmc_hostname(host->mmc), min, max);
++		/* store the top 3 window */
++		if ((max - min) >= rxtuning->window_limit) {
++			tmp.max_delay = max;
++			tmp.min_delay = min;
++			tmp.type = pdata->rxtuning.window_type;
++			for (i = 0; i < CANDIDATE_WIN_NUM; i++) {
++				len = rxtuning->windows[i].max_delay - rxtuning->windows[i].min_delay;
++				if ((tmp.max_delay - tmp.min_delay) > len) {
++					for (j = CANDIDATE_WIN_NUM - 1; j > i; j--) {
++						rxtuning->windows[j] = rxtuning->windows[j-1];
++					}
++					rxtuning->windows[i] = tmp;
++					break;
++				}
++			}
++		}
++		min = max + SDHC_RX_TUNE_DELAY_STEP;
++	} while (min < SDHC_RX_TUNE_DELAY_MAX);
++
++	spacemit_sdhci_clear_set_irqs(host, SDHCI_INT_DATA_AVAIL, ier);
++	spin_unlock_irqrestore(&host->lock, flags);
++	return 0;
++}
++
++static int spacemit_sw_rx_select_delay(struct sdhci_host *host)
++{
++	int i;
++	int win_len, min, max, mid;
++	struct tuning_window *window;
++
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++	struct rx_tuning *tuning = &pdata->rxtuning;
++
++	for (i = 0; i < CANDIDATE_WIN_NUM; i++) {
++		window = &tuning->windows[i];
++		min = window->min_delay;
++		max = window->max_delay;
++		mid = (min + max - 1) / 2;
++		win_len = max - min;
++		if (win_len < tuning->window_limit)
++			continue;
++
++		if (window->type == LEFT_WINDOW) {
++			tuning->select_delay[tuning->select_delay_num++] = min + win_len / 4;
++			tuning->select_delay[tuning->select_delay_num++] = min + win_len / 3;
++		} else if (window->type == RIGHT_WINDOW) {
++			tuning->select_delay[tuning->select_delay_num++] = max - win_len / 4;
++			tuning->select_delay[tuning->select_delay_num++] = max - win_len / 3;
++		} else {
++			tuning->select_delay[tuning->select_delay_num++] = mid;
++			tuning->select_delay[tuning->select_delay_num++] = mid + win_len / 4;
++			tuning->select_delay[tuning->select_delay_num++] = mid - win_len / 4;
++		}
++	}
++
++	return tuning->select_delay_num;
++}
++
++static void spacemit_sw_rx_card_store(struct sdhci_host *host, struct rx_tuning *tuning)
++{
++	struct mmc_card *card = host->mmc->card;
++
++	if (card)
++		memcpy(tuning->card_cid, card->raw_cid, sizeof(card->raw_cid));
++}
++
++static int spacemit_sw_rx_card_pretuned(struct sdhci_host *host, struct rx_tuning *tuning)
++{
++	struct mmc_card *card = host->mmc->card;
++
++	if (!card)
++		return 0;
++
++	return !memcmp(tuning->card_cid, card->raw_cid, sizeof(card->raw_cid));
++}
++
++static int spacemit_sdhci_execute_sw_tuning(struct sdhci_host *host, u32 opcode)
++{
++	int ret;
++	int index;
++	struct mmc_host *mmc = host->mmc;
++	struct mmc_ios ios = mmc->ios;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++	struct rx_tuning *rxtuning = &pdata->rxtuning;
++	struct cpufreq_policy *policy = NULL;
++	unsigned int clk_rate;
++
++	/*
++	 * Tuning is required for SDR50/SDR104, HS200/HS400 cards and
++	 * if clock frequency is greater than 100MHz in these modes.
++	 */
++	if (host->clock < 100 * 1000 * 1000 ||
++	    !((ios.timing == MMC_TIMING_MMC_HS200) ||
++	      (ios.timing == MMC_TIMING_UHS_SDR50) ||
++	      (ios.timing == MMC_TIMING_UHS_SDR104)))
++		return 0;
++
++	if (!(mmc->caps2 & MMC_CAP2_NO_SD) && !mmc->ops->get_cd(mmc)) {
++		return 0;
++	}
++
++	/* TX tuning config */
++	if ((host->mmc->caps2 & MMC_CAP2_NO_MMC) || (host->quirks2 & SDHCI_QUIRK2_BROKEN_PHY_MODULE)) {
++		spacemit_sw_tx_set_dlinereg(host, pdata->tx_dline_reg);
++		spacemit_sw_tx_set_delaycode(host, pdata->tx_delaycode);
++		pr_info("%s: set tx_delaycode: 0x%02x\n", mmc_hostname(mmc), pdata->tx_delaycode);
++		spacemit_sw_tx_tuning_prepare(host);
++	}
++
++	/* step 1: check pretuned card */
++	if (spacemit_sw_rx_card_pretuned(host, rxtuning) &&
++	    rxtuning->select_delay_num) {
++		index = rxtuning->current_delay_index;
++		if (mmc->doing_retune)
++			index++;
++		if (index == rxtuning->select_delay_num) {
++			pr_info("%s: all select delay failed, re-init to DDR50\n", mmc_hostname(mmc));
++			rxtuning->select_delay_num = 0;
++			rxtuning->current_delay_index = 0;
++			memset(rxtuning->windows, 0, sizeof(rxtuning->windows));
++			memset(rxtuning->select_delay, 0xFF, sizeof(rxtuning->select_delay));
++			memset(rxtuning->card_cid, 0, sizeof(rxtuning->card_cid));
++			rxtuning->tuning_fail = 1;
++			return -EIO;
++		}
++
++		spacemit_sw_rx_tuning_prepare(host, rxtuning->rx_dline_reg);
++		spacemit_sw_rx_set_delaycode(host, rxtuning->select_delay[index]);
++		pr_info("%s: pretuned card, use select_delay[%d]:%d\n",
++			mmc_hostname(mmc), index, rxtuning->select_delay[index]);
++		rxtuning->current_delay_index = index;
++		return 0;
++	}
++
++	/* specify cpu freq during tuning rx windows if current cpufreq exceed 1.6G */
++#ifdef CONFIG_CPU_FREQ
++	if (pdata->rx_tuning_freq) {
++		clk_rate = cpufreq_generic_get(0);
++		if (clk_rate && (clk_rate != pdata->rx_tuning_freq)) {
++			policy = cpufreq_cpu_get(0);
++			if (policy) {
++				ret = cpufreq_driver_target(policy, pdata->rx_tuning_freq, 0);
++				pr_info("%s: change cpu frequency from %d to %d before tuning\n", mmc_hostname(mmc),
++					clk_rate, pdata->rx_tuning_freq);
++				if (ret)
++					pr_err("%s: failed to change cpu frequency before tuning, err: %d\n",
++						mmc_hostname(mmc), ret);
++			}
++		}
++	}
++#endif
++	rxtuning->select_delay_num = 0;
++	rxtuning->current_delay_index = 0;
++	memset(rxtuning->windows, 0, sizeof(rxtuning->windows));
++	memset(rxtuning->select_delay, 0xFF, sizeof(rxtuning->select_delay));
++	memset(rxtuning->card_cid, 0, sizeof(rxtuning->card_cid));
++
++	/* step 2: get pass window and caculate the select_delay */
++	spacemit_sw_rx_tuning_prepare(host, rxtuning->rx_dline_reg);
++	ret = spacemit_sw_rx_select_window(host, opcode);
++
++	if (ret) {
++		pr_warn("%s: abort tuning, err:%d\n", mmc_hostname(mmc), ret);
++		rxtuning->tuning_fail = 1;
++		goto restore_freq;
++	}
++
++	if (!spacemit_sw_rx_select_delay(host)) {
++		pr_warn("%s: fail to get delaycode\n", mmc_hostname(mmc));
++		rxtuning->tuning_fail = 1;
++		ret = -EIO;
++		goto restore_freq;
++	}
++
++	/* step 3: set the delay code and store card cid */
++	spacemit_sw_rx_set_delaycode(host, rxtuning->select_delay[0]);
++	spacemit_sw_rx_card_store(host, rxtuning);
++	rxtuning->tuning_fail = 0;
++	pr_info("%s: tuning done, use the firstly delay_code:%d\n",
++		mmc_hostname(mmc), rxtuning->select_delay[0]);
++
++restore_freq:
++#ifdef CONFIG_CPU_FREQ
++	if (pdata->rx_tuning_freq && policy) {
++		if (clk_rate)
++			cpufreq_driver_target(policy, clk_rate, 0);
++		cpufreq_cpu_put(policy);
++	}
++#endif
++	return ret;
++}
++
++static unsigned int spacemit_sdhci_clk_get_max_clock(struct sdhci_host *host)
++{
++	unsigned long rate;
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++
++	rate = clk_get_rate(pltfm_host->clk);
++	return rate;
++}
++
++static unsigned int spacemit_get_max_timeout_count(struct sdhci_host *host)
++{
++	/*
++	 * the default sdhci code use the 1 << 27 as the max timeout counter
++	 * to calculate the max_busy_timeout.
++	 * aquilac sdhci support 1 << 29 as the timeout counter.
++	 */
++	return 1 << 29;
++}
++
++static int spacemit_sdhci_pre_select_hs400(struct mmc_host *mmc)
++{
++	u32 reg;
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	reg = sdhci_readl(host, SDHC_MMC_CTRL_REG);
++	reg |= MMC_HS400;
++	sdhci_writel(host, reg, SDHC_MMC_CTRL_REG);
++	host->mmc->caps |= MMC_CAP_WAIT_WHILE_BUSY;
++
++	return 0;
++}
++
++static void spacemit_sdhci_post_select_hs400(struct mmc_host *mmc)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	spacemit_sdhci_phy_dll_init(host);
++	host->mmc->caps &= ~MMC_CAP_WAIT_WHILE_BUSY;
++}
++
++static void spacemit_sdhci_pre_hs400_to_hs200(struct mmc_host *mmc)
++{
++	u32 reg;
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	reg = sdhci_readl(host, SDHC_PHY_CTRL_REG);
++	reg &= ~(PHY_FUNC_EN | PHY_PLL_LOCK);
++	sdhci_writel(host, reg, SDHC_PHY_CTRL_REG);
++
++	reg = sdhci_readl(host, SDHC_MMC_CTRL_REG);
++	reg &= ~(MMC_HS400 | MMC_HS200 | ENHANCE_STROBE_EN);
++	sdhci_writel(host, reg, SDHC_MMC_CTRL_REG);
++
++	reg = sdhci_readl(host, SDHC_PHY_FUNC_REG);
++	reg &= ~HS200_USE_RFIFO;
++	sdhci_writel(host, reg, SDHC_PHY_FUNC_REG);
++
++	udelay(5);
++
++	reg = sdhci_readl(host, SDHC_PHY_CTRL_REG);
++	reg |= (PHY_FUNC_EN | PHY_PLL_LOCK);
++	sdhci_writel(host, reg, SDHC_PHY_CTRL_REG);
++}
++
++static void __maybe_unused spacemit_sdhci_reset_dllcfg1(struct sdhci_host *host)
++{
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++
++	if (sdhci_readl(host, SDHC_PHY_DLLCFG1) == pdata->new_dllcfg1)
++		return;
++	if (!pdata->need_reset_dllcfg1)
++		return;
++
++	spacemit_reset_dllcfg1_reg(host, pdata->new_dllcfg1);
++}
++
++static void spacemit_sdhci_set_encrypt(struct sdhci_host *host, unsigned int enc_flag)
++{
++	u32 reg;
++
++	if ((host->quirks2 & SDHCI_QUIRK2_SUPPORT_ENCRYPT)) {
++		reg = sdhci_readl(host, SDHC_DLINE_CFG_REG);
++		if (enc_flag)
++			reg &= ~(0x1 << 8);
++		else
++			reg |= (0x1 << 8);
++		sdhci_writel(host, reg, SDHC_DLINE_CFG_REG);
++	}
++}
++
++static void spacemit_sdhci_dump_vendor_regs(struct sdhci_host *host)
++{
++#ifdef CONFIG_K1X_MMC_DEBUG
++	dump_sdh_regs(host, &cur_com_reg[0], &cur_pri_reg[0]);
++	printk_ratelimited(KERN_INFO "%s", cur_com_reg);
++	printk_ratelimited(KERN_INFO "%s", cur_pri_reg);
++#endif
++}
++
++static void spacemit_sdhci_request_done(struct sdhci_host *host,
++				    struct mmc_request *mrq)
++{
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++
++	mmc_request_done(host->mmc, mrq);
++
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_SDIO)) {
++		atomic_dec(&pdata->ref_count);
++		wake_up(&pdata->wait_queue);
++	}
++}
++
++static const struct sdhci_ops spacemit_sdhci_ops = {
++	.set_clock = spacemit_sdhci_set_clock,
++	.platform_send_init_74_clocks = spacemit_sdhci_gen_init_74_clocks,
++	.get_max_clock = spacemit_sdhci_clk_get_max_clock,
++	.get_max_timeout_count = spacemit_get_max_timeout_count,
++	.set_bus_width = sdhci_set_bus_width,
++	.reset = spacemit_sdhci_reset,
++	.set_uhs_signaling = spacemit_sdhci_set_uhs_signaling,
++	.voltage_switch = spacemit_sdhci_voltage_switch,
++	.platform_execute_tuning = spacemit_sdhci_execute_sw_tuning,
++	.irq = spacemit_handle_interrupt,
++	.set_power = sdhci_set_power_and_bus_voltage,
++	.dump_vendor_regs = spacemit_sdhci_dump_vendor_regs,
++	.request_done = spacemit_sdhci_request_done,
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	.set_encrypt_feature = spacemit_sdhci_set_encrypt,
++#endif
++};
++
++#ifdef CONFIG_CPU_FREQ
++static unsigned long get_voltage_from_freq(unsigned long freq)
++{
++	struct device *dev = get_cpu_device(0);
++	unsigned long freq_hz = freq * 1000;
++	unsigned long voltage;
++	struct dev_pm_opp *opp;
++
++	opp = dev_pm_opp_find_freq_ceil(dev, &freq_hz);
++	if (IS_ERR(opp)) {
++		dev_err_ratelimited(dev, "Failed to find OPP for frequency %lu kHZ: %ld\n",
++				    freq, PTR_ERR(opp));
++		return 0;
++	}
++
++	voltage = dev_pm_opp_get_voltage(opp) / 1000; /* mV */
++	dev_pm_opp_put(opp);
++
++	return voltage;
++}
++
++#define SPLIT_VOLTAGE	950 /* mV */
++static int spacemit_cpufreq_transition(struct notifier_block *nb,
++				     unsigned long val, void *data)
++{
++	struct sdhci_host *host = container_of(nb, struct sdhci_host, freq_transition);
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++	struct cpufreq_freqs *freq = data;
++	unsigned long voltage_old, voltage_new;
++
++	if ((pdata->tx_delaycode_array[0] == pdata->tx_delaycode_array[1])
++		|| (pdata->tx_delaycode_cnt == 1))
++		return 0;
++
++	if (val == CPUFREQ_PRECHANGE) {
++		pr_debug("%s: cpu freq pre changed %u to %u kHZ\n",
++			 mmc_hostname(mmc), freq->old, freq->new);
++
++		voltage_old = get_voltage_from_freq(freq->old);
++		voltage_new = get_voltage_from_freq(freq->new);
++		if ((voltage_old == 0) || (voltage_new == 0))
++			return 0;
++
++		if ((voltage_old > SPLIT_VOLTAGE) && (voltage_new <= SPLIT_VOLTAGE)) {
++			pdata->tx_need_update = true;
++			pdata->tx_delaycode = pdata->tx_delaycode_array[1];
++		} else if ((voltage_old <= SPLIT_VOLTAGE) && (voltage_new > SPLIT_VOLTAGE)) {
++			pdata->tx_need_update = true;
++			pdata->tx_delaycode = pdata->tx_delaycode_array[0];
++		}
++
++		if (pdata->tx_need_update) {
++			while (atomic_inc_return(&pdata->ref_count) > 1) {
++				atomic_dec(&pdata->ref_count);
++				usleep_range(5, 10);
++			}
++		}
++	}
++
++	if (val == CPUFREQ_POSTCHANGE) {
++		pr_debug("%s: cpu freq is changed to %u kHZ\n",
++			 mmc_hostname(mmc), freq->new);
++		if (pdata->tx_need_update) {
++			spacemit_sw_tx_set_delaycode(host, pdata->tx_delaycode);
++			pr_info("%s: update tx delaycode: 0x%02x\n",
++				mmc_hostname(mmc), pdata->tx_delaycode);
++			atomic_dec(&pdata->ref_count);
++			wake_up(&pdata->wait_queue);
++			pdata->tx_need_update = false;
++		}
++	}
++
++	return 0;
++}
++
++static inline int spacemit_cpufreq_register(struct sdhci_host *host)
++{
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++	unsigned long voltage;
++	unsigned int clk_rate;
++
++	if (host->mmc->caps2 & MMC_CAP2_NO_SDIO)
++		return 0;
++
++	clk_rate = cpufreq_generic_get(0);
++	if (clk_rate) {
++		voltage = get_voltage_from_freq(clk_rate);
++		if (voltage <= SPLIT_VOLTAGE)
++			pdata->tx_delaycode = pdata->tx_delaycode_array[1];
++		else
++			pdata->tx_delaycode = pdata->tx_delaycode_array[0];
++		pr_info("%s: init tx delaycode: 0x%02x\n", mmc_hostname(mmc), pdata->tx_delaycode);
++	}
++
++	host->freq_transition.notifier_call = spacemit_cpufreq_transition;
++
++	return cpufreq_register_notifier(&host->freq_transition,
++					 CPUFREQ_TRANSITION_NOTIFIER);
++}
++
++static inline void spacemit_cpufreq_unregister(struct sdhci_host *host)
++{
++	cpufreq_unregister_notifier(&host->freq_transition,
++				    CPUFREQ_TRANSITION_NOTIFIER);
++}
++#else
++static inline int spacemit_cpufreq_register(struct sdhci_host *host)
++{
++	return 0;
++}
++
++static inline void spacemit_cpufreq_unregister(struct sdhci_host *host)
++{
++}
++#endif
++
++static struct sdhci_pltfm_data sdhci_k1x_pdata = {
++	.ops = &spacemit_sdhci_ops,
++	.quirks = SDHCI_QUIRK_DATA_TIMEOUT_USES_SDCLK
++		| SDHCI_QUIRK_NO_ENDATTR_IN_NOPDESC
++		| SDHCI_QUIRK_32BIT_ADMA_SIZE
++		| SDHCI_QUIRK_CAP_CLOCK_BASE_BROKEN,
++	.quirks2 = SDHCI_QUIRK2_BROKEN_64_BIT_DMA,
++};
++
++static const struct of_device_id sdhci_spacemit_of_match[] = {
++	{
++		.compatible = "spacemit,k1-x-sdhci",
++	},
++	{},
++};
++MODULE_DEVICE_TABLE(of, sdhci_spacemit_of_match);
++
++static struct k1x_sdhci_platdata *spacemit_get_mmc_pdata(struct device *dev)
++{
++	struct k1x_sdhci_platdata *pdata;
++
++	pdata = devm_kzalloc(dev, sizeof(*pdata), GFP_KERNEL);
++	if (!pdata)
++		return NULL;
++	return pdata;
++}
++
++static void spacemit_get_of_property(struct sdhci_host *host,
++		struct device *dev, struct k1x_sdhci_platdata *pdata)
++{
++	struct device_node *np = dev->of_node;
++	u32 property;
++	int ret;
++
++	/* sdh io clk */
++	if (!of_property_read_u32(np, "spacemit,sdh-freq", &property))
++		pdata->host_freq = property;
++
++	if (!of_property_read_u32(np, "spacemit,sdh-flags", &property))
++		pdata->flags |= property;
++
++	if (!of_property_read_u32(np, "spacemit,sdh-host-caps", &property))
++		pdata->host_caps |= property;
++	if (!of_property_read_u32(np, "spacemit,sdh-host-caps2", &property))
++		pdata->host_caps2 |= property;
++
++	if (!of_property_read_u32(np, "spacemit,sdh-host-caps-disable", &property))
++		pdata->host_caps_disable |= property;
++	if (!of_property_read_u32(np, "spacemit,sdh-host-caps2-disable", &property))
++		pdata->host_caps2_disable |= property;
++
++	if (!of_property_read_u32(np, "spacemit,sdh-quirks", &property))
++		pdata->quirks |= property;
++	if (!of_property_read_u32(np, "spacemit,sdh-quirks2", &property))
++		pdata->quirks2 |= property;
++
++	pdata->aib_mmc1_io_reg = 0x0;
++	pdata->apbc_asfar_reg = 0x0;
++	pdata->apbc_assar_reg = 0x0;
++	if (!of_property_read_u32(np, "spacemit,aib_mmc1_io_reg", &property))
++		pdata->aib_mmc1_io_reg = property;
++	if (!of_property_read_u32(np, "spacemit,apbc_asfar_reg", &property))
++		pdata->apbc_asfar_reg = property;
++	if (!of_property_read_u32(np, "spacemit,apbc_assar_reg", &property))
++		pdata->apbc_assar_reg = property;
++
++	/* read rx tuning dline_reg */
++	if (!of_property_read_u32(np, "spacemit,rx_dline_reg", &property))
++		pdata->rxtuning.rx_dline_reg = (u8)property;
++	else
++		pdata->rxtuning.rx_dline_reg = RX_TUNING_DLINE_REG;
++
++	/* read rx tuning window limit */
++	if (!of_property_read_u32(np, "spacemit,rx_tuning_limit", &property))
++		pdata->rxtuning.window_limit = (u8)property;
++	else
++		pdata->rxtuning.window_limit = RX_TUNING_WINDOW_THRESHOLD;
++
++	/* read rx tuning window type */
++	if (!of_property_read_u32(np, "spacemit,rx_tuning_type", &property))
++		pdata->rxtuning.window_type = (u8)property;
++	else
++		pdata->rxtuning.window_type = MIDDLE_WINDOW;
++
++	/* tx tuning dline_reg */
++	if (!of_property_read_u32(np, "spacemit,tx_dline_reg", &property))
++		pdata->tx_dline_reg = (u8)property;
++	else
++		pdata->tx_dline_reg = TX_TUNING_DLINE_REG;
++
++	ret = of_property_read_variable_u32_array(np, "spacemit,tx_delaycode",
++			pdata->tx_delaycode_array, 1, 2);
++	if (ret > 0) {
++		pdata->tx_delaycode_cnt = (u8)ret;
++	} else {
++		pdata->tx_delaycode_array[0] = TX_TUNING_DELAYCODE;
++		pdata->tx_delaycode_cnt = 1;
++	}
++	pdata->tx_delaycode = pdata->tx_delaycode_array[0];
++
++	/* phy driver select */
++	if (!of_property_read_u32(np, "spacemit,phy_driver_sel", &property))
++		pdata->phy_driver_sel = (u8)property;
++	else
++		pdata->phy_driver_sel = PHY_DRIVE_SEL_DEFAULT;
++
++	/* read rx tuning cpufreq, unit 1000Hz */
++	if (!of_property_read_u32(np, "spacemit,rx_tuning_freq", &property))
++		pdata->rx_tuning_freq = property;
++
++	return;
++}
++
++#ifdef CONFIG_SPACEMIT_SW_JTAG
++extern void switch_jtag_tapctl(unsigned int tap_ctl);
++#endif
++#define SD_PMUX_SYSFS "/sys/devices/platform/soc/d4200000.axi/d4280000.sdh/sd_card_pmux"
++ssize_t sdhci_sysfs_pmux_set(struct device *dev, struct device_attribute *attr,
++					const char *buf, size_t count)
++{
++	struct sdhci_host *host = dev_get_drvdata(dev);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct sdhci_spacemit *spacemit = sdhci_pltfm_priv(pltfm_host);
++	char pinname[16];
++
++	if (spacemit == NULL || spacemit->pinctrl == NULL) {
++		pr_err("could not set sd pinctrl.\n");
++		return count;
++	}
++
++	if (!strncmp(buf, "jtag", strlen("jtag"))) {
++		strncpy(pinname, "jtag", strlen("jtag") + 1);
++		spacemit_set_aib_mmc1_io(host, MMC_SIGNAL_VOLTAGE_180);
++#ifdef CONFIG_SPACEMIT_SW_JTAG
++		/* switch tap_ctl as seconod jtag by sw_jtag */
++		switch_jtag_tapctl(0x42);
++#endif
++	} else if (!strncmp(buf, "default", strlen("default"))) {
++		strncpy(pinname, "default", strlen("default") + 1);
++		spacemit_set_aib_mmc1_io(host, MMC_SIGNAL_VOLTAGE_330);
++#ifdef CONFIG_SPACEMIT_SW_JTAG
++		/* switch tap_ctl as primary jtag by sw_jtag */
++		switch_jtag_tapctl(0x0a);
++#endif
++	} else {
++		pr_info("usage: echo [jtag | default] > %s\n", SD_PMUX_SYSFS);
++		return count;
++	}
++
++	spacemit->pin = pinctrl_lookup_state(spacemit->pinctrl, pinname);
++	if (IS_ERR(spacemit->pin)) {
++		pr_err("could not get sdhci pinctrl state.\n");
++		return count;
++	}
++	pinctrl_select_state(spacemit->pinctrl, spacemit->pin);
++	msleep(1);
++
++	return count;
++}
++
++ssize_t sdhci_tx_delaycode_show(struct device *dev, struct device_attribute *attr,
++					char *buf)
++{
++	struct sdhci_host *host = dev_get_drvdata(dev);
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++
++	return sprintf(buf, "0x%02x\n", pdata->tx_delaycode);
++}
++
++ssize_t sdhci_tx_delaycode_set(struct device *dev, struct device_attribute *attr,
++					const char *buf, size_t count)
++{
++	struct sdhci_host *host = dev_get_drvdata(dev);
++	struct mmc_host *mmc = host->mmc;
++	struct k1x_sdhci_platdata *pdata = mmc->parent->platform_data;
++	u8 delaycode;
++
++	if (kstrtou8(buf, 0, &delaycode))
++		return -EINVAL;
++
++	pdata->tx_delaycode = delaycode;
++	return count;
++}
++
++static struct device_attribute sdhci_sysfs_files[] = {
++	__ATTR(sd_card_pmux, S_IWUSR, NULL, sdhci_sysfs_pmux_set),
++	__ATTR(tx_delaycode, S_IRUGO|S_IWUSR, sdhci_tx_delaycode_show, sdhci_tx_delaycode_set),
++};
++
++static int spacemit_sdhci_probe(struct platform_device *pdev)
++{
++	struct sdhci_pltfm_host *pltfm_host;
++	struct device *dev = &pdev->dev;
++	struct sdhci_host *host;
++	const struct of_device_id *match;
++	int i;
++	struct sdhci_spacemit *spacemit;
++	struct k1x_sdhci_platdata *pdata;
++	int ret;
++
++	host = sdhci_pltfm_init(pdev, &sdhci_k1x_pdata, sizeof(*spacemit));
++	if (IS_ERR(host))
++		return PTR_ERR(host);
++
++	pltfm_host = sdhci_priv(host);
++
++	spacemit = sdhci_pltfm_priv(pltfm_host);
++
++	spacemit->clk_io = devm_clk_get(dev, "sdh-io");
++	if (IS_ERR(spacemit->clk_io))
++		spacemit->clk_io = devm_clk_get(dev, NULL);
++	if (IS_ERR(spacemit->clk_io)) {
++		dev_err(dev, "failed to get io clock\n");
++		ret = PTR_ERR(spacemit->clk_io);
++		goto err_clk_get;
++	}
++	pltfm_host->clk = spacemit->clk_io;
++	clk_prepare_enable(spacemit->clk_io);
++
++	spacemit->clk_core = devm_clk_get(dev, "sdh-core");
++	if (!IS_ERR(spacemit->clk_core))
++		clk_prepare_enable(spacemit->clk_core);
++
++	spacemit->clk_aib = devm_clk_get(dev, "aib-clk");
++	if (!IS_ERR(spacemit->clk_aib))
++		clk_prepare_enable(spacemit->clk_aib);
++
++	spacemit->reset = devm_reset_control_array_get_optional_shared(dev);
++	if (IS_ERR(spacemit->reset)) {
++		dev_err(dev, "failed to get reset control\n");
++		ret = PTR_ERR(spacemit->reset);
++		goto err_rst_get;
++	}
++
++	ret = reset_control_deassert(spacemit->reset);
++	if (ret)
++		goto err_rst_get;
++
++	match = of_match_device(of_match_ptr(sdhci_spacemit_of_match), &pdev->dev);
++	if (match) {
++		ret = mmc_of_parse(host->mmc);
++		if (ret)
++			goto err_of_parse;
++		sdhci_get_of_property(pdev);
++	}
++
++	pdata = pdev->dev.platform_data ? pdev->dev.platform_data : spacemit_get_mmc_pdata(dev);
++	if (IS_ERR_OR_NULL(pdata))
++		goto err_of_parse;
++
++	spacemit_get_of_property(host, dev, pdata);
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_SDIO)
++		&& (pdata->tx_delaycode_cnt != 2)) {
++		dev_err(dev, "failed to get valid tx delaycode array\n");
++		ret = -ENODATA;
++		goto err_of_parse;
++	}
++
++	if (pdata->quirks)
++		host->quirks |= pdata->quirks;
++	if (pdata->quirks2)
++		host->quirks2 |= pdata->quirks2;
++	if (pdata->host_caps)
++		host->mmc->caps |= pdata->host_caps;
++	if (pdata->host_caps2)
++		host->mmc->caps2 |= pdata->host_caps2;
++	if (pdata->pm_caps)
++		host->mmc->pm_caps |= pdata->pm_caps;
++	pdev->dev.platform_data = pdata;
++
++	if (host->mmc->pm_caps)
++		host->mmc->pm_flags |= host->mmc->pm_caps;
++
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_MMC)) {
++		host->mmc_host_ops.hs400_prepare_ddr = spacemit_sdhci_pre_select_hs400;
++		host->mmc_host_ops.hs400_complete = spacemit_sdhci_post_select_hs400;
++		host->mmc_host_ops.hs400_downgrade = spacemit_sdhci_pre_hs400_to_hs200;
++		if (host->mmc->caps2 & MMC_CAP2_HS400_ES)
++			host->mmc_host_ops.hs400_enhanced_strobe = spacemit_sdhci_hs400_enhanced_strobe;
++	}
++
++	host->mmc_host_ops.start_signal_voltage_switch = spacemit_sdhci_start_signal_voltage_switch;
++	host->mmc_host_ops.card_busy = spacemit_sdhci_card_busy;
++	host->mmc_host_ops.init_card = spacemit_init_card_quriks;
++	host->mmc_host_ops.enable_sdio_irq = spacemit_enable_sdio_irq;
++	host->mmc_host_ops.request = spacemit_sdhci_request;
++
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_SDIO)) {
++		/* skip auto rescan */
++		host->mmc->rescan_entered = 1;
++	}
++#if BOOTPART_NOACC_DEFAULT
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_MMC) && !is_recovery_boot)
++		host->mmc->caps2 |= MMC_CAP2_BOOTPART_NOACC;
++#endif
++	host->mmc->caps |= MMC_CAP_NEED_RSP_BUSY;
++
++	pm_runtime_get_noresume(&pdev->dev);
++	pm_runtime_set_active(&pdev->dev);
++	pm_runtime_set_autosuspend_delay(&pdev->dev, RPM_DELAY);
++	pm_runtime_use_autosuspend(&pdev->dev);
++	pm_runtime_enable(&pdev->dev);
++	pm_suspend_ignore_children(&pdev->dev, 1);
++	pm_runtime_get_sync(&pdev->dev);
++
++	/* set io clock rate */
++	if (pdata->host_freq) {
++		ret = clk_set_rate(spacemit->clk_io, pdata->host_freq);
++		if (ret) {
++			dev_err(dev, "failed to set io clock freq\n");
++			goto err_host_freq;
++		}
++	} else {
++		dev_err(dev, "failed to get io clock freq\n");
++		goto err_host_freq;
++	}
++
++	ret = spacemit_cpufreq_register(host);
++	if (ret) {
++		dev_err(&pdev->dev, "failed to register cpufreq\n");
++		goto err_host_freq;
++	}
++
++	init_waitqueue_head(&pdata->wait_queue);
++	atomic_set(&pdata->ref_count, 0);
++
++	ret = sdhci_add_host(host);
++	if (ret) {
++		dev_err(&pdev->dev, "failed to add spacemit sdhc.\n");
++		goto err_add_host;
++	} else {
++		if (!(host->mmc->caps2 & MMC_CAP2_NO_SDIO)) {
++			pr_notice("sdio: save sdio_host <- %p\n", host);
++			sdio_host = host;
++		}
++	}
++
++	spacemit_sdhci_caps_disable(host);
++
++	if ((host->mmc->caps2 & MMC_CAP2_NO_MMC) || (host->quirks2 & SDHCI_QUIRK2_BROKEN_PHY_MODULE)) {
++		pr_debug("%s: get card pinctrl\n", mmc_hostname(host->mmc));
++		spacemit->pinctrl = devm_pinctrl_get(&pdev->dev);
++	}
++	if (host->mmc->caps2 & MMC_CAP2_NO_MMC) {
++#ifdef CONFIG_SYSFS
++		for (i = 0; i < ARRAY_SIZE(sdhci_sysfs_files); i++) {
++			device_create_file(dev, &sdhci_sysfs_files[i]);
++		}
++#endif
++	}
++
++	if (host->mmc->pm_caps & MMC_PM_WAKE_SDIO_IRQ)
++		device_init_wakeup(&pdev->dev, 1);
++	pm_runtime_put_autosuspend(&pdev->dev);
++	return 0;
++
++err_add_host:
++	spacemit_cpufreq_unregister(host);
++err_host_freq:
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++err_of_parse:
++	reset_control_assert(spacemit->reset);
++err_rst_get:
++	if (!IS_ERR(spacemit->clk_aib))
++		clk_disable_unprepare(spacemit->clk_aib);
++	clk_disable_unprepare(spacemit->clk_io);
++	clk_disable_unprepare(spacemit->clk_core);
++err_clk_get:
++	sdhci_pltfm_free(pdev);
++	return ret;
++}
++
++static void spacemit_sdhci_remove(struct platform_device *pdev)
++{
++	struct sdhci_host *host = platform_get_drvdata(pdev);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct sdhci_spacemit *spacemit = sdhci_pltfm_priv(pltfm_host);
++	int i;
++
++	pm_runtime_get_sync(&pdev->dev);
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++	spacemit_cpufreq_unregister(host);
++	sdhci_remove_host(host, 1);
++
++	reset_control_assert(spacemit->reset);
++	if (!IS_ERR(spacemit->clk_aib))
++		clk_disable_unprepare(spacemit->clk_aib);
++	clk_disable_unprepare(spacemit->clk_io);
++	clk_disable_unprepare(spacemit->clk_core);
++
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_SD)) {
++#ifdef CONFIG_SYSFS
++		for (i = 0; i < ARRAY_SIZE(sdhci_sysfs_files); i++) {
++			device_remove_file(&pdev->dev, &sdhci_sysfs_files[i]);
++		}
++#endif
++	}
++
++	sdhci_pltfm_free(pdev);
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_sdhci_suspend(struct device *dev)
++{
++	int ret;
++	struct sdhci_host *host = dev_get_drvdata(dev);
++
++	pm_runtime_get_sync(dev);
++	ret = sdhci_suspend_host(host);
++	if (ret)
++		return ret;
++	ret = pm_runtime_force_suspend(dev);
++	return ret;
++}
++
++static int spacemit_sdhci_resume(struct device *dev)
++{
++	int ret;
++	struct sdhci_host *host = dev_get_drvdata(dev);
++
++	ret = pm_runtime_force_resume(dev);
++	if (ret) {
++		dev_err(dev, "failed to resume pm_runtime (%d)\n", ret);
++		return ret;
++	}
++	ret = sdhci_resume_host(host);
++	pm_runtime_mark_last_busy(dev);
++	pm_runtime_put_autosuspend(dev);
++	if (ret) {
++		dev_err(dev, "failed to resume (%d)\n", ret);
++		return ret;
++	}
++	return 0;
++}
++#endif
++
++#ifdef CONFIG_PM
++static int spacemit_sdhci_runtime_suspend(struct device *dev)
++{
++	struct sdhci_host *host = dev_get_drvdata(dev);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct sdhci_spacemit *spacemit = sdhci_pltfm_priv(pltfm_host);
++	unsigned long flags;
++	u32 reg;
++
++	spin_lock_irqsave(&host->lock, flags);
++	host->runtime_suspended = true;
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_MMC)
++		&& !(host->quirks2 & SDHCI_QUIRK2_BROKEN_PHY_MODULE)
++		&& !(host->quirks2 & SDHCI_QUIRK2_SUPPORT_PHY_BYPASS)) {
++		reg = sdhci_readl(host, SDHC_PHY_CTRL_REG);
++		reg &= ~PHY_FUNC_EN;
++		sdhci_writel(host, reg, SDHC_PHY_CTRL_REG);
++	}
++	spin_unlock_irqrestore(&host->lock, flags);
++
++	clk_disable_unprepare(spacemit->clk_io);
++	if (!IS_ERR(spacemit->clk_aib))
++		clk_disable_unprepare(spacemit->clk_aib);
++	if (!IS_ERR(spacemit->clk_core))
++		clk_disable_unprepare(spacemit->clk_core);
++
++	return 0;
++}
++
++static int spacemit_sdhci_runtime_resume(struct device *dev)
++{
++	struct sdhci_host *host = dev_get_drvdata(dev);
++	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
++	struct sdhci_spacemit *spacemit = sdhci_pltfm_priv(pltfm_host);
++	unsigned long flags;
++	u32 reg;
++
++	clk_prepare_enable(spacemit->clk_io);
++	if (!IS_ERR(spacemit->clk_aib))
++		clk_prepare_enable(spacemit->clk_aib);
++	if (!IS_ERR(spacemit->clk_core))
++		clk_prepare_enable(spacemit->clk_core);
++
++	spin_lock_irqsave(&host->lock, flags);
++	if (!(host->mmc->caps2 & MMC_CAP2_NO_MMC)
++		&& !(host->quirks2 & SDHCI_QUIRK2_BROKEN_PHY_MODULE)
++		&& !(host->quirks2 & SDHCI_QUIRK2_SUPPORT_PHY_BYPASS)) {
++		reg = sdhci_readl(host, SDHC_PHY_CTRL_REG);
++		reg |= PHY_FUNC_EN;
++		sdhci_writel(host, reg, SDHC_PHY_CTRL_REG);
++	}
++	host->runtime_suspended = false;
++	spin_unlock_irqrestore(&host->lock, flags);
++
++	return 0;
++}
++
++static const struct dev_pm_ops sdhci_spacemit_pmops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_sdhci_suspend, spacemit_sdhci_resume)
++	SET_RUNTIME_PM_OPS(spacemit_sdhci_runtime_suspend,
++		spacemit_sdhci_runtime_resume, NULL)
++};
++
++#define SDHCI_SPACEMIT_PMOPS (&sdhci_spacemit_pmops)
++
++#else
++#define SDHCI_SPACEMIT_PMOPS NULL
++#endif
++
++static struct platform_driver spacemit_sdhci_driver = {
++	.driver		= {
++		.name	= "sdhci-spacemit",
++		.of_match_table = of_match_ptr(sdhci_spacemit_of_match),
++		.pm	= SDHCI_SPACEMIT_PMOPS,
++	},
++	.probe		= spacemit_sdhci_probe,
++	.remove_new	= spacemit_sdhci_remove,
++};
++
++module_platform_driver(spacemit_sdhci_driver);
++
++MODULE_DESCRIPTION("SDHCI platform driver for Spacemit");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/mmc/host/sdhci.c b/drivers/mmc/host/sdhci.c
+index 9796a3cb3ca62c58750791c8e945a7bf2885b15d..ec5b361f01a94ea59dea868d4d4ef1b102f4c9a8 100644
+--- a/drivers/mmc/host/sdhci.c
++++ b/drivers/mmc/host/sdhci.c
+@@ -2632,7 +2632,6 @@ int sdhci_start_signal_voltage_switch(struct mmc_host *mmc,
+ 		/* Set 1.8V Signal Enable in the Host Control2 register to 0 */
+ 		ctrl &= ~SDHCI_CTRL_VDD_180;
+ 		sdhci_writew(host, ctrl, SDHCI_HOST_CONTROL2);
+-
+ 		if (!IS_ERR(mmc->supply.vqmmc)) {
+ 			ret = mmc_regulator_set_vqmmc(mmc, ios);
+ 			if (ret < 0) {
+@@ -2715,6 +2714,16 @@ static int sdhci_card_busy(struct mmc_host *mmc)
+ 	return !(present_state & SDHCI_DATA_0_LVL_MASK);
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++static void sdhci_encrypt_config(struct mmc_host *mmc, unsigned int enc_flag)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	if (host->ops->set_encrypt_feature)
++		host->ops->set_encrypt_feature(host, enc_flag);
++}
++#endif
++
+ static int sdhci_prepare_hs400_tuning(struct mmc_host *mmc, struct mmc_ios *ios)
+ {
+ 	struct sdhci_host *host = mmc_priv(mmc);
+@@ -3065,6 +3074,9 @@ static const struct mmc_host_ops sdhci_ops = {
+ 	.execute_tuning			= sdhci_execute_tuning,
+ 	.card_event			= sdhci_card_event,
+ 	.card_busy	= sdhci_card_busy,
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	.encrypt_config = sdhci_encrypt_config,
++#endif
+ };
+ 
+ /*****************************************************************************\
+diff --git a/drivers/mmc/host/sdhci.h b/drivers/mmc/host/sdhci.h
+index a315cee698094f6d034a4618373cbb92f6c1cfff..60e266a7fcc30da5794a10745254a5a160b76754 100644
+--- a/drivers/mmc/host/sdhci.h
++++ b/drivers/mmc/host/sdhci.h
+@@ -486,6 +486,19 @@ struct sdhci_host {
+ #define SDHCI_QUIRK2_USE_32BIT_BLK_CNT			(1<<18)
+ /* Issue CMD and DATA reset together */
+ #define SDHCI_QUIRK2_ISSUE_CMD_DAT_RESET_TOGETHER	(1<<19)
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++/* Support SDH controller on FPGA */
++#define SDHCI_QUIRK2_SUPPORT_PHY_BYPASS			(1<<25)
++/* Disable scan card at probe phase */
++#define SDHCI_QUIRK2_DISABLE_PROBE_CDSCAN		(1<<26)
++/* Need to set IO capability by SOC part register */
++#define SDHCI_QUIRK2_SET_AIB_MMC			(1<<27)
++/* Controller not support phy module */
++#define SDHCI_QUIRK2_BROKEN_PHY_MODULE			(1<<28)
++/* Controller support encrypt module */
++#define SDHCI_QUIRK2_SUPPORT_ENCRYPT			(1<<29)
++#endif
++
+ 
+ 	int irq;		/* Device IRQ */
+ 	void __iomem *ioaddr;	/* Mapped address */
+@@ -622,6 +635,10 @@ struct sdhci_host {
+ 
+ 	u64			data_timeout;
+ 
++#ifdef CONFIG_CPU_FREQ
++	struct notifier_block freq_transition;
++#endif
++
+ 	unsigned long private[] ____cacheline_aligned;
+ };
+ 
+@@ -669,6 +686,9 @@ struct sdhci_ops {
+ 	void	(*request_done)(struct sdhci_host *host,
+ 				struct mmc_request *mrq);
+ 	void    (*dump_vendor_regs)(struct sdhci_host *host);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	void	(*set_encrypt_feature)(struct sdhci_host *host, unsigned int enc_flag);
++#endif
+ };
+ 
+ #ifdef CONFIG_MMC_SDHCI_IO_ACCESSORS
+diff --git a/fs/pstore/blk.c b/fs/pstore/blk.c
+index de8cf5d75f34d5805e0bf0cdfc322728176c4fba..aef81d1db7c247e58cdff653a792d86b9d4ea29a 100644
+--- a/fs/pstore/blk.c
++++ b/fs/pstore/blk.c
+@@ -52,7 +52,7 @@ static long ftrace_size = -1;
+ module_param(ftrace_size, long, 0400);
+ MODULE_PARM_DESC(ftrace_size, "ftrace size in kbytes");
+ 
+-static bool best_effort;
++static bool best_effort = 1;
+ module_param(best_effort, bool, 0400);
+ MODULE_PARM_DESC(best_effort, "use best effort to write (i.e. do not require storage driver pstore support, default: off)");
+ 
+@@ -72,6 +72,14 @@ static DEFINE_MUTEX(pstore_blk_lock);
+ static struct file *psblk_file;
+ static struct pstore_device_info *pstore_device_info;
+ 
++static struct {
++	struct raw_notifier_head chain;
++	struct pstore_blk_notifier *pbn;
++	bool notifier;
++} pstore_blk_panic_notifier = {
++	.chain = RAW_NOTIFIER_INIT(pstore_blk_panic_notifier.chain),
++};
++
+ #define check_size(name, alignsize) ({				\
+ 	long _##name_ = (name);					\
+ 	_##name_ = _##name_ <= 0 ? 0 : (_##name_ * 1024);	\
+@@ -94,7 +102,97 @@ static struct pstore_device_info *pstore_device_info;
+ 	dev->zone.name = _##name_;				\
+ }
+ 
+-static int __register_pstore_device(struct pstore_device_info *dev)
++#ifdef CONFIG_MMC_SDHCI_OF_K1X_PANIC
++struct bdev_info k1_bdev_info;
++#endif
++
++static int pstore_blk_panic_notifier_call(struct notifier_block *nb,
++		unsigned long action, void *data)
++{
++	int ret = 0;
++	struct pstore_blk_notifier *pbn =
++		container_of(nb, struct pstore_blk_notifier, nb);
++
++	if (pbn)
++		ret = pbn->notifier_call(action, data);
++
++	return ret;
++}
++
++int register_pstore_blk_panic_notifier(struct pstore_blk_notifier *pbn)
++{
++	int err = 0;
++	struct notifier_block *nb;
++
++	mutex_lock(&pstore_blk_lock);
++
++	if (pstore_blk_panic_notifier.notifier) {
++		pr_info("had register panic\n");
++		goto unlock;
++	}
++
++	nb = &pbn->nb;
++	nb->notifier_call = pstore_blk_panic_notifier_call;
++
++	err = raw_notifier_chain_register(&pstore_blk_panic_notifier.chain, nb);
++	if (err)
++		goto unlock;
++
++	if (pstore_device_info)
++		err = nb->notifier_call(nb, PSTORE_BLK_BACKEND_PANIC_DRV_REGISTER,
++				pstore_device_info);
++
++	if (!err)
++		pstore_blk_panic_notifier.notifier = true;
++
++unlock:
++	mutex_unlock(&pstore_blk_lock);
++
++	return err;
++}
++EXPORT_SYMBOL_GPL(register_pstore_blk_panic_notifier);
++
++void unregister_pstore_blk_panic_notifier(struct pstore_blk_notifier *pbn)
++{
++	struct notifier_block *nb = &pbn->nb;
++
++	mutex_lock(&pstore_blk_lock);
++
++	raw_notifier_chain_unregister(&pstore_blk_panic_notifier.chain, nb);
++
++	if (pstore_device_info)
++		nb->notifier_call(nb, PSTORE_BLK_BACKEND_PANIC_DRV_UNREGISTER,
++				pstore_device_info);
++
++	pstore_blk_panic_notifier.notifier = false;
++
++	mutex_unlock(&pstore_blk_lock);
++}
++EXPORT_SYMBOL_GPL(unregister_pstore_blk_panic_notifier);
++
++static int pstore_blk_panic_notifier_init_call(struct pstore_device_info *pdi)
++{
++	return raw_notifier_call_chain(&pstore_blk_panic_notifier.chain,
++			PSTORE_BLK_BACKEND_REGISTER, pdi);
++}
++
++static int pstore_blk_panic_notifier_exit_call(struct pstore_device_info *pdi)
++{
++	return raw_notifier_call_chain(&pstore_blk_panic_notifier.chain,
++			PSTORE_BLK_BACKEND_UNREGISTER, pdi);
++}
++
++
++/**
++ * register_pstore_device() - register device to pstore/blk
++ *
++ * @dev: non-block device information
++ *
++ * Return:
++ * * 0		- OK
++ * * Others	- something error.
++ */
++int __register_pstore_device(struct pstore_device_info *dev)
+ {
+ 	int ret;
+ 
+@@ -288,8 +386,10 @@ static int __init __best_effort_init(void)
+ 	int ret;
+ 
+ 	/* No best-effort mode requested. */
+-	if (!best_effort)
++	if (!best_effort) {
++		pr_err("best_effort=N\n");
+ 		return 0;
++	}
+ 
+ 	/* Reject an empty blkdev. */
+ 	if (!blkdev[0]) {
+@@ -306,12 +406,29 @@ static int __init __best_effort_init(void)
+ 
+ 	ret = __register_pstore_blk(best_effort_dev,
+ 				    early_boot_devpath(blkdev));
++#ifdef CONFIG_MMC_SDHCI_OF_K1X_PANIC
++	k1_bdev_info.bdev = blkdev_get_by_path(early_boot_devpath(blkdev), FMODE_READ, NULL, NULL);
++	if (IS_ERR(k1_bdev_info.bdev)) {
++		pr_err("fail to access bdev %s errno %ld\n", blkdev,
++				PTR_ERR(k1_bdev_info.bdev));
++		return -EACCES;
++	}
++
++	k1_bdev_info.nr_sects = bdev_nr_sectors(k1_bdev_info.bdev);
++	k1_bdev_info.start_sect = k1_bdev_info.bdev->bd_start_sect;
++#endif
+ 	if (ret)
+ 		kfree(best_effort_dev);
+-	else
+-		pr_info("attached %s (%lu) (no dedicated panic_write!)\n",
+-			blkdev, best_effort_dev->zone.total_size);
++	else {
++		if (pstore_blk_panic_notifier_init_call(best_effort_dev) == NOTIFY_OK)
++			pr_info("attached %s (%lu) (dedicated panic_write!)\n",
++					blkdev, best_effort_dev->zone.total_size);
++		else
++			pr_info("attached %s (%lu) (no dedicated panic_write!)\n",
++				blkdev, best_effort_dev->zone.total_size);
++	}
+ 
++	/* No best-effort mode requested. */
+ 	return ret;
+ }
+ 
+@@ -325,7 +442,7 @@ static void __exit __best_effort_exit(void)
+ 	 */
+ 	if (psblk_file) {
+ 		struct pstore_device_info *dev = pstore_device_info;
+-
++		pstore_blk_panic_notifier_exit_call(dev);
+ 		__unregister_pstore_device(dev);
+ 		kfree(dev);
+ 		fput(psblk_file);
+diff --git a/include/dt-bindings/mmc/k1x_sdhci.h b/include/dt-bindings/mmc/k1x_sdhci.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f93a718e9cea6406de1d96fe4164dbd63c93d14
+--- /dev/null
++++ b/include/dt-bindings/mmc/k1x_sdhci.h
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * include/linux/dt-bindings/mmc/k1x_sdhci.h
++ *
++ * SDH driver for SPACEMIT K1X SDCHI
++ * Copyright (C) 2023 Spacemit
++ */
++
++#ifndef K1X_DT_BINDINGS_MMC_SDHCI_H
++#define K1X_DT_BINDINGS_MMC_SDHCI_H
++
++/* K1x specific flag */
++
++/* MMC Quirks */
++/* Controller has an unusable ADMA engine */
++#define SDHCI_QUIRK_BROKEN_ADMA					(1<<6)
++#define SDHCI_QUIRK2_PRESET_VALUE_BROKEN			(1<<3)
++/* Controller does not support HS200 */
++#define SDHCI_QUIRK2_BROKEN_HS200				(1<<6)
++/* Support SDH controller on FPGA */
++#define SDHCI_QUIRK2_SUPPORT_PHY_BYPASS				(1<<25)
++/* Disable scan card at probe phase */
++#define SDHCI_QUIRK2_DISABLE_PROBE_CDSCAN			(1<<26)
++/* Need to set IO capability by SOC part register */
++#define SDHCI_QUIRK2_SET_AIB_MMC				(1<<27)
++/* Controller not support phy module */
++#define SDHCI_QUIRK2_BROKEN_PHY_MODULE				(1<<28)
++/* Controller support encrypt module */
++#define SDHCI_QUIRK2_SUPPORT_ENCRYPT				(1<<29)
++
++/* Common flag */
++/* Controller provides an incorrect timeout value for transfers */
++#define SDHCI_QUIRK_BROKEN_TIMEOUT_VAL				(1<<12)
++/* Controller has unreliable card detection */
++#define SDHCI_QUIRK_BROKEN_CARD_DETECTION			(1<<15)
++
++/* Controller reports inverted write-protect state */
++#define SDHCI_QUIRK_INVERTED_WRITE_PROTECT			(1<<16)
++
++/* MMC caps */
++#define MMC_CAP2_CRC_SW_RETRY	(1 << 30)
++
++/* for SDIO */
++#define MMC_CAP_NEEDS_POLL	(1 << 5)	/* Needs polling for card-detection */
++
++/* for SD card */
++#define MMC_CAP_UHS_SDR12	(1 << 16)	/* Host supports UHS SDR12 mode */
++#define MMC_CAP_UHS_SDR25	(1 << 17)	/* Host supports UHS SDR25 mode */
++#define MMC_CAP_UHS_SDR50	(1 << 18)	/* Host supports UHS SDR50 mode */
++#define MMC_CAP_UHS_SDR104	(1 << 19)	/* Host supports UHS SDR104 mode */
++#define MMC_CAP_UHS_DDR50	(1 << 20)	/* Host supports UHS DDR50 mode */
++#endif /* K1X_DT_BINDINGS_MMC_SDHCI_H */
++
+diff --git a/include/linux/mmc/host.h b/include/linux/mmc/host.h
+index 62a6847a3b6f00efab0c9129806ebd75e18a0af0..c8cf4dbb816f4cb31e63cf504a289b34b54e72f6 100644
+--- a/include/linux/mmc/host.h
++++ b/include/linux/mmc/host.h
+@@ -218,6 +218,14 @@ struct mmc_host_ops {
+ 
+ 	/* Initialize an SD express card, mandatory for MMC_CAP2_SD_EXP. */
+ 	int	(*init_sd_express)(struct mmc_host *host, struct mmc_ios *ios);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	void	(*auto_clk_gate)(struct mmc_host *host, int auto_gate);
++	void    (*pre_select_hs400)(struct mmc_host *host);
++	void    (*post_select_hs400)(struct mmc_host *host);
++	void    (*pre_hs400_to_hs200)(struct mmc_host *host);
++	void    (*dump_host_register)(struct mmc_host *host);
++	void	(*encrypt_config)(struct mmc_host *host, unsigned int enc_flag);
++#endif
+ };
+ 
+ struct mmc_cqe_ops {
+@@ -427,6 +435,10 @@ struct mmc_host {
+ #define MMC_CAP2_CRYPTO		0
+ #endif
+ #define MMC_CAP2_ALT_GPT_TEGRA	(1 << 28)	/* Host with eMMC that has GPT entry at a non-standard location */
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++#define MMC_CAP2_DISABLE_PROBE_SCAN	(1 << 29)
++#define MMC_CAP2_CRC_SW_RETRY	(1 << 30)
++#endif
+ 
+ 	int			fixed_drv_type;	/* fixed driver type for non-removable media */
+ 
+diff --git a/include/linux/platform_data/k1x_sdhci.h b/include/linux/platform_data/k1x_sdhci.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5fd10096bf45ec808a89641bca9a115de36feab
+--- /dev/null
++++ b/include/linux/platform_data/k1x_sdhci.h
+@@ -0,0 +1,101 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * include/linux/platform_data/k1x_sdhci.h
++ *
++ * Copyright (C) 2023 Spacemit
++ *
++ * This software is licensed under the terms of the GNU General Public
++ * License version 2, as published by the Free Software Foundation, and
++ * may be copied, distributed, and modified under those terms.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ */
++
++#ifndef _K1X_SDHCI_H_
++#define _K1X_SDHCI_H_
++
++#define CANDIDATE_WIN_NUM 3
++#define SELECT_DELAY_NUM 9
++#define WINDOW_1ST 0
++#define WINDOW_2ND 1
++#define WINDOW_3RD 2
++
++#define RX_TUNING_WINDOW_THRESHOLD 80
++#define RX_TUNING_DLINE_REG 0x09
++#define TX_TUNING_DLINE_REG 0x00
++#define TX_TUNING_DELAYCODE 127
++
++enum window_type {
++	LEFT_WINDOW = 0,
++	MIDDLE_WINDOW = 1,
++	RIGHT_WINDOW = 2,
++};
++
++struct tuning_window {
++	u8 type;
++	u8 min_delay;
++	u8 max_delay;
++};
++
++struct rx_tuning {
++	u8 rx_dline_reg;
++	u8 select_delay_num;
++	u8 current_delay_index;
++	/* 0: biggest window, 1: bigger, 2:  small */
++	struct tuning_window windows[CANDIDATE_WIN_NUM];
++	u8 select_delay[SELECT_DELAY_NUM];
++
++	u32 card_cid[4];
++	u8 window_limit;
++	u8 tuning_fail;
++	u8 window_type;
++};
++
++/*
++ * struct k1x_sdhci_platdata() - Platform device data for Spacemit K1x SDHCI
++ * @flags: flags for platform requirement
++ * @host_caps: Standard MMC host capabilities bit field
++ * @host_caps2: Standard MMC host capabilities bit field
++ * @host_caps_disable: Aquila MMC host capabilities disable bit field
++ * @host_caps2_disable: Aquila MMC host capabilities disable bit field
++ * @quirks: quirks of platform
++ * @quirks2: quirks2 of platform
++ * @pm_caps: pm_caps of platform
++ */
++struct k1x_sdhci_platdata {
++	u32 host_freq;
++	u32 flags;
++	u32 host_caps;
++	u32 host_caps2;
++	u32 host_caps_disable;
++	u32 host_caps2_disable;
++	u32 quirks;
++	u32 quirks2;
++	u32 pm_caps;
++
++	u32 aib_mmc1_io_reg;
++	u32 apbc_asfar_reg;
++	u32 apbc_assar_reg;
++
++	u8 tx_dline_reg;
++	u8 tx_delaycode;
++	u8 tx_delaycode_cnt;
++	u32 tx_delaycode_array[2];
++	bool tx_need_update;
++	wait_queue_head_t wait_queue;
++	atomic_t ref_count;
++	u8 phy_driver_sel;
++	struct rx_tuning rxtuning;
++	u8 need_reset_dllcfg1;
++	u32 prev_dllcfg1;
++	u32 curr_dllcfg1;
++	u32 new_dllcfg1;
++	u8 dllcfg1_odd_reset;
++	u32 rx_tuning_freq;
++};
++
++#endif /* _K1X_SDHCI_H_ */
+diff --git a/include/linux/pstore_blk.h b/include/linux/pstore_blk.h
+index 924ca07aafbd904e4f863103408e4b02913ff898..4817015ab2c6bb3a2f8a6c7055db4ab3f2f05b01 100644
+--- a/include/linux/pstore_blk.h
++++ b/include/linux/pstore_blk.h
+@@ -43,6 +43,14 @@ struct pstore_blk_config {
+ 	unsigned long ftrace_size;
+ };
+ 
++#ifdef CONFIG_MMC_SDHCI_OF_K1X_PANIC
++struct bdev_info {
++	struct block_device *bdev;
++	dev_t devt;
++	sector_t nr_sects;
++	sector_t start_sect;
++};
++#endif
+ /**
+  * pstore_blk_get_config - get a copy of the pstore_blk backend configuration
+  *
+@@ -51,5 +59,23 @@ struct pstore_blk_config {
+  * Failure returns negative error code, and success returns 0.
+  */
+ int pstore_blk_get_config(struct pstore_blk_config *info);
++enum pstore_blk_notifier_type {
++	PSTORE_BLK_BACKEND_REGISTER = 1,
++	PSTORE_BLK_BACKEND_PANIC_DRV_REGISTER,
++	PSTORE_BLK_BACKEND_UNREGISTER,
++	PSTORE_BLK_BACKEND_PANIC_DRV_UNREGISTER,
++};
++
++typedef	int (*pstore_blk_notifier_fn_t)(enum pstore_blk_notifier_type type,
++		struct pstore_device_info *dev);
++struct pstore_blk_notifier {
++	struct notifier_block nb;
++	pstore_blk_notifier_fn_t notifier_call;
++};
++
++extern int register_pstore_device(struct pstore_device_info *dev);
++extern void unregister_pstore_device(struct pstore_device_info *dev);
+ 
++extern int register_pstore_blk_panic_notifier(struct pstore_blk_notifier *pbn);
++extern void unregister_pstore_blk_panic_notifier(struct pstore_blk_notifier *nb);
+ #endif

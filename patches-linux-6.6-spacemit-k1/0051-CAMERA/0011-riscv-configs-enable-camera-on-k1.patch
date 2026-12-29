@@ -1,0 +1,98 @@
+riscv: configs: enable camera on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 6 ++++++
+ arch/riscv/configs/k1_debug_defconfig    | 7 +++++++
+ arch/riscv/configs/k1_defconfig          | 7 +++++++
+ arch/riscv/configs/k1_nulldisp_defconfig | 7 +++++++
+ arch/riscv/configs/k1_rt_defconfig       | 6 ++++++
+ 5 files changed, 33 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 4d029374ef447777d01ffd30039325b799699b64..f6123f275de7bd1158c544eed5320379153d1d42 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -219,6 +219,12 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_RADIO_ADAPTERS is not set
+ CONFIG_VIDEO_LINLON_K1X=y
+ CONFIG_SPACEMIT_V2D=y
++CONFIG_SPACEMIT_K1X_CAMERA_V2=y
++CONFIG_SPACEMIT_K1X_VI_V2=y
++CONFIG_SPACEMIT_K1X_VI_IOMMU=y
++CONFIG_SPACEMIT_K1X_ISP_V2=y
++CONFIG_SPACEMIT_K1X_CPP_V2=y
++CONFIG_SPACEMIT_K1X_SENSOR_V2=y
+ # CONFIG_CXD2880_SPI_DRV is not set
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index a1adab4d96a5910caa10b667a3e4724bf17f2001..03665f67542e392d3e1b2823c8a4ebc23622adb2 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -727,6 +727,13 @@ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_RADIO_ADAPTERS is not set
+ CONFIG_VIDEO_LINLON_K1X=y
++CONFIG_SPACEMIT_K1X_CAMERA_V2=y
++CONFIG_SPACEMIT_K1X_VI_V2=y
++CONFIG_SPACEMIT_K1X_VI_IOMMU=y
++CONFIG_SPACEMIT_K1X_ISP_V2=y
++CONFIG_SPACEMIT_K1X_CPP_V2=y
++CONFIG_SPACEMIT_K1X_SENSOR_V2=y
++CONFIG_SPACEMIT_K1X_VIR_CAMERA=y
+ # CONFIG_CXD2880_SPI_DRV is not set
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 9fe1c4800187f25932917070262e8c34e9f27057..e5df9de449a5bf471ea97f1b81fce914687bcf34 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -735,6 +735,13 @@ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_RADIO_ADAPTERS is not set
+ CONFIG_VIDEO_LINLON_K1X=y
++CONFIG_SPACEMIT_K1X_CAMERA_V2=y
++CONFIG_SPACEMIT_K1X_VI_V2=y
++CONFIG_SPACEMIT_K1X_VI_IOMMU=y
++CONFIG_SPACEMIT_K1X_ISP_V2=y
++CONFIG_SPACEMIT_K1X_CPP_V2=y
++CONFIG_SPACEMIT_K1X_SENSOR_V2=y
++CONFIG_SPACEMIT_K1X_VIR_CAMERA=y
+ # CONFIG_CXD2880_SPI_DRV is not set
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 23641a0ec79365e9f8dc6c1cb77e65451ef39994..cdbac8b2f0b2b7f0216f14f6283df472133220aa 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -728,6 +728,13 @@ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_RADIO_ADAPTERS is not set
+ CONFIG_VIDEO_LINLON_K1X=y
++CONFIG_SPACEMIT_K1X_CAMERA_V2=y
++CONFIG_SPACEMIT_K1X_VI_V2=y
++CONFIG_SPACEMIT_K1X_VI_IOMMU=y
++CONFIG_SPACEMIT_K1X_ISP_V2=y
++CONFIG_SPACEMIT_K1X_CPP_V2=y
++CONFIG_SPACEMIT_K1X_SENSOR_V2=y
++CONFIG_SPACEMIT_K1X_VIR_CAMERA=y
+ # CONFIG_CXD2880_SPI_DRV is not set
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 9fa3029bec0ca6cdac99fa62952c96a2dfc86fd8..fd38050fc78e9159e930eab77e221feeb359b2ea 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -723,6 +723,12 @@ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_RADIO_ADAPTERS is not set
+ CONFIG_VIDEO_LINLON_K1X=y
++CONFIG_SPACEMIT_K1X_CAMERA_V2=y
++CONFIG_SPACEMIT_K1X_VI_V2=y
++CONFIG_SPACEMIT_K1X_VI_IOMMU=y
++CONFIG_SPACEMIT_K1X_ISP_V2=y
++CONFIG_SPACEMIT_K1X_CPP_V2=y
++CONFIG_SPACEMIT_K1X_SENSOR_V2=y
+ # CONFIG_CXD2880_SPI_DRV is not set
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set

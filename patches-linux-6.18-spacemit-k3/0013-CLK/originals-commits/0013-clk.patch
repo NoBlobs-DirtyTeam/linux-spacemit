@@ -1,0 +1,3954 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] clk: spacemit: add K3 clock support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (54):
+  81d20b514238 (weijinmei) ccu: add DEFINE and invert flag for gate clock
+  b5cfcadf82df (weijinmei) ccu: add pll type PLLA and its clk_ops
+  325d356ce21b (weijinmei) dt-bindings:clock: add spacemit,k3-syscon
+  965d188729ac (weijinmei) soc:spacemit: add k3 clock/reset registers
+  2df179b6d170 (weijinmei) clk:spacemit: add clock support for Spacemit K3 SoC
+  1e76ad9e9ec4 (weijinmei) clk:spacemit: plla can not lock on K3 FPGA
+  b8cc261ae52d (weijinmei) k3:ccu: fix and change reset_name
+  ca2213fc0822 (weijinmei) soc:spacemit:k3: add k3 reset registers
+  c9865c84e749 (weijinmei) dt-bindings:clock: add k3 reset index
+  fff3fb6127c1 (weijinmei) ccu: add div2 factor for i2s bclk
+  fe23dd3e4b89 (weijinmei) k3:ccu: modify ufs aclk parents
+  0082ffb1338d (weijinmei) k3:reset: modify reset id
+  7809262cbaa0 (weijinmei) k3:ccu: enable some basic clocks
+  820316c75fab (weijinmei) k3:ccu: modify pcie clock
+  15cd774b6f05 (weijinmei) k3:ccu:mix: fix clk abnormal after change rate, due to fc-bit no setting
+  36f9453d34db (weijinmei) k3:ccu: add rcpu uart clock source 14/58M
+  65fa99939d82 (weijinmei) k3:ccu: add default div2 for i2s sysclk
+  276091b950bb (weijinmei) k3:ccu: add pll frequency and modify cci550/cpu core clock
+  4ee48841585a (linjunyan) clk: spacemit: k3: Add definitions for IOMMU clock source
+  77dfea5b0b33 (weijinmei) k3:ccu: fix wrong in pll frequency table
+  58c28bacfc7c (weijinmei) k3:ccu: modify rcpu apb clock parent
+  2f2e038f9cd0 (liyeshan) ccu: k3: fix swapped PCIe B/C APMU clk/reset ctrl offsets
+  eb9d372b677b (weijinmei) k3:ccu: enable ddr axi clock
+  bd46ea99f8dd (weijinmei) k3:ccu: enable pll6_d3 for rcpu
+  036ff4906afd (weijinmei) k3:ccu: modify rcpu axi/apb div info
+  d95dd6174cbe (weijinmei) k3:ccu: fix coding wrong
+  5fe5214e8338 (lijuan) ccu: k3: fix build err
+  cad274f3459b (lijuan) clk: k3: support for diff clocks of ruart
+  c03bbf7165fd (lijuan) ccu: k3: add ruart clk
+  bbf0d70c474f (weijinmei) k3:ccu: fix coding wrong
+  32037ce12013 (weijinmei) k3:ccu: modify lcd_pxclk parents
+  be9a3a7a8ef0 (weijinmei) k3:soc: add i2s ISCCR registers
+  657145edc3ff (weijinmei) k3:dt-bindings:clock: modify i2s sysclk
+  1829a4412f53 (weijinmei) k3:ccu: modify i2s sysclk
+  32b0bf4d2e87 (weijinmei) k3:ccu: add pll src mux for cpu cluster1/3
+  e33bc324a577 (weijinmei) k3:dt-bindings: modify pcie clock/reset index
+  e532a61e2f67 (weijinmei) k3:ccu: modify pcie clocks
+  4c4cfe07ec4a (weijinmei) k3:ccu: fix dro/ir0/ir1 gating bit wrong
+  4bf1b09f3ee9 (weijinmei) k3:ccu: modify best_rate default value
+  4d0c04838213 (weijinmei) k3:ccu: add flag for limit 4bit divider in PMUAP
+  b354b6a2d7e9 (weijinmei) k3:ccu: add flag for limit divider's valid src in PMUAP
+  9a52a196659e (weijinmei) k3:ccu: modify sc2_hclk clock sources
+  c0c58e7a9b6a (Junzhong Pan) clock: spacemit: k3: fix wrong usb2_bus_clk bit
+  47ae9522f39c (weijinmei) k3: fix deadlock issue of clk and regmap
+  bb832dd709e6 (weijinmei) Revert "k3: fix deadlock issue of clk and regmap"
+  21621aed0ea2 (weijinmei) k3:ccu: ignore unused clk of rcpu region
+  cabf9adf38d4 (weijinmei) k3:ccu: add flag for ignore pll1_d64_38p4 unused
+  71ab20a8ca65 (weijinmei) k3:ccu: add ufs_refclk
+  609a3f87407b (bailu) k3: keep AES_WTM clock/reset out of Linux reach
+  b5977f74b077 (bailu) k3: keep AES_WTM clock/reset out of Linux reach
+  3a14cfc66ed3 (Peixin Xie) ccu: k3: fix wrong width value
+  f9bf71e0a625 (Peixin Xie) ccu: k3: fix wrong width value
+  de8bbdd91d77 (lijuan) Revert "k3: keep AES_WTM clock/reset out of Linux reach"
+  aa30d8dc5aea (lijuan) Revert "k3: keep AES_WTM clock/reset out of Linux reach"
+---
+ drivers/clk/spacemit/Kconfig                   |    8 +-
+ drivers/clk/spacemit/Makefile                  |   11 +-
+ drivers/clk/spacemit/ccu-k3.c                  | 2293 ++++++++++++++++++++++++++++++++++++++++++++
+ drivers/clk/spacemit/ccu_common.h              |    9 +
+ drivers/clk/spacemit/ccu_mix.c                 |   38 +-
+ drivers/clk/spacemit/ccu_mix.h                 |   47 +-
+ drivers/clk/spacemit/ccu_pll.c                 |  122 +++
+ drivers/clk/spacemit/ccu_pll.h                 |   42 +-
+ include/dt-bindings/clock/spacemit,k3-syscon.h |  771 +++++++++++++++
+ include/soc/spacemit/k3-syscon.h               |  286 ++++++
+ 10 files changed, 3614 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/clk/spacemit/Kconfig b/drivers/clk/spacemit/Kconfig
+index 3854f6ae6d0eae17df1cb2fdd7ad5895f0254797..dc06b63f8b16c1ceaab658d05e3626654b10e228 100644
+--- a/drivers/clk/spacemit/Kconfig
++++ b/drivers/clk/spacemit/Kconfig
+@@ -12,8 +12,14 @@ if SPACEMIT_CCU
+ 
+ config SPACEMIT_K1_CCU
+ 	tristate "Support for SpacemiT K1 SoC"
+-	depends on ARCH_SPACEMIT || COMPILE_TEST
++	depends on SOC_SPACEMIT_K1 || COMPILE_TEST
+ 	help
+ 	  Support for clock controller unit in SpacemiT K1 SoC.
+ 
++config SPACEMIT_K3_CCU
++	tristate "Support for SpacemiT K3 SoC"
++	depends on SOC_SPACEMIT_K3 || COMPILE_TEST
++	help
++	  Support for clock controller unit in SpacemiT K3 SoC.
++
+ endif
+diff --git a/drivers/clk/spacemit/Makefile b/drivers/clk/spacemit/Makefile
+index 5ec6da61db98e0aeb6773ceae55066f94dcde5b1..6e1724c0447d8fe58c95be17795c6885c39b9205 100644
+--- a/drivers/clk/spacemit/Makefile
++++ b/drivers/clk/spacemit/Makefile
+@@ -1,5 +1,10 @@
+ # SPDX-License-Identifier: GPL-2.0
+ 
+-obj-$(CONFIG_SPACEMIT_K1_CCU)	= spacemit-ccu-k1.o
+-spacemit-ccu-k1-y		= ccu_pll.o ccu_mix.o ccu_ddn.o
+-spacemit-ccu-k1-y		+= ccu-k1.o
++obj-$(CONFIG_SPACEMIT_CCU)	+= spacemit-ccu.o
++spacemit-ccu-objs		:= ccu_pll.o ccu_mix.o ccu_ddn.o
++
++obj-$(CONFIG_SPACEMIT_K1_CCU)	+= spacemit-ccu-k1.o
++spacemit-ccu-k1-y		:= ccu-k1.o
++
++obj-$(CONFIG_SPACEMIT_K3_CCU)	+= spacemit-ccu-k3.o
++spacemit-ccu-k3-y		:= ccu-k3.o
+diff --git a/drivers/clk/spacemit/ccu-k3.c b/drivers/clk/spacemit/ccu-k3.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..988e959e74f3682c1232c480fdbcec899be0b7a4
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu-k3.c
+@@ -0,0 +1,2293 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2025 SpacemiT Technology Co. Ltd
++ */
++
++#include <linux/array_size.h>
++#include <linux/auxiliary_bus.h>
++#include <linux/clk-provider.h>
++#include <linux/delay.h>
++#include <linux/mfd/syscon.h>
++#include <linux/minmax.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <soc/spacemit/k3-syscon.h>
++
++#include "ccu_common.h"
++#include "ccu_pll.h"
++#include "ccu_mix.h"
++#include "ccu_ddn.h"
++
++#include <dt-bindings/clock/spacemit,k3-syscon.h>
++
++struct spacemit_ccu_data {
++	const char *reset_name;
++	struct clk_hw **hws;
++	size_t num;
++};
++
++/* APBS clocks start, APBS region contains and only contains all PLL clocks */
++
++/*
++ * PLL{1,2} must run at fixed frequencies to provide clocks in correct rates for
++ * peripherals.
++ */
++static const struct ccu_pll_rate_tbl pll1_rate_tbl[] = {
++	CCU_PLLA_RATE(2457600000UL, 0x0b330ccc, 0x0000cd00, 0xa0558989),
++};
++
++static const struct ccu_pll_rate_tbl pll2_rate_tbl[] = {
++	CCU_PLLA_RATE(3000000000UL, 0x0b3e2000, 0x00000000, 0xa0558c8c),
++};
++
++static const struct ccu_pll_rate_tbl pll3_rate_tbl[] = {
++	CCU_PLLA_RATE(1050000000UL, 0x0b2b3000, 0x00000000, 0xa0458080),
++	CCU_PLLA_RATE(1100000000UL, 0x0b2d3555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1150000000UL, 0x0b2f3aaa, 0x0000ab00, 0xa0458181),
++	CCU_PLLA_RATE(1200000000UL, 0x0b320000, 0x00000000, 0xa0458181),
++	CCU_PLLA_RATE(1250000000UL, 0x0b340555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1300000000UL, 0x0b360aaa, 0x0000ab00, 0xa0458282),
++	CCU_PLLA_RATE(1350000000UL, 0x0b381000, 0x00000000, 0xa0458282),
++	CCU_PLLA_RATE(1400000000UL, 0x0b3a1555, 0x00005500, 0xa0458282),
++	CCU_PLLA_RATE(1450000000UL, 0x0b3c1aaa, 0x0000ab00, 0xa0458383),
++	CCU_PLLA_RATE(1500000000UL, 0x0b3e2000, 0x00000000, 0xa0458383),
++	CCU_PLLA_RATE(1550000000UL, 0x0b402555, 0x00005500, 0xa0458383),
++	CCU_PLLA_RATE(1600000000UL, 0x0b422aaa, 0x0000ab00, 0xa0458484),
++	CCU_PLLA_RATE(1650000000UL, 0x0b443000, 0x00000000, 0xa0458484),
++	CCU_PLLA_RATE(1700000000UL, 0x0b463555, 0x00005500, 0xa0458484),
++	CCU_PLLA_RATE(1750000000UL, 0x0b483aaa, 0x0000ab00, 0xa0458585),
++	CCU_PLLA_RATE(1800000000UL, 0x0b4b0000, 0x00000000, 0xa0458585),
++	CCU_PLLA_RATE(1850000000UL, 0x0b4d0555, 0x00005500, 0xa0458585),
++	CCU_PLLA_RATE(1900000000UL, 0x0b4f0aaa, 0x0000ab00, 0xa0458686),
++	CCU_PLLA_RATE(1950000000UL, 0x0b511000, 0x00000000, 0xa0458686),
++	CCU_PLLA_RATE(2000000000UL, 0x0b292aaa, 0x0000ab00, 0xa0558686),
++	CCU_PLLA_RATE(2050000000UL, 0x0b2a2d55, 0x00005500, 0xa0558686),
++	CCU_PLLA_RATE(2100000000UL, 0x0b2b3000, 0x00000000, 0xa0558787),
++	CCU_PLLA_RATE(2150000000UL, 0x0b2c32aa, 0x0000ab00, 0xa0558787),
++	CCU_PLLA_RATE(2200000000UL, 0x0b2d3555, 0x00005500, 0xa0558787),
++	CCU_PLLA_RATE(2250000000UL, 0x0b2e3800, 0x00000000, 0xa0558888),
++	CCU_PLLA_RATE(2300000000UL, 0x0b2f3aaa, 0x0000ab00, 0xa0558888),
++	CCU_PLLA_RATE(2350000000UL, 0x0b303d55, 0x00005500, 0xa0558888),
++	CCU_PLLA_RATE(2400000000UL, 0x0b320000, 0x00000000, 0xa0558989),
++};
++
++static const struct ccu_pll_rate_tbl pll4_rate_tbl[] = {
++	CCU_PLLA_RATE(1050000000UL, 0x0b2b3000, 0x00000000, 0xa0458080),
++	CCU_PLLA_RATE(1100000000UL, 0x0b2d3555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1150000000UL, 0x0b2f3aaa, 0x0000ab00, 0xa0458181),
++	CCU_PLLA_RATE(1200000000UL, 0x0b320000, 0x00000000, 0xa0458181),
++	CCU_PLLA_RATE(1250000000UL, 0x0b340555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1300000000UL, 0x0b360aaa, 0x0000ab00, 0xa0458282),
++	CCU_PLLA_RATE(1350000000UL, 0x0b381000, 0x00000000, 0xa0458282),
++	CCU_PLLA_RATE(1400000000UL, 0x0b3a1555, 0x00005500, 0xa0458282),
++	CCU_PLLA_RATE(1450000000UL, 0x0b3c1aaa, 0x0000ab00, 0xa0458383),
++	CCU_PLLA_RATE(1500000000UL, 0x0b3e2000, 0x00000000, 0xa0458383),
++	CCU_PLLA_RATE(1550000000UL, 0x0b402555, 0x00005500, 0xa0458383),
++	CCU_PLLA_RATE(1600000000UL, 0x0b422aaa, 0x0000ab00, 0xa0458484),
++	CCU_PLLA_RATE(1650000000UL, 0x0b443000, 0x00000000, 0xa0458484),
++	CCU_PLLA_RATE(1700000000UL, 0x0b463555, 0x00005500, 0xa0458484),
++	CCU_PLLA_RATE(1750000000UL, 0x0b483aaa, 0x0000ab00, 0xa0458585),
++	CCU_PLLA_RATE(1800000000UL, 0x0b4b0000, 0x00000000, 0xa0458585),
++	CCU_PLLA_RATE(1850000000UL, 0x0b4d0555, 0x00005500, 0xa0458585),
++	CCU_PLLA_RATE(1900000000UL, 0x0b4f0aaa, 0x0000ab00, 0xa0458686),
++	CCU_PLLA_RATE(1950000000UL, 0x0b511000, 0x00000000, 0xa0458686),
++	CCU_PLLA_RATE(2000000000UL, 0x0b292aaa, 0x0000ab00, 0xa0558686),
++	CCU_PLLA_RATE(2050000000UL, 0x0b2a2d55, 0x00005500, 0xa0558686),
++	CCU_PLLA_RATE(2100000000UL, 0x0b2b3000, 0x00000000, 0xa0558787),
++	CCU_PLLA_RATE(2150000000UL, 0x0b2c32aa, 0x0000ab00, 0xa0558787),
++	CCU_PLLA_RATE(2200000000UL, 0x0b2d3555, 0x00005500, 0xa0558787),
++	CCU_PLLA_RATE(2250000000UL, 0x0b2e3800, 0x00000000, 0xa0558888),
++	CCU_PLLA_RATE(2300000000UL, 0x0b2f3aaa, 0x0000ab00, 0xa0558888),
++	CCU_PLLA_RATE(2350000000UL, 0x0b303d55, 0x00005500, 0xa0558888),
++	CCU_PLLA_RATE(2400000000UL, 0x0b320000, 0x00000000, 0xa0558989),
++};
++
++static const struct ccu_pll_rate_tbl pll5_rate_tbl[] = {
++	CCU_PLLA_RATE(1050000000UL, 0x0b2b3000, 0x00000000, 0xa0458080),
++	CCU_PLLA_RATE(1100000000UL, 0x0b2d3555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1150000000UL, 0x0b2f3aaa, 0x0000ab00, 0xa0458181),
++	CCU_PLLA_RATE(1200000000UL, 0x0b320000, 0x00000000, 0xa0458181),
++	CCU_PLLA_RATE(1250000000UL, 0x0b340555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1300000000UL, 0x0b360aaa, 0x0000ab00, 0xa0458282),
++	CCU_PLLA_RATE(1350000000UL, 0x0b381000, 0x00000000, 0xa0458282),
++	CCU_PLLA_RATE(1400000000UL, 0x0b3a1555, 0x00005500, 0xa0458282),
++	CCU_PLLA_RATE(1450000000UL, 0x0b3c1aaa, 0x0000ab00, 0xa0458383),
++	CCU_PLLA_RATE(1500000000UL, 0x0b3e2000, 0x00000000, 0xa0458383),
++	CCU_PLLA_RATE(1550000000UL, 0x0b402555, 0x00005500, 0xa0458383),
++	CCU_PLLA_RATE(1600000000UL, 0x0b422aaa, 0x0000ab00, 0xa0458484),
++	CCU_PLLA_RATE(1650000000UL, 0x0b443000, 0x00000000, 0xa0458484),
++	CCU_PLLA_RATE(1700000000UL, 0x0b463555, 0x00005500, 0xa0458484),
++	CCU_PLLA_RATE(1750000000UL, 0x0b483aaa, 0x0000ab00, 0xa0458585),
++	CCU_PLLA_RATE(1800000000UL, 0x0b4b0000, 0x00000000, 0xa0458585),
++	CCU_PLLA_RATE(1850000000UL, 0x0b4d0555, 0x00005500, 0xa0458585),
++	CCU_PLLA_RATE(1900000000UL, 0x0b4f0aaa, 0x0000ab00, 0xa0458686),
++	CCU_PLLA_RATE(1950000000UL, 0x0b511000, 0x00000000, 0xa0458686),
++	CCU_PLLA_RATE(2000000000UL, 0x0b292aaa, 0x0000ab00, 0xa0558686),
++};
++
++static const struct ccu_pll_rate_tbl pll6_rate_tbl[] = {
++	CCU_PLLA_RATE(3200000000UL, 0x0b422aaa, 0x0000ab00, 0xa0558e8e),
++};
++
++static const struct ccu_pll_rate_tbl pll7_rate_tbl[] = {
++	CCU_PLLA_RATE(2800000000UL, 0x0b3a1555, 0x00005500, 0xa0558b8b),
++};
++
++static const struct ccu_pll_rate_tbl pll8_rate_tbl[] = {
++	CCU_PLLA_RATE(1050000000UL, 0x0b2b3000, 0x00000000, 0xa0458080),
++	CCU_PLLA_RATE(1100000000UL, 0x0b2d3555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1150000000UL, 0x0b2f3aaa, 0x0000ab00, 0xa0458181),
++	CCU_PLLA_RATE(1200000000UL, 0x0b320000, 0x00000000, 0xa0458181),
++	CCU_PLLA_RATE(1250000000UL, 0x0b340555, 0x00005500, 0xa0458181),
++	CCU_PLLA_RATE(1300000000UL, 0x0b360aaa, 0x0000ab00, 0xa0458282),
++	CCU_PLLA_RATE(1350000000UL, 0x0b381000, 0x00000000, 0xa0458282),
++	CCU_PLLA_RATE(1400000000UL, 0x0b3a1555, 0x00005500, 0xa0458282),
++	CCU_PLLA_RATE(1450000000UL, 0x0b3c1aaa, 0x0000ab00, 0xa0458383),
++	CCU_PLLA_RATE(1500000000UL, 0x0b3e2000, 0x00000000, 0xa0458383),
++	CCU_PLLA_RATE(1550000000UL, 0x0b402555, 0x00005500, 0xa0458383),
++	CCU_PLLA_RATE(1600000000UL, 0x0b422aaa, 0x0000ab00, 0xa0458484),
++	CCU_PLLA_RATE(1650000000UL, 0x0b443000, 0x00000000, 0xa0458484),
++	CCU_PLLA_RATE(1700000000UL, 0x0b463555, 0x00005500, 0xa0458484),
++	CCU_PLLA_RATE(1750000000UL, 0x0b483aaa, 0x0000ab00, 0xa0458585),
++	CCU_PLLA_RATE(1800000000UL, 0x0b4b0000, 0x00000000, 0xa0458585),
++	CCU_PLLA_RATE(1850000000UL, 0x0b4d0555, 0x00005500, 0xa0458585),
++	CCU_PLLA_RATE(1900000000UL, 0x0b4f0aaa, 0x0000ab00, 0xa0458686),
++	CCU_PLLA_RATE(1950000000UL, 0x0b511000, 0x00000000, 0xa0458686),
++	CCU_PLLA_RATE(2000000000UL, 0x0b292aaa, 0x0000ab00, 0xa0558686),
++};
++
++CCU_PLLA_DEFINE(pll1, pll1_rate_tbl, APBS_PLL1_SWCR1, APBS_PLL1_SWCR2, APBS_PLL1_SWCR3,
++		MPMU_POSR, POSR_PLL1_LOCK, CLK_SET_RATE_GATE);
++CCU_PLLA_DEFINE(pll2, pll2_rate_tbl, APBS_PLL2_SWCR1, APBS_PLL2_SWCR2, APBS_PLL2_SWCR3,
++		MPMU_POSR, POSR_PLL2_LOCK, CLK_SET_RATE_GATE);
++CCU_PLLA_DEFINE(pll3, pll3_rate_tbl, APBS_PLL3_SWCR1, APBS_PLL3_SWCR2, APBS_PLL3_SWCR3,
++		MPMU_POSR, POSR_PLL3_LOCK, CLK_SET_RATE_GATE);
++CCU_PLLA_DEFINE(pll4, pll4_rate_tbl, APBS_PLL4_SWCR1, APBS_PLL4_SWCR2, APBS_PLL4_SWCR3,
++		MPMU_POSR, POSR_PLL4_LOCK, CLK_SET_RATE_GATE);
++CCU_PLLA_DEFINE(pll5, pll5_rate_tbl, APBS_PLL5_SWCR1, APBS_PLL5_SWCR2, APBS_PLL5_SWCR3,
++		MPMU_POSR, POSR_PLL5_LOCK, CLK_SET_RATE_GATE);
++CCU_PLLA_DEFINE(pll6, pll6_rate_tbl, APBS_PLL6_SWCR1, APBS_PLL6_SWCR2, APBS_PLL6_SWCR3,
++		MPMU_POSR, POSR_PLL6_LOCK, CLK_SET_RATE_GATE);
++CCU_PLLA_DEFINE(pll7, pll7_rate_tbl, APBS_PLL7_SWCR1, APBS_PLL7_SWCR2, APBS_PLL7_SWCR3,
++		MPMU_POSR, POSR_PLL7_LOCK, CLK_SET_RATE_GATE);
++CCU_PLLA_DEFINE(pll8, pll8_rate_tbl, APBS_PLL8_SWCR1, APBS_PLL8_SWCR2, APBS_PLL8_SWCR3,
++		MPMU_POSR, POSR_PLL8_LOCK, CLK_SET_RATE_GATE);
++
++CCU_FACTOR_GATE_DEFINE(pll1_d2, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d3, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(2), 3, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d4, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d5, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d6, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d7, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_FLAGS_DEFINE(pll1_d8, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(7), 8, 1,
++			     CLK_IS_CRITICAL);
++CCU_DIV_GATE_DEFINE(pll1_dx, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, 23, 5, BIT(22), 0);
++CCU_FACTOR_GATE_FLAGS_DEFINE(pll1_d64_38p4, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2,
++			     BIT(31), 64, 1, CLK_IGNORE_UNUSED);
++CCU_FACTOR_GATE_DEFINE(pll1_aud_245p7, CCU_PARENT_HW(pll1), APBS_PLL1_SWCR2, BIT(21), 10, 1);
++CCU_FACTOR_DEFINE(pll1_aud_24p5, CCU_PARENT_HW(pll1_aud_245p7), 10, 1);
++
++CCU_FACTOR_GATE_DEFINE(pll2_d1, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(0), 1, 1);
++CCU_FACTOR_GATE_DEFINE(pll2_d2, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_DEFINE(pll2_d3, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(2), 3, 1);
++CCU_FACTOR_GATE_DEFINE(pll2_d4, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll2_d5, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll2_d6, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll2_d7, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_DEFINE(pll2_d8, CCU_PARENT_HW(pll2), APBS_PLL2_SWCR2, BIT(7), 8, 1);
++CCU_FACTOR_DEFINE(pll2_66, CCU_PARENT_HW(pll2_d5), 9, 1);
++CCU_FACTOR_DEFINE(pll2_33, CCU_PARENT_HW(pll2_66), 2, 1);
++CCU_FACTOR_DEFINE(pll2_50, CCU_PARENT_HW(pll2_d5), 12, 1);
++CCU_FACTOR_DEFINE(pll2_25, CCU_PARENT_HW(pll2_50), 2, 1);
++CCU_FACTOR_DEFINE(pll2_20, CCU_PARENT_HW(pll2_d5), 30, 1);
++CCU_FACTOR_DEFINE(pll2_d24_125, CCU_PARENT_HW(pll2_d3), 8, 1);
++CCU_FACTOR_DEFINE(pll2_d120_25, CCU_PARENT_HW(pll2_d3), 40, 1);
++
++CCU_FACTOR_GATE_DEFINE(pll3_d1, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(0), 1, 1);
++CCU_FACTOR_GATE_DEFINE(pll3_d2, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_DEFINE(pll3_d3, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(2), 3, 1);
++CCU_FACTOR_GATE_DEFINE(pll3_d4, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll3_d5, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll3_d6, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll3_d7, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_DEFINE(pll3_d8, CCU_PARENT_HW(pll3), APBS_PLL3_SWCR2, BIT(7), 8, 1);
++
++CCU_FACTOR_GATE_DEFINE(pll4_d1, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(0), 1, 1);
++CCU_FACTOR_GATE_DEFINE(pll4_d2, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_DEFINE(pll4_d3, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(2), 3, 1);
++CCU_FACTOR_GATE_DEFINE(pll4_d4, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll4_d5, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll4_d6, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll4_d7, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_DEFINE(pll4_d8, CCU_PARENT_HW(pll4), APBS_PLL4_SWCR2, BIT(7), 8, 1);
++
++CCU_FACTOR_GATE_DEFINE(pll5_d1, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(0), 1, 1);
++CCU_FACTOR_GATE_DEFINE(pll5_d2, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_DEFINE(pll5_d3, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(2), 3, 1);
++CCU_FACTOR_GATE_DEFINE(pll5_d4, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll5_d5, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll5_d6, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll5_d7, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_DEFINE(pll5_d8, CCU_PARENT_HW(pll5), APBS_PLL5_SWCR2, BIT(7), 8, 1);
++
++CCU_FACTOR_GATE_DEFINE(pll6_d1, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(0), 1, 1);
++CCU_FACTOR_GATE_DEFINE(pll6_d2, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_FLAGS_DEFINE(pll6_d3, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(2), 3, 1, CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_DEFINE(pll6_d4, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll6_d5, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll6_d6, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll6_d7, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_DEFINE(pll6_d8, CCU_PARENT_HW(pll6), APBS_PLL6_SWCR2, BIT(7), 8, 1);
++CCU_FACTOR_DEFINE(pll6_80, CCU_PARENT_HW(pll6_d5), 8, 1);
++CCU_FACTOR_DEFINE(pll6_40, CCU_PARENT_HW(pll6_d5), 16, 1);
++CCU_FACTOR_DEFINE(pll6_20, CCU_PARENT_HW(pll6_d5), 32, 1);
++
++CCU_FACTOR_GATE_DEFINE(pll7_d1, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(0), 1, 1);
++CCU_FACTOR_GATE_DEFINE(pll7_d2, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_DEFINE(pll7_d3, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(2), 3, 1);
++CCU_FACTOR_GATE_DEFINE(pll7_d4, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll7_d5, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll7_d6, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll7_d7, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_DEFINE(pll7_d8, CCU_PARENT_HW(pll7), APBS_PLL7_SWCR2, BIT(7), 8, 1);
++
++CCU_FACTOR_GATE_DEFINE(pll8_d1, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(0), 1, 1);
++CCU_FACTOR_GATE_DEFINE(pll8_d2, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(1), 2, 1);
++CCU_FACTOR_GATE_DEFINE(pll8_d3, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(2), 3, 1);
++CCU_FACTOR_GATE_DEFINE(pll8_d4, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(3), 4, 1);
++CCU_FACTOR_GATE_DEFINE(pll8_d5, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(4), 5, 1);
++CCU_FACTOR_GATE_DEFINE(pll8_d6, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(5), 6, 1);
++CCU_FACTOR_GATE_DEFINE(pll8_d7, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(6), 7, 1);
++CCU_FACTOR_GATE_DEFINE(pll8_d8, CCU_PARENT_HW(pll8), APBS_PLL8_SWCR2, BIT(7), 8, 1);
++/* APBS clocks end */
++
++/* MPMU clocks start */
++CCU_GATE_DEFINE(pll1_d8_307p2, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(13), CLK_IS_CRITICAL);
++CCU_FACTOR_DEFINE(pll1_d32_76p8, CCU_PARENT_HW(pll1_d8_307p2), 4, 1);
++CCU_FACTOR_DEFINE(pll1_d40_61p44, CCU_PARENT_HW(pll1_d8_307p2), 5, 1);
++CCU_FACTOR_DEFINE(pll1_d16_153p6, CCU_PARENT_HW(pll1_d8), 2, 1);
++CCU_FACTOR_GATE_FLAGS_DEFINE(pll1_d24_102p4, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(12), 3, 1, CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_FLAGS_DEFINE(pll1_d48_51p2, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(7), 6, 1, CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_FLAGS_DEFINE(pll1_d48_51p2_ap, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(11), 6, 1, CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_DEFINE(pll1_m3d128_57p6, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(8), 16, 3);
++CCU_FACTOR_GATE_FLAGS_DEFINE(pll1_d96_25p6, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(4), 12, 1, CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_DEFINE(pll1_d192_12p8, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(3), 24, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d192_12p8_wdt, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(19), 24, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d384_6p4, CCU_PARENT_HW(pll1_d8), MPMU_ACGR, BIT(2), 48, 1);
++
++CCU_FACTOR_DEFINE(pll1_d768_3p2, CCU_PARENT_HW(pll1_d384_6p4), 2, 1);
++CCU_FACTOR_DEFINE(pll1_d1536_1p6, CCU_PARENT_HW(pll1_d384_6p4), 4, 1);
++CCU_FACTOR_DEFINE(pll1_d3072_0p8, CCU_PARENT_HW(pll1_d384_6p4), 8, 1);
++
++CCU_GATE_DEFINE(pll1_d6_409p6, CCU_PARENT_HW(pll1_d6), MPMU_ACGR, BIT(0), CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_DEFINE(pll1_d12_204p8, CCU_PARENT_HW(pll1_d6), MPMU_ACGR, BIT(5), 2, 1);
++
++CCU_GATE_DEFINE(pll1_d5_491p52, CCU_PARENT_HW(pll1_d5), MPMU_ACGR, BIT(21), CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_DEFINE(pll1_d10_245p76, CCU_PARENT_HW(pll1_d5), MPMU_ACGR, BIT(18), 2, 1);
++
++CCU_GATE_DEFINE(pll1_d4_614p4, CCU_PARENT_HW(pll1_d4), MPMU_ACGR, BIT(15), CLK_IS_CRITICAL);
++CCU_FACTOR_GATE_DEFINE(pll1_d52_47p26, CCU_PARENT_HW(pll1_d4), MPMU_ACGR, BIT(10), 13, 1);
++CCU_FACTOR_GATE_DEFINE(pll1_d78_31p5, CCU_PARENT_HW(pll1_d4), MPMU_ACGR, BIT(6), 39, 2);
++
++CCU_GATE_DEFINE(pll1_d3_819p2, CCU_PARENT_HW(pll1_d3), MPMU_ACGR, BIT(14), CLK_IS_CRITICAL);
++
++CCU_GATE_DEFINE(pll1_d2_1228p8, CCU_PARENT_HW(pll1_d2), MPMU_ACGR, BIT(16), CLK_IS_CRITICAL);
++
++static const struct clk_parent_data apb_parents[] = {
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d24_102p4),
++};
++CCU_MUX_DEFINE(apb_clk, apb_parents, MPMU_APBCSCR, 0, 2, CLK_IS_CRITICAL);
++
++CCU_GATE_DEFINE(slow_uart, CCU_PARENT_NAME(osc_32k), MPMU_ACGR, BIT(1), CLK_IGNORE_UNUSED);
++CCU_DDN_DEFINE(slow_uart1_14p74, pll1_d16_153p6, MPMU_SUCCR, 16, 13, 0, 13, 2, 0);
++CCU_DDN_DEFINE(slow_uart2_48, pll1_d4_614p4, MPMU_SUCCR_1, 16, 13, 0, 13, 2, 0);
++
++CCU_GATE_DEFINE(wdt_clk, CCU_PARENT_HW(pll1_d96_25p6), MPMU_WDTPCR, BIT(1), 0);
++CCU_GATE_DEFINE(wdt_bus_clk, CCU_PARENT_HW(apb_clk), MPMU_WDTPCR, BIT(0), 0);
++
++CCU_GATE_DEFINE(r_ipc_clk, CCU_PARENT_HW(apb_clk), MPMU_RIPCCR, BIT(0), 0);
++
++CCU_FACTOR_DEFINE(i2s_153p6, CCU_PARENT_HW(pll1_d8_307p2), 2, 1);
++
++static const struct clk_parent_data i2s_153p6_base_parents[] = {
++	CCU_PARENT_HW(i2s_153p6),
++	CCU_PARENT_HW(pll1_d8_307p2),
++};
++CCU_MUX_DEFINE(i2s_153p6_base, i2s_153p6_base_parents, MPMU_FCCR, 29, 1, 0);
++
++static const struct clk_parent_data i2s_sysclk_src_parents[] = {
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(i2s_153p6_base),
++};
++CCU_MUX_GATE_DEFINE(i2s_sysclk_src, i2s_sysclk_src_parents, MPMU_ISCCR1, 30, 1, BIT(31), 0);
++
++CCU_DDN_DEFINE(i2s_sysclk, i2s_sysclk_src, MPMU_ISCCR1, 0, 15, 15, 12, 1, 0);
++
++CCU_FACTOR_DEFINE(i2s_bclk_factor, CCU_PARENT_HW(i2s_sysclk), 2, 1);
++/*
++ * Divider of i2s_bclk always implies a 1/2 factor, which is
++ * described by i2s_bclk_factor.
++ */
++CCU_DIV_GATE_DEFINE(i2s_bclk, CCU_PARENT_HW(i2s_bclk_factor), MPMU_ISCCR1, 27, 2, BIT(29), 0);
++
++CCU_MUX_GATE_DEFINE(i2s1_sysclk_src, i2s_sysclk_src_parents, MPMU_ISCCR0, 30, 1, BIT(31), 0);
++CCU_DDN_DEFINE(i2s1_sysclk, i2s1_sysclk_src, MPMU_ISCCR0, 0, 15, 15, 12, 1, 0);
++
++static const struct clk_parent_data i2s_sysclk_parents[] = {
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_NAME(vctcxo_24m),
++	CCU_PARENT_HW(pll2_d5),
++	CCU_PARENT_NAME(vctcxo_24m),
++};
++CCU_MUX_DEFINE(i2s0_sysclk_sel, i2s_sysclk_parents, MPMU_I2S_SYSCLK_CTRL, 0, 2, 0);
++CCU_MUX_DEFINE(i2s2_sysclk_sel, i2s_sysclk_parents, MPMU_I2S_SYSCLK_CTRL, 4, 2, 0);
++CCU_MUX_DEFINE(i2s3_sysclk_sel, i2s_sysclk_parents, MPMU_I2S_SYSCLK_CTRL, 12, 2, 0);
++CCU_MUX_DEFINE(i2s4_sysclk_sel, i2s_sysclk_parents, MPMU_I2S_SYSCLK_CTRL, 16, 2, 0);
++CCU_MUX_DEFINE(i2s5_sysclk_sel, i2s_sysclk_parents, MPMU_I2S_SYSCLK_CTRL, 20, 2, 0);
++
++CCU_DDN_DEFINE(i2s0_sysclk_div, i2s0_sysclk_sel, MPMU_I2S0_SYSCLK, 0, 16, 16, 16, 2, 0);
++CCU_DDN_DEFINE(i2s2_sysclk_div, i2s2_sysclk_sel, MPMU_I2S2_SYSCLK, 0, 16, 16, 16, 2, 0);
++CCU_DDN_DEFINE(i2s3_sysclk_div, i2s3_sysclk_sel, MPMU_I2S3_SYSCLK, 0, 16, 16, 16, 2, 0);
++CCU_DDN_DEFINE(i2s4_sysclk_div, i2s4_sysclk_sel, MPMU_I2S4_SYSCLK, 0, 16, 16, 16, 2, 0);
++CCU_DDN_DEFINE(i2s5_sysclk_div, i2s5_sysclk_sel, MPMU_I2S5_SYSCLK, 0, 16, 16, 16, 2, 0);
++
++static const struct clk_parent_data i2s2_sysclk_parents[] = {
++	CCU_PARENT_HW(i2s_sysclk),
++	CCU_PARENT_HW(i2s2_sysclk_div),
++};
++
++CCU_GATE_DEFINE(i2s0_sysclk, CCU_PARENT_HW(i2s0_sysclk_div), MPMU_I2S_SYSCLK_CTRL, BIT(2), 0);
++CCU_MUX_GATE_DEFINE(i2s2_sysclk, i2s2_sysclk_parents, MPMU_I2S_SYSCLK_CTRL, 8, 1, BIT(6), 0);
++CCU_GATE_DEFINE(i2s3_sysclk, CCU_PARENT_HW(i2s3_sysclk_div), MPMU_I2S_SYSCLK_CTRL, BIT(14), 0);
++CCU_GATE_DEFINE(i2s4_sysclk, CCU_PARENT_HW(i2s4_sysclk_div), MPMU_I2S_SYSCLK_CTRL, BIT(18), 0);
++CCU_GATE_DEFINE(i2s5_sysclk, CCU_PARENT_HW(i2s5_sysclk_div), MPMU_I2S_SYSCLK_CTRL, BIT(22), 0);
++/* MPMU clocks end */
++
++/* APBC clocks start */
++static const struct clk_parent_data uart_clk_parents[] = {
++	CCU_PARENT_HW(pll1_m3d128_57p6),
++	CCU_PARENT_HW(slow_uart1_14p74),
++	CCU_PARENT_HW(slow_uart2_48),
++};
++CCU_MUX_GATE_DEFINE(uart0_clk, uart_clk_parents, APBC_UART0_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart2_clk, uart_clk_parents, APBC_UART2_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart3_clk, uart_clk_parents, APBC_UART3_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart4_clk, uart_clk_parents, APBC_UART4_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart5_clk, uart_clk_parents, APBC_UART5_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart6_clk, uart_clk_parents, APBC_UART6_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart7_clk, uart_clk_parents, APBC_UART7_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart8_clk, uart_clk_parents, APBC_UART8_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart9_clk, uart_clk_parents, APBC_UART9_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(uart10_clk, uart_clk_parents, APBC_UART10_CLK_RST, 4, 3, BIT(1), 0);
++
++CCU_GATE_DEFINE(uart0_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart2_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART2_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart3_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART3_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart4_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART4_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart5_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART5_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart6_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART6_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart7_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART7_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart8_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART8_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart9_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART9_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(uart10_bus_clk, CCU_PARENT_HW(apb_clk), APBC_UART10_CLK_RST, BIT(0), 0);
++
++CCU_GATE_DEFINE(gpio_clk, CCU_PARENT_NAME(vctcxo_24m), APBC_GPIO_CLK_RST, BIT(1), 0);
++CCU_GATE_DEFINE(gpio_bus_clk, CCU_PARENT_HW(apb_clk), APBC_GPIO_CLK_RST, BIT(0), 0);
++
++static const struct clk_parent_data pwm_parents[] = {
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_NAME(osc_32k),
++};
++CCU_MUX_GATE_DEFINE(pwm0_clk, pwm_parents, APBC_PWM0_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm1_clk, pwm_parents, APBC_PWM1_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm2_clk, pwm_parents, APBC_PWM2_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm3_clk, pwm_parents, APBC_PWM3_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm4_clk, pwm_parents, APBC_PWM4_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm5_clk, pwm_parents, APBC_PWM5_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm6_clk, pwm_parents, APBC_PWM6_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm7_clk, pwm_parents, APBC_PWM7_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm8_clk, pwm_parents, APBC_PWM8_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm9_clk, pwm_parents, APBC_PWM9_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm10_clk, pwm_parents, APBC_PWM10_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm11_clk, pwm_parents, APBC_PWM11_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm12_clk, pwm_parents, APBC_PWM12_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm13_clk, pwm_parents, APBC_PWM13_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm14_clk, pwm_parents, APBC_PWM14_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm15_clk, pwm_parents, APBC_PWM15_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm16_clk, pwm_parents, APBC_PWM16_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm17_clk, pwm_parents, APBC_PWM17_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm18_clk, pwm_parents, APBC_PWM18_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(pwm19_clk, pwm_parents, APBC_PWM19_CLK_RST, 4, 3, BIT(1), 0);
++
++CCU_GATE_DEFINE(pwm0_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm1_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM1_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm2_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM2_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm3_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM3_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm4_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM4_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm5_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM5_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm6_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM6_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm7_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM7_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm8_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM8_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm9_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM9_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm10_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM10_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm11_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM11_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm12_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM12_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm13_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM13_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm14_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM14_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm15_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM15_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm16_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM16_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm17_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM17_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm18_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM18_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(pwm19_bus_clk, CCU_PARENT_HW(apb_clk), APBC_PWM19_CLK_RST, BIT(0), 0);
++
++static const struct clk_parent_data i2s_bclk_parents[] = {
++	CCU_PARENT_NAME(vctcxo_1m),
++	CCU_PARENT_HW(i2s_bclk),
++};
++
++CCU_MUX_DEFINE(spi0_i2s_bclk, i2s_bclk_parents, APBC_SSP0_CLK_RST, 3, 1, 0);
++CCU_MUX_DEFINE(spi1_i2s_bclk, i2s_bclk_parents, APBC_SSP1_CLK_RST, 3, 1, 0);
++CCU_MUX_DEFINE(spi3_i2s_bclk, i2s_bclk_parents, APBC_SSP3_CLK_RST, 3, 1, 0);
++
++static const struct clk_parent_data spi0_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(spi0_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(spi0_clk, spi0_parents, APBC_SSP0_CLK_RST, 4, 3, BIT(1), 0);
++static const struct clk_parent_data spi1_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(spi1_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(spi1_clk, spi1_parents, APBC_SSP1_CLK_RST, 4, 3, BIT(1), 0);
++static const struct clk_parent_data spi3_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(spi3_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(spi3_clk, spi3_parents, APBC_SSP3_CLK_RST, 4, 3, BIT(1), 0);
++
++CCU_GATE_DEFINE(spi0_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSP0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(spi1_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSP1_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(spi3_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSP3_CLK_RST, BIT(0), 0);
++
++
++CCU_GATE_DEFINE(rtc_clk, CCU_PARENT_NAME(osc_32k), APBC_RTC_CLK_RST,
++		BIT(7) | BIT(1), 0);
++CCU_GATE_DEFINE(rtc_bus_clk, CCU_PARENT_HW(apb_clk), APBC_RTC_CLK_RST, BIT(0), 0);
++
++static const struct clk_parent_data twsi_parents[] = {
++	CCU_PARENT_HW(pll1_d78_31p5),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d40_61p44),
++};
++CCU_MUX_GATE_DEFINE(twsi0_clk, twsi_parents, APBC_TWSI0_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(twsi1_clk, twsi_parents, APBC_TWSI1_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(twsi2_clk, twsi_parents, APBC_TWSI2_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(twsi4_clk, twsi_parents, APBC_TWSI4_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(twsi5_clk, twsi_parents, APBC_TWSI5_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(twsi6_clk, twsi_parents, APBC_TWSI6_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(twsi8_clk, twsi_parents, APBC_TWSI8_CLK_RST, 4, 3, BIT(1), 0);
++
++CCU_GATE_DEFINE(twsi0_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TWSI0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(twsi1_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TWSI1_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(twsi2_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TWSI2_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(twsi4_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TWSI4_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(twsi5_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TWSI5_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(twsi6_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TWSI6_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(twsi8_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TWSI8_CLK_RST, BIT(0), 0);
++
++static const struct clk_parent_data timer_parents[] = {
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_NAME(osc_32k),
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_NAME(vctcxo_3m),
++	CCU_PARENT_NAME(vctcxo_1m),
++};
++CCU_MUX_GATE_DEFINE(timers0_clk, timer_parents, APBC_TIMERS0_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(timers1_clk, timer_parents, APBC_TIMERS1_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(timers2_clk, timer_parents, APBC_TIMERS2_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(timers3_clk, timer_parents, APBC_TIMERS3_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(timers4_clk, timer_parents, APBC_TIMERS4_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(timers5_clk, timer_parents, APBC_TIMERS5_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(timers6_clk, timer_parents, APBC_TIMERS6_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(timers7_clk, timer_parents, APBC_TIMERS7_CLK_RST, 4, 3, BIT(1), 0);
++
++CCU_GATE_DEFINE(timers0_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(timers1_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS1_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(timers2_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS2_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(timers3_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS3_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(timers4_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS4_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(timers5_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS5_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(timers6_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS6_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(timers7_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TIMERS7_CLK_RST, BIT(0), 0);
++
++
++CCU_GATE_DEFINE(aib_clk, CCU_PARENT_NAME(vctcxo_24m), APBC_AIB_CLK_RST, BIT(1), 0);
++CCU_GATE_DEFINE(aib_bus_clk, CCU_PARENT_HW(apb_clk), APBC_AIB_CLK_RST, BIT(0), 0);
++
++CCU_GATE_DEFINE(onewire_clk, CCU_PARENT_NAME(vctcxo_24m), APBC_ONEWIRE_CLK_RST, BIT(1), 0);
++CCU_GATE_DEFINE(onewire_bus_clk, CCU_PARENT_HW(apb_clk), APBC_ONEWIRE_CLK_RST, BIT(0), 0);
++
++/*
++ * When i2s_bclk is selected as the parent clock of sspa,
++ * the hardware requires bit3 to be set
++ */
++
++CCU_MUX_DEFINE(i2s0_i2s_bclk, i2s_bclk_parents, APBC_SSPA0_CLK_RST, 3, 1, 0);
++CCU_MUX_DEFINE(i2s1_i2s_bclk, i2s_bclk_parents, APBC_SSPA1_CLK_RST, 3, 1, 0);
++CCU_MUX_DEFINE(i2s2_i2s_bclk, i2s_bclk_parents, APBC_SSPA2_CLK_RST, 3, 1, 0);
++CCU_MUX_DEFINE(i2s3_i2s_bclk, i2s_bclk_parents, APBC_SSPA3_CLK_RST, 3, 1, 0);
++CCU_MUX_DEFINE(i2s4_i2s_bclk, i2s_bclk_parents, APBC_SSPA4_CLK_RST, 3, 1, 0);
++CCU_MUX_DEFINE(i2s5_i2s_bclk, i2s_bclk_parents, APBC_SSPA5_CLK_RST, 3, 1, 0);
++
++static const struct clk_parent_data i2s0_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(i2s0_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(i2s0_clk, i2s0_parents, APBC_SSPA0_CLK_RST, 4, 3, BIT(1), 0);
++
++static const struct clk_parent_data i2s1_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(i2s1_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(i2s1_clk, i2s1_parents, APBC_SSPA1_CLK_RST, 4, 3, BIT(1), 0);
++
++static const struct clk_parent_data i2s2_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(i2s2_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(i2s2_clk, i2s2_parents, APBC_SSPA2_CLK_RST, 4, 3, BIT(1), 0);
++
++static const struct clk_parent_data i2s3_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(i2s3_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(i2s3_clk, i2s3_parents, APBC_SSPA3_CLK_RST, 4, 3, BIT(1), 0);
++
++static const struct clk_parent_data i2s4_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(i2s4_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(i2s4_clk, i2s4_parents, APBC_SSPA4_CLK_RST, 4, 3, BIT(1), 0);
++
++static const struct clk_parent_data i2s5_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(i2s5_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(i2s5_clk, i2s5_parents, APBC_SSPA5_CLK_RST, 4, 3, BIT(1), 0);
++
++CCU_GATE_DEFINE(i2s0_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSPA0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(i2s1_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSPA1_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(i2s2_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSPA2_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(i2s3_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSPA3_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(i2s4_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSPA4_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(i2s5_bus_clk, CCU_PARENT_HW(apb_clk), APBC_SSPA5_CLK_RST, BIT(0), 0);
++
++CCU_GATE_DEFINE(dro_clk, CCU_PARENT_HW(apb_clk), APBC_DRO_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(ir0_clk, CCU_PARENT_HW(apb_clk), APBC_IR0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(ir1_clk, CCU_PARENT_HW(apb_clk), APBC_IR1_CLK_RST, BIT(0), 0);
++
++CCU_GATE_DEFINE(tsen_clk, CCU_PARENT_HW(apb_clk), APBC_TSEN_CLK_RST, BIT(1), 0);
++CCU_GATE_DEFINE(tsen_bus_clk, CCU_PARENT_HW(apb_clk), APBC_TSEN_CLK_RST, BIT(0), 0);
++
++CCU_GATE_DEFINE(ipc_ap2rcpu_clk, CCU_PARENT_HW(apb_clk), APBC_IPC_AP2AUD_CLK_RST, BIT(1), 0);
++CCU_GATE_DEFINE(ipc_ap2rcpu_bus_clk, CCU_PARENT_HW(apb_clk), APBC_IPC_AP2AUD_CLK_RST, BIT(0), 0);
++
++static const struct clk_parent_data can_parents[] = {
++	CCU_PARENT_HW(pll6_20),
++	CCU_PARENT_HW(pll6_40),
++	CCU_PARENT_HW(pll6_80),
++};
++CCU_MUX_GATE_DEFINE(can0_clk, can_parents, APBC_CAN0_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(can1_clk, can_parents, APBC_CAN1_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(can2_clk, can_parents, APBC_CAN2_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(can3_clk, can_parents, APBC_CAN3_CLK_RST, 4, 3, BIT(1), 0);
++CCU_MUX_GATE_DEFINE(can4_clk, can_parents, APBC_CAN4_CLK_RST, 4, 3, BIT(1), 0);
++
++CCU_GATE_DEFINE(can0_bus_clk, CCU_PARENT_HW(apb_clk), APBC_CAN0_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(can1_bus_clk, CCU_PARENT_HW(apb_clk), APBC_CAN1_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(can2_bus_clk, CCU_PARENT_HW(apb_clk), APBC_CAN2_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(can3_bus_clk, CCU_PARENT_HW(apb_clk), APBC_CAN3_CLK_RST, BIT(0), 0);
++CCU_GATE_DEFINE(can4_bus_clk, CCU_PARENT_HW(apb_clk), APBC_CAN4_CLK_RST, BIT(0), 0);
++/* APBC clocks end */
++
++/* APMU clocks start */
++static const struct clk_parent_data axi_clk_parents[] = {
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll1_d6_409p6),
++};
++CCU_MUX_DIV_FC_DEFINE(axi_clk, axi_clk_parents, APMU_ACLK_CLK_CTRL, 1, 2, BIT(4), 0, 1, CLK_IS_CRITICAL);
++
++static const struct clk_parent_data cci550_clk_parents[] = {
++	CCU_PARENT_HW(pll1_d10_245p76),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll7_d3),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++	CCU_PARENT_HW(pll7_d2),
++};
++CCU_MUX_GATE_FC_DEFINE(cci550_clk, cci550_clk_parents, APMU_CCI550_CLK_CTRL, BIT(12), 0, 3, BIT(13),
++		      CLK_IS_CRITICAL);
++
++static const struct clk_parent_data cpu_c0_clk_parents[] = {
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW_NULL(),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++	CCU_PARENT_HW(pll2_d2),
++	CCU_PARENT_HW(pll3_d1),
++};
++CCU_MUX_DIV_FC_DEFINE(cpu_c0_core_clk, cpu_c0_clk_parents, APMU_CPU_C0_CLK_CTRL,
++		      3, 3, BIT(12), 0, 3, CLK_IS_CRITICAL | CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++static const struct clk_parent_data cpu_c1_pll_src_parents[] = {
++	CCU_PARENT_HW(pll4_d1),
++	CCU_PARENT_HW(pll3_d1),
++};
++CCU_MUX_DEFINE(cpu_c1_pll_src, cpu_c1_pll_src_parents, APMU_CPU_C1_CLK_CTRL, 13, 1, 0);
++
++static const struct clk_parent_data cpu_c1_clk_parents[] = {
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW_NULL(),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++	CCU_PARENT_HW(pll2_d2),
++	CCU_PARENT_HW(cpu_c1_pll_src),
++};
++CCU_MUX_DIV_FC_DEFINE(cpu_c1_core_clk, cpu_c1_clk_parents, APMU_CPU_C1_CLK_CTRL,
++		      3, 3, BIT(12), 0, 3, CLK_IS_CRITICAL | CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++static const struct clk_parent_data cpu_c2_clk_parents[] = {
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW_NULL(),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++	CCU_PARENT_HW(pll2_d2),
++	CCU_PARENT_HW(pll5_d1),
++};
++CCU_MUX_DIV_FC_DEFINE(cpu_c2_core_clk, cpu_c2_clk_parents, APMU_CPU_C2_CLK_CTRL,
++		      3, 3, BIT(12), 0, 3, CLK_IS_CRITICAL | CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++static const struct clk_parent_data cpu_c3_pll_src_parents[] = {
++	CCU_PARENT_HW(pll8_d1),
++	CCU_PARENT_HW(pll5_d1),
++};
++CCU_MUX_DEFINE(cpu_c3_pll_src, cpu_c3_pll_src_parents, APMU_CPU_C3_CLK_CTRL, 13, 1, 0);
++
++static const struct clk_parent_data cpu_c3_clk_parents[] = {
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW_NULL(),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++	CCU_PARENT_HW(pll2_d2),
++	CCU_PARENT_HW(cpu_c3_pll_src),
++};
++CCU_MUX_DIV_FC_DEFINE(cpu_c3_core_clk, cpu_c3_clk_parents, APMU_CPU_C3_CLK_CTRL,
++		      3, 3, BIT(12), 0, 3, CLK_IS_CRITICAL | CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++static const struct clk_parent_data ccic2phy_parents[] = {
++	CCU_PARENT_HW(pll1_d24_102p4),
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++};
++CCU_MUX_GATE_DEFINE(ccic2phy_clk, ccic2phy_parents, APMU_CSI_CCIC2_CLK_RES_CTRL, 7, 1, BIT(5), 0);
++
++static const struct clk_parent_data ccic3phy_parents[] = {
++	CCU_PARENT_HW(pll1_d24_102p4),
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++};
++CCU_MUX_GATE_DEFINE(ccic3phy_clk, ccic3phy_parents, APMU_CSI_CCIC2_CLK_RES_CTRL, 31, 1, BIT(30), 0);
++
++static const struct clk_parent_data csi_parents[] = {
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll2_d2),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW(pll2_d4),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(csi_clk, csi_parents, APMU_CSI_CCIC2_CLK_RES_CTRL, 20, 3, BIT(15),
++			   16, 3, BIT(4), CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++static const struct clk_parent_data isp_bus_parents[] = {
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d10_245p76),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(isp_bus_clk, isp_bus_parents, APMU_ISP_CLK_RES_CTRL, 18, 3, BIT(23),
++			   21, 2, BIT(17), 0);
++
++CCU_GATE_DEFINE(d1p_1228p8, CCU_PARENT_HW(pll1_d2_1228p8), APMU_PMU_CLK_GATE_CTRL, BIT(31), 0);
++CCU_GATE_DEFINE(d1p_819p2, CCU_PARENT_HW(pll1_d3_819p2), APMU_PMU_CLK_GATE_CTRL, BIT(30), 0);
++CCU_GATE_DEFINE(d1p_614p4, CCU_PARENT_HW(pll1_d4_614p4), APMU_PMU_CLK_GATE_CTRL, BIT(29), 0);
++CCU_GATE_DEFINE(d1p_491p52, CCU_PARENT_HW(pll1_d5_491p52), APMU_PMU_CLK_GATE_CTRL, BIT(28), 0);
++CCU_GATE_DEFINE(d1p_409p6, CCU_PARENT_HW(pll1_d6_409p6), APMU_PMU_CLK_GATE_CTRL, BIT(27), 0);
++CCU_GATE_DEFINE(d1p_307p2, CCU_PARENT_HW(pll1_d8_307p2), APMU_PMU_CLK_GATE_CTRL, BIT(26), 0);
++CCU_GATE_DEFINE(d1p_245p76, CCU_PARENT_HW(pll1_d10_245p76), APMU_PMU_CLK_GATE_CTRL, BIT(22), 0);
++
++static const struct clk_parent_data v2d_parents[] = {
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll2_d4),
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll1_d4_614p4),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(v2d_clk, v2d_parents, APMU_LCD_CLK_RES_CTRL1, 9, 3, BIT(28), 12, 2,
++			   BIT(8), 0);
++
++static const struct clk_parent_data dsiesc_parents[] = {
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++	CCU_PARENT_HW(pll1_d52_47p26),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d32_76p8),
++};
++CCU_MUX_GATE_DEFINE(dsi_esc_clk, dsiesc_parents, APMU_LCD_CLK_RES_CTRL1, 0, 2, BIT(2), 0);
++
++CCU_GATE_DEFINE(lcd_hclk, CCU_PARENT_HW(axi_clk), APMU_LCD_CLK_RES_CTRL1, BIT(5), 0);
++
++static const struct clk_parent_data lcd_dsc_parents[] = {
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d10_245p76),
++	CCU_PARENT_HW(pll7_d5),
++	CCU_PARENT_HW(pll2_d7),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++	CCU_PARENT_HW(pll2_d8),
++};
++CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(lcd_dsc_clk, lcd_dsc_parents, APMU_LCD_CLK_RES_CTRL2,
++				 APMU_LCD_CLK_RES_CTRL1, 25, 3, BIT(26), 29, 3, BIT(14), 0);
++
++static const struct clk_parent_data lcdpx_parents[] = {
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll7_d5),
++	CCU_PARENT_HW(pll6_d6),
++	CCU_PARENT_HW(pll2_d7),
++	CCU_PARENT_HW(pll2_d4),
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++	CCU_PARENT_HW(pll2_d8),
++};
++CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(lcd_pxclk, lcdpx_parents, APMU_LCD_CLK_RES_CTRL2,
++				 APMU_LCD_CLK_RES_CTRL1, 17, 3, BIT(30), 21, 3, BIT(16), 0);
++
++static const struct clk_parent_data lcdmclk_parents[] = {
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d8_307p2),
++};
++CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(lcd_mclk, lcdmclk_parents, APMU_LCD_CLK_RES_CTRL2,
++				 APMU_LCD_CLK_RES_CTRL1, 1, 4, BIT(29), 5, 3, BIT(0),
++				 CCU_DIV_4BIT_NO_0F_FLAG);
++
++static const struct clk_parent_data ccic_4x_parents[] = {
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll2_d2),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW(pll2_d4),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(ccic_4x_clk, ccic_4x_parents, APMU_CCIC_CLK_RES_CTRL, 18, 3,
++			   BIT(15), 23, 2, BIT(4), CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++static const struct clk_parent_data ccic1phy_parents[] = {
++	CCU_PARENT_HW(pll1_d24_102p4),
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++};
++CCU_MUX_GATE_DEFINE(ccic1phy_clk, ccic1phy_parents, APMU_CCIC_CLK_RES_CTRL, 7, 1, BIT(5), 0);
++
++
++static const struct clk_parent_data sc2hclk_parents[] = {
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll2_d4),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(sc2_hclk, sc2hclk_parents, APMU_CCIC_CLK_RES_CTRL, 10, 3,
++			   BIT(16), 8, 2, BIT(3), 0);
++
++CCU_GATE_DEFINE(sdh_axi_aclk, CCU_PARENT_HW(axi_clk), APMU_SDH0_CLK_RES_CTRL, BIT(3), 0);
++static const struct clk_parent_data sdh01_parents[] = {
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll2_d8),
++	CCU_PARENT_HW(pll2_d5),
++	CCU_PARENT_NAME(reserved_clk),
++	CCU_PARENT_NAME(reserved_clk),
++	CCU_PARENT_HW(pll1_dx),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(sdh0_clk, sdh01_parents, APMU_SDH0_CLK_RES_CTRL, 8, 3,
++			   BIT(11), 5, 3, BIT(4), 0);
++CCU_MUX_DIV_GATE_FC_DEFINE(sdh1_clk, sdh01_parents, APMU_SDH1_CLK_RES_CTRL, 8, 3,
++			   BIT(11), 5, 3, BIT(4), 0);
++static const struct clk_parent_data sdh2_parents[] = {
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll2_d8),
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_NAME(reserved_clk),
++	CCU_PARENT_NAME(reserved_clk),
++	CCU_PARENT_HW(pll1_dx),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(sdh2_clk, sdh2_parents, APMU_SDH2_CLK_RES_CTRL, 8, 3,
++			   BIT(11), 5, 3, BIT(4), 0);
++
++CCU_GATE_DEFINE(usb2_bus_clk, CCU_PARENT_HW(axi_clk), APMU_USB_CLK_RES_CTRL, BIT(1), 0);
++CCU_GATE_DEFINE(usb3_porta_bus_clk, CCU_PARENT_HW(axi_clk), APMU_USB_CLK_RES_CTRL, BIT(4), 0);
++CCU_GATE_DEFINE(usb3_portb_bus_clk, CCU_PARENT_HW(axi_clk), APMU_USB_CLK_RES_CTRL, BIT(8), 0);
++CCU_GATE_DEFINE(usb3_portc_bus_clk, CCU_PARENT_HW(axi_clk), APMU_USB_CLK_RES_CTRL, BIT(12), 0);
++CCU_GATE_DEFINE(usb3_portd_bus_clk, CCU_PARENT_HW(axi_clk), APMU_USB_CLK_RES_CTRL, BIT(16), 0);
++
++static const struct clk_parent_data qspi_parents[] = {
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll2_d8),
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll1_d10_245p76),
++	CCU_PARENT_NAME(reserved_clk),
++	CCU_PARENT_HW(pll1_dx),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_NAME(reserved_clk),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(qspi_clk, qspi_parents, APMU_QSPI_CLK_RES_CTRL, 9, 3,
++			   BIT(12), 6, 3, BIT(4), 0);
++CCU_GATE_DEFINE(qspi_bus_clk, CCU_PARENT_HW(axi_clk), APMU_QSPI_CLK_RES_CTRL, BIT(3), 0);
++
++CCU_GATE_DEFINE(dma_clk, CCU_PARENT_HW(axi_clk), APMU_DMA_CLK_RES_CTRL, BIT(3), 0);
++
++static const struct clk_parent_data aes_wtm_parents[] = {
++	CCU_PARENT_HW(pll1_d12_204p8),
++	CCU_PARENT_HW(pll1_d24_102p4),
++};
++CCU_MUX_GATE_DEFINE(aes_wtm_clk, aes_wtm_parents, APMU_AES_CLK_RES_CTRL, 6, 1, BIT(5), 0);
++
++static const struct clk_parent_data vpu_parents[] = {
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW(pll2_d4),
++	CCU_PARENT_HW(pll2_d5),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(vpu_clk, vpu_parents, APMU_VPU_CLK_RES_CTRL, 13, 3,
++			   BIT(21), 10, 3, BIT(3), CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++CCU_GATE_DEFINE(dtc_clk, CCU_PARENT_HW(axi_clk), APMU_DTC_CLK_RES_CTRL, BIT(3), 0);
++
++static const struct clk_parent_data gpu_parents[] = {
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d3_819p2),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d2_1228p8),
++	CCU_PARENT_HW(pll2_d3),
++	CCU_PARENT_HW(pll2_d4),
++	CCU_PARENT_HW(pll2_d5),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(gpu_clk, gpu_parents, APMU_GPU_CLK_RES_CTRL, 12, 3,
++			   BIT(15), 18, 3, BIT(4), CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++CCU_GATE_DEFINE(mc_ahb_clk, CCU_PARENT_HW(axi_clk), APMU_PMUA_MC_CTRL, BIT(1), 0);
++
++static const struct clk_parent_data top_parents[] = {
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll3_d4),
++	CCU_PARENT_HW(pll6_d5),
++	CCU_PARENT_HW(pll7_d4),
++	CCU_PARENT_HW(pll6_d4),
++	CCU_PARENT_HW(pll7_d3),
++	CCU_PARENT_HW(pll6_d3),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(top_dclk, top_parents, APMU_TOP_DCLK_CTRL, 5, 3,
++			   BIT(8), 2, 3, BIT(1), CLK_IS_CRITICAL | CCU_DIV_VALID_FIRST4_SRC_FLAG);
++
++static const struct clk_parent_data ucie_parents[] = {
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll3_d4),
++	CCU_PARENT_HW(pll6_d5),
++	CCU_PARENT_HW(pll7_d4),
++	CCU_PARENT_HW(pll6_d4),
++};
++CCU_MUX_GATE_DEFINE(ucie_clk, ucie_parents, APMU_UCIE_CTRL, 4, 3, BIT(0), 0);
++CCU_GATE_DEFINE(ucie_sbclk, CCU_PARENT_HW(axi_clk), APMU_UCIE_CTRL, BIT(8), 0);
++
++static const struct clk_parent_data rcpu_clk_parents[] = {
++	CCU_PARENT_HW(pll1_aud_245p7),
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d6_409p6),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(rcpu_clk, rcpu_clk_parents, APMU_RCPU_CLK_RES_CTRL,
++			   4, 3, BIT(15), 7, 3, BIT(12), 0);
++
++static const struct clk_parent_data dsi4ln2_dsi_esc_parents[] = {
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++	CCU_PARENT_HW(pll1_d52_47p26),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d32_76p8),
++};
++CCU_MUX_GATE_DEFINE(dsi4ln2_dsi_esc_clk, dsi4ln2_dsi_esc_parents, APMU_LCD_CLK_RES_CTRL3,
++		    0, 2, BIT(2), 0);
++
++static const struct clk_parent_data dsi4ln2_lcd_dsc_parents[] = {
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll7_d5),
++	CCU_PARENT_HW(pll6_d6),
++	CCU_PARENT_HW(pll2_d7),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++};
++CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(dsi4ln2_lcd_dsc_clk, dsi4ln2_lcd_dsc_parents,
++				 APMU_LCD_CLK_RES_CTRL4, APMU_LCD_CLK_RES_CTRL3,
++				 25, 3, BIT(26), 29, 3, BIT(14), 0);
++
++static const struct clk_parent_data dsi4ln2_lcdpx_parents[] = {
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll7_d5),
++	CCU_PARENT_HW(pll6_d6),
++	CCU_PARENT_HW(pll2_d7),
++	CCU_PARENT_HW(pll2_d4),
++	CCU_PARENT_HW(pll1_d48_51p2_ap),
++	CCU_PARENT_HW(pll2_d8),
++};
++CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(dsi4ln2_lcd_pxclk, dsi4ln2_lcdpx_parents, APMU_LCD_CLK_RES_CTRL4,
++				 APMU_LCD_CLK_RES_CTRL3, 17, 3, BIT(30), 21, 3, BIT(16), 0);
++
++static const struct clk_parent_data dsi4ln2_lcd_mclk_parents[] = {
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d8_307p2),
++};
++CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(dsi4ln2_lcd_mclk, dsi4ln2_lcd_mclk_parents, APMU_LCD_CLK_RES_CTRL4,
++				 APMU_LCD_CLK_RES_CTRL3, 1, 4, BIT(29), 5, 3, BIT(0),
++				 CCU_DIV_4BIT_NO_0F_FLAG);
++
++static const struct clk_parent_data dpu_aclk_parents[] = {
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d8_307p2),
++	CCU_PARENT_HW(pll2_d4),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(dsi4ln2_dpu_aclk, dpu_aclk_parents, APMU_LCD_CLK_RES_CTRL5,
++			   2, 3, BIT(30), 5, 3, BIT(1), 0);
++
++CCU_MUX_DIV_GATE_FC_DEFINE(dpu_aclk, dpu_aclk_parents, APMU_LCD_CLK_RES_CTRL5, 17, 3, BIT(31),
++			   20, 3, BIT(16), 0);
++
++static const struct clk_parent_data ufs_aclk_parents[] = {
++	CCU_PARENT_HW(pll1_d5_491p52),
++	CCU_PARENT_HW(pll1_d6_409p6),
++	CCU_PARENT_HW(pll2_d6),
++	CCU_PARENT_HW(pll2_d5),
++};
++CCU_MUX_DIV_GATE_FC_DEFINE(ufs_aclk, ufs_aclk_parents, APMU_UFS_CLK_RES_CTRL, 5, 3, BIT(8),
++			   2, 3, BIT(1), 0);
++
++CCU_FACTOR_DEFINE(ufs_refclk, CCU_PARENT_HW(pll1_d64_38p4), 2, 1);
++
++static const struct clk_parent_data edp0_pclk_parents[] = {
++	CCU_PARENT_HW(lcd_pxclk),
++	CCU_PARENT_NAME(external_clk),
++};
++CCU_MUX_GATE_DEFINE(edp0_pxclk, edp0_pclk_parents, APMU_LCD_EDP_CTRL, 2, 1, BIT(1), 0);
++
++static const struct clk_parent_data edp1_pclk_parents[] = {
++	CCU_PARENT_HW(dsi4ln2_lcd_pxclk),
++	CCU_PARENT_NAME(external_clk),
++};
++CCU_MUX_GATE_DEFINE(edp1_pxclk, edp1_pclk_parents, APMU_LCD_EDP_CTRL, 18, 1, BIT(17), 0);
++
++CCU_GATE_DEFINE(pciea_mstr_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_A, BIT(2), 0);
++CCU_GATE_DEFINE(pciea_slv_clk, CCU_PARENT_HW(pll2_d6), APMU_PCIE_CLK_RES_CTRL_A, BIT(1), 0);
++CCU_GATE_DEFINE(pciea_bus_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_A, BIT(0), 0);
++CCU_GATE_DEFINE(pcieb_mstr_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_B, BIT(2), 0);
++CCU_GATE_DEFINE(pcieb_slv_clk, CCU_PARENT_HW(pll2_d6), APMU_PCIE_CLK_RES_CTRL_B, BIT(1), 0);
++CCU_GATE_DEFINE(pcieb_bus_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_B, BIT(0), 0);
++CCU_GATE_DEFINE(pciec_mstr_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_C, BIT(2), 0);
++CCU_GATE_DEFINE(pciec_slv_clk, CCU_PARENT_HW(pll2_d6), APMU_PCIE_CLK_RES_CTRL_C, BIT(1), 0);
++CCU_GATE_DEFINE(pciec_bus_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_C, BIT(0), 0);
++CCU_GATE_DEFINE(pcied_mstr_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_D, BIT(2), 0);
++CCU_GATE_DEFINE(pcied_slv_clk, CCU_PARENT_HW(pll2_d6), APMU_PCIE_CLK_RES_CTRL_D, BIT(1), 0);
++CCU_GATE_DEFINE(pcied_bus_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_D, BIT(0), 0);
++CCU_GATE_DEFINE(pciee_mstr_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_E, BIT(2), 0);
++CCU_GATE_DEFINE(pciee_slv_clk, CCU_PARENT_HW(pll2_d6), APMU_PCIE_CLK_RES_CTRL_E, BIT(1), 0);
++CCU_GATE_DEFINE(pciee_bus_clk, CCU_PARENT_HW(axi_clk), APMU_PCIE_CLK_RES_CTRL_E, BIT(0), 0);
++
++CCU_FACTOR_DEFINE(iommu_clk, CCU_PARENT_HW(pll2_d6), 1, 1);
++
++static const struct clk_parent_data emac_1588_parents[] = {
++	CCU_PARENT_NAME(vctcxo_24m),
++	CCU_PARENT_HW(pll2_d24_125),
++};
++
++CCU_GATE_DEFINE(emac0_bus_clk, CCU_PARENT_HW(axi_clk), APMU_EMAC0_CLK_RES_CTRL, BIT(0), 0);
++CCU_GATE_FLAGS_DEFINE(emac0_ref_clk, CCU_PARENT_HW(pll2_d120_25), APMU_EMAC0_CLK_RES_CTRL,
++		      BIT(14), CCU_GATE_INVERT_FLAG);
++CCU_MUX_DEFINE(emac0_1588_clk, emac_1588_parents, APMU_EMAC0_CLK_RES_CTRL, 15, 1, 0);
++CCU_GATE_DEFINE(emac0_rgmii_tx_clk, CCU_PARENT_HW(pll2_d24_125), APMU_EMAC0_CLK_RES_CTRL,
++		BIT(8), 0);
++CCU_GATE_DEFINE(emac1_bus_clk, CCU_PARENT_HW(axi_clk), APMU_EMAC1_CLK_RES_CTRL, BIT(0), 0);
++CCU_GATE_FLAGS_DEFINE(emac1_ref_clk, CCU_PARENT_HW(pll2_d120_25), APMU_EMAC1_CLK_RES_CTRL,
++		      BIT(14), CCU_GATE_INVERT_FLAG);
++CCU_MUX_DEFINE(emac1_1588_clk, emac_1588_parents, APMU_EMAC1_CLK_RES_CTRL, 15, 1, 0);
++CCU_GATE_DEFINE(emac1_rgmii_tx_clk, CCU_PARENT_HW(pll2_d24_125), APMU_EMAC1_CLK_RES_CTRL,
++		BIT(8), 0);
++CCU_GATE_DEFINE(emac2_bus_clk, CCU_PARENT_HW(axi_clk), APMU_EMAC2_CLK_RES_CTRL, BIT(0), 0);
++CCU_GATE_FLAGS_DEFINE(emac2_ref_clk, CCU_PARENT_HW(pll2_d120_25), APMU_EMAC2_CLK_RES_CTRL,
++		      BIT(14), CCU_GATE_INVERT_FLAG);
++CCU_MUX_DEFINE(emac2_1588_clk, emac_1588_parents, APMU_EMAC2_CLK_RES_CTRL, 15, 1, 0);
++CCU_GATE_DEFINE(emac2_rgmii_tx_clk, CCU_PARENT_HW(pll2_d24_125), APMU_EMAC2_CLK_RES_CTRL,
++		BIT(8), 0);
++
++static const struct clk_parent_data espi_sclk_src_parents[] = {
++	CCU_PARENT_HW(pll2_20),
++	CCU_PARENT_HW(pll2_25),
++	CCU_PARENT_HW(pll2_33),
++	CCU_PARENT_HW(pll2_50),
++	CCU_PARENT_HW(pll2_66),
++};
++CCU_MUX_DEFINE(espi_sclk_src, espi_sclk_src_parents, APMU_ESPI_CLK_RES_CTRL, 4, 3, 0);
++
++static const struct clk_parent_data espi_sclk_parents[] = {
++	CCU_PARENT_NAME(external_clk),
++	CCU_PARENT_HW(espi_sclk_src),
++};
++CCU_MUX_GATE_DEFINE(espi_sclk, espi_sclk_parents, APMU_ESPI_CLK_RES_CTRL, 7, 1, BIT(3), 0);
++
++CCU_GATE_DEFINE(espi_mclk, CCU_PARENT_HW(axi_clk), APMU_ESPI_CLK_RES_CTRL, BIT(1), 0);
++
++CCU_FACTOR_DEFINE(cam_src1_clk, CCU_PARENT_HW(pll1_d6_409p6), 15, 1);
++CCU_FACTOR_DEFINE(cam_src2_clk, CCU_PARENT_HW(pll2_d5), 25, 1);
++CCU_FACTOR_DEFINE(cam_src3_clk, CCU_PARENT_HW(pll2_d6), 20, 1);
++CCU_FACTOR_DEFINE(cam_src4_clk, CCU_PARENT_HW(pll1_d6_409p6), 16, 1);
++
++static const struct clk_parent_data isim_vclk_parents[] = {
++	CCU_PARENT_HW(cam_src1_clk),
++	CCU_PARENT_HW(cam_src2_clk),
++	CCU_PARENT_HW(cam_src3_clk),
++	CCU_PARENT_HW(cam_src4_clk),
++};
++CCU_MUX_DIV_GATE_DEFINE(isim_vclk_out0, isim_vclk_parents, APMU_SNR_ISIM_VCLK_CTRL, 3, 4,
++			1, 2, BIT(0), CCU_DIV_4BIT_NO_0F_FLAG);
++CCU_MUX_DIV_GATE_DEFINE(isim_vclk_out1, isim_vclk_parents, APMU_SNR_ISIM_VCLK_CTRL, 11, 4,
++			9, 2, BIT(8), CCU_DIV_4BIT_NO_0F_FLAG);
++CCU_MUX_DIV_GATE_DEFINE(isim_vclk_out2, isim_vclk_parents, APMU_SNR_ISIM_VCLK_CTRL, 19, 4,
++			17, 2, BIT(16), CCU_DIV_4BIT_NO_0F_FLAG);
++CCU_MUX_DIV_GATE_DEFINE(isim_vclk_out3, isim_vclk_parents, APMU_SNR_ISIM_VCLK_CTRL, 27, 4,
++			25, 2, BIT(24), CCU_DIV_4BIT_NO_0F_FLAG);
++/* APMU clocks end */
++
++/* DCIU clocks start */
++CCU_GATE_DEFINE(hdma_clk, CCU_PARENT_HW(axi_clk), DCIU_DMASYS_CLK_EN, BIT(0), 0);
++CCU_GATE_DEFINE(dma350_clk, CCU_PARENT_HW(axi_clk), DCIU_DMASYS_SDMA_CLK_EN, BIT(0), 0);
++CCU_GATE_DEFINE(c2_tcm_pipe_clk, CCU_PARENT_HW(axi_clk), DCIU_C2_TCM_PIPE_CLK, BIT(0), 0);
++CCU_GATE_DEFINE(c3_tcm_pipe_clk, CCU_PARENT_HW(axi_clk), DCIU_C3_TCM_PIPE_CLK, BIT(0), 0);
++/* DCIU clocks end */
++
++/* RPMU clocks start */
++CCU_DIV_FC_DEFINE(rcpu_axi_clk,  CCU_PARENT_HW(rcpu_clk), RCPU5_RCPU_BUS_CLK_CTRL,
++		  BIT(8), 3, 3, CLK_IGNORE_UNUSED);
++CCU_DIV_FC_DEFINE(rcpu_apb_clk,  CCU_PARENT_HW(rcpu_axi_clk), RCPU5_RCPU_BUS_CLK_CTRL,
++		  BIT(8), 0, 3, CLK_IGNORE_UNUSED);
++
++CCU_GATE_DEFINE(ripc2msa_clk, CCU_PARENT_HW(rcpu_clk), RCPU5_AON_PER_CLK_RST_CTRL,
++		BIT(5), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ripc2cp_clk, CCU_PARENT_HW(rcpu_clk), RCPU5_AON_PER_CLK_RST_CTRL,
++		BIT(3), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ripc2ap_clk, CCU_PARENT_HW(rcpu_clk), RCPU5_AON_PER_CLK_RST_CTRL,
++		BIT(1), CLK_IGNORE_UNUSED);
++
++static const struct clk_parent_data rtimer_parents[] = {
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d768_3p2),
++};
++CCU_MUX_DIV_GATE_DEFINE(rtimer1_clk, rtimer_parents, RCPU5_TIMER1_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rtimer1_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU5_TIMER1_CLK_RST,
++			BIT(2), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rtimer2_clk, rtimer_parents, RCPU5_TIMER2_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rtimer2_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU5_TIMER2_CLK_RST,
++			BIT(2), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rtimer3_clk, rtimer_parents, RCPU5_TIMER3_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rtimer3_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU5_TIMER3_CLK_RST,
++			BIT(2), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rtimer4_clk, rtimer_parents, RCPU5_TIMER4_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rtimer4_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU5_TIMER4_CLK_RST,
++			BIT(2), CLK_IGNORE_UNUSED);
++
++static const struct clk_parent_data rt24_core_parents[] = {
++	CCU_PARENT_HW(rcpu_clk),
++	CCU_PARENT_HW(pll1_d4_614p4),
++	CCU_PARENT_HW(pll1_d5_491p52),
++};
++CCU_MUX_DIV_FC_DEFINE(rt24_core0_clk, rt24_core_parents, RCPU5_RT24_CORE0_CLK_CTRL,
++		      0, 2, BIT(8), 4, 2, CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_FC_DEFINE(rt24_core1_clk, rt24_core_parents, RCPU5_RT24_CORE1_CLK_CTRL,
++		      0, 2, BIT(8), 4, 2, CLK_IGNORE_UNUSED);
++
++CCU_GATE_DEFINE(rgpio_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU5_GPIO_AND_EDGE_CLK_RST,
++		BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rgpio_edge_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU5_GPIO_AND_EDGE_CLK_RST,
++		BIT(3), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rgpio_lp_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU5_GPIO_AND_EDGE_CLK_RST,
++		BIT(4), CLK_IGNORE_UNUSED);
++/* RPMU clocks end */
++
++/* RCPU SYSCTRL clocks start */
++static const struct clk_parent_data rcan_parents[] = {
++	CCU_PARENT_HW(pll6_20),
++	CCU_PARENT_HW(pll6_40),
++	CCU_PARENT_HW(pll6_80),
++};
++CCU_MUX_GATE_DEFINE(rcan0_clk, rcan_parents, RCPU_CAN_CLK_RST, 4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_GATE_DEFINE(rcan1_clk, rcan_parents, RCPU_CAN1_CLK_RST, 4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_GATE_DEFINE(rcan2_clk, rcan_parents, RCPU_CAN2_CLK_RST, 4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_GATE_DEFINE(rcan3_clk, rcan_parents, RCPU_CAN3_CLK_RST, 4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_GATE_DEFINE(rcan4_clk, rcan_parents, RCPU_CAN4_CLK_RST, 4, 2, BIT(1), CLK_IGNORE_UNUSED);
++
++CCU_GATE_DEFINE(rcan0_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU_CAN_CLK_RST,
++		BIT(2), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rcan1_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU_CAN1_CLK_RST,
++		BIT(2), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rcan2_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU_CAN2_CLK_RST,
++		BIT(2), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rcan3_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU_CAN3_CLK_RST,
++		BIT(2), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rcan4_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU_CAN4_CLK_RST,
++		BIT(2), CLK_IGNORE_UNUSED);
++
++CCU_GATE_DEFINE(rirc0_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU_IRC_CLK_RST,
++		BIT(2), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rirc1_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU_IRC1_CLK_RST,
++		BIT(2), CLK_IGNORE_UNUSED);
++
++CCU_MUX_DEFINE(respi_sclk_src, espi_sclk_src_parents, RCPU_ESPI_CLK_RST,
++		4, 3, CLK_IGNORE_UNUSED);
++CCU_MUX_GATE_DEFINE(respi_sclk, espi_sclk_parents, RCPU_ESPI_CLK_RST,
++		8, 1, BIT(1), CLK_IGNORE_UNUSED);
++
++CCU_GATE_DEFINE(remac_bus_clk, CCU_PARENT_HW(rcpu_axi_clk), RCPU_GMAC_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_FLAGS_DEFINE(remac_ref_clk, CCU_PARENT_HW(pll2_d120_25), RCPU_GMAC_CLK_RST,
++		BIT(14), CCU_GATE_INVERT_FLAG | CLK_IGNORE_UNUSED);
++CCU_MUX_DEFINE(remac_1588_clk, emac_1588_parents, RCPU_GMAC_CLK_RST,
++		15, 1, CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(remac_rgmii_tx_clk, CCU_PARENT_HW(pll2_d24_125), RCPU_GMAC_CLK_RST,
++		BIT(8), CLK_IGNORE_UNUSED);
++
++static const struct clk_parent_data ri2s01_sysclk_parents[] = {
++	CCU_PARENT_HW(pll1_aud_24p5),
++	CCU_PARENT_HW(pll1_aud_245p7),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d768_3p2),
++};
++CCU_MUX_DIV_GATE_DEFINE(ri2s0_sysclk, ri2s01_sysclk_parents, RCPU_AUDIO_I2S0_SYS_CLK_CTRL,
++			8, 11, 4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ri2s1_sysclk, ri2s01_sysclk_parents, RCPU_AUDIO_I2S1_SYS_CLK_CTRL,
++			8, 11, 4, 2, BIT(1), CLK_IGNORE_UNUSED);
++
++CCU_GATE_DEFINE(ruart_14_src, CCU_PARENT_HW(pll1_d5_491p52), RCPU_UART_NM_CLK_14M_CTRL,
++		BIT(31), CLK_IGNORE_UNUSED);
++CCU_DDN_DEFINE(ruart_14, ruart_14_src, RCPU_UART_NM_CLK_14M_CTRL,
++		0, 13, 16, 13, 2, CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ruart_58_src, CCU_PARENT_HW(pll1_d5_491p52), RCPU_UART_NM_CLK_58M_CTRL,
++		BIT(31), CLK_IGNORE_UNUSED);
++CCU_DDN_DEFINE(ruart_58, ruart_58_src, RCPU_UART_NM_CLK_58M_CTRL,
++		0, 13, 16, 13, 2, CLK_IGNORE_UNUSED);
++/* RCPU SYSCTRL clocks end */
++
++/* RCPU UARTCTRL clocks start */
++static const struct clk_parent_data ruart_clk_parents[] = {
++	CCU_PARENT_HW(ruart_14),
++	CCU_PARENT_HW(pll1_aud_245p7),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(ruart_58),
++};
++CCU_MUX_DIV_GATE_DEFINE(ruart0_clk, ruart_clk_parents, RCPU1_UART0_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ruart1_clk, ruart_clk_parents, RCPU1_UART1_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ruart2_clk, ruart_clk_parents, RCPU1_UART2_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ruart3_clk, ruart_clk_parents, RCPU1_UART3_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ruart4_clk, ruart_clk_parents, RCPU1_UART4_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ruart5_clk, ruart_clk_parents, RCPU1_UART5_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ruart0_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU1_UART0_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ruart1_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU1_UART1_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ruart2_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU1_UART2_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ruart3_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU1_UART3_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ruart4_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU1_UART4_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ruart5_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU1_UART5_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++/* RCPU UARTCTRLclocks end */
++
++/* RCPU I2SCTRL clocks start */
++static const struct clk_parent_data ri2s_clk_parents[] = {
++	CCU_PARENT_HW(pll1_aud_24p5),
++	CCU_PARENT_HW(pll1_aud_245p7),
++};
++CCU_MUX_DIV_GATE_DEFINE(ri2s0_clk, ri2s_clk_parents, RCPU2_AUDIO_I2S0_TX_RX_CLK_CTRL, 4, 11,
++			16, 2, BIT(2), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ri2s1_clk, ri2s_clk_parents, RCPU2_AUDIO_I2S1_TX_RX_CLK_CTRL, 4, 11,
++			16, 2, BIT(2), CLK_IGNORE_UNUSED);
++
++
++CCU_GATE_DEFINE(ri2s0_bus_clk, CCU_PARENT_HW(rcpu_apb_clk),
++		RCPU2_AUDIO_I2S0_TX_RX_CLK_CTRL, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ri2s1_bus_clk, CCU_PARENT_HW(rcpu_apb_clk),
++		RCPU2_AUDIO_I2S1_TX_RX_CLK_CTRL, BIT(1), CLK_IGNORE_UNUSED);
++
++static const struct clk_parent_data ri2s23_sysclk_parents[] = {
++	CCU_PARENT_HW(pll1_aud_24p5),
++	CCU_PARENT_HW(pll1_aud_245p7),
++};
++CCU_MUX_DIV_GATE_DEFINE(ri2s2_sysclk, ri2s23_sysclk_parents, RCPU2_AUDIO_I2S2_SYS_CLK_CTRL,
++			4, 11, 16, 2, BIT(2), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ri2s3_sysclk, ri2s23_sysclk_parents, RCPU2_AUDIO_I2S3_SYS_CLK_CTRL,
++			4, 11, 16, 2, BIT(2), CLK_IGNORE_UNUSED);
++
++CCU_DIV_GATE_DEFINE(ri2s2_clk, CCU_PARENT_HW(ri2s2_sysclk), RCPU2_AUDIO_I2S2_TX_RX_CLK_CTRL,
++		    4, 11, BIT(2), CLK_IGNORE_UNUSED);
++CCU_DIV_GATE_DEFINE(ri2s3_clk, CCU_PARENT_HW(ri2s3_sysclk), RCPU2_AUDIO_I2S3_TX_RX_CLK_CTRL,
++		    4, 11, BIT(2), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ri2s2_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU2_AUDIO_I2S2_TX_RX_CLK_CTRL,
++		BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ri2s3_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU2_AUDIO_I2S3_TX_RX_CLK_CTRL,
++		BIT(1), CLK_IGNORE_UNUSED);
++/* RCPU I2SCTRL clocks end */
++
++/* RCPU SPICTRL clocks start */
++static const struct clk_parent_data rspi_parents[] = {
++	CCU_PARENT_HW(pll1_aud_24p5),
++	CCU_PARENT_HW(pll1_aud_245p7),
++	CCU_PARENT_HW(pll1_d96_25p6),
++};
++CCU_MUX_DIV_GATE_DEFINE(rspi0_clk, rspi_parents, RCPU3_SSP0_CLK_RST, 8, 11,
++		   4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rspi1_clk, rspi_parents, RCPU3_SSP1_CLK_RST, 8, 11,
++		   4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rspi2_clk, rspi_parents, RCPU3_PWR_SSP_CLK_RST, 8, 11,
++		   4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rspi0_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU3_SSP0_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rspi1_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU3_SSP1_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rspi2_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU3_PWR_SSP_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++/* RCPU SPICTRL clocks end */
++
++/* RCPU I2CCTRL clocks start */
++static const struct clk_parent_data ri2c_parents[] = {
++	CCU_PARENT_HW(pll1_aud_24p5),
++	CCU_PARENT_HW(pll1_aud_245p7),
++	CCU_PARENT_HW(pll1_d96_25p6),
++};
++CCU_MUX_DIV_GATE_DEFINE(ri2c0_clk, ri2c_parents, RCPU4_I2C0_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ri2c1_clk, ri2c_parents, RCPU4_I2C1_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(ri2c2_clk, ri2c_parents, RCPU4_PWR_I2C_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ri2c0_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU4_I2C0_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ri2c1_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU4_I2C1_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(ri2c2_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU4_PWR_I2C_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++/* RCPU I2CCTRL clocks end */
++
++/* RCPU PWMCTRL clocks start */
++static const struct clk_parent_data rpwm_parents[] = {
++	CCU_PARENT_HW(pll1_aud_245p7),
++	CCU_PARENT_HW(pll1_aud_24p5),
++};
++CCU_MUX_DIV_GATE_DEFINE(rpwm0_clk, rpwm_parents, RCPU6_PWM0_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm1_clk, rpwm_parents, RCPU6_PWM1_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm2_clk, rpwm_parents, RCPU6_PWM2_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm3_clk, rpwm_parents, RCPU6_PWM3_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm4_clk, rpwm_parents, RCPU6_PWM4_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm5_clk, rpwm_parents, RCPU6_PWM5_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm6_clk, rpwm_parents, RCPU6_PWM6_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm7_clk, rpwm_parents, RCPU6_PWM7_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm8_clk, rpwm_parents, RCPU6_PWM8_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_MUX_DIV_GATE_DEFINE(rpwm9_clk, rpwm_parents, RCPU6_PWM9_CLK_RST, 8, 11,
++			4, 2, BIT(1), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm0_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM0_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm1_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM1_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm2_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM2_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm3_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM3_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm4_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM4_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm5_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM5_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm6_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM6_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm7_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM7_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm8_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM8_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++CCU_GATE_DEFINE(rpwm9_bus_clk, CCU_PARENT_HW(rcpu_apb_clk), RCPU6_PWM9_CLK_RST,
++		BIT(0), CLK_IGNORE_UNUSED);
++/* RCPU PWMCTRL clocks end */
++
++/* APBC2 clocks start */
++CCU_MUX_GATE_DEFINE(uart1_sec_clk, uart_clk_parents, APBC2_UART1_CLK_RST, 4, 3, BIT(1), 0);
++CCU_GATE_DEFINE(uart1_sec_bus_clk, CCU_PARENT_HW(apb_clk), APBC2_UART1_CLK_RST, BIT(0), 0);
++
++CCU_MUX_DEFINE(spi2_i2s_bclk, i2s_bclk_parents, APBC2_SSP2_CLK_RST, 3, 1, 0);
++
++static const struct clk_parent_data spi2_parents[] = {
++	CCU_PARENT_HW(pll1_d384_6p4),
++	CCU_PARENT_HW(pll1_d192_12p8),
++	CCU_PARENT_HW(pll1_d96_25p6),
++	CCU_PARENT_HW(pll1_d48_51p2),
++	CCU_PARENT_HW(pll1_d768_3p2),
++	CCU_PARENT_HW(pll1_d1536_1p6),
++	CCU_PARENT_HW(pll1_d3072_0p8),
++	CCU_PARENT_HW(spi2_i2s_bclk),
++};
++CCU_MUX_GATE_DEFINE(spi2_sec_clk, spi2_parents, APBC2_SSP2_CLK_RST, 4, 3, BIT(1), 0);
++CCU_GATE_DEFINE(spi2_sec_bus_clk, CCU_PARENT_HW(apb_clk), APBC2_SSP2_CLK_RST, BIT(0), 0);
++
++CCU_MUX_GATE_DEFINE(twsi3_sec_clk, twsi_parents, APBC2_TWSI3_CLK_RST, 4, 3, BIT(1), 0);
++CCU_GATE_DEFINE(twsi3_sec_bus_clk, CCU_PARENT_HW(apb_clk), APBC2_TWSI3_CLK_RST, BIT(0), 0);
++
++CCU_GATE_DEFINE(rtc_sec_clk, CCU_PARENT_NAME(osc_32k), APBC2_RTC_CLK_RST, BIT(7) | BIT(1), 0);
++CCU_GATE_DEFINE(rtc_sec_bus_clk, CCU_PARENT_HW(apb_clk), APBC2_RTC_CLK_RST, BIT(0), 0);
++
++CCU_MUX_GATE_DEFINE(timers_sec_clk, timer_parents, APBC2_TIMERS_CLK_RST, 4, 3, BIT(1), 0);
++CCU_GATE_DEFINE(timers_sec_bus_clk, CCU_PARENT_HW(apb_clk), APBC2_TIMERS_CLK_RST, BIT(0), 0);
++
++CCU_GATE_DEFINE(gpio_sec_clk, CCU_PARENT_NAME(vctcxo_24m), APBC2_GPIO_CLK_RST, BIT(1), 0);
++CCU_GATE_DEFINE(gpio_sec_bus_clk, CCU_PARENT_HW(apb_clk), APBC2_GPIO_CLK_RST, BIT(0), 0);
++/* APBC2 clocks end */
++
++static struct clk_hw *k3_ccu_pll_hws[] = {
++	[CLK_PLL1]		= &pll1.common.hw,
++	[CLK_PLL2]		= &pll2.common.hw,
++	[CLK_PLL3]		= &pll3.common.hw,
++	[CLK_PLL4]		= &pll4.common.hw,
++	[CLK_PLL5]		= &pll5.common.hw,
++	[CLK_PLL6]		= &pll6.common.hw,
++	[CLK_PLL7]		= &pll7.common.hw,
++	[CLK_PLL8]		= &pll8.common.hw,
++	[CLK_PLL1_D2]		= &pll1_d2.common.hw,
++	[CLK_PLL1_D3]		= &pll1_d3.common.hw,
++	[CLK_PLL1_D4]		= &pll1_d4.common.hw,
++	[CLK_PLL1_D5]		= &pll1_d5.common.hw,
++	[CLK_PLL1_D6]		= &pll1_d6.common.hw,
++	[CLK_PLL1_D7]		= &pll1_d7.common.hw,
++	[CLK_PLL1_D8]		= &pll1_d8.common.hw,
++	[CLK_PLL1_DX]		= &pll1_dx.common.hw,
++	[CLK_PLL1_D64]		= &pll1_d64_38p4.common.hw,
++	[CLK_PLL1_D10_AUD]	= &pll1_aud_245p7.common.hw,
++	[CLK_PLL1_D100_AUD]	= &pll1_aud_24p5.common.hw,
++	[CLK_PLL2_D1]		= &pll2_d1.common.hw,
++	[CLK_PLL2_D2]		= &pll2_d2.common.hw,
++	[CLK_PLL2_D3]		= &pll2_d3.common.hw,
++	[CLK_PLL2_D4]		= &pll2_d4.common.hw,
++	[CLK_PLL2_D5]		= &pll2_d5.common.hw,
++	[CLK_PLL2_D6]		= &pll2_d6.common.hw,
++	[CLK_PLL2_D7]		= &pll2_d7.common.hw,
++	[CLK_PLL2_D8]		= &pll2_d8.common.hw,
++	[CLK_PLL2_66]		= &pll2_66.common.hw,
++	[CLK_PLL2_33]		= &pll2_33.common.hw,
++	[CLK_PLL2_50]		= &pll2_50.common.hw,
++	[CLK_PLL2_25]		= &pll2_25.common.hw,
++	[CLK_PLL2_20]		= &pll2_20.common.hw,
++	[CLK_PLL2_D24_125]	= &pll2_d24_125.common.hw,
++	[CLK_PLL2_D120_25]	= &pll2_d120_25.common.hw,
++	[CLK_PLL3_D1]		= &pll3_d1.common.hw,
++	[CLK_PLL3_D2]		= &pll3_d2.common.hw,
++	[CLK_PLL3_D3]		= &pll3_d3.common.hw,
++	[CLK_PLL3_D4]		= &pll3_d4.common.hw,
++	[CLK_PLL3_D5]		= &pll3_d5.common.hw,
++	[CLK_PLL3_D6]		= &pll3_d6.common.hw,
++	[CLK_PLL3_D7]		= &pll3_d7.common.hw,
++	[CLK_PLL3_D8]		= &pll3_d8.common.hw,
++	[CLK_PLL4_D1]		= &pll4_d1.common.hw,
++	[CLK_PLL4_D2]		= &pll4_d2.common.hw,
++	[CLK_PLL4_D3]		= &pll4_d3.common.hw,
++	[CLK_PLL4_D4]		= &pll4_d4.common.hw,
++	[CLK_PLL4_D5]		= &pll4_d5.common.hw,
++	[CLK_PLL4_D6]		= &pll4_d6.common.hw,
++	[CLK_PLL4_D7]		= &pll4_d7.common.hw,
++	[CLK_PLL4_D8]		= &pll4_d8.common.hw,
++	[CLK_PLL5_D1]		= &pll5_d1.common.hw,
++	[CLK_PLL5_D2]		= &pll5_d2.common.hw,
++	[CLK_PLL5_D3]		= &pll5_d3.common.hw,
++	[CLK_PLL5_D4]		= &pll5_d4.common.hw,
++	[CLK_PLL5_D5]		= &pll5_d5.common.hw,
++	[CLK_PLL5_D6]		= &pll5_d6.common.hw,
++	[CLK_PLL5_D7]		= &pll5_d7.common.hw,
++	[CLK_PLL5_D8]		= &pll5_d8.common.hw,
++	[CLK_PLL6_D1]		= &pll6_d1.common.hw,
++	[CLK_PLL6_D2]		= &pll6_d2.common.hw,
++	[CLK_PLL6_D3]		= &pll6_d3.common.hw,
++	[CLK_PLL6_D4]		= &pll6_d4.common.hw,
++	[CLK_PLL6_D5]		= &pll6_d5.common.hw,
++	[CLK_PLL6_D6]		= &pll6_d6.common.hw,
++	[CLK_PLL6_D7]		= &pll6_d7.common.hw,
++	[CLK_PLL6_D8]		= &pll6_d8.common.hw,
++	[CLK_PLL6_80]		= &pll6_80.common.hw,
++	[CLK_PLL6_40]		= &pll6_40.common.hw,
++	[CLK_PLL6_20]		= &pll6_20.common.hw,
++	[CLK_PLL7_D1]		= &pll7_d1.common.hw,
++	[CLK_PLL7_D2]		= &pll7_d2.common.hw,
++	[CLK_PLL7_D3]		= &pll7_d3.common.hw,
++	[CLK_PLL7_D4]		= &pll7_d4.common.hw,
++	[CLK_PLL7_D5]		= &pll7_d5.common.hw,
++	[CLK_PLL7_D6]		= &pll7_d6.common.hw,
++	[CLK_PLL7_D7]		= &pll7_d7.common.hw,
++	[CLK_PLL7_D8]		= &pll7_d8.common.hw,
++	[CLK_PLL8_D1]		= &pll8_d1.common.hw,
++	[CLK_PLL8_D2]		= &pll8_d2.common.hw,
++	[CLK_PLL8_D3]		= &pll8_d3.common.hw,
++	[CLK_PLL8_D4]		= &pll8_d4.common.hw,
++	[CLK_PLL8_D5]		= &pll8_d5.common.hw,
++	[CLK_PLL8_D6]		= &pll8_d6.common.hw,
++	[CLK_PLL8_D7]		= &pll8_d7.common.hw,
++	[CLK_PLL8_D8]		= &pll8_d8.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_pll_data = {
++	/* The PLL CCU implements no resets */
++	.hws		= k3_ccu_pll_hws,
++	.num		= ARRAY_SIZE(k3_ccu_pll_hws),
++};
++
++static struct clk_hw *k3_ccu_mpmu_hws[] = {
++	[CLK_MPMU_PLL1_307P2]		= &pll1_d8_307p2.common.hw,
++	[CLK_MPMU_PLL1_76P8]		= &pll1_d32_76p8.common.hw,
++	[CLK_MPMU_PLL1_61P44]		= &pll1_d40_61p44.common.hw,
++	[CLK_MPMU_PLL1_153P6]		= &pll1_d16_153p6.common.hw,
++	[CLK_MPMU_PLL1_102P4]		= &pll1_d24_102p4.common.hw,
++	[CLK_MPMU_PLL1_51P2]		= &pll1_d48_51p2.common.hw,
++	[CLK_MPMU_PLL1_51P2_AP]		= &pll1_d48_51p2_ap.common.hw,
++	[CLK_MPMU_PLL1_57P6]		= &pll1_m3d128_57p6.common.hw,
++	[CLK_MPMU_PLL1_25P6]		= &pll1_d96_25p6.common.hw,
++	[CLK_MPMU_PLL1_12P8]		= &pll1_d192_12p8.common.hw,
++	[CLK_MPMU_PLL1_12P8_WDT]	= &pll1_d192_12p8_wdt.common.hw,
++	[CLK_MPMU_PLL1_6P4]		= &pll1_d384_6p4.common.hw,
++	[CLK_MPMU_PLL1_3P2]		= &pll1_d768_3p2.common.hw,
++	[CLK_MPMU_PLL1_1P6]		= &pll1_d1536_1p6.common.hw,
++	[CLK_MPMU_PLL1_0P8]		= &pll1_d3072_0p8.common.hw,
++	[CLK_MPMU_PLL1_409P6]		= &pll1_d6_409p6.common.hw,
++	[CLK_MPMU_PLL1_204P8]		= &pll1_d12_204p8.common.hw,
++	[CLK_MPMU_PLL1_491]		= &pll1_d5_491p52.common.hw,
++	[CLK_MPMU_PLL1_245P76]		= &pll1_d10_245p76.common.hw,
++	[CLK_MPMU_PLL1_614]		= &pll1_d4_614p4.common.hw,
++	[CLK_MPMU_PLL1_47P26]		= &pll1_d52_47p26.common.hw,
++	[CLK_MPMU_PLL1_31P5]		= &pll1_d78_31p5.common.hw,
++	[CLK_MPMU_PLL1_819]		= &pll1_d3_819p2.common.hw,
++	[CLK_MPMU_PLL1_1228]		= &pll1_d2_1228p8.common.hw,
++	[CLK_MPMU_APB]			= &apb_clk.common.hw,
++	[CLK_MPMU_SLOW_UART]		= &slow_uart.common.hw,
++	[CLK_MPMU_SLOW_UART1]		= &slow_uart1_14p74.common.hw,
++	[CLK_MPMU_SLOW_UART2]		= &slow_uart2_48.common.hw,
++	[CLK_MPMU_WDT]			= &wdt_clk.common.hw,
++	[CLK_MPMU_WDT_BUS]		= &wdt_bus_clk.common.hw,
++	[CLK_MPMU_RIPC]			= &r_ipc_clk.common.hw,
++	[CLK_MPMU_I2S_153P6]		= &i2s_153p6.common.hw,
++	[CLK_MPMU_I2S_153P6_BASE]	= &i2s_153p6_base.common.hw,
++	[CLK_MPMU_I2S_SYSCLK_SRC]	= &i2s_sysclk_src.common.hw,
++	[CLK_MPMU_I2S_SYSCLK]		= &i2s_sysclk.common.hw,
++	[CLK_MPMU_I2S_BCLK_FACTOR]	= &i2s_bclk_factor.common.hw,
++	[CLK_MPMU_I2S_BCLK]		= &i2s_bclk.common.hw,
++	[CLK_MPMU_I2S1_SYSCLK_SRC]	= &i2s1_sysclk_src.common.hw,
++	[CLK_MPMU_I2S1_SYSCLK]		= &i2s1_sysclk.common.hw,
++	[CLK_MPMU_I2S0_SYSCLK_SEL]	= &i2s0_sysclk_sel.common.hw,
++	[CLK_MPMU_I2S2_SYSCLK_SEL]	= &i2s2_sysclk_sel.common.hw,
++	[CLK_MPMU_I2S3_SYSCLK_SEL]	= &i2s3_sysclk_sel.common.hw,
++	[CLK_MPMU_I2S4_SYSCLK_SEL]	= &i2s4_sysclk_sel.common.hw,
++	[CLK_MPMU_I2S5_SYSCLK_SEL]	= &i2s5_sysclk_sel.common.hw,
++	[CLK_MPMU_I2S0_SYSCLK_DIV]	= &i2s0_sysclk_div.common.hw,
++	[CLK_MPMU_I2S2_SYSCLK_DIV]	= &i2s2_sysclk_div.common.hw,
++	[CLK_MPMU_I2S3_SYSCLK_DIV]	= &i2s3_sysclk_div.common.hw,
++	[CLK_MPMU_I2S4_SYSCLK_DIV]	= &i2s4_sysclk_div.common.hw,
++	[CLK_MPMU_I2S5_SYSCLK_DIV]	= &i2s5_sysclk_div.common.hw,
++	[CLK_MPMU_I2S0_SYSCLK]		= &i2s0_sysclk.common.hw,
++	[CLK_MPMU_I2S2_SYSCLK]		= &i2s2_sysclk.common.hw,
++	[CLK_MPMU_I2S3_SYSCLK]		= &i2s3_sysclk.common.hw,
++	[CLK_MPMU_I2S4_SYSCLK]		= &i2s4_sysclk.common.hw,
++	[CLK_MPMU_I2S5_SYSCLK]		= &i2s5_sysclk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_mpmu_data = {
++	.reset_name	= "mpmu-reset",
++	.hws		= k3_ccu_mpmu_hws,
++	.num		= ARRAY_SIZE(k3_ccu_mpmu_hws),
++};
++
++static struct clk_hw *k3_ccu_apbc_hws[] = {
++	[CLK_APBC_UART0]		= &uart0_clk.common.hw,
++	[CLK_APBC_UART2]		= &uart2_clk.common.hw,
++	[CLK_APBC_UART3]		= &uart3_clk.common.hw,
++	[CLK_APBC_UART4]		= &uart4_clk.common.hw,
++	[CLK_APBC_UART5]		= &uart5_clk.common.hw,
++	[CLK_APBC_UART6]		= &uart6_clk.common.hw,
++	[CLK_APBC_UART7]		= &uart7_clk.common.hw,
++	[CLK_APBC_UART8]		= &uart8_clk.common.hw,
++	[CLK_APBC_UART9]		= &uart9_clk.common.hw,
++	[CLK_APBC_UART10]		= &uart10_clk.common.hw,
++	[CLK_APBC_UART0_BUS]		= &uart0_bus_clk.common.hw,
++	[CLK_APBC_UART2_BUS]		= &uart2_bus_clk.common.hw,
++	[CLK_APBC_UART3_BUS]		= &uart3_bus_clk.common.hw,
++	[CLK_APBC_UART4_BUS]		= &uart4_bus_clk.common.hw,
++	[CLK_APBC_UART5_BUS]		= &uart5_bus_clk.common.hw,
++	[CLK_APBC_UART6_BUS]		= &uart6_bus_clk.common.hw,
++	[CLK_APBC_UART7_BUS]		= &uart7_bus_clk.common.hw,
++	[CLK_APBC_UART8_BUS]		= &uart8_bus_clk.common.hw,
++	[CLK_APBC_UART9_BUS]		= &uart9_bus_clk.common.hw,
++	[CLK_APBC_UART10_BUS]		= &uart10_bus_clk.common.hw,
++	[CLK_APBC_GPIO]			= &gpio_clk.common.hw,
++	[CLK_APBC_GPIO_BUS]		= &gpio_bus_clk.common.hw,
++	[CLK_APBC_PWM0]			= &pwm0_clk.common.hw,
++	[CLK_APBC_PWM1]			= &pwm1_clk.common.hw,
++	[CLK_APBC_PWM2]			= &pwm2_clk.common.hw,
++	[CLK_APBC_PWM3]			= &pwm3_clk.common.hw,
++	[CLK_APBC_PWM4]			= &pwm4_clk.common.hw,
++	[CLK_APBC_PWM5]			= &pwm5_clk.common.hw,
++	[CLK_APBC_PWM6]			= &pwm6_clk.common.hw,
++	[CLK_APBC_PWM7]			= &pwm7_clk.common.hw,
++	[CLK_APBC_PWM8]			= &pwm8_clk.common.hw,
++	[CLK_APBC_PWM9]			= &pwm9_clk.common.hw,
++	[CLK_APBC_PWM10]		= &pwm10_clk.common.hw,
++	[CLK_APBC_PWM11]		= &pwm11_clk.common.hw,
++	[CLK_APBC_PWM12]		= &pwm12_clk.common.hw,
++	[CLK_APBC_PWM13]		= &pwm13_clk.common.hw,
++	[CLK_APBC_PWM14]		= &pwm14_clk.common.hw,
++	[CLK_APBC_PWM15]		= &pwm15_clk.common.hw,
++	[CLK_APBC_PWM16]		= &pwm16_clk.common.hw,
++	[CLK_APBC_PWM17]		= &pwm17_clk.common.hw,
++	[CLK_APBC_PWM18]		= &pwm18_clk.common.hw,
++	[CLK_APBC_PWM19]		= &pwm19_clk.common.hw,
++	[CLK_APBC_PWM0_BUS]		= &pwm0_bus_clk.common.hw,
++	[CLK_APBC_PWM1_BUS]		= &pwm1_bus_clk.common.hw,
++	[CLK_APBC_PWM2_BUS]		= &pwm2_bus_clk.common.hw,
++	[CLK_APBC_PWM3_BUS]		= &pwm3_bus_clk.common.hw,
++	[CLK_APBC_PWM4_BUS]		= &pwm4_bus_clk.common.hw,
++	[CLK_APBC_PWM5_BUS]		= &pwm5_bus_clk.common.hw,
++	[CLK_APBC_PWM6_BUS]		= &pwm6_bus_clk.common.hw,
++	[CLK_APBC_PWM7_BUS]		= &pwm7_bus_clk.common.hw,
++	[CLK_APBC_PWM8_BUS]		= &pwm8_bus_clk.common.hw,
++	[CLK_APBC_PWM9_BUS]		= &pwm9_bus_clk.common.hw,
++	[CLK_APBC_PWM10_BUS]		= &pwm10_bus_clk.common.hw,
++	[CLK_APBC_PWM11_BUS]		= &pwm11_bus_clk.common.hw,
++	[CLK_APBC_PWM12_BUS]		= &pwm12_bus_clk.common.hw,
++	[CLK_APBC_PWM13_BUS]		= &pwm13_bus_clk.common.hw,
++	[CLK_APBC_PWM14_BUS]		= &pwm14_bus_clk.common.hw,
++	[CLK_APBC_PWM15_BUS]		= &pwm15_bus_clk.common.hw,
++	[CLK_APBC_PWM16_BUS]		= &pwm16_bus_clk.common.hw,
++	[CLK_APBC_PWM17_BUS]		= &pwm17_bus_clk.common.hw,
++	[CLK_APBC_PWM18_BUS]		= &pwm18_bus_clk.common.hw,
++	[CLK_APBC_PWM19_BUS]		= &pwm19_bus_clk.common.hw,
++	[CLK_APBC_SPI0_I2S_BCLK]	= &spi0_i2s_bclk.common.hw,
++	[CLK_APBC_SPI1_I2S_BCLK]	= &spi1_i2s_bclk.common.hw,
++	[CLK_APBC_SPI3_I2S_BCLK]	= &spi3_i2s_bclk.common.hw,
++	[CLK_APBC_SPI0]			= &spi0_clk.common.hw,
++	[CLK_APBC_SPI1]			= &spi1_clk.common.hw,
++	[CLK_APBC_SPI3]			= &spi3_clk.common.hw,
++	[CLK_APBC_SPI0_BUS]		= &spi0_bus_clk.common.hw,
++	[CLK_APBC_SPI1_BUS]		= &spi1_bus_clk.common.hw,
++	[CLK_APBC_SPI3_BUS]		= &spi3_bus_clk.common.hw,
++	[CLK_APBC_RTC]			= &rtc_clk.common.hw,
++	[CLK_APBC_RTC_BUS]		= &rtc_bus_clk.common.hw,
++	[CLK_APBC_TWSI0]		= &twsi0_clk.common.hw,
++	[CLK_APBC_TWSI1]		= &twsi1_clk.common.hw,
++	[CLK_APBC_TWSI2]		= &twsi2_clk.common.hw,
++	[CLK_APBC_TWSI4]		= &twsi4_clk.common.hw,
++	[CLK_APBC_TWSI5]		= &twsi5_clk.common.hw,
++	[CLK_APBC_TWSI6]		= &twsi6_clk.common.hw,
++	[CLK_APBC_TWSI8]		= &twsi8_clk.common.hw,
++	[CLK_APBC_TWSI0_BUS]		= &twsi0_bus_clk.common.hw,
++	[CLK_APBC_TWSI1_BUS]		= &twsi1_bus_clk.common.hw,
++	[CLK_APBC_TWSI2_BUS]		= &twsi2_bus_clk.common.hw,
++	[CLK_APBC_TWSI4_BUS]		= &twsi4_bus_clk.common.hw,
++	[CLK_APBC_TWSI5_BUS]		= &twsi5_bus_clk.common.hw,
++	[CLK_APBC_TWSI6_BUS]		= &twsi6_bus_clk.common.hw,
++	[CLK_APBC_TWSI8_BUS]		= &twsi8_bus_clk.common.hw,
++	[CLK_APBC_TIMERS0]		= &timers0_clk.common.hw,
++	[CLK_APBC_TIMERS1]		= &timers1_clk.common.hw,
++	[CLK_APBC_TIMERS2]		= &timers2_clk.common.hw,
++	[CLK_APBC_TIMERS3]		= &timers3_clk.common.hw,
++	[CLK_APBC_TIMERS4]		= &timers4_clk.common.hw,
++	[CLK_APBC_TIMERS5]		= &timers5_clk.common.hw,
++	[CLK_APBC_TIMERS6]		= &timers6_clk.common.hw,
++	[CLK_APBC_TIMERS7]		= &timers7_clk.common.hw,
++	[CLK_APBC_TIMERS0_BUS]		= &timers0_bus_clk.common.hw,
++	[CLK_APBC_TIMERS1_BUS]		= &timers1_bus_clk.common.hw,
++	[CLK_APBC_TIMERS2_BUS]		= &timers2_bus_clk.common.hw,
++	[CLK_APBC_TIMERS3_BUS]		= &timers3_bus_clk.common.hw,
++	[CLK_APBC_TIMERS4_BUS]		= &timers4_bus_clk.common.hw,
++	[CLK_APBC_TIMERS5_BUS]		= &timers5_bus_clk.common.hw,
++	[CLK_APBC_TIMERS6_BUS]		= &timers6_bus_clk.common.hw,
++	[CLK_APBC_TIMERS7_BUS]		= &timers7_bus_clk.common.hw,
++	[CLK_APBC_AIB]			= &aib_clk.common.hw,
++	[CLK_APBC_AIB_BUS]		= &aib_bus_clk.common.hw,
++	[CLK_APBC_ONEWIRE]		= &onewire_clk.common.hw,
++	[CLK_APBC_ONEWIRE_BUS]		= &onewire_bus_clk.common.hw,
++	[CLK_APBC_I2S0_BCLK]		= &i2s0_i2s_bclk.common.hw,
++	[CLK_APBC_I2S1_BCLK]		= &i2s1_i2s_bclk.common.hw,
++	[CLK_APBC_I2S2_BCLK]		= &i2s2_i2s_bclk.common.hw,
++	[CLK_APBC_I2S3_BCLK]		= &i2s3_i2s_bclk.common.hw,
++	[CLK_APBC_I2S4_BCLK]		= &i2s4_i2s_bclk.common.hw,
++	[CLK_APBC_I2S5_BCLK]		= &i2s5_i2s_bclk.common.hw,
++	[CLK_APBC_I2S0]			= &i2s0_clk.common.hw,
++	[CLK_APBC_I2S1]			= &i2s1_clk.common.hw,
++	[CLK_APBC_I2S2]			= &i2s2_clk.common.hw,
++	[CLK_APBC_I2S3]			= &i2s3_clk.common.hw,
++	[CLK_APBC_I2S4]			= &i2s4_clk.common.hw,
++	[CLK_APBC_I2S5]			= &i2s5_clk.common.hw,
++	[CLK_APBC_I2S0_BUS]		= &i2s0_bus_clk.common.hw,
++	[CLK_APBC_I2S1_BUS]		= &i2s1_bus_clk.common.hw,
++	[CLK_APBC_I2S2_BUS]		= &i2s2_bus_clk.common.hw,
++	[CLK_APBC_I2S3_BUS]		= &i2s3_bus_clk.common.hw,
++	[CLK_APBC_I2S4_BUS]		= &i2s4_bus_clk.common.hw,
++	[CLK_APBC_I2S5_BUS]		= &i2s5_bus_clk.common.hw,
++	[CLK_APBC_DRO]			= &dro_clk.common.hw,
++	[CLK_APBC_IR0]			= &ir0_clk.common.hw,
++	[CLK_APBC_IR1]			= &ir1_clk.common.hw,
++	[CLK_APBC_TSEN]			= &tsen_clk.common.hw,
++	[CLK_APBC_TSEN_BUS]		= &tsen_bus_clk.common.hw,
++	[CLK_APBC_IPC_AP2RCPU]		= &ipc_ap2rcpu_clk.common.hw,
++	[CLK_APBC_IPC_AP2RCPU_BUS]	= &ipc_ap2rcpu_bus_clk.common.hw,
++	[CLK_APBC_CAN0]			= &can0_clk.common.hw,
++	[CLK_APBC_CAN1]			= &can1_clk.common.hw,
++	[CLK_APBC_CAN2]			= &can2_clk.common.hw,
++	[CLK_APBC_CAN3]			= &can3_clk.common.hw,
++	[CLK_APBC_CAN4]			= &can4_clk.common.hw,
++	[CLK_APBC_CAN0_BUS]		= &can0_bus_clk.common.hw,
++	[CLK_APBC_CAN1_BUS]		= &can1_bus_clk.common.hw,
++	[CLK_APBC_CAN2_BUS]		= &can2_bus_clk.common.hw,
++	[CLK_APBC_CAN3_BUS]		= &can3_bus_clk.common.hw,
++	[CLK_APBC_CAN4_BUS]		= &can4_bus_clk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_apbc_data = {
++	.reset_name	= "apbc-reset",
++	.hws		= k3_ccu_apbc_hws,
++	.num		= ARRAY_SIZE(k3_ccu_apbc_hws),
++};
++
++static struct clk_hw *k3_ccu_apmu_hws[] = {
++	[CLK_APMU_AXICLK]		= &axi_clk.common.hw,
++	[CLK_APMU_CCI550]		= &cci550_clk.common.hw,
++	[CLK_APMU_CPU_C1_PLL_SRC]	= &cpu_c1_pll_src.common.hw,
++	[CLK_APMU_CPU_C3_PLL_SRC]	= &cpu_c3_pll_src.common.hw,
++	[CLK_APMU_CPU_C0_CORE]		= &cpu_c0_core_clk.common.hw,
++	[CLK_APMU_CPU_C1_CORE]		= &cpu_c1_core_clk.common.hw,
++	[CLK_APMU_CPU_C2_CORE]		= &cpu_c2_core_clk.common.hw,
++	[CLK_APMU_CPU_C3_CORE]		= &cpu_c3_core_clk.common.hw,
++	[CLK_APMU_CCIC2PHY]		= &ccic2phy_clk.common.hw,
++	[CLK_APMU_CCIC3PHY]		= &ccic3phy_clk.common.hw,
++	[CLK_APMU_CSI]			= &csi_clk.common.hw,
++	[CLK_APMU_ISP_BUS]		= &isp_bus_clk.common.hw,
++	[CLK_APMU_D1P_1228P8]		= &d1p_1228p8.common.hw,
++	[CLK_APMU_D1P_819P2]		= &d1p_819p2.common.hw,
++	[CLK_APMU_D1P_614P4]		= &d1p_614p4.common.hw,
++	[CLK_APMU_D1P_491P52]		= &d1p_491p52.common.hw,
++	[CLK_APMU_D1P_409P6]		= &d1p_409p6.common.hw,
++	[CLK_APMU_D1P_307P2]		= &d1p_307p2.common.hw,
++	[CLK_APMU_D1P_245P76]		= &d1p_245p76.common.hw,
++	[CLK_APMU_V2D]			= &v2d_clk.common.hw,
++	[CLK_APMU_DSI_ESC]		= &dsi_esc_clk.common.hw,
++	[CLK_APMU_LCD_HCLK]		= &lcd_hclk.common.hw,
++	[CLK_APMU_LCD_DSC]		= &lcd_dsc_clk.common.hw,
++	[CLK_APMU_LCD_PXCLK]		= &lcd_pxclk.common.hw,
++	[CLK_APMU_LCD_MCLK]		= &lcd_mclk.common.hw,
++	[CLK_APMU_CCIC_4X]		= &ccic_4x_clk.common.hw,
++	[CLK_APMU_CCIC1PHY]		= &ccic1phy_clk.common.hw,
++	[CLK_APMU_SC2_HCLK]		= &sc2_hclk.common.hw,
++	[CLK_APMU_SDH_AXI]		= &sdh_axi_aclk.common.hw,
++	[CLK_APMU_SDH0]			= &sdh0_clk.common.hw,
++	[CLK_APMU_SDH1]			= &sdh1_clk.common.hw,
++	[CLK_APMU_SDH2]			= &sdh2_clk.common.hw,
++	[CLK_APMU_USB2_BUS]		= &usb2_bus_clk.common.hw,
++	[CLK_APMU_USB3_PORTA_BUS]	= &usb3_porta_bus_clk.common.hw,
++	[CLK_APMU_USB3_PORTB_BUS]	= &usb3_portb_bus_clk.common.hw,
++	[CLK_APMU_USB3_PORTC_BUS]	= &usb3_portc_bus_clk.common.hw,
++	[CLK_APMU_USB3_PORTD_BUS]	= &usb3_portd_bus_clk.common.hw,
++	[CLK_APMU_QSPI]			= &qspi_clk.common.hw,
++	[CLK_APMU_QSPI_BUS]		= &qspi_bus_clk.common.hw,
++	[CLK_APMU_DMA]			= &dma_clk.common.hw,
++	[CLK_APMU_AES_WTM]		= &aes_wtm_clk.common.hw,
++	[CLK_APMU_VPU]			= &vpu_clk.common.hw,
++	[CLK_APMU_DTC]			= &dtc_clk.common.hw,
++	[CLK_APMU_GPU]			= &gpu_clk.common.hw,
++	[CLK_APMU_MC_AHB]		= &mc_ahb_clk.common.hw,
++	[CLK_APMU_TOP_DCLK]		= &top_dclk.common.hw,
++	[CLK_APMU_UCIE]			= &ucie_clk.common.hw,
++	[CLK_APMU_UCIE_SBCLK]		= &ucie_sbclk.common.hw,
++	[CLK_APMU_RCPU]			= &rcpu_clk.common.hw,
++	[CLK_APMU_DSI4LN2_DSI_ESC]	= &dsi4ln2_dsi_esc_clk.common.hw,
++	[CLK_APMU_DSI4LN2_LCD_DSC]	= &dsi4ln2_lcd_dsc_clk.common.hw,
++	[CLK_APMU_DSI4LN2_LCD_PXCLK]	= &dsi4ln2_lcd_pxclk.common.hw,
++	[CLK_APMU_DSI4LN2_LCD_MCLK]	= &dsi4ln2_lcd_mclk.common.hw,
++	[CLK_APMU_DSI4LN2_DPU_ACLK]	= &dsi4ln2_dpu_aclk.common.hw,
++	[CLK_APMU_DPU_ACLK]		= &dpu_aclk.common.hw,
++	[CLK_APMU_UFS_ACLK]		= &ufs_aclk.common.hw,
++	[CLK_APMU_UFS_REFCLK]		= &ufs_refclk.common.hw,
++	[CLK_APMU_EDP0_PXCLK]		= &edp0_pxclk.common.hw,
++	[CLK_APMU_EDP1_PXCLK]		= &edp1_pxclk.common.hw,
++	[CLK_APMU_PCIE_PORTA_MSTR]	= &pciea_mstr_clk.common.hw,
++	[CLK_APMU_PCIE_PORTA_SLV]	= &pciea_slv_clk.common.hw,
++	[CLK_APMU_PCIE_PORTA_BUS]	= &pciea_bus_clk.common.hw,
++	[CLK_APMU_PCIE_PORTB_MSTR]	= &pcieb_mstr_clk.common.hw,
++	[CLK_APMU_PCIE_PORTB_SLV]	= &pcieb_slv_clk.common.hw,
++	[CLK_APMU_PCIE_PORTB_BUS]	= &pcieb_bus_clk.common.hw,
++	[CLK_APMU_PCIE_PORTC_MSTR]	= &pciec_mstr_clk.common.hw,
++	[CLK_APMU_PCIE_PORTC_SLV]	= &pciec_slv_clk.common.hw,
++	[CLK_APMU_PCIE_PORTC_BUS]	= &pciec_bus_clk.common.hw,
++	[CLK_APMU_PCIE_PORTD_MSTR]	= &pcied_mstr_clk.common.hw,
++	[CLK_APMU_PCIE_PORTD_SLV]	= &pcied_slv_clk.common.hw,
++	[CLK_APMU_PCIE_PORTD_BUS]	= &pcied_bus_clk.common.hw,
++	[CLK_APMU_PCIE_PORTE_MSTR]	= &pciee_mstr_clk.common.hw,
++	[CLK_APMU_PCIE_PORTE_SLV]	= &pciee_slv_clk.common.hw,
++	[CLK_APMU_PCIE_PORTE_BUS]	= &pciee_bus_clk.common.hw,
++	[CLK_APMU_IOMMU]		= &iommu_clk.common.hw,
++	[CLK_APMU_EMAC0_BUS]		= &emac0_bus_clk.common.hw,
++	[CLK_APMU_EMAC0_REF]		= &emac0_ref_clk.common.hw,
++	[CLK_APMU_EMAC0_1588]		= &emac0_1588_clk.common.hw,
++	[CLK_APMU_EMAC0_RGMII_TX]	= &emac0_rgmii_tx_clk.common.hw,
++	[CLK_APMU_EMAC1_BUS]		= &emac1_bus_clk.common.hw,
++	[CLK_APMU_EMAC1_REF]		= &emac1_ref_clk.common.hw,
++	[CLK_APMU_EMAC1_1588]		= &emac1_1588_clk.common.hw,
++	[CLK_APMU_EMAC1_RGMII_TX]	= &emac1_rgmii_tx_clk.common.hw,
++	[CLK_APMU_EMAC2_BUS]		= &emac2_bus_clk.common.hw,
++	[CLK_APMU_EMAC2_REF]		= &emac2_ref_clk.common.hw,
++	[CLK_APMU_EMAC2_1588]		= &emac2_1588_clk.common.hw,
++	[CLK_APMU_EMAC2_RGMII_TX]	= &emac2_rgmii_tx_clk.common.hw,
++	[CLK_APMU_ESPI_SCLK_SRC]	= &espi_sclk_src.common.hw,
++	[CLK_APMU_ESPI_SCLK]		= &espi_sclk.common.hw,
++	[CLK_APMU_ESPI_MCLK]		= &espi_mclk.common.hw,
++	[CLK_APMU_CAM_SRC1]		= &cam_src1_clk.common.hw,
++	[CLK_APMU_CAM_SRC2]		= &cam_src2_clk.common.hw,
++	[CLK_APMU_CAM_SRC3]		= &cam_src3_clk.common.hw,
++	[CLK_APMU_CAM_SRC4]		= &cam_src4_clk.common.hw,
++	[CLK_APMU_ISIM_VCLK0]		= &isim_vclk_out0.common.hw,
++	[CLK_APMU_ISIM_VCLK1]		= &isim_vclk_out1.common.hw,
++	[CLK_APMU_ISIM_VCLK2]		= &isim_vclk_out2.common.hw,
++	[CLK_APMU_ISIM_VCLK3]		= &isim_vclk_out3.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_apmu_data = {
++	.reset_name	= "apmu-reset",
++	.hws		= k3_ccu_apmu_hws,
++	.num		= ARRAY_SIZE(k3_ccu_apmu_hws),
++};
++
++static struct clk_hw *k3_ccu_dciu_hws[] = {
++	[CLK_DCIU_HDMA]			= &hdma_clk.common.hw,
++	[CLK_DCIU_DMA350]		= &dma350_clk.common.hw,
++	[CLK_DCIU_C2_TCM_PIPE]		= &c2_tcm_pipe_clk.common.hw,
++	[CLK_DCIU_C3_TCM_PIPE]		= &c3_tcm_pipe_clk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_dciu_data = {
++	.reset_name	= "dciu-reset",
++	.hws		= k3_ccu_dciu_hws,
++	.num		= ARRAY_SIZE(k3_ccu_dciu_hws),
++};
++
++static struct clk_hw *k3_ccu_rcpu_sysctrl_hws[] = {
++	[CLK_RCPU_SYSCTRL_RCAN0]		= &rcan0_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN1]		= &rcan1_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN2]		= &rcan2_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN3]		= &rcan3_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN4]		= &rcan4_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN0_BUS]		= &rcan0_bus_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN1_BUS]		= &rcan1_bus_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN2_BUS]		= &rcan2_bus_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN3_BUS]		= &rcan3_bus_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RCAN4_BUS]		= &rcan4_bus_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RIRC0]		= &rirc0_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RIRC1]		= &rirc1_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RESPI_SCLK_SRC]	= &respi_sclk_src.common.hw,
++	[CLK_RCPU_SYSCTRL_RESPI_SCLK]		= &respi_sclk.common.hw,
++	[CLK_RCPU_SYSCTRL_REMAC_BUS]		= &remac_bus_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_REMAC_REF]		= &remac_ref_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_REMAC_1588]		= &remac_1588_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_REMAC_RGMII_TX]	= &remac_rgmii_tx_clk.common.hw,
++	[CLK_RCPU_SYSCTRL_RI2S0_SYSCLK]		= &ri2s0_sysclk.common.hw,
++	[CLK_RCPU_SYSCTRL_RI2S1_SYSCLK]		= &ri2s1_sysclk.common.hw,
++	[CLK_RCPU_SYSCTRL_RUART_14_SRC]		= &ruart_14_src.common.hw,
++	[CLK_RCPU_SYSCTRL_RUART_58_SRC]		= &ruart_58_src.common.hw,
++	[CLK_RCPU_SYSCTRL_RUART_14]		= &ruart_14.common.hw,
++	[CLK_RCPU_SYSCTRL_RUART_58]		= &ruart_58.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_rcpu_sysctrl_data = {
++	.reset_name	= "rsysctrl-reset",
++	.hws		= k3_ccu_rcpu_sysctrl_hws,
++	.num		= ARRAY_SIZE(k3_ccu_rcpu_sysctrl_hws),
++};
++
++static struct clk_hw *k3_ccu_rcpu_uartctrl_hws[] = {
++	[CLK_RCPU_UARTCTRL_RUART0]		= &ruart0_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART1]		= &ruart1_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART2]		= &ruart2_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART3]		= &ruart3_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART4]		= &ruart4_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART5]		= &ruart5_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART0_BUS]		= &ruart0_bus_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART1_BUS]		= &ruart1_bus_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART2_BUS]		= &ruart2_bus_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART3_BUS]		= &ruart3_bus_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART4_BUS]		= &ruart4_bus_clk.common.hw,
++	[CLK_RCPU_UARTCTRL_RUART5_BUS]		= &ruart5_bus_clk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_rcpu_uartctrl_data = {
++	.reset_name	= "ruartctrl-reset",
++	.hws		= k3_ccu_rcpu_uartctrl_hws,
++	.num		= ARRAY_SIZE(k3_ccu_rcpu_uartctrl_hws),
++};
++
++static struct clk_hw *k3_ccu_rcpu_i2sctrl_hws[] = {
++	[CLK_RCPU_I2SCTRL_RI2S0]		= &ri2s0_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S1]		= &ri2s1_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S2]		= &ri2s2_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S3]		= &ri2s3_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S0_BUS]		= &ri2s0_bus_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S1_BUS]		= &ri2s1_bus_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S2_BUS]		= &ri2s2_bus_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S3_BUS]		= &ri2s3_bus_clk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S2_SYSCLK]		= &ri2s2_sysclk.common.hw,
++	[CLK_RCPU_I2SCTRL_RI2S3_SYSCLK]		= &ri2s3_sysclk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_rcpu_i2sctrl_data = {
++	.reset_name	= "ri2sctrl-reset",
++	.hws		= k3_ccu_rcpu_i2sctrl_hws,
++	.num		= ARRAY_SIZE(k3_ccu_rcpu_i2sctrl_hws),
++};
++
++static struct clk_hw *k3_ccu_rcpu_spictrl_hws[] = {
++	[CLK_RCPU_SPICTRL_RSPI0]		= &rspi0_clk.common.hw,
++	[CLK_RCPU_SPICTRL_RSPI1]		= &rspi1_clk.common.hw,
++	[CLK_RCPU_SPICTRL_RSPI2]		= &rspi2_clk.common.hw,
++	[CLK_RCPU_SPICTRL_RSPI0_BUS]		= &rspi0_bus_clk.common.hw,
++	[CLK_RCPU_SPICTRL_RSPI1_BUS]		= &rspi1_bus_clk.common.hw,
++	[CLK_RCPU_SPICTRL_RSPI2_BUS]		= &rspi2_bus_clk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_rcpu_spictrl_data = {
++	.reset_name	= "rspictrl-reset",
++	.hws		= k3_ccu_rcpu_spictrl_hws,
++	.num		= ARRAY_SIZE(k3_ccu_rcpu_spictrl_hws),
++};
++
++static struct clk_hw *k3_ccu_rcpu_i2cctrl_hws[] = {
++	[CLK_RCPU_I2CCTRL_RI2C0]		= &ri2c0_clk.common.hw,
++	[CLK_RCPU_I2CCTRL_RI2C1]		= &ri2c1_clk.common.hw,
++	[CLK_RCPU_I2CCTRL_RI2C2]		= &ri2c2_clk.common.hw,
++	[CLK_RCPU_I2CCTRL_RI2C0_BUS]		= &ri2c0_bus_clk.common.hw,
++	[CLK_RCPU_I2CCTRL_RI2C1_BUS]		= &ri2c1_bus_clk.common.hw,
++	[CLK_RCPU_I2CCTRL_RI2C2_BUS]		= &ri2c2_bus_clk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_rcpu_i2cctrl_data = {
++	.reset_name	= "ri2cctrl-reset",
++	.hws		= k3_ccu_rcpu_i2cctrl_hws,
++	.num		= ARRAY_SIZE(k3_ccu_rcpu_i2cctrl_hws),
++};
++
++static struct clk_hw *k3_ccu_rpmu_hws[] = {
++	[CLK_RPMU_RCPU_AXI]		= &rcpu_axi_clk.common.hw,
++	[CLK_RPMU_RCPU_APB]		= &rcpu_apb_clk.common.hw,
++	[CLK_RPMU_RIPC2MSA]		= &ripc2msa_clk.common.hw,
++	[CLK_RPMU_RIPC2CP]		= &ripc2cp_clk.common.hw,
++	[CLK_RPMU_RIPC2AP]		= &ripc2ap_clk.common.hw,
++	[CLK_RPMU_RTIMER1]		= &rtimer1_clk.common.hw,
++	[CLK_RPMU_RTIMER2]		= &rtimer2_clk.common.hw,
++	[CLK_RPMU_RTIMER3]		= &rtimer3_clk.common.hw,
++	[CLK_RPMU_RTIMER4]		= &rtimer4_clk.common.hw,
++	[CLK_RPMU_RTIMER1_BUS]		= &rtimer1_bus_clk.common.hw,
++	[CLK_RPMU_RTIMER2_BUS]		= &rtimer2_bus_clk.common.hw,
++	[CLK_RPMU_RTIMER3_BUS]		= &rtimer3_bus_clk.common.hw,
++	[CLK_RPMU_RTIMER4_BUS]		= &rtimer4_bus_clk.common.hw,
++	[CLK_RPMU_RT24_CORE0]		= &rt24_core0_clk.common.hw,
++	[CLK_RPMU_RT24_CORE1]		= &rt24_core1_clk.common.hw,
++	[CLK_RPMU_RGPIO]		= &rgpio_clk.common.hw,
++	[CLK_RPMU_RGPIO_EDGE]		= &rgpio_edge_clk.common.hw,
++	[CLK_RPMU_RGPIO_LP]		= &rgpio_lp_clk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_rpmu_data = {
++	.reset_name	= "rpmu-reset",
++	.hws		= k3_ccu_rpmu_hws,
++	.num		= ARRAY_SIZE(k3_ccu_rpmu_hws),
++};
++
++static struct clk_hw *k3_ccu_rcpu_pwmctrl_hws[] = {
++	[CLK_RCPU_PWMCTRL_RPWM0]	= &rpwm0_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM1]	= &rpwm1_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM2]	= &rpwm2_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM3]	= &rpwm3_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM4]	= &rpwm4_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM5]	= &rpwm5_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM6]	= &rpwm6_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM7]	= &rpwm7_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM8]	= &rpwm8_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM9]	= &rpwm9_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM0_BUS]	= &rpwm0_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM1_BUS]	= &rpwm1_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM2_BUS]	= &rpwm2_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM3_BUS]	= &rpwm3_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM4_BUS]	= &rpwm4_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM5_BUS]	= &rpwm5_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM6_BUS]	= &rpwm6_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM7_BUS]	= &rpwm7_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM8_BUS]	= &rpwm8_bus_clk.common.hw,
++	[CLK_RCPU_PWMCTRL_RPWM9_BUS]	= &rpwm9_bus_clk.common.hw,
++};
++static const struct spacemit_ccu_data k3_ccu_rcpu_pwmctrl_data = {
++	.reset_name	= "rpwmctrl-reset",
++	.hws		= k3_ccu_rcpu_pwmctrl_hws,
++	.num		= ARRAY_SIZE(k3_ccu_rcpu_pwmctrl_hws),
++};
++
++static struct clk_hw *k3_ccu_apbc2_hws[] = {
++	[CLK_APBC2_SEC_UART1]		= &uart1_sec_clk.common.hw,
++	[CLK_APBC2_SEC_UART1_BUS]	= &uart1_sec_bus_clk.common.hw,
++	[CLK_APBC2_SEC_SPI2_I2S_BCLK]	= &spi2_i2s_bclk.common.hw,
++	[CLK_APBC2_SEC_SPI2]		= &spi2_sec_clk.common.hw,
++	[CLK_APBC2_SEC_SPI2_BUS]	= &spi2_sec_bus_clk.common.hw,
++	[CLK_APBC2_SEC_TWSI3]		= &twsi3_sec_clk.common.hw,
++	[CLK_APBC2_SEC_TWSI3_BUS]	= &twsi3_sec_bus_clk.common.hw,
++	[CLK_APBC2_SEC_RTC]		= &rtc_sec_clk.common.hw,
++	[CLK_APBC2_SEC_RTC_BUS]		= &rtc_sec_bus_clk.common.hw,
++	[CLK_APBC2_SEC_TIMERS]		= &timers_sec_clk.common.hw,
++	[CLK_APBC2_SEC_TIMERS_BUS]	= &timers_sec_bus_clk.common.hw,
++	[CLK_APBC2_SEC_GPIO]		= &gpio_sec_clk.common.hw,
++	[CLK_APBC2_SEC_GPIO_BUS]	= &gpio_sec_bus_clk.common.hw,
++};
++
++static const struct spacemit_ccu_data k3_ccu_apbc2_data = {
++	.reset_name	= "apbc2-reset",
++	.hws		= k3_ccu_apbc2_hws,
++	.num		= ARRAY_SIZE(k3_ccu_apbc2_hws),
++};
++
++static int spacemit_ccu_register(struct device *dev,
++				 struct regmap *regmap,
++				 struct regmap *lock_regmap,
++				 const struct spacemit_ccu_data *data)
++{
++	struct clk_hw_onecell_data *clk_data;
++	int i, ret;
++
++	/* Nothing to do if the CCU does not implement any clocks */
++	if (!data->hws)
++		return 0;
++
++	clk_data = devm_kzalloc(dev, struct_size(clk_data, hws, data->num),
++				GFP_KERNEL);
++	if (!clk_data)
++		return -ENOMEM;
++
++	for (i = 0; i < data->num; i++) {
++		struct clk_hw *hw = data->hws[i];
++		struct ccu_common *common;
++		const char *name;
++
++		if (!hw) {
++			clk_data->hws[i] = ERR_PTR(-ENOENT);
++			continue;
++		}
++
++		name = hw->init->name;
++
++		common = hw_to_ccu_common(hw);
++		common->regmap		= regmap;
++		common->lock_regmap	= lock_regmap;
++
++		ret = devm_clk_hw_register(dev, hw);
++		if (ret) {
++			dev_err(dev, "Cannot register clock %d - %s\n",
++				i, name);
++			return ret;
++		}
++
++		clk_data->hws[i] = hw;
++	}
++
++	clk_data->num = data->num;
++
++	ret = devm_of_clk_add_hw_provider(dev, of_clk_hw_onecell_get, clk_data);
++	if (ret)
++		dev_err(dev, "failed to add clock hardware provider (%d)\n", ret);
++
++	return ret;
++}
++
++static void spacemit_cadev_release(struct device *dev)
++{
++	struct auxiliary_device *adev = to_auxiliary_dev(dev);
++
++	kfree(to_spacemit_ccu_adev(adev));
++}
++
++static void spacemit_adev_unregister(void *data)
++{
++	struct auxiliary_device *adev = data;
++
++	auxiliary_device_delete(adev);
++	auxiliary_device_uninit(adev);
++}
++
++static int spacemit_ccu_reset_register(struct device *dev,
++				       struct regmap *regmap,
++				       const char *reset_name)
++{
++	struct spacemit_ccu_adev *cadev;
++	struct auxiliary_device *adev;
++	static u32 next_id;
++	int ret;
++
++	/* Nothing to do if the CCU does not implement a reset controller */
++	if (!reset_name)
++		return 0;
++
++	cadev = devm_kzalloc(dev, sizeof(*cadev), GFP_KERNEL);
++	if (!cadev)
++		return -ENOMEM;
++	cadev->regmap = regmap;
++
++	adev = &cadev->adev;
++	adev->name = reset_name;
++	adev->dev.parent = dev;
++	adev->dev.release = spacemit_cadev_release;
++	adev->dev.of_node = dev->of_node;
++	adev->id = next_id++;
++
++	ret = auxiliary_device_init(adev);
++	if (ret)
++		return ret;
++
++	ret = auxiliary_device_add(adev);
++	if (ret) {
++		auxiliary_device_uninit(adev);
++		return ret;
++	}
++
++	return devm_add_action_or_reset(dev, spacemit_adev_unregister, adev);
++}
++
++static int k3_ccu_probe(struct platform_device *pdev)
++{
++	struct regmap *base_regmap, *lock_regmap = NULL;
++	const struct spacemit_ccu_data *data;
++	struct device *dev = &pdev->dev;
++	int ret;
++
++	base_regmap = device_node_to_regmap(dev->of_node);
++	if (IS_ERR(base_regmap))
++		return dev_err_probe(dev, PTR_ERR(base_regmap),
++				     "failed to get regmap\n");
++	/*
++	 * The lock status of PLLs locate in MPMU region, while PLLs themselves
++	 * are in APBS region. Reference to MPMU syscon is required to check PLL
++	 * status.
++	 */
++	if (of_device_is_compatible(dev->of_node, "spacemit,k3-pll")) {
++		struct device_node *mpmu = of_parse_phandle(dev->of_node,
++							    "spacemit,mpmu", 0);
++
++		if (!mpmu)
++			return dev_err_probe(dev, -ENODEV,
++					     "Cannot parse MPMU region\n");
++
++		lock_regmap = device_node_to_regmap(mpmu);
++		of_node_put(mpmu);
++
++		if (IS_ERR(lock_regmap))
++			return dev_err_probe(dev, PTR_ERR(lock_regmap),
++					     "failed to get lock regmap\n");
++	}
++
++	data = of_device_get_match_data(dev);
++
++	ret = spacemit_ccu_register(dev, base_regmap, lock_regmap, data);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to register clocks\n");
++
++	ret = spacemit_ccu_reset_register(dev, base_regmap, data->reset_name);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to register resets\n");
++
++	return 0;
++}
++
++static const struct of_device_id of_k3_ccu_match[] = {
++	{
++		.compatible	= "spacemit,k3-pll",
++		.data		= &k3_ccu_pll_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-mpmu",
++		.data		= &k3_ccu_mpmu_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-apbc",
++		.data		= &k3_ccu_apbc_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-apmu",
++		.data		= &k3_ccu_apmu_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-dciu",
++		.data		= &k3_ccu_dciu_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-rcpu-sysctrl",
++		.data		= &k3_ccu_rcpu_sysctrl_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-rcpu-uartctrl",
++		.data		= &k3_ccu_rcpu_uartctrl_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-rcpu-i2sctrl",
++		.data		= &k3_ccu_rcpu_i2sctrl_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-rcpu-spictrl",
++		.data		= &k3_ccu_rcpu_spictrl_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-rcpu-i2cctrl",
++		.data		= &k3_ccu_rcpu_i2cctrl_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-rpmu",
++		.data		= &k3_ccu_rpmu_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-rcpu-pwmctrl",
++		.data		= &k3_ccu_rcpu_pwmctrl_data,
++	},
++	{
++		.compatible	= "spacemit,k3-syscon-apbc2",
++		.data		= &k3_ccu_apbc2_data,
++	},
++	{ }
++};
++MODULE_DEVICE_TABLE(of, of_k3_ccu_match);
++
++static struct platform_driver k3_ccu_driver = {
++	.driver = {
++		.name		= "spacemit,k3-ccu",
++		.of_match_table = of_k3_ccu_match,
++	},
++	.probe	= k3_ccu_probe,
++};
++module_platform_driver(k3_ccu_driver);
++
++MODULE_DESCRIPTION("SpacemiT K3 CCU driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/clk/spacemit/ccu_common.h b/drivers/clk/spacemit/ccu_common.h
+index da72f3836e0b5c3482ffbb32d9d0f7f9185bfb54..b725fa6de0b90c5c5bb3824b9f6bc7a59e882b5a 100644
+--- a/drivers/clk/spacemit/ccu_common.h
++++ b/drivers/clk/spacemit/ccu_common.h
+@@ -9,6 +9,14 @@
+ 
+ #include <linux/regmap.h>
+ 
++/* invert en-bit value of gate clock, 1: disable, 0: enable */
++#define CCU_GATE_INVERT_FLAG		BIT(31)
++/* The maximum divisor (0xF) is invalid to the 4-bit divider in PMUAP base */
++#define CCU_DIV_4BIT_NO_0F_FLAG		BIT(30)
++/* Some dividers in PMUAP are only valid for the first four clock sources */
++#define CCU_DIV_VALID_FIRST4_SRC_FLAG	BIT(29)
++#define CCU_DIV_VALID_SRC_MAX		4
++
+ struct ccu_common {
+ 	struct regmap *regmap;
+ 	struct regmap *lock_regmap;
+@@ -24,6 +32,7 @@ struct ccu_common {
+ 		/* For PLL */
+ 		struct {
+ 			u32 reg_swcr1;
++			u32 reg_swcr2;
+ 			u32 reg_swcr3;
+ 		};
+ 	};
+diff --git a/drivers/clk/spacemit/ccu_mix.c b/drivers/clk/spacemit/ccu_mix.c
+index 7b7990875372314dce131295af7f40267d0a127a..e7cdbe10fbcd819ae177dfb37a6a419b33f5367a 100644
+--- a/drivers/clk/spacemit/ccu_mix.c
++++ b/drivers/clk/spacemit/ccu_mix.c
+@@ -16,8 +16,12 @@
+ static void ccu_gate_disable(struct clk_hw *hw)
+ {
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_gate_config *gate = &mix->gate;
+ 
+-	ccu_update(&mix->common, ctrl, mix->gate.mask, 0);
++	if (gate->flags & CCU_GATE_INVERT_FLAG)
++		ccu_update(&mix->common, ctrl, gate->mask, gate->mask);
++	else
++		ccu_update(&mix->common, ctrl, mix->gate.mask, 0);
+ }
+ 
+ static int ccu_gate_enable(struct clk_hw *hw)
+@@ -25,7 +29,10 @@ static int ccu_gate_enable(struct clk_hw *hw)
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
+ 	struct ccu_gate_config *gate = &mix->gate;
+ 
+-	ccu_update(&mix->common, ctrl, gate->mask, gate->mask);
++	if (gate->flags & CCU_GATE_INVERT_FLAG)
++		ccu_update(&mix->common, ctrl, gate->mask, 0);
++	else
++		ccu_update(&mix->common, ctrl, gate->mask, gate->mask);
+ 
+ 	return 0;
+ }
+@@ -35,7 +42,10 @@ static int ccu_gate_is_enabled(struct clk_hw *hw)
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
+ 	struct ccu_gate_config *gate = &mix->gate;
+ 
+-	return (ccu_read(&mix->common, ctrl) & gate->mask) == gate->mask;
++	if (gate->flags & CCU_GATE_INVERT_FLAG)
++		return (ccu_read(&mix->common, ctrl) & gate->mask) == 0;
++	else
++		return (ccu_read(&mix->common, ctrl) & gate->mask) == gate->mask;
+ }
+ 
+ static unsigned long ccu_factor_recalc_rate(struct clk_hw *hw,
+@@ -52,10 +62,21 @@ static unsigned long ccu_div_recalc_rate(struct clk_hw *hw,
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
+ 	struct ccu_div_config *div = &mix->div;
+ 	unsigned long val;
++	struct ccu_mux_config *mux = &mix->mux;
++	u8 parent_id = 0;
+ 
+ 	val = ccu_read(&mix->common, ctrl) >> div->shift;
+ 	val &= (1 << div->width) - 1;
+ 
++	if (div->flags & CCU_DIV_VALID_FIRST4_SRC_FLAG) {
++		if (!mux) {
++			parent_id = ccu_read(&mix->common, ctrl) >> mux->shift;
++			parent_id &= (1 << mux->width) - 1;
++			if (parent_id >= CCU_DIV_VALID_SRC_MAX)
++				return parent_rate;
++		}
++	}
++
+ 	return divider_recalc_rate(hw, parent_rate, val, NULL, 0, div->width);
+ }
+ 
+@@ -69,7 +90,7 @@ static int ccu_mix_trigger_fc(struct clk_hw *hw)
+ 	struct ccu_common *common = hw_to_ccu_common(hw);
+ 	unsigned int val;
+ 
+-	if (common->reg_fc)
++	if (!common->reg_fc)
+ 		return 0;
+ 
+ 	ccu_update(common, fc, common->mask_fc, common->mask_fc);
+@@ -104,7 +125,10 @@ ccu_mix_calc_best_rate(struct clk_hw *hw, unsigned long rate,
+ 	unsigned int parent_num = clk_hw_get_num_parents(hw);
+ 	struct ccu_div_config *div = &mix->div;
+ 	u32 div_max = 1 << div->width;
+-	unsigned long best_rate = 0;
++	unsigned long best_rate = clk_hw_get_rate(hw);
++
++	if (div->flags & CCU_DIV_4BIT_NO_0F_FLAG)
++		div_max -= 1;
+ 
+ 	for (int i = 0; i < parent_num; i++) {
+ 		struct clk_hw *parent = clk_hw_get_parent_by_index(hw, i);
+@@ -113,6 +137,10 @@ ccu_mix_calc_best_rate(struct clk_hw *hw, unsigned long rate,
+ 		if (!parent)
+ 			continue;
+ 
++		if ((div->flags & CCU_DIV_VALID_FIRST4_SRC_FLAG)
++		     && i >= CCU_DIV_VALID_SRC_MAX)
++			div_max = 1;
++
+ 		parent_rate = clk_hw_get_rate(parent);
+ 
+ 		for (int j = 1; j <= div_max; j++) {
+diff --git a/drivers/clk/spacemit/ccu_mix.h b/drivers/clk/spacemit/ccu_mix.h
+index 54d40cd39b2752260f57d2a96eb8d3eed8116ecd..7865ba055ca2eda8128dfda219b34aaa966c6387 100644
+--- a/drivers/clk/spacemit/ccu_mix.h
++++ b/drivers/clk/spacemit/ccu_mix.h
+@@ -19,6 +19,7 @@
+  */
+ struct ccu_gate_config {
+ 	u32 mask;
++	u32 flags;
+ };
+ 
+ struct ccu_factor_config {
+@@ -34,6 +35,7 @@ struct ccu_mux_config {
+ struct ccu_div_config {
+ 	u8 shift;
+ 	u8 width;
++	u32 flags;
+ };
+ 
+ struct ccu_mix {
+@@ -48,7 +50,11 @@ struct ccu_mix {
+ #define CCU_FACTOR_INIT(_div, _mul)	{ .div = _div, .mul = _mul }
+ #define CCU_MUX_INIT(_shift, _width)	{ .shift = _shift, .width = _width }
+ #define CCU_DIV_INIT(_shift, _width)	{ .shift = _shift, .width = _width }
++#define CCU_DIV_FLAGS_INIT(_shift, _width, _flags)	\
++	{ .shift = _shift, .width = _width, .flags = _flags }
++#define CCU_GATE_FLAGS_INIT(_mask, _flags)	{ .mask = _mask, .flags = _flags }
+ 
++#define CCU_PARENT_HW_NULL()          { .hw = NULL}
+ #define CCU_PARENT_HW(_parent)		{ .hw = &_parent.common.hw }
+ #define CCU_PARENT_NAME(_name)		{ .fw_name = #_name }
+ 
+@@ -101,6 +107,15 @@ static struct ccu_mix _name = {							\
+ 	}									\
+ }
+ 
++#define CCU_GATE_FLAGS_DEFINE(_name, _parent, _reg_ctrl, _mask_gate, _flags)		\
++static struct ccu_mix _name = {							\
++	.gate	= CCU_GATE_FLAGS_INIT(_mask_gate, _flags),					\
++	.common	= {								\
++		.reg_ctrl	= _reg_ctrl,					\
++		CCU_MIX_INITHW(_name, _parent, spacemit_ccu_gate_ops, _flags),	\
++	}									\
++}
++
+ #define CCU_FACTOR_GATE_FLAGS_DEFINE(_name, _parent, _reg_ctrl, _mask_gate, _div,	\
+ 			       _mul, _flags)					\
+ static struct ccu_mix _name = {							\
+@@ -145,7 +160,7 @@ static struct ccu_mix _name = {							\
+ 				 _muxshift, _muxwidth, _mask_gate, _flags)	\
+ static struct ccu_mix _name = {							\
+ 	.gate	= CCU_GATE_INIT(_mask_gate),					\
+-	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.div	= CCU_DIV_FLAGS_INIT(_mshift, _mwidth, _flags),			\
+ 	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
+ 	.common	= {								\
+ 		.reg_ctrl	= _reg_ctrl,					\
+@@ -159,7 +174,7 @@ static struct ccu_mix _name = {							\
+ 					 _muxwidth, _mask_gate, _flags)		\
+ static struct ccu_mix _name = {							\
+ 	.gate	= CCU_GATE_INIT(_mask_gate),					\
+-	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.div	= CCU_DIV_FLAGS_INIT(_mshift, _mwidth, _flags),			\
+ 	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
+ 	.common = {								\
+ 		.reg_ctrl	= _reg_ctrl,					\
+@@ -180,7 +195,7 @@ CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(_name, _parents, _reg_ctrl, _reg_ctrl, _mshift,
+ #define CCU_MUX_DIV_FC_DEFINE(_name, _parents, _reg_ctrl, _mshift, _mwidth,	\
+ 			      _mask_fc, _muxshift, _muxwidth, _flags)		\
+ static struct ccu_mix _name = {							\
+-	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.div	= CCU_DIV_FLAGS_INIT(_mshift, _mwidth, _flags),			\
+ 	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
+ 	.common = {								\
+ 		.reg_ctrl	= _reg_ctrl,					\
+@@ -191,6 +206,20 @@ static struct ccu_mix _name = {							\
+ 	},									\
+ }
+ 
++#define CCU_MUX_GATE_FC_DEFINE(_name, _parents, _reg_ctrl, _mask_fc, _muxshift,	\
++			  _muxwidth, _mask_gate, _flags)\
++static struct ccu_mix _name = {							\
++	.gate	= CCU_GATE_INIT(_mask_gate),					\
++	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
++	.common = {								\
++		.reg_ctrl	= _reg_ctrl,					\
++		.reg_fc		= _reg_ctrl,					\
++		.mask_fc	= _mask_fc,					\
++		CCU_MIX_INITHW_PARENTS(_name, _parents, spacemit_ccu_mux_ops,	\
++				       _flags)					\
++	},									\
++}
++
+ #define CCU_MUX_FC_DEFINE(_name, _parents, _reg_ctrl, _mask_fc,	_muxshift,	\
+ 			  _muxwidth, _flags)					\
+ static struct ccu_mix _name = {							\
+@@ -204,6 +233,18 @@ static struct ccu_mix _name = {							\
+ 	},									\
+ }
+ 
++#define CCU_DIV_FC_DEFINE(_name, _parent, _reg_ctrl, _mask_fc,	_mshift,	\
++			  _mwidth, _flags)					\
++static struct ccu_mix _name = {							\
++	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.common = {								\
++		.reg_ctrl	= _reg_ctrl,					\
++		.reg_fc		= _reg_ctrl,					\
++		.mask_fc	= _mask_fc,					\
++		CCU_MIX_INITHW(_name, _parent, spacemit_ccu_div_ops, _flags)		\
++	},									\
++}
++
+ static inline struct ccu_mix *hw_to_ccu_mix(struct clk_hw *hw)
+ {
+ 	struct ccu_common *common = hw_to_ccu_common(hw);
+diff --git a/drivers/clk/spacemit/ccu_pll.c b/drivers/clk/spacemit/ccu_pll.c
+index d92f0dae65a490e9db52f25a538a518baa487ea8..cde0d41dc3992791ca2183b59b385a43748c7f47 100644
+--- a/drivers/clk/spacemit/ccu_pll.c
++++ b/drivers/clk/spacemit/ccu_pll.c
+@@ -17,6 +17,9 @@
+ #define PLL_SWCR3_EN		((u32)BIT(31))
+ #define PLL_SWCR3_MASK		GENMASK(30, 0)
+ 
++#define PLLA_SWCR2_EN		((u32)BIT(16))
++#define PLLA_SWCR2_MASK 	GENMASK(15, 8)
++
+ static const struct ccu_pll_rate_tbl *ccu_pll_lookup_best_rate(struct ccu_pll *pll,
+ 							       unsigned long rate)
+ {
+@@ -148,6 +151,114 @@ static int ccu_pll_init(struct clk_hw *hw)
+ 	return 0;
+ }
+ 
++static const struct ccu_pll_rate_tbl *ccu_plla_lookup_matched_entry(struct ccu_pll *pll)
++{
++	struct ccu_pll_config *config = &pll->config;
++	u32 swcr1, swcr2, swcr3;
++	int i;
++
++	swcr1 = ccu_read(&pll->common, swcr1);
++	swcr2 = ccu_read(&pll->common, swcr2);
++	swcr3 = ccu_read(&pll->common, swcr3);
++	swcr2 &= PLLA_SWCR2_MASK;
++
++	for (i = 0; i < config->tbl_num; i++) {
++		const struct ccu_pll_rate_tbl *entry = &config->rate_tbl[i];
++
++		if (swcr1 == entry->swcr1 && swcr2 == entry->swcr2 && swcr3 == entry->swcr3)
++			return entry;
++	}
++
++	return NULL;
++}
++
++static void ccu_plla_update_param(struct ccu_pll *pll, const struct ccu_pll_rate_tbl *entry)
++{
++	struct ccu_common *common = &pll->common;
++
++	regmap_write(common->regmap, common->reg_swcr1, entry->swcr1);
++	regmap_write(common->regmap, common->reg_swcr3, entry->swcr3);
++	ccu_update(common, swcr2, PLLA_SWCR2_MASK, entry->swcr2);
++}
++
++static int ccu_plla_is_enabled(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	return ccu_read(common, swcr2) & PLLA_SWCR2_EN;
++}
++
++static int ccu_plla_enable(struct clk_hw *hw)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++	struct ccu_common *common = &pll->common;
++#ifndef CONFIG_SOC_SPACEMIT_K3_FPGA
++	unsigned int tmp;
++#endif
++
++	ccu_update(common, swcr2, PLLA_SWCR2_EN, PLLA_SWCR2_EN);
++
++#ifdef CONFIG_SOC_SPACEMIT_K3_FPGA
++	return 0;
++#else
++	/* check lock status */
++	return regmap_read_poll_timeout_atomic(common->lock_regmap,
++					       pll->config.reg_lock,
++					       tmp,
++					       tmp & pll->config.mask_lock,
++					       PLL_DELAY_US, PLL_TIMEOUT_US);
++#endif
++}
++
++static void ccu_plla_disable(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	ccu_update(common, swcr2, PLLA_SWCR2_EN, 0);
++}
++
++/*
++ * PLLAs must be gated before changing rate, which is ensured by
++ * flag CLK_SET_RATE_GATE.
++ */
++static int ccu_plla_set_rate(struct clk_hw *hw, unsigned long rate,
++			     unsigned long parent_rate)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++	const struct ccu_pll_rate_tbl *entry;
++
++	entry = ccu_pll_lookup_best_rate(pll, rate);
++	ccu_plla_update_param(pll, entry);
++
++	return 0;
++}
++
++static unsigned long ccu_plla_recalc_rate(struct clk_hw *hw,
++					  unsigned long parent_rate)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++	const struct ccu_pll_rate_tbl *entry;
++
++	entry = ccu_plla_lookup_matched_entry(pll);
++
++	WARN_ON_ONCE(!entry);
++
++	return entry ? entry->rate : -EINVAL;
++}
++
++static int ccu_plla_init(struct clk_hw *hw)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++
++	if (ccu_plla_lookup_matched_entry(pll))
++		return 0;
++
++	ccu_plla_disable(hw);
++	ccu_plla_update_param(pll, &pll->config.rate_tbl[0]);
++
++	return 0;
++}
++
+ const struct clk_ops spacemit_ccu_pll_ops = {
+ 	.init		= ccu_pll_init,
+ 	.enable		= ccu_pll_enable,
+@@ -157,3 +268,14 @@ const struct clk_ops spacemit_ccu_pll_ops = {
+ 	.determine_rate = ccu_pll_determine_rate,
+ 	.is_enabled	= ccu_pll_is_enabled,
+ };
++
++const struct clk_ops spacemit_ccu_plla_ops = {
++	.init		= ccu_plla_init,
++	.enable		= ccu_plla_enable,
++	.disable	= ccu_plla_disable,
++	.set_rate	= ccu_plla_set_rate,
++	.recalc_rate	= ccu_plla_recalc_rate,
++	.determine_rate	= ccu_pll_determine_rate,
++	.is_enabled	= ccu_plla_is_enabled,
++};
++
+diff --git a/drivers/clk/spacemit/ccu_pll.h b/drivers/clk/spacemit/ccu_pll.h
+index 0592f4c3068c718f3383636aafd1a42731793ba0..8727379f6ce65875a432fe7a327ce7e65de2b04e 100644
+--- a/drivers/clk/spacemit/ccu_pll.h
++++ b/drivers/clk/spacemit/ccu_pll.h
+@@ -15,15 +15,25 @@
+  * struct ccu_pll_rate_tbl - Structure mapping between PLL rate and register
+  * configuration.
+  *
++ * Usual PLL type
+  * @rate:	PLL rate
+  * @swcr1:	Register value of PLLX_SW1_CTRL (PLLx_SWCR1).
++ * @swcr2:	Not use.
+  * @swcr3:	Register value of the PLLx_SW3_CTRL's lowest 31 bits of
+  *		PLLx_SW3_CTRL (PLLx_SWCR3). This highest bit is for enabling
+  *		the PLL and not contained in this field.
++ *
++ * Special PLL type A
++ * @rate:	PLLA rate
++ * @swcr1:	Register value of PLLAX_SW1_CTRL (PLLAx_SWCR1).
++ * @swcr2:	Register value of PLLAX_SW2_CTRL[15:8] (PLLAx_SWCR2). PLLAX_SW2_CTRL[16]
++ *		is for enabling the PLLA and not contained in this field.
++ * @swcr3:	Register value of PLLAX_SW3_CTRL (PLLAx_SWCR3).
+  */
+ struct ccu_pll_rate_tbl {
+ 	unsigned long rate;
+ 	u32 swcr1;
++	u32 swcr2;
+ 	u32 swcr3;
+ };
+ 
+@@ -36,8 +46,16 @@ struct ccu_pll_config {
+ 
+ #define CCU_PLL_RATE(_rate, _swcr1, _swcr3) \
+ 	{									\
+-		.rate	= _rate,							\
++		.rate	= _rate,						\
++		.swcr1	= _swcr1,						\
++		.swcr3	= _swcr3,						\
++	}
++
++#define CCU_PLLA_RATE(_rate, _swcr1, _swcr2, _swcr3) \
++	{									\
++		.rate	= _rate,						\
+ 		.swcr1	= _swcr1,						\
++		.swcr2	= _swcr2,						\
+ 		.swcr3	= _swcr3,						\
+ 	}
+ 
+@@ -63,6 +81,15 @@ struct ccu_pll {
+ 		.flags		= _flags,					\
+ 	})
+ 
++#define CCU_PLLA_HWINIT(_name, _flags)						\
++	(&(struct clk_init_data) {						\
++		.name		= #_name,					\
++		.ops		= &spacemit_ccu_plla_ops,			\
++		.parent_data	= &(struct clk_parent_data) { .index = 0 },	\
++		.num_parents	= 1,						\
++		.flags		= _flags,					\
++	})
++
+ #define CCU_PLL_DEFINE(_name, _table, _reg_swcr1, _reg_swcr3, _reg_lock,	\
+ 		       _mask_lock, _flags)					\
+ static struct ccu_pll _name = {							\
+@@ -74,6 +101,18 @@ static struct ccu_pll _name = {							\
+ 	}									\
+ }
+ 
++#define CCU_PLLA_DEFINE(_name, _table, _reg_swcr1, _reg_swcr2, _reg_swcr3,	\
++		       _reg_lock, _mask_lock, _flags)				\
++static struct ccu_pll _name = {							\
++	.config	= CCU_PLL_CONFIG(_table, _reg_lock, _mask_lock),		\
++	.common = {								\
++		.reg_swcr1	= _reg_swcr1,					\
++		.reg_swcr2	= _reg_swcr2,					\
++		.reg_swcr3	= _reg_swcr3,					\
++		.hw.init	= CCU_PLLA_HWINIT(_name, _flags)		\
++	}									\
++}
++
+ static inline struct ccu_pll *hw_to_ccu_pll(struct clk_hw *hw)
+ {
+ 	struct ccu_common *common = hw_to_ccu_common(hw);
+@@ -82,5 +121,6 @@ static inline struct ccu_pll *hw_to_ccu_pll(struct clk_hw *hw)
+ }
+ 
+ extern const struct clk_ops spacemit_ccu_pll_ops;
++extern const struct clk_ops spacemit_ccu_plla_ops;
+ 
+ #endif
+diff --git a/include/dt-bindings/clock/spacemit,k3-syscon.h b/include/dt-bindings/clock/spacemit,k3-syscon.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5e7299d096e8f99868c60c15a074ab17da41029
+--- /dev/null
++++ b/include/dt-bindings/clock/spacemit,k3-syscon.h
+@@ -0,0 +1,771 @@
++/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
++/*
++ * Copyright (c) 2025 SpacemiT Technology Co. Ltd
++ */
++
++#ifndef _DT_BINDINGS_SPACEMIT_CCU_K3_H_
++#define _DT_BINDINGS_SPACEMIT_CCU_K3_H_
++
++/* APBS (PLL) clocks */
++#define CLK_PLL1                 0
++#define CLK_PLL2                 1
++#define CLK_PLL3                 2
++#define CLK_PLL4                 3
++#define CLK_PLL5                 4
++#define CLK_PLL6                 5
++#define CLK_PLL7                 6
++#define CLK_PLL8                 7
++#define CLK_PLL1_D2              8
++#define CLK_PLL1_D3              9
++#define CLK_PLL1_D4              10
++#define CLK_PLL1_D5              11
++#define CLK_PLL1_D6              12
++#define CLK_PLL1_D7              13
++#define CLK_PLL1_D8              14
++#define CLK_PLL1_DX              15
++#define CLK_PLL1_D64             16
++#define CLK_PLL1_D10_AUD         17
++#define CLK_PLL1_D100_AUD        18
++#define CLK_PLL2_D1              19
++#define CLK_PLL2_D2              20
++#define CLK_PLL2_D3              21
++#define CLK_PLL2_D4              22
++#define CLK_PLL2_D5              23
++#define CLK_PLL2_D6              24
++#define CLK_PLL2_D7              25
++#define CLK_PLL2_D8              26
++#define CLK_PLL2_66              27
++#define CLK_PLL2_33              28
++#define CLK_PLL2_50              29
++#define CLK_PLL2_25              30
++#define CLK_PLL2_20              31
++#define CLK_PLL2_D24_125         32
++#define CLK_PLL2_D120_25         33
++#define CLK_PLL3_D1              34
++#define CLK_PLL3_D2              35
++#define CLK_PLL3_D3              36
++#define CLK_PLL3_D4              37
++#define CLK_PLL3_D5              38
++#define CLK_PLL3_D6              39
++#define CLK_PLL3_D7              40
++#define CLK_PLL3_D8              41
++#define CLK_PLL4_D1              42
++#define CLK_PLL4_D2              43
++#define CLK_PLL4_D3              44
++#define CLK_PLL4_D4              45
++#define CLK_PLL4_D5              46
++#define CLK_PLL4_D6              47
++#define CLK_PLL4_D7              48
++#define CLK_PLL4_D8              49
++#define CLK_PLL5_D1              50
++#define CLK_PLL5_D2              51
++#define CLK_PLL5_D3              52
++#define CLK_PLL5_D4              53
++#define CLK_PLL5_D5              54
++#define CLK_PLL5_D6              55
++#define CLK_PLL5_D7              56
++#define CLK_PLL5_D8              57
++#define CLK_PLL6_D1              58
++#define CLK_PLL6_D2              59
++#define CLK_PLL6_D3              60
++#define CLK_PLL6_D4              61
++#define CLK_PLL6_D5              62
++#define CLK_PLL6_D6              63
++#define CLK_PLL6_D7              64
++#define CLK_PLL6_D8              65
++#define CLK_PLL6_80              66
++#define CLK_PLL6_40              67
++#define CLK_PLL6_20              68
++#define CLK_PLL7_D1              69
++#define CLK_PLL7_D2              70
++#define CLK_PLL7_D3              71
++#define CLK_PLL7_D4              72
++#define CLK_PLL7_D5              73
++#define CLK_PLL7_D6              74
++#define CLK_PLL7_D7              75
++#define CLK_PLL7_D8              76
++#define CLK_PLL8_D1              77
++#define CLK_PLL8_D2              78
++#define CLK_PLL8_D3              79
++#define CLK_PLL8_D4              80
++#define CLK_PLL8_D5              81
++#define CLK_PLL8_D6              82
++#define CLK_PLL8_D7              83
++#define CLK_PLL8_D8              84
++
++/* MPMU clocks */
++#define CLK_MPMU_PLL1_307P2      0
++#define CLK_MPMU_PLL1_76P8       1
++#define CLK_MPMU_PLL1_61P44      2
++#define CLK_MPMU_PLL1_153P6      3
++#define CLK_MPMU_PLL1_102P4      4
++#define CLK_MPMU_PLL1_51P2       5
++#define CLK_MPMU_PLL1_51P2_AP    6
++#define CLK_MPMU_PLL1_57P6       7
++#define CLK_MPMU_PLL1_25P6       8
++#define CLK_MPMU_PLL1_12P8       9
++#define CLK_MPMU_PLL1_12P8_WDT   10
++#define CLK_MPMU_PLL1_6P4        11
++#define CLK_MPMU_PLL1_3P2        12
++#define CLK_MPMU_PLL1_1P6        13
++#define CLK_MPMU_PLL1_0P8        14
++#define CLK_MPMU_PLL1_409P6      15
++#define CLK_MPMU_PLL1_204P8      16
++#define CLK_MPMU_PLL1_491        17
++#define CLK_MPMU_PLL1_245P76     18
++#define CLK_MPMU_PLL1_614        19
++#define CLK_MPMU_PLL1_47P26      20
++#define CLK_MPMU_PLL1_31P5       21
++#define CLK_MPMU_PLL1_819        22
++#define CLK_MPMU_PLL1_1228       23
++#define CLK_MPMU_APB             24
++#define CLK_MPMU_SLOW_UART       25
++#define CLK_MPMU_SLOW_UART1      26
++#define CLK_MPMU_SLOW_UART2      27
++#define CLK_MPMU_WDT             28
++#define CLK_MPMU_WDT_BUS         29
++#define CLK_MPMU_RIPC            30
++#define CLK_MPMU_I2S_153P6       31
++#define CLK_MPMU_I2S_153P6_BASE  32
++#define CLK_MPMU_I2S_SYSCLK_SRC  33
++#define CLK_MPMU_I2S_SYSCLK      34
++#define CLK_MPMU_I2S_BCLK_FACTOR 35
++#define CLK_MPMU_I2S_BCLK        36
++#define CLK_MPMU_I2S1_SYSCLK_SRC 37
++#define CLK_MPMU_I2S1_SYSCLK     38
++#define CLK_MPMU_I2S0_SYSCLK_SEL 39
++#define CLK_MPMU_I2S2_SYSCLK_SEL 40
++#define CLK_MPMU_I2S3_SYSCLK_SEL 41
++#define CLK_MPMU_I2S4_SYSCLK_SEL 42
++#define CLK_MPMU_I2S5_SYSCLK_SEL 43
++#define CLK_MPMU_I2S0_SYSCLK_DIV 44
++#define CLK_MPMU_I2S2_SYSCLK_DIV 45
++#define CLK_MPMU_I2S3_SYSCLK_DIV 46
++#define CLK_MPMU_I2S4_SYSCLK_DIV 47
++#define CLK_MPMU_I2S5_SYSCLK_DIV 48
++#define CLK_MPMU_I2S0_SYSCLK     49
++#define CLK_MPMU_I2S2_SYSCLK     50
++#define CLK_MPMU_I2S3_SYSCLK     51
++#define CLK_MPMU_I2S4_SYSCLK     52
++#define CLK_MPMU_I2S5_SYSCLK     53
++
++/* MPMU resets */
++#define RESET_MPMU_WDT           0
++#define RESET_MPMU_RIPC          1
++
++/* APBC clocks */
++#define CLK_APBC_UART0           0
++#define CLK_APBC_UART2           1
++#define CLK_APBC_UART3           2
++#define CLK_APBC_UART4           3
++#define CLK_APBC_UART5           4
++#define CLK_APBC_UART6           5
++#define CLK_APBC_UART7           6
++#define CLK_APBC_UART8           7
++#define CLK_APBC_UART9           8
++#define CLK_APBC_UART10          9
++#define CLK_APBC_UART0_BUS       10
++#define CLK_APBC_UART2_BUS       11
++#define CLK_APBC_UART3_BUS       12
++#define CLK_APBC_UART4_BUS       13
++#define CLK_APBC_UART5_BUS       14
++#define CLK_APBC_UART6_BUS       15
++#define CLK_APBC_UART7_BUS       16
++#define CLK_APBC_UART8_BUS       17
++#define CLK_APBC_UART9_BUS       18
++#define CLK_APBC_UART10_BUS      19
++#define CLK_APBC_GPIO            20
++#define CLK_APBC_GPIO_BUS        21
++#define CLK_APBC_PWM0            22
++#define CLK_APBC_PWM1            23
++#define CLK_APBC_PWM2            24
++#define CLK_APBC_PWM3            25
++#define CLK_APBC_PWM4            26
++#define CLK_APBC_PWM5            27
++#define CLK_APBC_PWM6            28
++#define CLK_APBC_PWM7            29
++#define CLK_APBC_PWM8            30
++#define CLK_APBC_PWM9            31
++#define CLK_APBC_PWM10           32
++#define CLK_APBC_PWM11           33
++#define CLK_APBC_PWM12           34
++#define CLK_APBC_PWM13           35
++#define CLK_APBC_PWM14           36
++#define CLK_APBC_PWM15           37
++#define CLK_APBC_PWM16           38
++#define CLK_APBC_PWM17           39
++#define CLK_APBC_PWM18           40
++#define CLK_APBC_PWM19           41
++#define CLK_APBC_PWM0_BUS        42
++#define CLK_APBC_PWM1_BUS        43
++#define CLK_APBC_PWM2_BUS        44
++#define CLK_APBC_PWM3_BUS        45
++#define CLK_APBC_PWM4_BUS        46
++#define CLK_APBC_PWM5_BUS        47
++#define CLK_APBC_PWM6_BUS        48
++#define CLK_APBC_PWM7_BUS        49
++#define CLK_APBC_PWM8_BUS        50
++#define CLK_APBC_PWM9_BUS        51
++#define CLK_APBC_PWM10_BUS       52
++#define CLK_APBC_PWM11_BUS       53
++#define CLK_APBC_PWM12_BUS       54
++#define CLK_APBC_PWM13_BUS       55
++#define CLK_APBC_PWM14_BUS       56
++#define CLK_APBC_PWM15_BUS       57
++#define CLK_APBC_PWM16_BUS       58
++#define CLK_APBC_PWM17_BUS       59
++#define CLK_APBC_PWM18_BUS       60
++#define CLK_APBC_PWM19_BUS       61
++#define CLK_APBC_SPI0_I2S_BCLK   62
++#define CLK_APBC_SPI1_I2S_BCLK   63
++#define CLK_APBC_SPI3_I2S_BCLK   64
++#define CLK_APBC_SPI0            65
++#define CLK_APBC_SPI1            66
++#define CLK_APBC_SPI3            67
++#define CLK_APBC_SPI0_BUS        68
++#define CLK_APBC_SPI1_BUS        69
++#define CLK_APBC_SPI3_BUS        70
++#define CLK_APBC_RTC             71
++#define CLK_APBC_RTC_BUS         72
++#define CLK_APBC_TWSI0           73
++#define CLK_APBC_TWSI1           74
++#define CLK_APBC_TWSI2           75
++#define CLK_APBC_TWSI4           76
++#define CLK_APBC_TWSI5           77
++#define CLK_APBC_TWSI6           78
++#define CLK_APBC_TWSI8           79
++#define CLK_APBC_TWSI0_BUS       80
++#define CLK_APBC_TWSI1_BUS       81
++#define CLK_APBC_TWSI2_BUS       82
++#define CLK_APBC_TWSI4_BUS       83
++#define CLK_APBC_TWSI5_BUS       84
++#define CLK_APBC_TWSI6_BUS       85
++#define CLK_APBC_TWSI8_BUS       86
++#define CLK_APBC_TIMERS0         87
++#define CLK_APBC_TIMERS1         88
++#define CLK_APBC_TIMERS2         89
++#define CLK_APBC_TIMERS3         90
++#define CLK_APBC_TIMERS4         91
++#define CLK_APBC_TIMERS5         92
++#define CLK_APBC_TIMERS6         93
++#define CLK_APBC_TIMERS7         94
++#define CLK_APBC_TIMERS0_BUS     95
++#define CLK_APBC_TIMERS1_BUS     96
++#define CLK_APBC_TIMERS2_BUS     97
++#define CLK_APBC_TIMERS3_BUS     98
++#define CLK_APBC_TIMERS4_BUS     99
++#define CLK_APBC_TIMERS5_BUS     100
++#define CLK_APBC_TIMERS6_BUS     101
++#define CLK_APBC_TIMERS7_BUS     102
++#define CLK_APBC_AIB             103
++#define CLK_APBC_AIB_BUS         104
++#define CLK_APBC_ONEWIRE         105
++#define CLK_APBC_ONEWIRE_BUS     106
++#define CLK_APBC_I2S0_BCLK       107
++#define CLK_APBC_I2S1_BCLK       108
++#define CLK_APBC_I2S2_BCLK       109
++#define CLK_APBC_I2S3_BCLK       110
++#define CLK_APBC_I2S4_BCLK       111
++#define CLK_APBC_I2S5_BCLK       112
++#define CLK_APBC_I2S0            113
++#define CLK_APBC_I2S1            114
++#define CLK_APBC_I2S2            115
++#define CLK_APBC_I2S3            116
++#define CLK_APBC_I2S4            117
++#define CLK_APBC_I2S5            118
++#define CLK_APBC_I2S0_BUS        119
++#define CLK_APBC_I2S1_BUS        120
++#define CLK_APBC_I2S2_BUS        121
++#define CLK_APBC_I2S3_BUS        122
++#define CLK_APBC_I2S4_BUS        123
++#define CLK_APBC_I2S5_BUS        124
++#define CLK_APBC_DRO             125
++#define CLK_APBC_IR0             126
++#define CLK_APBC_IR1             127
++#define CLK_APBC_TSEN            128
++#define CLK_APBC_TSEN_BUS        129
++#define CLK_APBC_IPC_AP2RCPU      130
++#define CLK_APBC_IPC_AP2RCPU_BUS  131
++#define CLK_APBC_CAN0            132
++#define CLK_APBC_CAN1            133
++#define CLK_APBC_CAN2            134
++#define CLK_APBC_CAN3            135
++#define CLK_APBC_CAN4            136
++#define CLK_APBC_CAN0_BUS        137
++#define CLK_APBC_CAN1_BUS        138
++#define CLK_APBC_CAN2_BUS        139
++#define CLK_APBC_CAN3_BUS        140
++#define CLK_APBC_CAN4_BUS        141
++
++/* APBC resets */
++#define RESET_APBC_UART0         0
++#define RESET_APBC_UART2         1
++#define RESET_APBC_UART3         2
++#define RESET_APBC_UART4         3
++#define RESET_APBC_UART5         4
++#define RESET_APBC_UART6         5
++#define RESET_APBC_UART7         6
++#define RESET_APBC_UART8         7
++#define RESET_APBC_UART9         8
++#define RESET_APBC_UART10        9
++#define RESET_APBC_GPIO          10
++#define RESET_APBC_PWM0          11
++#define RESET_APBC_PWM1          12
++#define RESET_APBC_PWM2          13
++#define RESET_APBC_PWM3          14
++#define RESET_APBC_PWM4          15
++#define RESET_APBC_PWM5          16
++#define RESET_APBC_PWM6          17
++#define RESET_APBC_PWM7          18
++#define RESET_APBC_PWM8          19
++#define RESET_APBC_PWM9          20
++#define RESET_APBC_PWM10         21
++#define RESET_APBC_PWM11         22
++#define RESET_APBC_PWM12         23
++#define RESET_APBC_PWM13         24
++#define RESET_APBC_PWM14         25
++#define RESET_APBC_PWM15         26
++#define RESET_APBC_PWM16         27
++#define RESET_APBC_PWM17         28
++#define RESET_APBC_PWM18         29
++#define RESET_APBC_PWM19         30
++#define RESET_APBC_SPI0          31
++#define RESET_APBC_SPI1          32
++#define RESET_APBC_SPI3          33
++#define RESET_APBC_RTC           34
++#define RESET_APBC_TWSI0         35
++#define RESET_APBC_TWSI1         36
++#define RESET_APBC_TWSI2         37
++#define RESET_APBC_TWSI4         38
++#define RESET_APBC_TWSI5         39
++#define RESET_APBC_TWSI6         40
++#define RESET_APBC_TWSI8         41
++#define RESET_APBC_TIMERS0       42
++#define RESET_APBC_TIMERS1       43
++#define RESET_APBC_TIMERS2       44
++#define RESET_APBC_TIMERS3       45
++#define RESET_APBC_TIMERS4       46
++#define RESET_APBC_TIMERS5       47
++#define RESET_APBC_TIMERS6       48
++#define RESET_APBC_TIMERS7       49
++#define RESET_APBC_AIB           50
++#define RESET_APBC_ONEWIRE       51
++#define RESET_APBC_I2S0          52
++#define RESET_APBC_I2S1          53
++#define RESET_APBC_I2S2          54
++#define RESET_APBC_I2S3          55
++#define RESET_APBC_I2S4          56
++#define RESET_APBC_I2S5          57
++#define RESET_APBC_DRO           58
++#define RESET_APBC_IR0           59
++#define RESET_APBC_IR1           60
++#define RESET_APBC_TSEN          61
++#define RESET_APBC_IPC_AP2AUD    62
++#define RESET_APBC_CAN0          63
++#define RESET_APBC_CAN1          64
++#define RESET_APBC_CAN2          65
++#define RESET_APBC_CAN3          66
++#define RESET_APBC_CAN4          67
++
++/* APMU clocks */
++#define CLK_APMU_AXICLK          0
++#define CLK_APMU_CCI550          1
++#define CLK_APMU_CPU_C1_PLL_SRC  2
++#define CLK_APMU_CPU_C3_PLL_SRC  3
++#define CLK_APMU_CPU_C0_CORE     4
++#define CLK_APMU_CPU_C1_CORE     5
++#define CLK_APMU_CPU_C2_CORE     6
++#define CLK_APMU_CPU_C3_CORE     7
++#define CLK_APMU_CCIC2PHY        8
++#define CLK_APMU_CCIC3PHY        9
++#define CLK_APMU_CSI             10
++#define CLK_APMU_ISP_BUS         11
++#define CLK_APMU_D1P_1228P8      12
++#define CLK_APMU_D1P_819P2       13
++#define CLK_APMU_D1P_614P4       14
++#define CLK_APMU_D1P_491P52      15
++#define CLK_APMU_D1P_409P6       16
++#define CLK_APMU_D1P_307P2       17
++#define CLK_APMU_D1P_245P76      18
++#define CLK_APMU_V2D             19
++#define CLK_APMU_DSI_ESC         20
++#define CLK_APMU_LCD_HCLK        21
++#define CLK_APMU_LCD_DSC         22
++#define CLK_APMU_LCD_PXCLK       23
++#define CLK_APMU_LCD_MCLK        24
++#define CLK_APMU_CCIC_4X         25
++#define CLK_APMU_CCIC1PHY        26
++#define CLK_APMU_SC2_HCLK        27
++#define CLK_APMU_SDH_AXI         28
++#define CLK_APMU_SDH0            29
++#define CLK_APMU_SDH1            30
++#define CLK_APMU_SDH2            31
++#define CLK_APMU_USB2_BUS        32
++#define CLK_APMU_USB3_PORTA_BUS  33
++#define CLK_APMU_USB3_PORTB_BUS  34
++#define CLK_APMU_USB3_PORTC_BUS  35
++#define CLK_APMU_USB3_PORTD_BUS  36
++#define CLK_APMU_QSPI            37
++#define CLK_APMU_QSPI_BUS        38
++#define CLK_APMU_DMA             39
++#define CLK_APMU_AES_WTM         40
++#define CLK_APMU_VPU             41
++#define CLK_APMU_DTC             42
++#define CLK_APMU_GPU             43
++#define CLK_APMU_MC_AHB          44
++#define CLK_APMU_TOP_DCLK        45
++#define CLK_APMU_UCIE            46
++#define CLK_APMU_UCIE_SBCLK      47
++#define CLK_APMU_RCPU            48
++#define CLK_APMU_DSI4LN2_DSI_ESC 49
++#define CLK_APMU_DSI4LN2_LCD_DSC 50
++#define CLK_APMU_DSI4LN2_LCD_PXCLK 51
++#define CLK_APMU_DSI4LN2_LCD_MCLK 52
++#define CLK_APMU_DSI4LN2_DPU_ACLK 53
++#define CLK_APMU_DPU_ACLK        54
++#define CLK_APMU_UFS_ACLK        55
++#define CLK_APMU_UFS_REFCLK      56
++#define CLK_APMU_EDP0_PXCLK      57
++#define CLK_APMU_EDP1_PXCLK      58
++#define CLK_APMU_PCIE_PORTA_MSTR 59
++#define CLK_APMU_PCIE_PORTA_SLV  60
++#define CLK_APMU_PCIE_PORTA_BUS  61
++#define CLK_APMU_PCIE_PORTB_MSTR 62
++#define CLK_APMU_PCIE_PORTB_SLV  63
++#define CLK_APMU_PCIE_PORTB_BUS  64
++#define CLK_APMU_PCIE_PORTC_MSTR 65
++#define CLK_APMU_PCIE_PORTC_SLV  66
++#define CLK_APMU_PCIE_PORTC_BUS  67
++#define CLK_APMU_PCIE_PORTD_MSTR 68
++#define CLK_APMU_PCIE_PORTD_SLV  69
++#define CLK_APMU_PCIE_PORTD_BUS  70
++#define CLK_APMU_PCIE_PORTE_MSTR 71
++#define CLK_APMU_PCIE_PORTE_SLV  72
++#define CLK_APMU_PCIE_PORTE_BUS  73
++#define CLK_APMU_IOMMU           74
++#define CLK_APMU_EMAC0_BUS       75
++#define CLK_APMU_EMAC0_REF       76
++#define CLK_APMU_EMAC0_1588      77
++#define CLK_APMU_EMAC0_RGMII_TX  78
++#define CLK_APMU_EMAC1_BUS       79
++#define CLK_APMU_EMAC1_REF       80
++#define CLK_APMU_EMAC1_1588      81
++#define CLK_APMU_EMAC1_RGMII_TX  82
++#define CLK_APMU_EMAC2_BUS       83
++#define CLK_APMU_EMAC2_REF       84
++#define CLK_APMU_EMAC2_1588      85
++#define CLK_APMU_EMAC2_RGMII_TX  86
++#define CLK_APMU_ESPI_SCLK_SRC   87
++#define CLK_APMU_ESPI_SCLK       88
++#define CLK_APMU_ESPI_MCLK       89
++#define CLK_APMU_CAM_SRC1        90
++#define CLK_APMU_CAM_SRC2        91
++#define CLK_APMU_CAM_SRC3        92
++#define CLK_APMU_CAM_SRC4        93
++#define CLK_APMU_ISIM_VCLK0      94
++#define CLK_APMU_ISIM_VCLK1      95
++#define CLK_APMU_ISIM_VCLK2      96
++#define CLK_APMU_ISIM_VCLK3      97
++
++/* APMU resets */
++#define RESET_APMU_CSI           0
++#define RESET_APMU_CCIC2PHY      1
++#define RESET_APMU_CCIC3PHY      2
++#define RESET_APMU_ISP_CIBUS     3
++#define RESET_APMU_DSI_ESC       4
++#define RESET_APMU_LCD           5
++#define RESET_APMU_V2D           6
++#define RESET_APMU_LCD_MCLK      7
++#define RESET_APMU_LCD_DSCCLK    8
++#define RESET_APMU_SC2_HCLK      9
++#define RESET_APMU_CCIC_4X       10
++#define RESET_APMU_CCIC1_PHY     11
++#define RESET_APMU_SDH_AXI       12
++#define RESET_APMU_SDH0          13
++#define RESET_APMU_SDH1          14
++#define RESET_APMU_SDH2          15
++#define RESET_APMU_USB2          16
++#define RESET_APMU_USB3_PORTA    17
++#define RESET_APMU_USB3_PORTB    18
++#define RESET_APMU_USB3_PORTC    19
++#define RESET_APMU_USB3_PORTD    20
++#define RESET_APMU_QSPI          21
++#define RESET_APMU_QSPI_BUS      22
++#define RESET_APMU_DMA           23
++#define RESET_APMU_AES_WTM       24
++#define RESET_APMU_MCB_DCLK      25
++#define RESET_APMU_MCB_ACLK      26
++#define RESET_APMU_VPU           27
++#define RESET_APMU_DTC           28
++#define RESET_APMU_GPU           29
++#define RESET_APMU_ALZO          30
++#define RESET_APMU_MC            31
++#define RESET_APMU_CPU0_POP      32
++#define RESET_APMU_CPU0_SW       33
++#define RESET_APMU_CPU1_POP      34
++#define RESET_APMU_CPU1_SW       35
++#define RESET_APMU_CPU2_POP      36
++#define RESET_APMU_CPU2_SW       37
++#define RESET_APMU_CPU3_POP      38
++#define RESET_APMU_CPU3_SW       39
++#define RESET_APMU_C0_MPSUB_SW   40
++#define RESET_APMU_CPU4_POP      41
++#define RESET_APMU_CPU4_SW       42
++#define RESET_APMU_CPU5_POP      43
++#define RESET_APMU_CPU5_SW       44
++#define RESET_APMU_CPU6_POP      45
++#define RESET_APMU_CPU6_SW       46
++#define RESET_APMU_CPU7_POP      47
++#define RESET_APMU_CPU7_SW       48
++#define RESET_APMU_C1_MPSUB_SW   49
++#define RESET_APMU_MPSUB_DBG     50
++#define RESET_APMU_UCIE          51
++#define RESET_APMU_RCPU          52
++#define RESET_APMU_DSI4LN2_ESCCLK     53
++#define RESET_APMU_DSI4LN2_LCD_SW     54
++#define RESET_APMU_DSI4LN2_LCD_MCLK   55
++#define RESET_APMU_DSI4LN2_LCD_DSCCLK 56
++#define RESET_APMU_DSI4LN2_DPU_ACLK   57
++#define RESET_APMU_DPU_ACLK      58
++#define RESET_APMU_UFS_ACLK      59
++#define RESET_APMU_EDP0          60
++#define RESET_APMU_EDP1          61
++#define RESET_APMU_PCIE_PORTA_MSTR 62
++#define RESET_APMU_PCIE_PORTA_SLV  63
++#define RESET_APMU_PCIE_PORTA_DBI  64
++#define RESET_APMU_PCIE_PORTB_MSTR 65
++#define RESET_APMU_PCIE_PORTB_SLV  66
++#define RESET_APMU_PCIE_PORTB_DBI  67
++#define RESET_APMU_PCIE_PORTC_MSTR 68
++#define RESET_APMU_PCIE_PORTC_SLV  69
++#define RESET_APMU_PCIE_PORTC_DBI  70
++#define RESET_APMU_PCIE_PORTD_MSTR 71
++#define RESET_APMU_PCIE_PORTD_SLV  72
++#define RESET_APMU_PCIE_PORTD_DBI  73
++#define RESET_APMU_PCIE_PORTE_MSTR 74
++#define RESET_APMU_PCIE_PORTE_SLV  75
++#define RESET_APMU_PCIE_PORTE_DBI  76
++#define RESET_APMU_EMAC0           77
++#define RESET_APMU_EMAC1           78
++#define RESET_APMU_EMAC2           79
++#define RESET_APMU_ESPI_MCLK       80
++#define RESET_APMU_ESPI_SCLK       81
++
++/* DCIU clocks */
++#define CLK_DCIU_HDMA            0
++#define CLK_DCIU_DMA350          1
++#define CLK_DCIU_C2_TCM_PIPE     2
++#define CLK_DCIU_C3_TCM_PIPE     3
++
++/* DCIU resets*/
++#define RESET_DCIU_HDMA          0
++#define RESET_DCIU_DMA350        1
++#define RESET_DCIU_DMA350_0      2
++#define RESET_DCIU_DMA350_1      3
++#define RESET_DCIU_AXIDMA0       4
++#define RESET_DCIU_AXIDMA1       5
++#define RESET_DCIU_AXIDMA2       6
++#define RESET_DCIU_AXIDMA3       7
++#define RESET_DCIU_AXIDMA4       8
++#define RESET_DCIU_AXIDMA5       9
++#define RESET_DCIU_AXIDMA6       10
++#define RESET_DCIU_AXIDMA7       11
++
++/* RCPU SYSCTRL clocks */
++#define CLK_RCPU_SYSCTRL_RCAN0       0
++#define CLK_RCPU_SYSCTRL_RCAN1       1
++#define CLK_RCPU_SYSCTRL_RCAN2       2
++#define CLK_RCPU_SYSCTRL_RCAN3       3
++#define CLK_RCPU_SYSCTRL_RCAN4       4
++#define CLK_RCPU_SYSCTRL_RCAN0_BUS   5
++#define CLK_RCPU_SYSCTRL_RCAN1_BUS   6
++#define CLK_RCPU_SYSCTRL_RCAN2_BUS   7
++#define CLK_RCPU_SYSCTRL_RCAN3_BUS   8
++#define CLK_RCPU_SYSCTRL_RCAN4_BUS   9
++#define CLK_RCPU_SYSCTRL_RIRC0       10
++#define CLK_RCPU_SYSCTRL_RIRC1       11
++#define CLK_RCPU_SYSCTRL_RESPI_SCLK_SRC 12
++#define CLK_RCPU_SYSCTRL_RESPI_SCLK     13
++#define CLK_RCPU_SYSCTRL_REMAC_BUS      14
++#define CLK_RCPU_SYSCTRL_REMAC_REF      15
++#define CLK_RCPU_SYSCTRL_REMAC_1588     16
++#define CLK_RCPU_SYSCTRL_REMAC_RGMII_TX 17
++#define CLK_RCPU_SYSCTRL_RI2S0_SYSCLK   18
++#define CLK_RCPU_SYSCTRL_RI2S1_SYSCLK   19
++#define CLK_RCPU_SYSCTRL_RUART_14_SRC   20
++#define CLK_RCPU_SYSCTRL_RUART_58_SRC   21
++#define CLK_RCPU_SYSCTRL_RUART_14       22
++#define CLK_RCPU_SYSCTRL_RUART_58       23
++
++/* RCPU SYSCTRL resets */
++#define RESET_RCPU_SYSCTRL_RCAN0 0
++#define RESET_RCPU_SYSCTRL_RCAN1 1
++#define RESET_RCPU_SYSCTRL_RCAN2 2
++#define RESET_RCPU_SYSCTRL_RCAN3 3
++#define RESET_RCPU_SYSCTRL_RCAN4 4
++#define RESET_RCPU_SYSCTRL_RIRC0 5
++#define RESET_RCPU_SYSCTRL_RIRC1 6
++#define RESET_RCPU_SYSCTRL_RGMAC 7
++#define RESET_RCPU_SYSCTRL_RESPI 8
++#define RESET_RCPU_SYSCTRL_RI2S0_SYSCLK 9
++#define RESET_RCPU_SYSCTRL_RI2S1_SYSCLK 10
++
++/* RCPU UARTCTRL clocks */
++#define CLK_RCPU_UARTCTRL_RUART0 0
++#define CLK_RCPU_UARTCTRL_RUART1 1
++#define CLK_RCPU_UARTCTRL_RUART2 2
++#define CLK_RCPU_UARTCTRL_RUART3 3
++#define CLK_RCPU_UARTCTRL_RUART4 4
++#define CLK_RCPU_UARTCTRL_RUART5 5
++#define CLK_RCPU_UARTCTRL_RUART0_BUS 6
++#define CLK_RCPU_UARTCTRL_RUART1_BUS 7
++#define CLK_RCPU_UARTCTRL_RUART2_BUS 8
++#define CLK_RCPU_UARTCTRL_RUART3_BUS 9
++#define CLK_RCPU_UARTCTRL_RUART4_BUS 10
++#define CLK_RCPU_UARTCTRL_RUART5_BUS 11
++
++/* RCPU UARTCTRL resets */
++#define RESET_RCPU_UARTCTRL_RUART0 0
++#define RESET_RCPU_UARTCTRL_RUART1 1
++#define RESET_RCPU_UARTCTRL_RUART2 2
++#define RESET_RCPU_UARTCTRL_RUART3 3
++#define RESET_RCPU_UARTCTRL_RUART4 4
++#define RESET_RCPU_UARTCTRL_RUART5 5
++
++/* RCPU I2SCTRL clocks */
++#define CLK_RCPU_I2SCTRL_RI2S0      0
++#define CLK_RCPU_I2SCTRL_RI2S1      1
++#define CLK_RCPU_I2SCTRL_RI2S2      2
++#define CLK_RCPU_I2SCTRL_RI2S3      3
++#define CLK_RCPU_I2SCTRL_RI2S0_BUS  4
++#define CLK_RCPU_I2SCTRL_RI2S1_BUS  5
++#define CLK_RCPU_I2SCTRL_RI2S2_BUS  6
++#define CLK_RCPU_I2SCTRL_RI2S3_BUS  7
++#define CLK_RCPU_I2SCTRL_RI2S2_SYSCLK 8
++#define CLK_RCPU_I2SCTRL_RI2S3_SYSCLK 9
++
++/* RCPU I2SCTRL resets */
++#define RESET_RCPU_I2SCTRL_RI2S0 0
++#define RESET_RCPU_I2SCTRL_RI2S1 1
++#define RESET_RCPU_I2SCTRL_RI2S2 2
++#define RESET_RCPU_I2SCTRL_RI2S3 3
++#define RESET_RCPU_I2SCTRL_RI2S2_SYSCLK 4
++#define RESET_RCPU_I2SCTRL_RI2S3_SYSCLK 5
++
++/* RCPU SPICTRL clocks */
++#define CLK_RCPU_SPICTRL_RSPI0      0
++#define CLK_RCPU_SPICTRL_RSPI1      1
++#define CLK_RCPU_SPICTRL_RSPI2      2
++#define CLK_RCPU_SPICTRL_RSPI0_BUS  3
++#define CLK_RCPU_SPICTRL_RSPI1_BUS  4
++#define CLK_RCPU_SPICTRL_RSPI2_BUS  5
++
++/* RCPU SPICTRL resets */
++#define RESET_RCPU_SPICTRL_RSPI0 0
++#define RESET_RCPU_SPICTRL_RSPI1 1
++#define RESET_RCPU_SPICTRL_RSPI2 2
++
++/* RCPU I2CCTRL clocks */
++#define CLK_RCPU_I2CCTRL_RI2C0      0
++#define CLK_RCPU_I2CCTRL_RI2C1      1
++#define CLK_RCPU_I2CCTRL_RI2C2      2
++#define CLK_RCPU_I2CCTRL_RI2C0_BUS  3
++#define CLK_RCPU_I2CCTRL_RI2C1_BUS  4
++#define CLK_RCPU_I2CCTRL_RI2C2_BUS  5
++
++/* RCPU I2CCTRL resets */
++#define RESET_RCPU_I2CCTRL_RI2C0 0
++#define RESET_RCPU_I2CCTRL_RI2C1 1
++#define RESET_RCPU_I2CCTRL_RI2C2 2
++
++/* RMPU clocks */
++#define CLK_RPMU_RCPU_AXI        0
++#define CLK_RPMU_RCPU_APB        1
++#define CLK_RPMU_RIPC2MSA        2
++#define CLK_RPMU_RIPC2CP         3
++#define CLK_RPMU_RIPC2AP         4
++#define CLK_RPMU_RTIMER1         5
++#define CLK_RPMU_RTIMER2         6
++#define CLK_RPMU_RTIMER3         7
++#define CLK_RPMU_RTIMER4         8
++#define CLK_RPMU_RTIMER1_BUS     9
++#define CLK_RPMU_RTIMER2_BUS     10
++#define CLK_RPMU_RTIMER3_BUS     11
++#define CLK_RPMU_RTIMER4_BUS     12
++#define CLK_RPMU_RT24_CORE0      13
++#define CLK_RPMU_RT24_CORE1      14
++#define CLK_RPMU_RGPIO           15
++#define CLK_RPMU_RGPIO_EDGE      16
++#define CLK_RPMU_RGPIO_LP        17
++
++/* RMPU resets */
++#define RESET_RPMU_RTIMER1       0
++#define RESET_RPMU_RTIMER2       1
++#define RESET_RPMU_RTIMER3       2
++#define RESET_RPMU_RTIMER4       3
++#define RESET_RPMU_IPC2AP        4
++#define RESET_RPMU_IPC2CP        5
++#define RESET_RPMU_IPC2MSA       6
++#define RESET_RPMU_RT24_CORE0    7
++#define RESET_RPMU_RT24_CORE1    8
++#define RESET_RPMU_GPIO          9
++#define RESET_RPMU_GPIO_EDGE     10
++
++/* RCPU PWMCTRL clocks */
++#define CLK_RCPU_PWMCTRL_RPWM0   0
++#define CLK_RCPU_PWMCTRL_RPWM1   1
++#define CLK_RCPU_PWMCTRL_RPWM2   2
++#define CLK_RCPU_PWMCTRL_RPWM3   3
++#define CLK_RCPU_PWMCTRL_RPWM4   4
++#define CLK_RCPU_PWMCTRL_RPWM5   5
++#define CLK_RCPU_PWMCTRL_RPWM6   6
++#define CLK_RCPU_PWMCTRL_RPWM7   7
++#define CLK_RCPU_PWMCTRL_RPWM8   8
++#define CLK_RCPU_PWMCTRL_RPWM9   9
++#define CLK_RCPU_PWMCTRL_RPWM0_BUS 10
++#define CLK_RCPU_PWMCTRL_RPWM1_BUS 11
++#define CLK_RCPU_PWMCTRL_RPWM2_BUS 12
++#define CLK_RCPU_PWMCTRL_RPWM3_BUS 13
++#define CLK_RCPU_PWMCTRL_RPWM4_BUS 14
++#define CLK_RCPU_PWMCTRL_RPWM5_BUS 15
++#define CLK_RCPU_PWMCTRL_RPWM6_BUS 16
++#define CLK_RCPU_PWMCTRL_RPWM7_BUS 17
++#define CLK_RCPU_PWMCTRL_RPWM8_BUS 18
++#define CLK_RCPU_PWMCTRL_RPWM9_BUS 19
++
++/* RCPU PWMCTRL resets */
++#define RESET_RCPU_PWMCTRL_PWM0  0
++#define RESET_RCPU_PWMCTRL_PWM1  1
++#define RESET_RCPU_PWMCTRL_PWM2  2
++#define RESET_RCPU_PWMCTRL_PWM3  3
++#define RESET_RCPU_PWMCTRL_PWM4  4
++#define RESET_RCPU_PWMCTRL_PWM5  5
++#define RESET_RCPU_PWMCTRL_PWM6  6
++#define RESET_RCPU_PWMCTRL_PWM7  7
++#define RESET_RCPU_PWMCTRL_PWM8  8
++#define RESET_RCPU_PWMCTRL_PWM9  9
++
++/* APBC2 clocks */
++#define CLK_APBC2_SEC_UART1      0
++#define CLK_APBC2_SEC_UART1_BUS  1
++#define CLK_APBC2_SEC_SPI2_I2S_BCLK 2
++#define CLK_APBC2_SEC_SPI2       3
++#define CLK_APBC2_SEC_SPI2_BUS   4
++#define CLK_APBC2_SEC_TWSI3      5
++#define CLK_APBC2_SEC_TWSI3_BUS  6
++#define CLK_APBC2_SEC_RTC        7
++#define CLK_APBC2_SEC_RTC_BUS    8
++#define CLK_APBC2_SEC_TIMERS     9
++#define CLK_APBC2_SEC_TIMERS_BUS 10
++#define CLK_APBC2_SEC_GPIO       11
++#define CLK_APBC2_SEC_GPIO_BUS   12
++
++/* APBC2 resets */
++#define RESET_APBC2_SEC_UART1    0
++#define RESET_APBC2_SEC_SPI2     1
++#define RESET_APBC2_SEC_TWSI3    2
++#define RESET_APBC2_SEC_RTC      3
++#define RESET_APBC2_SEC_TIMERS   4
++#define RESET_APBC2_SEC_GPIO     5
++
++#endif /* _DT_BINDINGS_SPACEMIT_CCU_K3_H_ */
+diff --git a/include/soc/spacemit/k3-syscon.h b/include/soc/spacemit/k3-syscon.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b18a2da07136e1b4957560cc3aeae4b80540b0bf
+--- /dev/null
++++ b/include/soc/spacemit/k3-syscon.h
+@@ -0,0 +1,286 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++/* SpacemiT clock and reset driver definitions for the K3 SoC */
++
++#ifndef __SOC_K3_SYSCON_H__
++#define __SOC_K3_SYSCON_H__
++
++/* Auxiliary device used to represent a CCU reset controller */
++struct spacemit_ccu_adev {
++	struct auxiliary_device adev;
++	struct regmap *regmap;
++};
++
++static inline struct spacemit_ccu_adev *
++to_spacemit_ccu_adev(struct auxiliary_device *adev)
++{
++	return container_of(adev, struct spacemit_ccu_adev, adev);
++}
++
++/* APBS register offset */
++#define APBS_PLL1_SWCR1			0x100
++#define APBS_PLL1_SWCR2			0x104
++#define APBS_PLL1_SWCR3			0x108
++#define APBS_PLL2_SWCR1			0x118
++#define APBS_PLL2_SWCR2			0x11c
++#define APBS_PLL2_SWCR3			0x120
++#define APBS_PLL3_SWCR1			0x124
++#define APBS_PLL3_SWCR2			0x128
++#define APBS_PLL3_SWCR3			0x12c
++#define APBS_PLL4_SWCR1			0x130
++#define APBS_PLL4_SWCR2			0x134
++#define APBS_PLL4_SWCR3			0x138
++#define APBS_PLL5_SWCR1			0x13c
++#define APBS_PLL5_SWCR2			0x140
++#define APBS_PLL5_SWCR3			0x144
++#define APBS_PLL6_SWCR1			0x148
++#define APBS_PLL6_SWCR2			0x14c
++#define APBS_PLL6_SWCR3			0x150
++#define APBS_PLL7_SWCR1			0x158
++#define APBS_PLL7_SWCR2			0x15c
++#define APBS_PLL7_SWCR3			0x160
++#define APBS_PLL8_SWCR1			0x180
++#define APBS_PLL8_SWCR2			0x184
++#define APBS_PLL8_SWCR3			0x188
++
++/* MPMU register offset */
++#define MPMU_FCCR			0x0008
++#define MPMU_POSR			0x0010
++#define POSR_PLL1_LOCK			BIT(24)
++#define POSR_PLL2_LOCK			BIT(25)
++#define POSR_PLL3_LOCK			BIT(26)
++#define POSR_PLL4_LOCK			BIT(27)
++#define POSR_PLL5_LOCK			BIT(28)
++#define POSR_PLL6_LOCK			BIT(29)
++#define POSR_PLL7_LOCK			BIT(30)
++#define POSR_PLL8_LOCK			BIT(31)
++#define MPMU_SUCCR			0x0014
++#define MPMU_ISCCR0			0x0040
++#define MPMU_ISCCR1			0x0044
++#define MPMU_WDTPCR			0x0200
++#define MPMU_RIPCCR			0x0210
++#define MPMU_ACGR			0x1024
++#define MPMU_APBCSCR			0x1050
++#define MPMU_SUCCR_1			0x10b0
++
++#define MPMU_I2S0_SYSCLK		0x1100
++#define MPMU_I2S2_SYSCLK		0x1104
++#define MPMU_I2S3_SYSCLK		0x1108
++#define MPMU_I2S4_SYSCLK		0x110c
++#define MPMU_I2S5_SYSCLK		0x1110
++#define MPMU_I2S_SYSCLK_CTRL		0x1114
++
++/* APBC register offset */
++#define APBC_UART0_CLK_RST		0x00
++#define APBC_UART2_CLK_RST		0x04
++#define APBC_GPIO_CLK_RST		0x08
++#define APBC_PWM0_CLK_RST		0x0c
++#define APBC_PWM1_CLK_RST		0x10
++#define APBC_PWM2_CLK_RST		0x14
++#define APBC_PWM3_CLK_RST		0x18
++#define APBC_TWSI8_CLK_RST		0x20
++#define APBC_UART3_CLK_RST		0x24
++#define APBC_RTC_CLK_RST		0x28
++#define APBC_TWSI0_CLK_RST		0x2c
++#define APBC_TWSI1_CLK_RST		0x30
++#define APBC_TIMERS0_CLK_RST		0x34
++#define APBC_TWSI2_CLK_RST		0x38
++#define APBC_AIB_CLK_RST		0x3c
++#define APBC_TWSI4_CLK_RST		0x40
++#define APBC_TIMERS1_CLK_RST		0x44
++#define APBC_ONEWIRE_CLK_RST		0x48
++#define APBC_TWSI5_CLK_RST		0x4c
++#define APBC_DRO_CLK_RST		0x58
++#define APBC_IR0_CLK_RST		0x5c
++#define APBC_IR1_CLK_RST		0x1c
++#define APBC_TWSI6_CLK_RST		0x60
++#define APBC_COUNTER_CLK_SEL		0x64
++#define APBC_TSEN_CLK_RST		0x6c
++#define APBC_UART4_CLK_RST		0x70
++#define APBC_UART5_CLK_RST		0x74
++#define APBC_UART6_CLK_RST		0x78
++#define APBC_SSP3_CLK_RST		0x7c
++#define APBC_SSPA0_CLK_RST		0x80
++#define APBC_SSPA1_CLK_RST		0x84
++#define APBC_SSPA2_CLK_RST		0x88
++#define APBC_SSPA3_CLK_RST		0x8c
++#define APBC_IPC_AP2AUD_CLK_RST		0x90
++#define APBC_UART7_CLK_RST		0x94
++#define APBC_UART8_CLK_RST		0x98
++#define APBC_UART9_CLK_RST		0x9c
++#define APBC_CAN0_CLK_RST		0xa0
++#define APBC_CAN1_CLK_RST		0xa4
++#define APBC_PWM4_CLK_RST		0xa8
++#define APBC_PWM5_CLK_RST		0xac
++#define APBC_PWM6_CLK_RST		0xb0
++#define APBC_PWM7_CLK_RST		0xb4
++#define APBC_PWM8_CLK_RST		0xb8
++#define APBC_PWM9_CLK_RST		0xbc
++#define APBC_PWM10_CLK_RST		0xc0
++#define APBC_PWM11_CLK_RST		0xc4
++#define APBC_PWM12_CLK_RST		0xc8
++#define APBC_PWM13_CLK_RST		0xcc
++#define APBC_PWM14_CLK_RST		0xd0
++#define APBC_PWM15_CLK_RST		0xd4
++#define APBC_PWM16_CLK_RST		0xd8
++#define APBC_PWM17_CLK_RST		0xdc
++#define APBC_PWM18_CLK_RST		0xe0
++#define APBC_PWM19_CLK_RST		0xe4
++#define APBC_TIMERS2_CLK_RST		0x11c
++#define APBC_TIMERS3_CLK_RST		0x120
++#define APBC_TIMERS4_CLK_RST		0x124
++#define APBC_TIMERS5_CLK_RST		0x128
++#define APBC_TIMERS6_CLK_RST		0x12c
++#define APBC_TIMERS7_CLK_RST		0x130
++
++#define APBC_CAN2_CLK_RST		0x148
++#define APBC_CAN3_CLK_RST		0x14c
++#define APBC_CAN4_CLK_RST		0x150
++#define APBC_UART10_CLK_RST		0x154
++#define APBC_SSP0_CLK_RST		0x158
++#define APBC_SSP1_CLK_RST		0x15c
++#define APBC_SSPA4_CLK_RST		0x160
++#define APBC_SSPA5_CLK_RST		0x164
++
++/* APMU register offset */
++#define APMU_CSI_CCIC2_CLK_RES_CTRL	0x024
++#define APMU_ISP_CLK_RES_CTRL		0x038
++#define APMU_PMU_CLK_GATE_CTRL		0x040
++#define APMU_LCD_CLK_RES_CTRL1		0x044
++#define APMU_LCD_SPI_CLK_RES_CTRL	0x048
++#define APMU_LCD_CLK_RES_CTRL2		0x04c
++#define APMU_CCIC_CLK_RES_CTRL		0x050
++#define APMU_SDH0_CLK_RES_CTRL		0x054
++#define APMU_SDH1_CLK_RES_CTRL		0x058
++#define APMU_USB_CLK_RES_CTRL		0x05c
++#define APMU_QSPI_CLK_RES_CTRL		0x060
++#define APMU_DMA_CLK_RES_CTRL		0x064
++#define APMU_AES_CLK_RES_CTRL		0x068
++#define APMU_MCB_CLK_RES_CTRL		0x06c
++#define APMU_VPU_CLK_RES_CTRL		0x0a4
++#define APMU_DTC_CLK_RES_CTRL		0x0ac
++#define APMU_GPU_CLK_RES_CTRL		0x0cc
++#define APMU_SDH2_CLK_RES_CTRL		0x0e0
++#define APMU_PMUA_MC_CTRL		0x0e8
++#define APMU_PMU_CC2_AP			0x100
++#define APMU_PMUA_EM_CLK_RES_CTRL	0x104
++#define APMU_UCIE_CTRL			0x11c
++#define APMU_RCPU_CLK_RES_CTRL		0x14c
++#define APMU_TOP_DCLK_CTRL		0x158
++#define APMU_LCD_EDP_CTRL		0x23c
++#define APMU_UFS_CLK_RES_CTRL		0x268
++#define APMU_LCD_CLK_RES_CTRL3		0x26c
++#define APMU_LCD_CLK_RES_CTRL4		0x270
++#define APMU_LCD_CLK_RES_CTRL5		0x274
++#define APMU_CCI550_CLK_CTRL		0x300
++#define APMU_ACLK_CLK_CTRL		0x388
++#define APMU_CPU_C0_CLK_CTRL		0x38C
++#define APMU_CPU_C1_CLK_CTRL		0x390
++#define APMU_CPU_C2_CLK_CTRL		0x394
++#define APMU_CPU_C3_CLK_CTRL		0x208
++#define APMU_PCIE_CLK_RES_CTRL_A	0x1f0
++#define APMU_PCIE_CLK_RES_CTRL_B	0x1d0
++#define APMU_PCIE_CLK_RES_CTRL_C	0x1c8
++#define APMU_PCIE_CLK_RES_CTRL_D	0x1e0
++#define APMU_PCIE_CLK_RES_CTRL_E	0x1e8
++#define APMU_EMAC0_CLK_RES_CTRL		0x3e4
++#define APMU_EMAC1_CLK_RES_CTRL		0x3ec
++#define APMU_EMAC2_CLK_RES_CTRL		0x248
++#define APMU_ESPI_CLK_RES_CTRL		0x240
++#define APMU_SNR_ISIM_VCLK_CTRL		0x3f8
++
++/* DCIU register offsets */
++#define DCIU_DMASYS_CLK_EN		0x234
++#define DCIU_DMASYS_SDMA_CLK_EN		0x238
++#define DCIU_C2_TCM_PIPE_CLK		0x244
++#define DCIU_C3_TCM_PIPE_CLK		0x248
++
++#define DCIU_DMASYS_S0_RSTN		0x204
++#define DCIU_DMASYS_S1_RSTN		0x208
++#define DCIU_DMASYS_A0_RSTN		0x20C
++#define DCIU_DMASYS_A1_RSTN		0x210
++#define DCIU_DMASYS_A2_RSTN		0x214
++#define DCIU_DMASYS_A3_RSTN		0x218
++#define DCIU_DMASYS_A4_RSTN		0x21C
++#define DCIU_DMASYS_A5_RSTN		0x220
++#define DCIU_DMASYS_A6_RSTN		0x224
++#define DCIU_DMASYS_A7_RSTN		0x228
++#define DCIU_DMASYS_RSTN		0x22C
++#define DCIU_DMASYS_SDMA_RSTN		0x230
++
++/* RCPU SYSCTRL register offsets */
++#define RCPU_CAN_CLK_RST		0x4c
++#define RCPU_CAN1_CLK_RST		0xF0
++#define RCPU_CAN2_CLK_RST		0xF4
++#define RCPU_CAN3_CLK_RST		0xF8
++#define RCPU_CAN4_CLK_RST		0xFC
++#define RCPU_IRC_CLK_RST		0x48
++#define RCPU_IRC1_CLK_RST		0xEC
++#define RCPU_GMAC_CLK_RST		0xE4
++#define RCPU_ESPI_CLK_RST		0xDC
++#define RCPU_AUDIO_I2S0_SYS_CLK_CTRL	0x70
++#define RCPU_AUDIO_I2S1_SYS_CLK_CTRL	0x44
++#define RCPU_UART_NM_CLK_14M_CTRL	0x3C
++#define RCPU_UART_NM_CLK_58M_CTRL	0xD8
++
++/* RCPU UARTCTRL register offsets */
++#define RCPU1_UART0_CLK_RST		0x00
++#define RCPU1_UART1_CLK_RST		0x04
++#define RCPU1_UART2_CLK_RST		0x08
++#define RCPU1_UART3_CLK_RST		0x0c
++#define RCPU1_UART4_CLK_RST		0x10
++#define RCPU1_UART5_CLK_RST		0x14
++
++/* RCPU I2SCTRL register offsets */
++#define RCPU2_AUDIO_I2S0_TX_RX_CLK_CTRL	0x60
++#define RCPU2_AUDIO_I2S1_TX_RX_CLK_CTRL	0x64
++#define RCPU2_AUDIO_I2S2_TX_RX_CLK_CTRL	0x68
++#define RCPU2_AUDIO_I2S3_TX_RX_CLK_CTRL	0x6C
++
++#define RCPU2_AUDIO_I2S2_SYS_CLK_CTRL	0x44
++#define RCPU2_AUDIO_I2S3_SYS_CLK_CTRL	0x54
++
++/* RCPU SPICTRL register offsets */
++#define RCPU3_SSP0_CLK_RST		0x00
++#define RCPU3_SSP1_CLK_RST		0x04
++#define RCPU3_PWR_SSP_CLK_RST		0x08
++
++/* RCPU I2CCTRL register offsets */
++#define RCPU4_I2C0_CLK_RST		0x00
++#define RCPU4_I2C1_CLK_RST		0x04
++#define RCPU4_PWR_I2C_CLK_RST		0x08
++
++/* RPMU register offsets */
++#define RCPU5_AON_PER_CLK_RST_CTRL	0x2C
++#define RCPU5_TIMER1_CLK_RST		0x4C
++#define RCPU5_TIMER2_CLK_RST		0x70
++#define RCPU5_TIMER3_CLK_RST		0x78
++#define RCPU5_TIMER4_CLK_RST		0x7C
++#define RCPU5_GPIO_AND_EDGE_CLK_RST	0x74
++#define RCPU5_RCPU_BUS_CLK_CTRL		0xC0
++#define RCPU5_RT24_CORE0_CLK_CTRL	0xC4
++#define RCPU5_RT24_CORE1_CLK_CTRL	0xC8
++#define RCPU5_RT24_CORE0_SW_RESET	0xCC
++#define RCPU5_RT24_CORE1_SW_RESET	0xD0
++
++/* RCPU PWMCTRL register offsets */
++#define RCPU6_PWM0_CLK_RST		0x00
++#define RCPU6_PWM1_CLK_RST		0x04
++#define RCPU6_PWM2_CLK_RST		0x08
++#define RCPU6_PWM3_CLK_RST		0x0c
++#define RCPU6_PWM4_CLK_RST		0x10
++#define RCPU6_PWM5_CLK_RST		0x14
++#define RCPU6_PWM6_CLK_RST		0x18
++#define RCPU6_PWM7_CLK_RST		0x1c
++#define RCPU6_PWM8_CLK_RST		0x20
++#define RCPU6_PWM9_CLK_RST		0x24
++
++/* APBC2 SEC register offsets */
++#define APBC2_UART1_CLK_RST		0x00
++#define APBC2_SSP2_CLK_RST		0x04
++#define APBC2_TWSI3_CLK_RST		0x08
++#define APBC2_RTC_CLK_RST		0x0c
++#define APBC2_TIMERS_CLK_RST		0x10
++#define APBC2_GPIO_CLK_RST		0x1c
++
++#endif /* __SOC_K3_SYSCON_H__ */

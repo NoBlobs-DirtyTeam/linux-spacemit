@@ -1,0 +1,57 @@
+riscv: configs: enable RTC on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 4 files changed, 4 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 6ccad7a199df10f6ca79f60bbdc3636eeb5d6f55..5f5f74dd4adbbc40f4cb92bd4cd274d8dc9d7adb 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -963,6 +963,7 @@ CONFIG_LEDS_TRIGGER_ONESHOT=y
+ CONFIG_LEDS_TRIGGER_HEARTBEAT=y
+ CONFIG_LEDS_TRIGGER_BACKLIGHT=y
+ CONFIG_RTC_CLASS=y
++CONFIG_RTC_DRV_SPT_PMIC=y
+ CONFIG_RTC_DRV_SA1100=y
+ CONFIG_DMADEVICES=y
+ CONFIG_MMP_PDMA_DRIVER=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index e978dbe9136d0f2b832029fb0841ec9dd7f56185..8cf6113550c2bbc58d5bb02f068735097d6d69a6 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -975,6 +975,7 @@ CONFIG_LEDS_TRIGGER_BACKLIGHT=y
+ CONFIG_LEDS_TRIGGER_NETDEV=y
+ CONFIG_RTC_CLASS=y
+ CONFIG_RTC_DRV_HYM8563=y
++CONFIG_RTC_DRV_SPT_PMIC=y
+ CONFIG_RTC_DRV_SA1100=y
+ CONFIG_DMADEVICES=y
+ CONFIG_MMP_PDMA_DRIVER=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 9dbabb235febf8fa2d2183a42f2588b2cb0e2abb..b0d5cf9714375bc361582a38cba5a60fe5abb982 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -962,6 +962,7 @@ CONFIG_LEDS_TRIGGER_ONESHOT=y
+ CONFIG_LEDS_TRIGGER_HEARTBEAT=y
+ CONFIG_LEDS_TRIGGER_BACKLIGHT=y
+ CONFIG_RTC_CLASS=y
++CONFIG_RTC_DRV_SPT_PMIC=y
+ CONFIG_RTC_DRV_SA1100=y
+ CONFIG_DMADEVICES=y
+ CONFIG_MMP_PDMA_DRIVER=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 3111830fd9415b72f56f504af13ceee359d860f4..4fd150debdfe2be5623a73647341ac834098a502 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -954,6 +954,7 @@ CONFIG_LEDS_TRIGGER_ONESHOT=y
+ CONFIG_LEDS_TRIGGER_HEARTBEAT=y
+ CONFIG_LEDS_TRIGGER_BACKLIGHT=y
+ CONFIG_RTC_CLASS=y
++CONFIG_RTC_DRV_SPT_PMIC=y
+ CONFIG_RTC_DRV_SA1100=y
+ CONFIG_DMADEVICES=y
+ CONFIG_MMP_PDMA_DRIVER=y

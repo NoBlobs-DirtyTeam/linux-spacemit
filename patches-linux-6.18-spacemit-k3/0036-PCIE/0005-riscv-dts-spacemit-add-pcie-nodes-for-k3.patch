@@ -1,0 +1,250 @@
+riscv: dts: spacemit: add PCIe nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 233 +++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 233 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index c0d1de1ed4a5d2b5174da142775d75a04f85391f..2a66c4bd5c09f5e986000e253e8eefc91ebf3e5d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1764,6 +1764,239 @@ iommu: iommu@c0f00000 {
+ 			status = "disabled";
+ 		};
+ 
++		pcie0_rc: pcie@80000000 {
++			compatible = "spacemit,k1-pcie";
++			reg = <0x0 0x80000000 0x0 0x00001000>, /* dbi */
++				<0x0 0x80100000 0x0 0x00001000>, /* dbi2 */
++				<0x0 0x80300000 0x0 0x00003f20>, /* atu registers */
++				<0x11 0x00000000 0x0 0x00010000>, /* config space */
++				<0x0 0x82900000 0x0 0x00001000>; /* phy ahb (link) */
++			reg-names = "dbi", "dbi2", "atu", "config", "link";
++			bus-range = <0x00 0xff>;
++			max-link-speed = <3>;
++			num-lanes = <8>;
++			device_type = "pci";
++			#address-cells = <3>;
++			#size-cells = <2>;
++			ranges = <0x01000000 0x00 0x00010000 0x11 0x00010000 0x0 0x00100000>,
++				<0x02000000 0x0 0x00110000 0x11 0x00110000 0x0 0x7fef0000>,
++				<0x43000000 0x18 0x00000000 0x18 0x00000000 0x1 0x00000000>;
++
++			interrupt-parent = <&saplic>;
++			interrupts = <141 IRQ_TYPE_LEVEL_HIGH>, <219 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "pcie_irq", "wakeup";
++				clocks = <&syscon_apmu CLK_APMU_PCIE_PORTA_BUS>,
++					<&syscon_apmu CLK_APMU_PCIE_PORTA_MSTR>,
++					<&syscon_apmu CLK_APMU_PCIE_PORTA_SLV>;
++				clock-names = "dbi", "mstr", "slv";
++				resets = <&syscon_apmu RESET_APMU_PCIE_PORTA_DBI>,
++					<&syscon_apmu RESET_APMU_PCIE_PORTA_MSTR>,
++					<&syscon_apmu RESET_APMU_PCIE_PORTA_SLV>;
++				reset-names = "dbi", "mstr", "slv";
++			linux,pci-domain = <0>;
++			msi-parent = <&simsic>;
++			spacemit,apmu = <&syscon_apmu 0x1f0>;
++
++			iommu-map = <0x0 &iommu 0x00000 0x10000>;
++
++			status = "disabled";
++		};
++
++		pcie1_rc: pcie@80400000 {
++			compatible = "spacemit,k1-pcie";
++			reg = <0x0 0x80400000 0x0 0x00001000>, /* dbi */
++				<0x0 0x80500000 0x0 0x00001000>, /* dbi2 */
++				<0x0 0x80700000 0x0 0x00003f20>, /* atu registers */
++				<0x11 0x80000000 0x0 0x00010000>, /* config space */
++				<0x0 0x82c00000 0x0 0x00001000>; /* phy ahb (link) */
++			reg-names = "dbi", "dbi2", "atu", "config", "link";
++
++			bus-range = <0x00 0xff>;
++			max-link-speed = <3>;
++			num-lanes = <2>;
++			device_type = "pci";
++			#address-cells = <3>;
++			#size-cells = <2>;
++			ranges = <0x01000000 0x0 0x00010000 0x11 0x80010000 0x0 0x00100000>,
++				<0x02000000 0x0 0x80110000 0x11 0x80110000 0x0 0x7fef0000>,
++				<0x43000000 0x16 0x00000000 0x16 0x00000000 0x1 0x00000000>;
++
++			interrupt-parent = <&saplic>;
++			interrupts = <142 IRQ_TYPE_LEVEL_HIGH>, <220 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "pcie_irq", "wakeup";
++
++			clocks = <&syscon_apmu CLK_APMU_PCIE_PORTB_BUS>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTB_MSTR>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTB_SLV>;
++			clock-names = "dbi", "mstr", "slv";
++			resets = <&syscon_apmu RESET_APMU_PCIE_PORTB_DBI>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTB_MSTR>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTB_SLV>;
++			reset-names = "dbi", "mstr", "slv";
++
++			linux,pci-domain = <1>;
++			msi-parent = <&simsic>;
++			spacemit,pcie-port = <1>;
++			spacemit,apmu = <&syscon_apmu 0x1d0>;
++
++			iommu-map = <0x0 &iommu 0x10000 0x10000>;
++
++			status = "disabled";
++		};
++
++		pcie2_rc: pcie@80800000 {
++			compatible = "spacemit,k1-pcie";
++			reg = <0x0 0x80800000 0x0 0x00001000>, /* dbi */
++				<0x0 0x80900000 0x0 0x00001000>, /* dbi2 */
++				<0x0 0x80b00000 0x0 0x00003f20>, /* atu registers */
++				<0x12 0x00000000 0x0 0x00010000>, /* config space */
++				<0x0 0x82d00000 0x0 0x00001000>; /* phy ahb (link) */
++			reg-names = "dbi", "dbi2", "atu", "config", "link";
++
++			bus-range = <0x00 0xff>;
++			max-link-speed = <3>;
++			num-lanes = <2>;
++			device_type = "pci";
++			#address-cells = <3>;
++			#size-cells = <2>;
++			ranges = <0x01000000 0x00 0x00000000 0x12 0x00010000 0x0 0x00100000>,
++				<0x02000000 0x0 0x00110000 0x12 0x00110000 0x0 0x7fef0000>,
++				<0x43000000 0x15 0x00000000 0x15 0x00000000 0x1 0x00000000>;
++
++			interrupt-parent = <&saplic>;
++			interrupts = <143 IRQ_TYPE_LEVEL_HIGH>, <221 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "pcie_irq", "wakeup";
++
++			clocks = <&syscon_apmu CLK_APMU_PCIE_PORTC_BUS>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTC_MSTR>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTC_SLV>;
++			clock-names = "dbi", "mstr", "slv";
++			resets = <&syscon_apmu RESET_APMU_PCIE_PORTC_DBI>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTC_MSTR>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTC_SLV>;
++			reset-names = "dbi", "mstr", "slv";
++
++			linux,pci-domain = <2>;
++			msi-parent = <&simsic>;
++			spacemit,pcie-port = <2>;
++			spacemit,apmu = <&syscon_apmu 0x1c8>;
++
++			iommu-map = <0x0 &iommu 0x20000 0x10000>;
++
++			status = "disabled";
++		};
++
++		pcie3_rc: pcie@80c00000 {
++			compatible = "spacemit,k1-pcie";
++			reg = <0x0 0x80c00000 0x0 0x00001000>, /* dbi */
++			      <0x0 0x80d00000 0x0 0x00001000>, /* dbi2 */
++			      <0x0 0x80f00000 0x0 0x00003f20>, /* atu registers */
++			      <0x12 0x80000000 0x0 0x00010000>, /* config space */
++			      <0x0 0x82a00000 0x0 0x00001000>; /* phy ahb (link) */
++			reg-names = "dbi", "dbi2", "atu", "config", "link";
++
++			bus-range = <0x00 0xff>;
++			max-link-speed = <3>;
++			num-lanes = <1>;
++			device_type = "pci";
++			#address-cells = <3>;
++			#size-cells = <2>;
++			ranges = <0x01000000 0x0 0x00010000 0x12 0x80010000 0x0 0x100000>,
++				<0x02000000 0x0 0x80110000 0x12 0x80110000 0x0 0x3fef0000>,
++				<0x43000000 0x14 0x00000000 0x14 0x00000000 0x1 0x00000000>;
++
++			interrupt-parent = <&saplic>;
++			interrupts = <145 IRQ_TYPE_LEVEL_HIGH>, <222 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "pcie_irq", "wakeup";
++
++			clocks = <&syscon_apmu CLK_APMU_PCIE_PORTD_BUS>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTD_MSTR>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTD_SLV>;
++			clock-names = "dbi", "mstr", "slv";
++			resets = <&syscon_apmu RESET_APMU_PCIE_PORTD_DBI>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTD_MSTR>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTD_SLV>;
++			reset-names = "dbi", "mstr", "slv";
++
++			linux,pci-domain = <3>;
++			msi-parent = <&simsic>;
++			spacemit,pcie-port = <3>;
++			spacemit,apmu = <&syscon_apmu 0x1e0>;
++			status = "disabled";
++		};
++
++		pcie4_rc: pcie@81000000 {
++			compatible = "spacemit,k1-pcie";
++			reg = <0x0 0x81000000 0x0 0x00001000>, /* dbi */
++			      <0x0 0x81100000 0x0 0x00001000>, /* dbi2 */
++			      <0x0 0x81300000 0x0 0x00003f20>, /* atu registers */
++			      <0x12 0xc0000000 0x0 0x00010000>, /* config space */
++			      <0x0 0x82b00000 0x0 0x00001000>; /* phy ahb (link) */
++			reg-names = "dbi", "dbi2", "atu", "config", "link";
++
++			bus-range = <0x00 0xff>;
++			max-link-speed = <3>;
++			num-lanes = <1>;
++			device_type = "pci";
++			#address-cells = <3>;
++			#size-cells = <2>;
++			ranges = <0x01000000 0x0 0x00000000 0x12 0xc0010000 0x0 0x100000>,
++				<0x02000000 0x0 0xc0110000 0x12 0xc0110000 0x0 0x3fef0000>,
++				<0x43000000 0x13 0x00000000 0x13 0x00000000 0x1 0x00000000>;
++
++			interrupt-parent = <&saplic>;
++			interrupts = <146 IRQ_TYPE_LEVEL_HIGH>, <223 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "pcie_irq", "wakeup";
++
++			clocks = <&syscon_apmu CLK_APMU_PCIE_PORTE_BUS>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTE_MSTR>,
++				<&syscon_apmu CLK_APMU_PCIE_PORTE_SLV>;
++			clock-names = "dbi", "mstr", "slv";
++			resets = <&syscon_apmu RESET_APMU_PCIE_PORTE_DBI>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTE_MSTR>,
++				<&syscon_apmu RESET_APMU_PCIE_PORTE_SLV>;
++			reset-names = "dbi", "mstr", "slv";
++
++			linux,pci-domain = <4>;
++			msi-parent = <&simsic>;
++			spacemit,pcie-port = <4>;
++			spacemit,apmu = <&syscon_apmu 0x1e8>;
++			status = "disabled";
++		};
++
++		pcie0_ep: pcie_ep@80000000 {
++			compatible = "spacemit,k3-pcie-ep";
++			reg = <0x0 0x80000000 0x0 0x00100000>, /* dbi */
++				<0x0 0x80100000 0x0 0x00100000>, /* dbi2 */
++				<0x0 0x80200000 0x0 0x00001000>, /* elbi */
++				<0x0 0x80300000 0x0 0x00001000>, /* atu */
++				<0x0 0x80380000 0x0 0x00001000>, /* dma */
++				<0x11 0x00000000 0x0 0x10000000>, /* addr_space */
++				<0x0 0x82900000 0x0 0x00001000>; /* phy ahb */
++			reg-names = "dbi", "dbi2", "elbi", "atu", "dma", "addr_space", "link";
++
++			interrupt-parent = <&saplic>;
++			interrupts = <141 IRQ_TYPE_LEVEL_HIGH>, <219 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "dma", "global";
++
++			clocks = <&syscon_apmu CLK_APMU_PCIE_PORTA_BUS>,
++				 <&syscon_apmu CLK_APMU_PCIE_PORTA_MSTR>,
++				 <&syscon_apmu CLK_APMU_PCIE_PORTA_SLV>;
++			clock-names = "dbi", "mstr", "slv";
++			resets = <&syscon_apmu RESET_APMU_PCIE_PORTA_DBI>,
++				 <&syscon_apmu RESET_APMU_PCIE_PORTA_MSTR>,
++				 <&syscon_apmu RESET_APMU_PCIE_PORTA_SLV>;
++			reset-names = "dbi", "mstr", "slv";
++
++			spacemit,pcie-port = <0>;
++			spacemit,apmu = <&syscon_apmu 0x1f0>;
++
++			msi-parent = <&simsic>;
++			max-link-speed = <3>;
++			num-lanes = <8>;
++			status = "disabled";
++		};
++
+ 		ufshc: ufshc@0xc0e00000 {
+ 			#address-cells = <2>;
+ 			#size-cells = <2>;

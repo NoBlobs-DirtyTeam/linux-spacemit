@@ -1,0 +1,121 @@
+usb: host: xhci: adapt to SpacemiT K1
+
+DMA mask, PHY disconnect handling, reset on resume and compliance mode control.
+
+---
+ drivers/usb/host/xhci-debugfs.c | 14 ++++++++++++++
+ drivers/usb/host/xhci-hub.c     |  9 +++++++++
+ drivers/usb/host/xhci-plat.c    |  7 ++++++-
+ drivers/usb/host/xhci.c         | 10 ++++++++++
+ 4 files changed, 39 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/usb/host/xhci-debugfs.c b/drivers/usb/host/xhci-debugfs.c
+index 305a9b883e0ffadbd6613e6afa7588436d6aa686..75aa2805108383a6383b94a76de96f4d70af78a5 100644
+--- a/drivers/usb/host/xhci-debugfs.c
++++ b/drivers/usb/host/xhci-debugfs.c
+@@ -389,6 +389,20 @@ static ssize_t xhci_port_write(struct file *file,  const char __user *ubuf,
+ 		portsc |= PORT_LINK_STROBE | XDEV_COMP_MODE;
+ 		xhci_portsc_writel(port, portsc);
+ 		spin_unlock_irqrestore(&xhci->lock, flags);
++#ifdef CONFIG_SOC_SPACEMIT
++	} else if (!strncmp(buf, "disable", 7)) {
++		spin_lock_irqsave(&xhci->lock, flags);
++		/* compliance mode can only be enabled on ports in RxDetect */
++		portsc = xhci_portsc_readl(port);
++		if ((portsc & PORT_PLS_MASK) != XDEV_RXDETECT) {
++			spin_unlock_irqrestore(&xhci->lock, flags);
++			return -EPERM;
++		}
++		portsc = xhci_port_state_to_neutral(portsc);
++		portsc &= ~PORT_POWER;
++		xhci_portsc_writel(port, portsc);
++		spin_unlock_irqrestore(&xhci->lock, flags);
++#endif
+ 	} else {
+ 		return -EINVAL;
+ 	}
+diff --git a/drivers/usb/host/xhci-hub.c b/drivers/usb/host/xhci-hub.c
+index e096474af808607333e02833b472298d829df7da..d1a721cba03c0201721a75980eaf390dc7f49ea8 100644
+--- a/drivers/usb/host/xhci-hub.c
++++ b/drivers/usb/host/xhci-hub.c
+@@ -12,6 +12,7 @@
+ #include <linux/slab.h>
+ #include <asm/unaligned.h>
+ #include <linux/bitfield.h>
++#include <linux/usb/phy.h>
+ 
+ #include "xhci.h"
+ #include "xhci-trace.h"
+@@ -608,6 +609,10 @@ static void xhci_disable_port(struct xhci_hcd *xhci, struct xhci_port *port)
+ 		 hcd->self.busnum, port->hcd_portnum + 1, portsc);
+ }
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++extern void dwc3_spacemit_clear_disconnect(struct device *dev);
++#endif
++
+ static void xhci_clear_port_change_bit(struct xhci_hcd *xhci, u16 wValue,
+ 		u16 wIndex, struct xhci_port *port, u32 port_status)
+ {
+@@ -625,6 +630,10 @@ static void xhci_clear_port_change_bit(struct xhci_hcd *xhci, u16 wValue,
+ 		break;
+ 	case USB_PORT_FEAT_C_CONNECTION:
+ 		status = PORT_CSC;
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++		dwc3_spacemit_clear_disconnect(xhci_to_hcd(xhci)->
++			self.controller->parent->parent);
++#endif
+ 		port_change_bit = "connect";
+ 		break;
+ 	case USB_PORT_FEAT_C_OVER_CURRENT:
+diff --git a/drivers/usb/host/xhci-plat.c b/drivers/usb/host/xhci-plat.c
+index 64383566cfb771f963cd054dedf98f52fb329fe1..0a2c822b24ae2efa11611fb07d9a9c413b70b36e 100644
+--- a/drivers/usb/host/xhci-plat.c
++++ b/drivers/usb/host/xhci-plat.c
+@@ -254,12 +254,17 @@ int xhci_plat_probe(struct platform_device *pdev, struct device *sysdev, const s
+ 		if (device_property_read_bool(tmpdev, "xhci-sg-trb-cache-size-quirk"))
+ 			xhci->quirks |= XHCI_SG_TRB_CACHE_SIZE_QUIRK;
+ 
++		#if defined(CONFIG_SOC_SPACEMIT_K1X)
++		if (device_property_read_bool(tmpdev, "reset-on-resume"))
++			xhci->quirks |= XHCI_RESET_ON_RESUME;
++		#endif
++
+ 		device_property_read_u32(tmpdev, "imod-interval-ns",
+ 					 &xhci->imod_interval);
+ 	}
+ 
+ 	/*
+-	 * Drivers such as dwc3 manages PHYs themself (and rely on driver name
++	 * Drivers such as dwc3 manages PHYs themself (and rely on drivers name
+ 	 * matching for the xhci platform device).
+ 	 */
+ 	of_match = of_match_device(pdev->dev.driver->of_match_table, &pdev->dev);
+diff --git a/drivers/usb/host/xhci.c b/drivers/usb/host/xhci.c
+index 350a6262af996c412872a94d8bb58029b18408c4..adc9e75fd176195e3969946a5f66b0b4204ce241 100644
+--- a/drivers/usb/host/xhci.c
++++ b/drivers/usb/host/xhci.c
+@@ -5352,6 +5352,10 @@ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks)
+ 		xhci_dbg(xhci, "Enabling %u-bit DMA addresses.\n",
+ 			 xhci->dma_mask_bits);
+ 		dma_set_coherent_mask(dev, DMA_BIT_MASK(xhci->dma_mask_bits));
++	} else if (IS_ENABLED(CONFIG_SOC_SPACEMIT_K1PRO) &&
++			!dma_set_mask(dev, DMA_BIT_MASK(40))) {
++		xhci_dbg(xhci, "Force Enabling 40-bit DMA addresses.\n");
++		dma_set_coherent_mask(dev, DMA_BIT_MASK(40));
+ 	} else {
+ 		/*
+ 		 * This is to avoid error in cases where a 32-bit USB
+@@ -5364,6 +5368,12 @@ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks)
+ 		dma_set_coherent_mask(dev, DMA_BIT_MASK(32));
+ 	}
+ 
++	if (IS_ENABLED(CONFIG_SOC_SPACEMIT_K1X) &&
++			!dma_set_mask(dev, DMA_BIT_MASK(32))) {
++		dma_set_coherent_mask(dev, DMA_BIT_MASK(32));
++		xhci_dbg(xhci, "Force Enabling 32-bit DMA addresses.\n");
++	}
++
+ 	xhci_dbg(xhci, "Calling HCD init\n");
+ 	/* Initialize HCD and host controller data structures. */
+ 	retval = xhci_init(hcd);

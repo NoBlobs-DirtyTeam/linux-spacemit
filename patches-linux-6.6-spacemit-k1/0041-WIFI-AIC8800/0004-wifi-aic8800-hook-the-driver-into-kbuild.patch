@@ -1,0 +1,101 @@
+wifi: aic8800: hook the driver into Kbuild
+
+---
+ drivers/net/wireless/Kconfig          |  2 +-
+ drivers/net/wireless/Makefile         |  1 +
+ drivers/net/wireless/aic8800/Kconfig  | 51 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/net/wireless/aic8800/Makefile |  4 ++++
+ 4 files changed, 57 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/Kconfig b/drivers/net/wireless/Kconfig
+index 7555af5195ec3f55ff83edbcdfe8f58072133295..61bf585500ccb90ebfa141f5f7d5c60d6986effe 100644
+--- a/drivers/net/wireless/Kconfig
++++ b/drivers/net/wireless/Kconfig
+@@ -37,7 +37,7 @@ source "drivers/net/wireless/st/Kconfig"
+ source "drivers/net/wireless/ti/Kconfig"
+ source "drivers/net/wireless/zydas/Kconfig"
+ source "drivers/net/wireless/quantenna/Kconfig"
+-
++source "drivers/net/wireless/aic8800/Kconfig"
+ source "drivers/net/wireless/legacy/Kconfig"
+ 
+ source "drivers/net/wireless/virtual/Kconfig"
+diff --git a/drivers/net/wireless/Makefile b/drivers/net/wireless/Makefile
+index 4d7374d567d18c708e6396ed8870af7543a6c3d4..1ac21828740de0518aede5826df12a9c0a695804 100644
+--- a/drivers/net/wireless/Makefile
++++ b/drivers/net/wireless/Makefile
+@@ -22,6 +22,7 @@ obj-$(CONFIG_WLAN_VENDOR_SILABS) += silabs/
+ obj-$(CONFIG_WLAN_VENDOR_ST) += st/
+ obj-$(CONFIG_WLAN_VENDOR_TI) += ti/
+ obj-$(CONFIG_WLAN_VENDOR_ZYDAS) += zydas/
++obj-$(CONFIG_AIC_WLAN_SUPPORT) += aic8800/
+ 
+ obj-$(CONFIG_WLAN) += legacy/
+ obj-$(CONFIG_WLAN) += virtual/
+diff --git a/drivers/net/wireless/aic8800/Kconfig b/drivers/net/wireless/aic8800/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a299dbc71c9bbf5de551e095ac5353b32d4ceaa
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/Kconfig
+@@ -0,0 +1,51 @@
++config AIC_WLAN_SUPPORT
++	bool "AIC wireless Support"
++	default n
++	help
++	  This is support for aic wireless chip.
++
++choice
++	prompt "Enable Chip Interface"
++	depends on AIC_WLAN_SUPPORT
++	help
++		Enable Chip Interface.
++config AIC_INTF_SDIO
++		bool "SDIO interface support"
++		depends on AIC_WLAN_SUPPORT && MMC
++config AIC_INTF_USB
++		bool "USB interface support"
++		depends on AIC_WLAN_SUPPORT && USB
++endchoice
++
++choice
++	prompt "Choice host wake IRQ type"
++	default AIC_IRQ_ACTIVE_UNSET
++	help
++		Choice host wake IRQ type.
++config AIC_IRQ_ACTIVE_UNSET
++		bool "UNSET IRQ type use default config"
++config AIC_IRQ_ACTIVE_HIGH
++		bool "host wake High level trigger"
++config AIC_IRQ_ACTIVE_RISING
++		bool "host wake RISING trigger"
++config AIC_IRQ_ACTIVE_LOW
++		bool "host wake Low level trigger"
++config AIC_IRQ_ACTIVE_FALLING
++		bool "host wake FALLING trigger"
++endchoice
++
++config USB_MSG_EP
++	bool "Enable usb message endpoint"
++	default y if AIC_INTF_USB
++	depends on AIC_INTF_USB
++	help
++	  This would enable usb message endpoint
++
++if AIC_WLAN_SUPPORT
++source "drivers/net/wireless/aic8800/aic8800_fdrv/Kconfig"
++source "drivers/net/wireless/aic8800/aic8800_btlpm/Kconfig"
++endif
++
++if AIC_INTF_USB
++source "drivers/net/wireless/aic8800/aic8800_btusb/Kconfig"
++endif
+diff --git a/drivers/net/wireless/aic8800/Makefile b/drivers/net/wireless/aic8800/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f684eb79d26d470e8cbfb7ba7b4991792939c58
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/Makefile
+@@ -0,0 +1,4 @@
++obj-$(CONFIG_AIC8800_BTLPM_SUPPORT) += aic8800_btlpm/
++obj-$(CONFIG_AIC8800_BTUSB_SUPPORT) += aic8800_btusb/
++obj-$(CONFIG_AIC8800_WLAN_SUPPORT) += aic8800_fdrv/
++obj-$(CONFIG_AIC_WLAN_SUPPORT) += aic8800_bsp/

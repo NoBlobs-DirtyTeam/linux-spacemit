@@ -1,0 +1,938 @@
+drm/img-rogue: add SpacemiT K1 platform support
+
+System layer of the K1: physical heaps, OPP table, clock, reset and power
+sequencing. This is the only part of the driver written for this SoC.
+
+---
+ drivers/gpu/drm/img-rogue/spacemit/spacemit_init.c | 365 ++++++++++++++++++++++++++++++++++++++++
+ drivers/gpu/drm/img-rogue/spacemit/spacemit_init.h |  34 ++++
+ drivers/gpu/drm/img-rogue/spacemit/sysconfig.c     | 370 +++++++++++++++++++++++++++++++++++++++++
+ drivers/gpu/drm/img-rogue/spacemit/sysconfig.h     |  67 ++++++++
+ drivers/gpu/drm/img-rogue/spacemit/sysinfo.h       |  59 +++++++
+ 5 files changed, 895 insertions(+)
+
+diff --git a/drivers/gpu/drm/img-rogue/spacemit/spacemit_init.c b/drivers/gpu/drm/img-rogue/spacemit/spacemit_init.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..33f97a867a8e33b904fefa247abff2f75e27c2f3
+--- /dev/null
++++ b/drivers/gpu/drm/img-rogue/spacemit/spacemit_init.c
+@@ -0,0 +1,365 @@
++#if defined(SUPPORT_ION)
++#include "ion_sys.h"
++#endif /* defined(SUPPORT_ION) */
++
++#if defined(SUPPORT_PDVFS)
++#include "rgxpdvfs.h"
++#endif
++
++#include <linux/clkdev.h>
++#include <linux/hardirq.h>
++#include <linux/clk.h>
++#include <linux/reset.h>
++#include <linux/io.h>
++#include <linux/platform_device.h>
++#include <linux/delay.h>
++#include <linux/version.h>
++#include "power.h"
++#include "spacemit_init.h"
++#include "pvrsrv_device.h"
++#include "syscommon.h"
++#include <linux/clk-provider.h>
++#include <linux/pm_runtime.h>
++#include <linux/pm_opp.h>
++#include "rgxdevice.h"
++#include "sysconfig.h"
++
++static struct st_context *g_platform = NULL;
++
++#if defined(SUPPORT_LINUX_DVFS) && !defined(NO_HARDWARE)
++void stSetFrequency(IMG_HANDLE hSysData, IMG_UINT32 ui32Frequency)
++{
++	int ret = 0;
++	unsigned int old_freq;
++
++	if (NULL == g_platform)
++		panic("oops");
++
++	old_freq = clk_get_rate(g_platform->gpu_clk);
++	mutex_lock(&g_platform->set_power_state);
++	if (g_platform->bEnablePd)
++		ret = clk_set_rate(g_platform->gpu_clk, ui32Frequency);
++	mutex_unlock(&g_platform->set_power_state);
++	PVR_DPF((PVR_DBG_VERBOSE, "gpu clock change frequency: %d",ui32Frequency));
++	if (ret) {
++		PVR_DPF((PVR_DBG_ERROR, "failed to set gpu clock rate: %d", ret));
++		return;
++	}
++}
++
++void stSetVoltage(IMG_HANDLE hSysData, IMG_UINT32 ui32Volt)
++{
++	if (NULL == g_platform)
++		panic("oops");
++	PVR_DPF((PVR_DBG_VERBOSE, "entry %s", __func__));
++}
++#endif
++
++#if defined(CONFIG_DEVFREQ_THERMAL) && defined(SUPPORT_LINUX_DVFS)
++
++#define FALLBACK_STATIC_TEMPERATURE 55000
++
++static u32 dynamic_coefficient;
++static u32 static_coefficient;
++static s32 ts[4];
++static struct thermal_zone_device *gpu_tz;
++
++static unsigned long model_static_power(struct devfreq *df, unsigned long voltage)
++{
++	int temperature;
++	unsigned long temp;
++	unsigned long temp_squared, temp_cubed, temp_scaling_factor;
++	const unsigned long voltage_cubed = (voltage * voltage * voltage) >> 10;
++
++	if (gpu_tz) {
++		int ret;
++
++		ret = gpu_tz->ops->get_temp(gpu_tz, &temperature);
++		if (ret) {
++			pr_warn_ratelimited("Error reading temperature for gpu thermal zone: %d\n",
++					ret);
++			temperature = FALLBACK_STATIC_TEMPERATURE;
++		}
++	} else {
++		temperature = FALLBACK_STATIC_TEMPERATURE;
++	}
++
++	/* Calculate the temperature scaling factor. To be applied to the
++	 * voltage scaled power.
++	 */
++	temp = temperature / 1000;
++	temp_squared = temp * temp;
++	temp_cubed = temp_squared * temp;
++	temp_scaling_factor =
++			(ts[3] * temp_cubed)
++			+ (ts[2] * temp_squared)
++			+ (ts[1] * temp)
++			+ ts[0];
++
++	return (((static_coefficient * voltage_cubed) >> 20)
++			* temp_scaling_factor)
++				/ 1000000;
++}
++
++static unsigned long model_dynamic_power(struct devfreq *df, unsigned long freq,
++		unsigned long voltage)
++{
++	/* The inputs: freq (f) is in Hz, and voltage (v) in mV.
++	 * The coefficient (c) is in mW/(MHz mV mV).
++	 *
++	 * This function calculates the dynamic power after this formula:
++	 * Pdyn (mW) = c (mW/(MHz*mV*mV)) * v (mV) * v (mV) * f (MHz)
++	 */
++	const unsigned long v2 = (voltage * voltage) / 1000; /* m*(V*V) */
++	const unsigned long f_mhz = freq / 1000000; /* MHz */
++
++	return (dynamic_coefficient * v2 * f_mhz) / 1000000; /* mW */
++}
++
++struct devfreq_cooling_power spacemit_power_model_simple_ops = {
++	.get_static_power = model_static_power,
++	.get_dynamic_power = model_dynamic_power,
++};
++
++int spacemit_power_model_simple_init(struct device *dev)
++{
++	struct device_node *power_model_node;
++	const char *tz_name;
++
++	power_model_node = of_get_child_by_name(dev->of_node,
++			"power_model");
++	if (!power_model_node) {
++		dev_err(dev, "could not find power_model node\n");
++		return -ENODEV;
++	}
++	if (!of_device_is_compatible(power_model_node,
++			"img,pvr-simple-power-model")) {
++		dev_err(dev, "power_model incompatible with simple power model\n");
++		return -ENODEV;
++	}
++
++	if (of_property_read_string(power_model_node, "thermal-zone",
++			&tz_name)) {
++		dev_err(dev, "ts in power_model not available\n");
++		return -EINVAL;
++	}
++
++	gpu_tz = thermal_zone_get_zone_by_name(tz_name);
++	if (IS_ERR(gpu_tz)) {
++		pr_warn_ratelimited("Error getting gpu thermal zone (%ld), not yet ready?\n",
++				PTR_ERR(gpu_tz));
++		gpu_tz = NULL;
++
++		return -EPROBE_DEFER;
++	}
++
++	if (of_property_read_u32(power_model_node, "dynamic-coefficient",
++			&dynamic_coefficient)) {
++		dev_err(dev, "dynamic-coefficient in power_model not available\n");
++		return -EINVAL;
++	}
++	if (of_property_read_u32(power_model_node, "static-coefficient",
++			&static_coefficient)) {
++		dev_err(dev, "static-coefficient in power_model not available\n");
++		return -EINVAL;
++	}
++	if (of_property_read_u32_array(power_model_node, "ts", (u32 *)ts, 4)) {
++		dev_err(dev, "ts in power_model not available\n");
++		return -EINVAL;
++	}
++
++	return 0;
++}
++#endif
++static void RgxEnableClock(struct st_context *platform)
++{
++	if (!platform->gpu_clk)
++	{
++		PVR_DPF((PVR_DBG_ERROR, "%s: gpu_clk is null", __func__));
++		return;
++	}
++
++	if (!platform->gpu_active) {
++		//clk_prepare_enable(platform->gpu_clk);
++		reset_control_deassert(platform->gpu_reset);
++		platform->gpu_active = IMG_TRUE;
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu clock on gpu_active:%d", platform->gpu_active));
++	} else {
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu clock already on!"));
++	}
++}
++
++static void RgxDisableClock(struct st_context *platform)
++{
++
++	if (!platform->gpu_clk) {
++		PVR_DPF((PVR_DBG_ERROR, "%s: gpu_clk is null", __func__));
++		return;
++	}
++
++	if (platform->gpu_active) {
++		reset_control_assert(platform->gpu_reset);
++		//clk_disable_unprepare(platform->gpu_clk);
++		platform->gpu_active = IMG_FALSE;
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu clock off gpu_active:%d", platform->gpu_active));
++	} else {
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu clock already off!"));
++	}
++}
++
++static void RgxEnablePower(struct st_context *platform)
++{
++	struct device *dev = (struct device *)platform->dev_config->pvOSDevice;
++	if (!platform->bEnablePd) {
++		pm_runtime_get_sync(dev);
++		platform->bEnablePd = IMG_TRUE;
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu power on bEnablePd:%d", platform->bEnablePd));
++	} else {
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu already power on!"));
++	}
++}
++
++static void RgxDisablePower(struct st_context *platform)
++{
++	struct device *dev = (struct device *)platform->dev_config->pvOSDevice;
++	if (platform->bEnablePd) {
++		pm_runtime_put(dev);
++		platform->bEnablePd = IMG_FALSE;
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu power off bEnablePd:%d", platform->bEnablePd));
++	} else {
++		PVR_DPF((PVR_DBG_VERBOSE, "gpu already power off!"));
++	}
++}
++
++void RgxResume(struct st_context *platform)
++{
++	PVR_DPF((PVR_DBG_VERBOSE, "%s", __func__));
++	RgxEnablePower(platform);
++	RgxEnableClock(platform);
++ }
++
++void RgxSuspend(struct st_context *platform)
++{
++	PVR_DPF((PVR_DBG_VERBOSE, "%s", __func__));
++	RgxDisableClock(platform);
++	RgxDisablePower(platform);
++}
++
++PVRSRV_ERROR STPrePowerState(IMG_HANDLE hSysData,
++							 PVRSRV_SYS_POWER_STATE eNewPowerState,
++							 PVRSRV_SYS_POWER_STATE eCurrentPowerState,
++							 PVRSRV_POWER_FLAGS ePwrFlags)
++{
++	struct st_context *platform = (struct st_context *)hSysData;
++
++	PVR_DPF((PVR_DBG_VERBOSE, "STPrePowerState new:%d, curr:%d", eNewPowerState, eCurrentPowerState));
++	mutex_lock(&platform->set_power_state);
++	if ((PVRSRV_SYS_POWER_STATE_ON == eNewPowerState) &&
++		(PVRSRV_SYS_POWER_STATE_OFF == eCurrentPowerState))
++		RgxResume(platform);
++	mutex_unlock(&platform->set_power_state);
++	return PVRSRV_OK;
++}
++
++PVRSRV_ERROR STPostPowerState(IMG_HANDLE hSysData,
++							  PVRSRV_SYS_POWER_STATE eNewPowerState,
++							  PVRSRV_SYS_POWER_STATE eCurrentPowerState,
++							  PVRSRV_POWER_FLAGS ePwrFlags)
++{
++	struct st_context *platform = (struct st_context *)hSysData;
++
++	PVR_DPF((PVR_DBG_VERBOSE, "STPostPowerState new:%d, curr:%d", eNewPowerState, eCurrentPowerState));
++	mutex_lock(&platform->set_power_state);
++	if ((PVRSRV_SYS_POWER_STATE_OFF == eNewPowerState) &&
++		(PVRSRV_SYS_POWER_STATE_ON == eCurrentPowerState))
++		RgxSuspend(platform);
++	mutex_unlock(&platform->set_power_state);
++	return PVRSRV_OK;
++}
++
++void RgxStUnInit(struct st_context *platform)
++{
++	struct device *dev = (struct device *)platform->dev_config->pvOSDevice;
++
++	RgxSuspend(platform);
++
++	if (platform->gpu_clk) {
++		devm_clk_put(dev, platform->gpu_clk);
++		platform->gpu_clk = NULL;
++	}
++
++	pm_runtime_disable(dev);
++	devm_kfree(dev, platform);
++}
++
++struct st_context *RgxStInit(PVRSRV_DEVICE_CONFIG* psDevConfig)
++{
++	struct device *dev = (struct device *)psDevConfig->pvOSDevice;
++	struct st_context *platform;
++	RGX_DATA* psRGXData = (RGX_DATA*)psDevConfig->hDevData;
++
++	platform = devm_kzalloc(dev, sizeof(struct st_context), GFP_KERNEL);
++	if (NULL == platform) {
++		PVR_DPF((PVR_DBG_ERROR, "RgxRkInit: Failed to kzalloc rk_context"));
++		return NULL;
++	}
++	g_platform = platform;
++	if (!dev->dma_mask)
++		dev->dma_mask = &dev->coherent_dma_mask;
++
++	platform->dev_config = psDevConfig;
++	platform->gpu_active = IMG_FALSE;
++
++#if 0
++//Conflict with settings in sysconfig. c
++#if defined(SUPPORT_LINUX_DVFS) && !defined(NO_HARDWARE)
++	psDevConfig->sDVFS.sDVFSDeviceCfg.bIdleReq = IMG_TRUE;
++	psDevConfig->sDVFS.sDVFSDeviceCfg.pfnSetFrequency = stSetFrequency;
++	psDevConfig->sDVFS.sDVFSDeviceCfg.pfnSetVoltage = stSetVoltage;
++	psDevConfig->sDVFS.sDVFSDeviceCfg.ui32PollMs = 300;
++	psDevConfig->sDVFS.sDVFSGovernorCfg.ui32UpThreshold = 90;
++	psDevConfig->sDVFS.sDVFSGovernorCfg.ui32DownDifferential = 10;
++#if defined(CONFIG_DEVFREQ_THERMAL) && defined(SUPPORT_LINUX_DVFS)
++	psDevConfig->sDVFS.sDVFSDeviceCfg.psPowerOps = &spacemit_power_model_simple_ops;
++	if (spacemit_power_model_simple_init(dev)) {
++		PVR_DPF((PVR_DBG_ERROR, "RgxStInit: spacemit_power_model_simple_init fail"));
++		goto fail;
++	}
++#endif
++#endif
++#endif
++	platform->bEnablePd = IMG_FALSE;
++	pm_runtime_enable(dev);
++
++	platform->gpu_reset = devm_reset_control_get_exclusive(dev, NULL);
++	if (IS_ERR_OR_NULL(platform->gpu_reset)) {
++		PVR_DPF((PVR_DBG_ERROR, "RgxStInit: Failed to find gpu reset source"));
++		goto fail;
++	}
++
++	platform->gpu_clk = devm_clk_get(dev, "gpu_clk");
++	if (IS_ERR_OR_NULL(platform->gpu_clk)) {
++		PVR_DPF((PVR_DBG_ERROR, "RgxStInit: Failed to find gpu clk source"));
++		goto fail;
++	}
++
++	reset_control_deassert(platform->gpu_reset);
++
++	clk_prepare_enable(platform->gpu_clk);
++	clk_set_rate(platform->gpu_clk, RGX_ST_CORE_CLOCK_SPEED);
++
++	if (psRGXData && psRGXData->psRGXTimingInfo)
++	{
++		psRGXData->psRGXTimingInfo->ui32CoreClockSpeed = clk_get_rate(platform->gpu_clk);
++	}
++
++	reset_control_assert(platform->gpu_reset);
++
++	mutex_init(&platform->set_power_state);
++
++	return platform;
++
++fail:
++	devm_kfree(dev, platform);
++	return NULL;
++}
+diff --git a/drivers/gpu/drm/img-rogue/spacemit/spacemit_init.h b/drivers/gpu/drm/img-rogue/spacemit/spacemit_init.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1d13c4a48a2d72baa07622bc969a8c1f58e2b606
+--- /dev/null
++++ b/drivers/gpu/drm/img-rogue/spacemit/spacemit_init.h
+@@ -0,0 +1,34 @@
++#if !defined(__SPACEMIT_INIT_H__)
++#define __SPACEMIT_INIT_H__
++
++#include "img_types.h"
++#include "pvrsrv_error.h"
++#include "pvrsrv_device.h"
++#include "servicesext.h"
++#include <linux/version.h>
++
++struct st_context {
++	PVRSRV_DEVICE_CONFIG    *dev_config;
++	struct clk          *gpu_clk;
++	struct reset_control *gpu_reset;
++	/* mutex protect for set power state */
++	struct mutex set_power_state;
++	IMG_BOOL            gpu_active;
++	IMG_BOOL            bEnablePd;
++};
++
++struct st_context * RgxStInit(PVRSRV_DEVICE_CONFIG* psDevConfig);
++void RgxStUnInit(struct st_context *platform);
++void RgxResume(struct st_context *platform);
++void RgxSuspend(struct st_context *platform);
++PVRSRV_ERROR STPrePowerState(IMG_HANDLE hSysData,
++							 PVRSRV_SYS_POWER_STATE eNewPowerState,
++							 PVRSRV_SYS_POWER_STATE eCurrentPowerState,
++							 PVRSRV_POWER_FLAGS ePwrFlags);
++PVRSRV_ERROR STPostPowerState(IMG_HANDLE hSysData,
++							  PVRSRV_SYS_POWER_STATE eNewPowerState,
++							  PVRSRV_SYS_POWER_STATE eCurrentPowerState,
++							  PVRSRV_POWER_FLAGS ePwrFlags);
++void stSetFrequency(IMG_HANDLE hSysData, IMG_UINT32 ui32Frequency);
++void stSetVoltage(IMG_HANDLE hSysData, IMG_UINT32 ui32Voltage);
++#endif
+diff --git a/drivers/gpu/drm/img-rogue/spacemit/sysconfig.c b/drivers/gpu/drm/img-rogue/spacemit/sysconfig.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..04c0cc705158fcebd7e0ed04ef790d56acc2226a
+--- /dev/null
++++ b/drivers/gpu/drm/img-rogue/spacemit/sysconfig.c
+@@ -0,0 +1,370 @@
++/*************************************************************************/ /*!
++@File
++@Title          System Configuration
++@Copyright      Copyright (c) Imagination Technologies Ltd. All Rights Reserved
++@Description    System Configuration functions
++@License        Dual MIT/GPLv2
++
++The contents of this file are subject to the MIT license as set out below.
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in
++all copies or substantial portions of the Software.
++
++Alternatively, the contents of this file may be used under the terms of
++the GNU General Public License Version 2 ("GPL") in which case the provisions
++of GPL are applicable instead of those above.
++
++If you wish to allow use of your version of this file only under the terms of
++GPL, and not to allow others to use your version of this file under the terms
++of the MIT license, indicate your decision by deleting the provisions above
++and replace them with the notice and other provisions required by GPL as set
++out in the file called "GPL-COPYING" included in this distribution. If you do
++not delete the provisions above, a recipient may use your version of this file
++under the terms of either the MIT license or GPL.
++
++This License is also included in this distribution in the file called
++"MIT-COPYING".
++
++EXCEPT AS OTHERWISE STATED IN A NEGOTIATED AGREEMENT: (A) THE SOFTWARE IS
++PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
++BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
++PURPOSE AND NONINFRINGEMENT; AND (B) IN NO EVENT SHALL THE AUTHORS OR
++COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
++IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
++CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++*/ /**************************************************************************/
++
++#include <linux/platform_device.h>
++
++#include "interrupt_support.h"
++#include "pvrsrv_device.h"
++#include "syscommon.h"
++#include "sysconfig.h"
++#include "physheap.h"
++#if defined(SUPPORT_ION)
++#include "ion_support.h"
++#endif
++#include "spacemit_init.h"
++#include "vz_vmm_pvz.h"
++
++static RGX_TIMING_INFORMATION	gsRGXTimingInfo;
++static RGX_DATA					gsRGXData;
++static PVRSRV_DEVICE_CONFIG		gsDevices[1];
++static PHYS_HEAP_FUNCTIONS		gsPhysHeapFuncs;
++static PHYS_HEAP_CONFIG			gsPhysHeapConfig[3];
++
++#if defined(SUPPORT_LINUX_DVFS) || defined(SUPPORT_PDVFS)
++
++static const IMG_OPP asOPPTable[] =
++{
++	{ 8,  409 * 1000 * 1000},
++	{ 8,  491 * 1000 * 1000},
++	{ 8,  614 * 1000 * 1000},
++	{ 8,  819 * 1000 * 1000},
++};
++
++#define LEVEL_COUNT (sizeof(asOPPTable) / sizeof(IMG_OPP))
++
++#endif
++
++/*
++	CPU to Device physical address translation
++*/
++static
++void UMAPhysHeapCpuPAddrToDevPAddr(IMG_HANDLE hPrivData,
++								   IMG_UINT32 ui32NumOfAddr,
++								   IMG_DEV_PHYADDR *psDevPAddr,
++								   IMG_CPU_PHYADDR *psCpuPAddr)
++{
++	PVR_UNREFERENCED_PARAMETER(hPrivData);
++
++	/* Optimise common case */
++	psDevPAddr[0].uiAddr = phys_cpu2gpu(psCpuPAddr[0].uiAddr);
++	if (ui32NumOfAddr > 1)
++	{
++		IMG_UINT32 ui32Idx;
++		for (ui32Idx = 1; ui32Idx < ui32NumOfAddr; ++ui32Idx)
++		{
++			psDevPAddr[ui32Idx].uiAddr = phys_cpu2gpu(psCpuPAddr[ui32Idx].uiAddr);
++		}
++	}
++}
++
++/*
++	Device to CPU physical address translation
++*/
++static
++void UMAPhysHeapDevPAddrToCpuPAddr(IMG_HANDLE hPrivData,
++								   IMG_UINT32 ui32NumOfAddr,
++								   IMG_CPU_PHYADDR *psCpuPAddr,
++								   IMG_DEV_PHYADDR *psDevPAddr)
++{
++	PVR_UNREFERENCED_PARAMETER(hPrivData);
++
++	/* Optimise common case */
++	psCpuPAddr[0].uiAddr = phys_gpu2cpu(psDevPAddr[0].uiAddr);
++	if (ui32NumOfAddr > 1)
++	{
++		IMG_UINT32 ui32Idx;
++		for (ui32Idx = 1; ui32Idx < ui32NumOfAddr; ++ui32Idx)
++		{
++			psCpuPAddr[ui32Idx].uiAddr = phys_gpu2cpu(psDevPAddr[ui32Idx].uiAddr);
++		}
++	}
++}
++
++PVRSRV_ERROR SysDevInit(void *pvOSDevice, PVRSRV_DEVICE_CONFIG **ppsDevConfig)
++{
++	IMG_UINT32 ui32NextPhysHeapID = 0;
++	int iIrq;
++	struct resource *psDevMemRes = NULL;
++	struct platform_device *psDev;
++
++	psDev = to_platform_device((struct device *)pvOSDevice);
++
++	if (gsDevices[0].pvOSDevice)
++	{
++		return PVRSRV_ERROR_INVALID_DEVICE;
++	}
++
++	/*
++	 * Setup information about physical memory heap(s) we have
++	 */
++	gsPhysHeapFuncs.pfnCpuPAddrToDevPAddr = UMAPhysHeapCpuPAddrToDevPAddr;
++	gsPhysHeapFuncs.pfnDevPAddrToCpuPAddr = UMAPhysHeapDevPAddrToCpuPAddr;
++
++	gsPhysHeapConfig[0].uConfig.sUMA.pszPDumpMemspaceName = "SYSMEM";
++	gsPhysHeapConfig[0].eType = PHYS_HEAP_TYPE_UMA;
++	gsPhysHeapConfig[0].uConfig.sUMA.psMemFuncs = &gsPhysHeapFuncs;
++	gsPhysHeapConfig[0].uConfig.sUMA.hPrivData = NULL;
++	gsPhysHeapConfig[0].ui32UsageFlags = PHYS_HEAP_USAGE_GPU_LOCAL;
++	ui32NextPhysHeapID += 1;
++
++	/*
++	 * Setup RGX specific timing data
++	 */
++	gsRGXTimingInfo.ui32CoreClockSpeed        = RGX_ST_CORE_CLOCK_SPEED;
++	gsRGXTimingInfo.bEnableActivePM           = IMG_FALSE;
++	gsRGXTimingInfo.bEnableRDPowIsland        = IMG_TRUE;
++	gsRGXTimingInfo.ui32ActivePMLatencyms     = SYS_RGX_ACTIVE_POWER_LATENCY_MS;
++
++	/*
++	 * Setup RGX specific data
++	 */
++	gsRGXData.psRGXTimingInfo = &gsRGXTimingInfo;
++
++	/*
++	 * Setup RGX device
++	 */
++	gsDevices[0].pvOSDevice             = pvOSDevice;
++	gsDevices[0].pszName                = "spacemit";
++
++	/* Device setup information */
++
++	psDevMemRes = platform_get_resource(psDev, IORESOURCE_MEM, 0);
++	if (psDevMemRes)
++	{
++		gsDevices[0].sRegsCpuPBase.uiAddr = psDevMemRes->start;
++		gsDevices[0].ui32RegsSize         = (unsigned int)(psDevMemRes->end - psDevMemRes->start);
++	}
++	else
++	{
++		PVR_DPF((PVR_DBG_WARNING, "%s: platform_get_resource failed", __func__));
++		gsDevices[0].sRegsCpuPBase.uiAddr = ST_GPU_PBASE;
++		gsDevices[0].ui32RegsSize         = ST_GPU_SIZE;
++	}
++
++	iIrq = platform_get_irq(psDev, 0);
++	if (iIrq >= 0)
++	{
++		gsDevices[0].ui32IRQ  = (IMG_UINT32) iIrq;
++	}
++	else
++	{
++		PVR_DPF((PVR_DBG_WARNING, "%s: platform_get_irq failed (%d)", __func__, -iIrq));
++		gsDevices[0].ui32IRQ = ST_IRQ_GPU;
++	}
++
++	gsDevices[0].eCacheSnoopingMode     = PVRSRV_DEVICE_SNOOP_EMULATED;
++
++	/* Device's physical heaps */
++	gsDevices[0].pasPhysHeaps           = &gsPhysHeapConfig[0];
++	gsDevices[0].ui32PhysHeapCount      = ui32NextPhysHeapID;
++	gsDevices[0].eDefaultHeap = PVRSRV_PHYS_HEAP_GPU_LOCAL;
++
++	/* No power management on ST system */
++	gsDevices[0].pfnPrePowerState       = STPrePowerState;
++	gsDevices[0].pfnPostPowerState      = STPostPowerState;
++
++	/* No clock frequency either */
++	gsDevices[0].pfnClockFreqGet        = NULL;
++
++	//gsDevices[0].pfnCheckMemAllocSize   = NULL;
++
++	gsDevices[0].hDevData               = &gsRGXData;
++
++	gsDevices[0].bHasFBCDCVersion31 = IMG_FALSE;
++	gsDevices[0].bDevicePA0IsValid  = IMG_FALSE;
++
++	/* device error notify callback function */
++	gsDevices[0].pfnSysDevErrorNotify = NULL;
++
++	/* TODO: ST Init */
++	gsDevices[0].hSysData = (IMG_HANDLE)RgxStInit(&gsDevices[0]);
++	if (!gsDevices[0].hSysData)
++	{
++		gsDevices[0].pvOSDevice = NULL;
++		return PVRSRV_ERROR_OUT_OF_MEMORY;
++	}
++
++#if defined(SUPPORT_LINUX_DVFS) || defined(SUPPORT_PDVFS)
++	/* Fake DVFS configuration used purely for testing purposes */
++	gsDevices[0].sDVFS.sDVFSDeviceCfg.pasOPPTable = asOPPTable;
++	gsDevices[0].sDVFS.sDVFSDeviceCfg.ui32OPPTableSize = LEVEL_COUNT;
++	gsDevices[0].sDVFS.sDVFSDeviceCfg.pfnSetFrequency = stSetFrequency;
++	gsDevices[0].sDVFS.sDVFSDeviceCfg.pfnSetVoltage = stSetVoltage;
++#endif
++#if defined(SUPPORT_LINUX_DVFS)
++	gsDevices[0].sDVFS.sDVFSDeviceCfg.ui32PollMs = 300;
++	gsDevices[0].sDVFS.sDVFSDeviceCfg.bIdleReq = IMG_TRUE;
++	gsDevices[0].sDVFS.sDVFSGovernorCfg.ui32UpThreshold = 75;
++	gsDevices[0].sDVFS.sDVFSGovernorCfg.ui32DownDifferential = 15;
++#endif
++
++	/* Setup other system specific stuff */
++#if defined(SUPPORT_ION)
++	IonInit(NULL);
++#endif
++
++	/* Virtualization support services needs to know which heap ID corresponds to FW */
++	gsPhysHeapConfig[ui32NextPhysHeapID].uConfig.sUMA.pszPDumpMemspaceName = "SYSMEM";
++	gsPhysHeapConfig[ui32NextPhysHeapID].eType = PHYS_HEAP_TYPE_UMA;
++	gsPhysHeapConfig[ui32NextPhysHeapID].uConfig.sUMA.psMemFuncs = &gsPhysHeapFuncs;
++	gsPhysHeapConfig[ui32NextPhysHeapID].uConfig.sUMA.hPrivData = NULL;
++	gsPhysHeapConfig[ui32NextPhysHeapID].ui32UsageFlags = PHYS_HEAP_USAGE_FW_SHARED;
++	gsDevices[0].ui32PhysHeapCount = ++ui32NextPhysHeapID;
++
++	*ppsDevConfig = &gsDevices[0];
++	return PVRSRV_OK;
++}
++
++void SysDevDeInit(PVRSRV_DEVICE_CONFIG *psDevConfig)
++{
++	PVR_UNREFERENCED_PARAMETER(psDevConfig);
++
++	/* TODO:ST UnInit */
++	RgxStUnInit(psDevConfig->hSysData);
++	psDevConfig->hSysData = NULL;
++
++#if defined(SUPPORT_ION)
++	IonDeinit();
++#endif
++
++	psDevConfig->pvOSDevice = NULL;
++}
++
++PVRSRV_ERROR SysInstallDeviceLISR(IMG_HANDLE hSysData,
++								  IMG_UINT32 ui32IRQ,
++								  const IMG_CHAR *pszName,
++								  PFN_LISR pfnLISR,
++								  void *pvData,
++								  IMG_HANDLE *phLISRData)
++{
++	PVR_UNREFERENCED_PARAMETER(hSysData);
++	return OSInstallSystemLISR(phLISRData, ui32IRQ, pszName, pfnLISR, pvData,
++							   SYS_IRQ_FLAG_TRIGGER_DEFAULT);
++}
++
++PVRSRV_ERROR SysUninstallDeviceLISR(IMG_HANDLE hLISRData)
++{
++	return OSUninstallSystemLISR(hLISRData);
++}
++
++PVRSRV_ERROR SysDebugInfo(PVRSRV_DEVICE_CONFIG *psDevConfig,
++						  DUMPDEBUG_PRINTF_FUNC *pfnDumpDebugPrintf,
++						  void *pvDumpDebugFile)
++{
++	PVR_UNREFERENCED_PARAMETER(psDevConfig);
++	PVR_UNREFERENCED_PARAMETER(pfnDumpDebugPrintf);
++	PVR_UNREFERENCED_PARAMETER(pvDumpDebugFile);
++
++	return PVRSRV_OK;
++}
++
++/*
++ * Convert gpu physical address to cpu physical address:
++ * spacemit_k1x: gpu(0-2g) --> cpu(0-2g);
++ *               gpu(2-xg) --> cpu(2g-(x+2)g); note: x>=2g
++ *                                                                  CPU
++ * 0x04 8000 0000                                         +-->  +----------+
++ *                                                        |     |          |
++ *                  DEVICE                 DRAM           |     |          |
++ * 0x04 0000 0000+---------+  <------+  +----------+  +---+     |          |
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |    DDR   |
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |          |
++ * 0x01 0000 0000|         |            |          |      +-->  +----------+
++ *               |         |            |          |      |     |          |
++ *               |         |            |          |      |     |    IO    |
++ * 0x00 8000 0000+---------+  <------+  +----------+  +---+-->  +----------+
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |    DDR   |
++ * 0x00 0000 0000+---------+  <------+  +----------+  +------>  +----------+
++ *
++ */
++unsigned long phys_gpu2cpu(unsigned long phys_addr)
++{
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (phys_addr >= 0x80000000UL) {
++		phys_addr += 0x80000000UL;
++	}
++#endif
++
++	return phys_addr;
++}
++
++/*
++ * Convert cpu physical address to gpu physical address:
++ * spacemit_k1x: cpu(0-2g) --> gpu(0-2g);
++ *               cpu(4-xg) --> gpu(2-(x-2)g); note: x>=4g
++ *                                                                  CPU
++ * 0x04 8000 0000                                         +-->  +----------+
++ *                                                        |     |          |
++ *                  DEVICE                 DRAM           |     |          |
++ * 0x04 0000 0000+---------+  <------+  +----------+  +---+     |          |
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |    DDR   |
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |          |
++ * 0x01 0000 0000|         |            |          |      +-->  +----------+
++ *               |         |            |          |      |     |          |
++ *               |         |            |          |      |     |    IO    |
++ * 0x00 8000 0000+---------+  <------+  +----------+  +---+-->  +----------+
++ *               |         |            |          |            |          |
++ *               |         |            |          |            |    DDR   |
++ * 0x00 0000 0000+---------+  <------+  +----------+  +------>  +----------+
++ *
++ */
++unsigned long phys_cpu2gpu(unsigned long phys_addr)
++{
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (phys_addr >= 0x100000000UL) {
++		phys_addr -= 0x80000000UL;
++	}
++#endif
++
++	return phys_addr;
++}
++/******************************************************************************
++ End of file (sysconfig.c)
++******************************************************************************/
+diff --git a/drivers/gpu/drm/img-rogue/spacemit/sysconfig.h b/drivers/gpu/drm/img-rogue/spacemit/sysconfig.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c1200bea0cda82284401d3ee1c6935685edfb64
+--- /dev/null
++++ b/drivers/gpu/drm/img-rogue/spacemit/sysconfig.h
+@@ -0,0 +1,67 @@
++/*************************************************************************/ /*!
++@File
++@Title          System Description Header
++@Copyright      Copyright (c) Imagination Technologies Ltd. All Rights Reserved
++@Description    This header provides system-specific declarations and macros
++@License        Dual MIT/GPLv2
++
++The contents of this file are subject to the MIT license as set out below.
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in
++all copies or substantial portions of the Software.
++
++Alternatively, the contents of this file may be used under the terms of
++the GNU General Public License Version 2 ("GPL") in which case the provisions
++of GPL are applicable instead of those above.
++
++If you wish to allow use of your version of this file only under the terms of
++GPL, and not to allow others to use your version of this file under the terms
++of the MIT license, indicate your decision by deleting the provisions above
++and replace them with the notice and other provisions required by GPL as set
++out in the file called "GPL-COPYING" included in this distribution. If you do
++not delete the provisions above, a recipient may use your version of this file
++under the terms of either the MIT license or GPL.
++
++This License is also included in this distribution in the file called
++"MIT-COPYING".
++
++EXCEPT AS OTHERWISE STATED IN A NEGOTIATED AGREEMENT: (A) THE SOFTWARE IS
++PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
++BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
++PURPOSE AND NONINFRINGEMENT; AND (B) IN NO EVENT SHALL THE AUTHORS OR
++COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
++IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
++CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++*/ /**************************************************************************/
++
++#include "pvrsrv_device.h"
++#include "rgxdevice.h"
++
++#if !defined(__SYSCCONFIG_H__)
++#define __SYSCCONFIG_H__
++
++#define SYS_RGX_ACTIVE_POWER_LATENCY_MS (100)
++//for st soc
++#if defined(SUPPORT_LINUX_DVFS)
++#define RGX_ST_CORE_CLOCK_SPEED (409*1000*1000)
++#else
++#define RGX_ST_CORE_CLOCK_SPEED (614*1000*1000)
++#endif
++#define ST_GPU_PBASE        0xcac00000
++#define ST_GPU_SIZE         0x10000
++#define ST_IRQ_GPU          59
++
++unsigned long phys_gpu2cpu(unsigned long phys_addr);
++unsigned long phys_cpu2gpu(unsigned long phys_addr);
++/*****************************************************************************
++ * system specific data structures
++ *****************************************************************************/
++
++#endif	/* __SYSCCONFIG_H__ */
+diff --git a/drivers/gpu/drm/img-rogue/spacemit/sysinfo.h b/drivers/gpu/drm/img-rogue/spacemit/sysinfo.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5184b21b6544e1498a06cd6cef6189dfc91c452
+--- /dev/null
++++ b/drivers/gpu/drm/img-rogue/spacemit/sysinfo.h
+@@ -0,0 +1,59 @@
++/*************************************************************************/ /*!
++@Title          System Description Header
++@Copyright      Copyright (c) Imagination Technologies Ltd. All Rights Reserved
++@Description    This header provides system-specific declarations and macros
++@License        Dual MIT/GPLv2
++
++The contents of this file are subject to the MIT license as set out below.
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in
++all copies or substantial portions of the Software.
++
++Alternatively, the contents of this file may be used under the terms of
++the GNU General Public License Version 2 ("GPL") in which case the provisions
++of GPL are applicable instead of those above.
++
++If you wish to allow use of your version of this file only under the terms of
++GPL, and not to allow others to use your version of this file under the terms
++of the MIT license, indicate your decision by deleting the provisions above
++and replace them with the notice and other provisions required by GPL as set
++out in the file called "GPL-COPYING" included in this distribution. If you do
++not delete the provisions above, a recipient may use your version of this file
++under the terms of either the MIT license or GPL.
++
++This License is also included in this distribution in the file called
++"MIT-COPYING".
++
++EXCEPT AS OTHERWISE STATED IN A NEGOTIATED AGREEMENT: (A) THE SOFTWARE IS
++PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
++BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
++PURPOSE AND NONINFRINGEMENT; AND (B) IN NO EVENT SHALL THE AUTHORS OR
++COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
++IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
++CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++*/ /**************************************************************************/
++
++#if !defined(__SYSINFO_H__)
++#define __SYSINFO_H__
++
++/*!< System specific poll/timeout details */
++#define MAX_HW_TIME_US                           (1000000)
++#define DEVICES_WATCHDOG_POWER_ON_SLEEP_TIMEOUT  (3000)
++#define DEVICES_WATCHDOG_POWER_OFF_SLEEP_TIMEOUT (3600000)
++#define WAIT_TRY_COUNT                           (10000)
++#define EVENT_OBJECT_TIMEOUT_US                  (100000)
++
++#define SYS_RGX_OF_COMPATIBLE "img,rgx"
++
++#if defined(__linux__)
++#define SYS_RGX_DEV_NAME "spacemit"
++#endif
++
++#endif	/* !defined(__SYSINFO_H__) */

@@ -1,0 +1,3836 @@
+media: vpu_k1x: add device support
+
+---
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.c           | 757 ++++++++++++++++++++++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.h           |  77 +++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.c         | 469 ++++++++++++++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.h         | 230 +++++++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.c    |  65 ++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.h    |  48 ++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.c |  97 +++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.h |  49 ++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.c    |  82 +++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.h    |  48 ++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.c     |  95 +++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.h     |  49 ++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.c          | 342 ++++++++++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.h          | 166 +++++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.c     | 944 ++++++++++++++++++++++++++++
+ drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.h     | 201 ++++++
+ 16 files changed, 3719 insertions(+)
+
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..5276b7c289bde27b5b7258a5703414c27c6eff0b
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.c
+@@ -0,0 +1,757 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/bitops.h>
++#include <linux/debugfs.h>
++#include <linux/device.h>
++#include <linux/err.h>
++#include <linux/interrupt.h>
++#include <linux/pm_runtime.h>
++#include <linux/of_address.h>
++#include <linux/of_device.h>
++#include <linux/of_irq.h>
++#include <linux/module.h>
++#include <linux/pci.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/pm.h>
++#include <linux/printk.h>
++#include <linux/workqueue.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include "mvx_bitops.h"
++#include "mvx_dev.h"
++#include "mvx_if.h"
++#include "mvx_session.h"
++#include "mvx_log_group.h"
++#include "mvx_pm_runtime.h"
++#include "mvx_dvfs.h"
++
++/****************************************************************************
++ * Defines
++ ****************************************************************************/
++
++/**
++ * Name of the MVx dev device.
++ */
++#define MVX_DEV_NAME    "amvx_dev"
++
++#define MVX_PCI_VENDOR 0x13b5
++#define MVX_PCI_DEVICE 0x0001
++
++/****************************************************************************
++ * Types
++ ****************************************************************************/
++
++/**
++ * struct mvx_client_session - Device session.
++ *
++ * When the if module registers a session this structure is returned.
++ */
++struct mvx_client_session {
++	struct mvx_dev_ctx *ctx;
++	struct mvx_sched_session session;
++};
++/****************************************************************************
++ * Static variables and functions
++ ****************************************************************************/
++
++static struct mvx_dev_ctx *client_ops_to_ctx(struct mvx_client_ops *client)
++{
++	return container_of(client, struct mvx_dev_ctx, client_ops);
++}
++
++static void get_hw_ver(struct mvx_client_ops *client,
++		       struct mvx_hw_ver *hw_ver)
++{
++	struct mvx_dev_ctx *ctx = client_ops_to_ctx(client);
++
++	hw_ver->id = ctx->hw_id;
++	hw_ver->revision = ctx->hw_revision;
++	hw_ver->patch = ctx->hw_patch;
++}
++
++static void get_formats(struct mvx_client_ops *client,
++			enum mvx_direction direction,
++			uint64_t *formats)
++{
++	struct mvx_dev_ctx *ctx = client_ops_to_ctx(client);
++	uint32_t fuses;
++
++	*formats = 0;
++
++	ctx->hwreg.ops.get_formats(direction, formats);
++
++	/* Remove formats based on fuses. */
++	fuses = ctx->fuses;
++	if (fuses & MVX_HWREG_FUSE_DISABLE_AFBC) {
++		mvx_clear_bit(MVX_FORMAT_YUV420_AFBC_8, formats);
++		mvx_clear_bit(MVX_FORMAT_YUV420_AFBC_10, formats);
++		mvx_clear_bit(MVX_FORMAT_YUV422_AFBC_8, formats);
++		mvx_clear_bit(MVX_FORMAT_YUV422_AFBC_10, formats);
++	}
++
++	if (fuses & MVX_HWREG_FUSE_DISABLE_REAL)
++		mvx_clear_bit(MVX_FORMAT_RV, formats);
++
++	if (fuses & MVX_HWREG_FUSE_DISABLE_VPX) {
++		mvx_clear_bit(MVX_FORMAT_VP8, formats);
++		mvx_clear_bit(MVX_FORMAT_VP9, formats);
++	}
++
++	if (fuses & MVX_HWREG_FUSE_DISABLE_HEVC)
++		mvx_clear_bit(MVX_FORMAT_HEVC, formats);
++}
++
++static unsigned int get_ncores(struct mvx_client_ops *client)
++{
++	struct mvx_dev_ctx *ctx = client_ops_to_ctx(client);
++	uint32_t ncores;
++
++	ncores = ctx->ncores;
++
++	return ncores;
++}
++
++static struct mvx_client_session *register_session(
++	struct mvx_client_ops *client,
++	struct mvx_if_session *isession)
++{
++	struct mvx_dev_ctx *ctx = client_ops_to_ctx(client);
++	struct mvx_client_session *csession;
++	int ret;
++
++	csession = devm_kzalloc(ctx->dev, sizeof(*csession), GFP_KERNEL);
++	if (csession == NULL)
++		return ERR_PTR(-ENOMEM);
++
++	csession->ctx = ctx;
++
++	ret = mvx_pm_runtime_get_sync(ctx->dev);
++	if (ret < 0)
++		goto free_session;
++
++	ret = mvx_sched_session_construct(&csession->session, isession);
++	if (ret != 0)
++		goto runtime_put;
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO,
++		      "Register client session. csession=0x%p, isession=0x%p.",
++		      csession, isession);
++
++	return csession;
++
++runtime_put:
++	mvx_pm_runtime_put_sync(csession->ctx->dev);
++free_session:
++	devm_kfree(ctx->dev, csession);
++
++	return ERR_PTR(ret);
++}
++
++static void unregister_session(struct mvx_client_session *csession)
++{
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO,
++		      "%p Unregister client session. csession=0x%p.",
++		      mvx_if_session_to_session(csession->session.isession),
++		      csession);
++
++	mvx_sched_terminate(&csession->ctx->scheduler, &csession->session);
++	mvx_sched_session_destruct(&csession->session);
++
++	mvx_pm_runtime_put_sync(csession->ctx->dev);
++
++	devm_kfree(csession->ctx->dev, csession);
++}
++
++static int switch_in(struct mvx_client_session *csession)
++{
++	struct mvx_dev_ctx *ctx = csession->ctx;
++	int ret;
++
++	ret = mvx_sched_switch_in(&ctx->scheduler, &csession->session);
++
++	return ret;
++}
++
++static int send_irq(struct mvx_client_session *csession)
++{
++	struct mvx_dev_ctx *ctx = csession->ctx;
++	int ret;
++
++	ret = mvx_sched_send_irq(&ctx->scheduler, &csession->session);
++
++	return ret;
++}
++
++static int flush_mmu(struct mvx_client_session *csession)
++{
++	struct mvx_dev_ctx *ctx = csession->ctx;
++	int ret;
++
++	ret = mvx_sched_flush_mmu(&ctx->scheduler, &csession->session);
++
++	return ret;
++}
++
++static void print_debug(struct mvx_client_session *csession)
++{
++	struct mvx_dev_ctx *ctx = csession->ctx;
++
++	mvx_sched_print_debug(&ctx->scheduler, &csession->session);
++}
++
++static void wait_session_idle(struct mvx_client_session *csession)
++{
++    struct mvx_dev_ctx *ctx = csession->ctx;
++
++    mvx_sched_wait_session_idle(&ctx->scheduler, &csession->session);
++ }
++
++
++static struct mvx_dev_ctx *work_to_ctx(struct work_struct *work)
++{
++	return container_of(work, struct mvx_dev_ctx, work);
++}
++
++/**
++ * irq_bottom() - Handle IRQ bottom.
++ * @work:	Work struct that is part of the context structure.
++ *
++ * This function is called from a work queue and id doing the actual work of
++ * handling the interrupt.
++ */
++static void irq_bottom(struct work_struct *work)
++{
++	struct mvx_dev_ctx *ctx = work_to_ctx(work);
++	uint32_t nlsid;
++	uint32_t i;
++
++	nlsid = ctx->scheduler.nlsid;
++	for (i = 0; i < nlsid; i++)
++		if (test_and_clear_bit(i, &ctx->irqve))
++			mvx_sched_handle_irq(&ctx->scheduler, i);
++}
++
++/**
++ * irq_top() - Handle IRQ top.
++ * @irq:	IRQ number.
++ * @dev_id:	Pointer to context.
++ *
++ * This function is called in interrupt context. It should be short and must not
++ * block.
++ *
++ * Return: IRQ status if the IRQ was handled or not.
++ */
++static irqreturn_t irq_top(int irq,
++			   void *dev_id)
++{
++	struct mvx_dev_ctx *ctx = dev_id;
++	uint32_t nlsid;
++	uint32_t irqve;
++	int ret = IRQ_NONE;
++
++	nlsid = mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_NLSID);
++	irqve = mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_IRQVE);
++	while (nlsid-- > 0)
++		if ((irqve >> nlsid) & 0x1) {
++			mvx_hwreg_write_lsid(&ctx->hwreg,
++					     nlsid,
++					     MVX_HWREG_LIRQVE,
++					     0);
++			wmb(); //make sure the LIRQVE is cleared.
++			set_bit(nlsid, &ctx->irqve);
++			ret = IRQ_HANDLED;
++		}
++
++	queue_work(ctx->work_queue, &ctx->work);
++
++	return ret;
++}
++
++static void mvx_pm_disable_clk(struct device *dev)
++{
++	struct clk* clock;
++	struct mvx_dev_ctx *ctx;
++
++	ctx = dev_get_drvdata(dev);
++	clock = ctx->clock;
++
++	if (!IS_ERR_OR_NULL(clock))
++	{
++		clk_disable_unprepare(clock);
++	}
++}
++
++static void mvx_pm_enable_clk(struct device *dev)
++{
++	struct clk* clock;
++	struct mvx_dev_ctx *ctx;
++
++	ctx = dev_get_drvdata(dev);
++	clock = ctx->clock;
++
++	if (!IS_ERR_OR_NULL(clock))
++	{
++		clk_prepare_enable(clock);
++	}
++}
++
++
++static int mvx_dev_probe(struct device *dev,
++			 struct resource *iores,
++			 struct resource *irqres)
++{
++	struct mvx_dev_ctx *ctx;
++	int ret;
++
++	/* Create device context and store pointer in device private data. */
++	ctx = devm_kzalloc(dev, sizeof(*ctx), GFP_KERNEL);
++	if (ctx == NULL)
++		return -EINVAL;
++
++	ctx->dev = dev;
++	ctx->clock = devm_clk_get(dev, NULL);
++	mutex_init(&ctx->pm_mutex);
++
++	dev_set_drvdata(dev, ctx);
++	mvx_dvfs_init(dev);
++
++	ret = mvx_pm_runtime_get_sync(ctx->dev);
++	if (ret < 0)
++		goto free_ctx;
++
++	/*handle reset for k1x*/
++	ctx->rst = devm_reset_control_get_optional_exclusive(dev, NULL);
++	if (IS_ERR(ctx->rst))
++		goto exit_reset;
++
++	reset_control_deassert(ctx->rst);
++	clk_set_rate(ctx->clock, 819200000);
++
++	/* Setup client ops callbacks. */
++	ctx->client_ops.get_hw_ver = get_hw_ver;
++	ctx->client_ops.get_formats = get_formats;
++	ctx->client_ops.get_ncores = get_ncores;
++	ctx->client_ops.register_session = register_session;
++	ctx->client_ops.unregister_session = unregister_session;
++	ctx->client_ops.switch_in = switch_in;
++	ctx->client_ops.send_irq = send_irq;
++	ctx->client_ops.flush_mmu = flush_mmu;
++	ctx->client_ops.print_debug = print_debug;
++       ctx->client_ops.wait_session_idle = wait_session_idle;
++
++	/* Create if context. */
++	ctx->if_ops = mvx_if_create(dev, &ctx->client_ops, ctx);
++	if (IS_ERR(ctx->if_ops))
++		goto runtime_put;
++
++	/* Create debugfs entry */
++	if (IS_ENABLED(CONFIG_DEBUG_FS)) {
++		char name[20];
++
++		scnprintf(name, sizeof(name), "%s%u", MVX_DEV_NAME, dev->id);
++		ctx->dentry = debugfs_create_dir(name, NULL);
++		if (IS_ERR_OR_NULL(ctx->dentry)) {
++			ret = -EINVAL;
++			goto destroy_if;
++		}
++	}
++
++	/* Construct hw register context. */
++	ret = mvx_hwreg_construct(&ctx->hwreg, dev, iores, ctx->dentry);
++	if (ret != 0)
++		goto destruct_dentry;
++
++	ret = mvx_sched_construct(&ctx->scheduler, dev, ctx->if_ops,
++				  &ctx->hwreg, ctx->dentry);
++	if (ret != 0)
++		goto destruct_hwreg;
++
++	ctx->fuses = mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_FUSE);
++	ctx->ncores = mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_NCORES);
++
++	/* Create work queue for IRQ handler. */
++	ctx->work_queue = alloc_workqueue(dev_name(dev), WQ_UNBOUND, 1);
++	if (ctx->work_queue == NULL) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_ERROR,
++			      "Failed to create work queue.");
++		ret = -EINVAL;
++		goto destruct_sched;
++	}
++
++	INIT_WORK(&ctx->work, irq_bottom);
++
++	/* Request IRQ handler. */
++	ctx->irq = irqres->start;
++	ret = request_irq(ctx->irq, irq_top,
++			  IRQF_SHARED | (irqres->flags & IRQF_TRIGGER_MASK),
++			  dev_name(dev), ctx);
++	if (ret != 0) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_ERROR,
++			      "Failed to request IRQ. irq=%u, ret=%d.",
++			      ctx->irq,
++			      ret);
++		goto workqueue_destroy;
++	}
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++		      "Linlon v%x identified. cores=%u, nlsid=%u, id=%u, fuse=%08x, hw_id=%08x, hw_rev=%08x",
++		      mvx_hwreg_get_hw_id(&ctx->hwreg, NULL, NULL),
++		      mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_NCORES),
++		      mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_NLSID),
++		      dev->id, ctx->fuses, ctx->hw_id, ctx->hw_revision);
++
++	ret = mvx_pm_runtime_put_sync(ctx->dev);
++	if (ret < 0)
++		goto irq_free;
++
++	return 0;
++
++irq_free:
++	free_irq(ctx->irq, ctx);
++
++workqueue_destroy:
++	destroy_workqueue(ctx->work_queue);
++
++destruct_sched:
++	mvx_sched_destruct(&ctx->scheduler);
++
++destruct_hwreg:
++	mvx_hwreg_destruct(&ctx->hwreg);
++
++destruct_dentry:
++	if (IS_ENABLED(CONFIG_DEBUG_FS))
++		debugfs_remove_recursive(ctx->dentry);
++
++destroy_if:
++	mvx_if_destroy(ctx->if_ops);
++
++runtime_put:
++	pm_runtime_put_sync(ctx->dev);
++
++exit_reset:
++    reset_control_assert(ctx->rst);
++
++free_ctx:
++	devm_kfree(dev, ctx);
++
++	return ret;
++}
++
++static int mvx_dev_remove(struct mvx_dev_ctx *ctx)
++{
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "remove");
++	mvx_dvfs_deinit(ctx->dev);
++
++	mvx_if_destroy(ctx->if_ops);
++	free_irq(ctx->irq, ctx);
++	destroy_workqueue(ctx->work_queue);
++	mvx_sched_destruct(&ctx->scheduler);
++	mvx_hwreg_destruct(&ctx->hwreg);
++	dev_set_drvdata(ctx->dev, NULL);
++
++	if (IS_ENABLED(CONFIG_DEBUG_FS))
++		debugfs_remove_recursive(ctx->dentry);
++
++	mvx_pm_disable_clk(ctx->dev);
++	reset_control_assert(ctx->rst);
++
++	devm_kfree(ctx->dev, ctx);
++
++	return 0;
++}
++
++/****************************************************************************
++ * Platform driver
++ ****************************************************************************/
++
++static int mvx_pdev_probe(struct platform_device *pdev)
++{
++	struct resource iores;
++	struct resource irqres;
++	int irq;
++	int ret;
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "probe");
++
++	/* Get resource. */
++	ret = of_address_to_resource(pdev->dev.of_node, 0, &iores);
++	if (ret != 0) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_ERROR,
++			      "Failed to get address of resource. ret=%d.",
++			      ret);
++		return ret;
++	}
++
++	irq = platform_get_irq(pdev, 0);
++
++	if (irq < 0) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_ERROR,
++			      "Failed to get IRQ resource.");
++		return -EINVAL;
++	}
++
++	irqres.start = irq;
++	irqres.end   = irq;
++	irqres.flags = 0;
++
++	pm_runtime_enable(&pdev->dev);
++
++	dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(34));
++
++	ret = mvx_dev_probe(&pdev->dev, &iores, &irqres);
++	if (ret != 0)
++		pm_runtime_disable(&pdev->dev);
++
++	return ret;
++}
++
++static int mvx_pdev_remove(struct platform_device *pdev)
++{
++	struct mvx_dev_ctx *ctx = platform_get_drvdata(pdev);
++	int ret;
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "pdev remove");
++
++	ret = mvx_dev_remove(ctx);
++
++	pm_runtime_disable(&pdev->dev);
++
++	return ret;
++}
++
++#ifdef CONFIG_PM
++static void reset_hw(struct device *dev)
++{
++    uint32_t ncores;
++    uint32_t corelsid_mask;
++    struct mvx_dev_ctx *ctx;
++    ctx = dev_get_drvdata(dev);
++
++    if (ctx->hwreg.registers != NULL) {
++        ncores = mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_NCORES);
++        corelsid_mask = 0;
++        for (; ncores > 0; --ncores) {
++            corelsid_mask = (corelsid_mask << 4) | 0xF;
++        }
++        mvx_hwreg_write(&ctx->hwreg, MVX_HWREG_RESET, 1);
++        while (corelsid_mask != mvx_hwreg_read(&ctx->hwreg, MVX_HWREG_CORELSID)){}
++        mvx_hwreg_write(&ctx->hwreg, MVX_HWREG_CLKFORCE, 0);
++    }
++}
++
++static int b_backto_active;
++
++static int mvx_pm_poweron(struct device *dev)
++{
++	struct mvx_dev_ctx *ctx = dev_get_drvdata(dev);
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_poweron");
++	mvx_pm_enable_clk(dev);
++	reset_hw(dev);
++	mvx_sched_resume(&ctx->scheduler);
++
++	return 0;
++}
++
++static int mvx_pm_poweroff(struct device *dev)
++{
++	struct mvx_dev_ctx *ctx = dev_get_drvdata(dev);
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_poweroff");
++	mvx_sched_suspend(&ctx->scheduler);
++	mvx_pm_disable_clk(dev);
++
++	return 0;
++}
++
++static int mvx_pm_suspend(struct device *dev)
++{
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_suspend start. b_backto_active=%d", b_backto_active);
++
++    if (!pm_runtime_status_suspended(dev)) {
++        mvx_pm_poweroff(dev);
++        b_backto_active = true;
++    } else {
++        b_backto_active = false;
++    }
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_suspend exit. b_backto_active=%d", b_backto_active);
++
++	return 0;
++}
++
++static int mvx_pm_resume(struct device *dev)
++{
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_resume start. b_backto_active=%d", b_backto_active);
++
++    if (b_backto_active) {
++        mvx_pm_poweron(dev);
++    }
++    MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_resume exit. b_backto_active=%d", b_backto_active);
++    return 0;
++}
++
++static int mvx_pm_runtime_suspend(struct device *dev)
++{
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_runtime_suspend");
++	mvx_pm_disable_clk(dev);
++	return 0;
++}
++
++static int mvx_pm_runtime_resume(struct device *dev)
++{
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_runtime_resume");
++	mvx_pm_enable_clk(dev);
++	reset_hw(dev);
++
++    return 0;
++}
++
++static int mvx_pm_runtime_idle(struct device *dev)
++{
++    MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "mvx_pm_runtime_idle");
++    return 0;
++}
++
++static const struct dev_pm_ops mvx_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(mvx_pm_suspend, mvx_pm_resume)
++	.runtime_suspend = mvx_pm_runtime_suspend,
++	.runtime_resume  = mvx_pm_runtime_resume,
++	.runtime_idle    = mvx_pm_runtime_idle,
++};
++#endif /* CONFIG_PM */
++
++static const struct of_device_id mvx_dev_match_table[] = {
++	{ .compatible = "arm,mali-mve"  },
++	{ .compatible = "arm,mali-v500" },
++	{ .compatible = "arm,mali-v550" },
++	{ .compatible = "arm,mali-v61"  },
++	{ .compatible = "arm china,linlon-v5"  },
++	{ .compatible = "arm china,linlon-v7"  },
++	{ { 0 } }
++};
++
++static struct platform_driver mvx_dev_driver = {
++	.probe                  = mvx_pdev_probe,
++	.remove                 = mvx_pdev_remove,
++	.driver                 = {
++		.name           = MVX_DEV_NAME,
++		.owner          = THIS_MODULE,
++		.of_match_table = mvx_dev_match_table,
++#ifdef CONFIG_PM
++		.pm             = &mvx_dev_pm_ops
++#endif /* CONFIG_PM */
++	}
++};
++
++/****************************************************************************
++ * PCI driver
++ ****************************************************************************/
++
++/* LCOV_EXCL_START */
++static int mvx_pci_probe(struct pci_dev *pdev,
++			 const struct pci_device_id *id)
++{
++	static unsigned int dev_id;
++	struct resource irqres = {
++		.start = pdev->irq,
++		.end   = pdev->irq,
++		.flags = 0
++	};
++	pdev->dev.id = dev_id++;
++	return mvx_dev_probe(&pdev->dev, &pdev->resource[1], &irqres);
++}
++
++static void mvx_pci_remove(struct pci_dev *pdev)
++{
++	struct mvx_dev_ctx *ctx = pci_get_drvdata(pdev);
++
++	mvx_dev_remove(ctx);
++}
++
++static struct pci_device_id mvx_pci_device_id[] = {
++	{ PCI_DEVICE(MVX_PCI_VENDOR,
++		     MVX_PCI_DEVICE) },
++	{ 0, }
++};
++
++MODULE_DEVICE_TABLE(pci, mvx_pci_device_id);
++
++static struct pci_driver mvx_pci_driver = {
++	.name     = MVX_DEV_NAME,
++	.id_table = mvx_pci_device_id,
++	.probe    = mvx_pci_probe,
++	.remove   = mvx_pci_remove
++};
++/* LCOV_EXCL_STOP */
++
++/****************************************************************************
++ * Exported variables and functions
++ ****************************************************************************/
++
++int mvx_dev_init(void)
++{
++	int ret;
++
++	ret = platform_driver_register(&mvx_dev_driver);
++	if (ret != 0) {
++		pr_err("mvx_dev: Failed to register driver.\n");
++		return ret;
++	}
++
++	/* LCOV_EXCL_START */
++	ret = pci_register_driver(&mvx_pci_driver);
++	if (ret != 0) {
++		pr_err("mvx_dev: Failed to register PCI driver.\n");
++		goto unregister_driver;
++	}
++
++	/* LCOV_EXCL_STOP */
++
++	return 0;
++
++unregister_driver:
++	platform_driver_unregister(&mvx_dev_driver); /* LCOV_EXCL_LINE */
++
++	return ret;
++}
++
++void mvx_dev_exit(void)
++{
++	pci_unregister_driver(&mvx_pci_driver); /* LCOV_EXCL_LINE */
++	platform_driver_unregister(&mvx_dev_driver);
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..984369c7592b7532e95bf1af6a69aaab61c3cdaa
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_dev.h
+@@ -0,0 +1,77 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_DEV_H_
++#define _MVX_DEV_H_
++
++#include <linux/reset.h>
++#include "mvx_hwreg.h"
++#include "mvx_scheduler.h"
++
++/**
++ * struct mvx_dev_ctx - Private context for the MVx dev device.
++ */
++struct mvx_dev_ctx {
++	struct device *dev;
++	struct mvx_if_ops *if_ops;
++	struct mvx_client_ops client_ops;
++	struct mvx_hwreg hwreg;
++	struct mvx_sched scheduler;
++	unsigned int irq;
++	struct workqueue_struct *work_queue;
++	struct work_struct work;
++	unsigned long irqve;
++	struct dentry *dentry;
++	struct clk* clock;
++	struct mutex pm_mutex;
++	uint32_t fuses;
++	uint32_t ncores;
++	enum mvx_hw_id hw_id;
++	uint32_t hw_revision;
++	uint32_t hw_patch;
++	struct reset_control *rst;
++};
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++/**
++ * mvx_dev_init() - Initialize the dev device.
++ */
++int mvx_dev_init(void);
++
++/**
++ * mvx_dev_exit() - Remove and exit the dev device.
++ */
++void mvx_dev_exit(void);
++
++#endif /* _MVX_DEV_H_ */
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bb9c3434c0359799f1c4b2b4b22cf25debf8b63
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.c
+@@ -0,0 +1,469 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/device.h>
++#include <linux/of_address.h>
++#include <linux/clk.h>
++#include "mvx_log_group.h"
++#include "mvx_hwreg.h"
++#include "mvx_hwreg_v500.h"
++#include "mvx_hwreg_v550.h"
++#include "mvx_hwreg_v61.h"
++#include "mvx_hwreg_v52_v76.h"
++#include "mvx_pm_runtime.h"
++#include "mvx_dev.h"
++
++/****************************************************************************
++ * Static functions
++ ****************************************************************************/
++
++static unsigned int get_offset(enum mvx_hwreg_what what)
++{
++	switch (what) {
++	case MVX_HWREG_HARDWARE_ID:
++		return 0x0;
++	case MVX_HWREG_ENABLE:
++		return 0x4;
++	case MVX_HWREG_NCORES:
++		return 0x8;
++	case MVX_HWREG_NLSID:
++		return 0xc;
++	case MVX_HWREG_CORELSID:
++		return 0x10;
++	case MVX_HWREG_JOBQUEUE:
++		return 0x14;
++	case MVX_HWREG_IRQVE:
++		return 0x18;
++	case MVX_HWREG_CLKFORCE:
++		return 0x24;
++	case MVX_HWREG_FUSE:
++		return 0x34;
++	case MVX_HWREG_CONFIG:
++		return 0x38;
++	case MVX_HWREG_PROTCTRL:
++		return 0x40;
++	case MVX_HWREG_RESET:
++		return 0x50;
++	default:
++		return 0;
++	}
++}
++
++static unsigned int get_lsid_offset(unsigned int lsid,
++				    enum mvx_hwreg_lsid what)
++{
++	unsigned int offset = 0x0200 + 0x40 * lsid;
++
++	switch (what) {
++	case MVX_HWREG_CTRL:
++		offset += 0x0;
++		break;
++	case MVX_HWREG_MMU_CTRL:
++		offset += 0x4;
++		break;
++	case MVX_HWREG_NPROT:
++		offset += 0x8;
++		break;
++	case MVX_HWREG_ALLOC:
++		offset += 0xc;
++		break;
++	case MVX_HWREG_FLUSH_ALL:
++		offset += 0x10;
++		break;
++	case MVX_HWREG_SCHED:
++		offset += 0x14;
++		break;
++	case MVX_HWREG_TERMINATE:
++		offset += 0x18;
++		break;
++	case MVX_HWREG_LIRQVE:
++		offset += 0x1c;
++		break;
++	case MVX_HWREG_IRQHOST:
++		offset += 0x20;
++		break;
++	case MVX_HWREG_INTSIG:
++		offset += 0x24;
++		break;
++	case MVX_HWREG_STREAMID:
++		offset += 0x2c;
++		break;
++	case MVX_HWREG_BUSATTR_0:
++		offset += 0x30;
++		break;
++	case MVX_HWREG_BUSATTR_1:
++		offset += 0x34;
++		break;
++	case MVX_HWREG_BUSATTR_2:
++		offset += 0x38;
++		break;
++	case MVX_HWREG_BUSATTR_3:
++		offset += 0x3c;
++		break;
++	default:
++		return 0;
++	}
++
++	return offset;
++}
++
++static enum mvx_hw_id get_hw_id(void *registers,
++				uint32_t *revision,
++				uint32_t *patch)
++{
++	uint32_t value;
++
++	value = readl(registers);
++
++	if (revision != NULL)
++		*revision = (value >> 8) & 0xff;
++
++	if (patch != NULL)
++		*patch = value & 0xff;
++
++	switch (value >> 16) {
++	case 0x5650:
++		return MVE_v500;
++	case 0x5655:
++		return MVE_v550;
++	case 0x5660:
++	case 0x5661:
++		return MVE_v61;
++	case 0x5662:
++    case 0x5663:
++		return MVE_v52_v76;
++	default:
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_ERROR,
++			      "Unknown hardware version. version=0x%08x.",
++			      value);
++		break;
++	}
++
++	return MVE_Unknown;
++}
++
++static int regs_show(struct seq_file *s,
++		     void *v)
++{
++	struct mvx_hwreg *hwreg = (struct mvx_hwreg *)s->private;
++	int ret;
++
++	ret = mvx_pm_runtime_get_sync(hwreg->dev);
++	if (ret < 0)
++		return 0;
++
++	seq_printf(s, "HARDWARE_ID = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_HARDWARE_ID));
++	seq_printf(s, "ENABLE = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_ENABLE));
++	seq_printf(s, "NCORES = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_NCORES));
++	seq_printf(s, "NLSID = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_NLSID));
++	seq_printf(s, "CORELSID = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_CORELSID));
++	seq_printf(s, "JOBQUEUE = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_JOBQUEUE));
++	seq_printf(s, "IRQVE = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_IRQVE));
++	seq_printf(s, "CLKFORCE = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_CLKFORCE));
++	seq_printf(s, "FUSE = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_FUSE));
++	seq_printf(s, "CONFIG = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_CONFIG));
++	seq_printf(s, "PROTCTRL = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_PROTCTRL));
++	seq_printf(s, "RESET = 0x%08x\n",
++		   mvx_hwreg_read(hwreg, MVX_HWREG_RESET));
++	seq_puts(s, "\n");
++
++	mvx_pm_runtime_put_sync(hwreg->dev);
++
++	return 0;
++}
++
++static int regs_open(struct inode *inode,
++		     struct file *file)
++{
++	return single_open(file, regs_show, inode->i_private);
++}
++
++static const struct file_operations regs_fops = {
++	.open    = regs_open,
++	.read    = seq_read,
++	.llseek  = seq_lseek,
++	.release = single_release
++};
++
++static int regs_debugfs_init(struct mvx_hwreg *hwreg,
++			     struct dentry *parent)
++{
++	struct dentry *dentry;
++
++	dentry = debugfs_create_file("regs", 0400, parent, hwreg,
++				     &regs_fops);
++	if (IS_ERR_OR_NULL(dentry))
++		return -ENOMEM;
++
++	return 0;
++}
++
++static int lsid_regs_show(struct seq_file *s,
++			  void *v)
++{
++	struct mvx_lsid_hwreg *lsid_hwreg = (struct mvx_lsid_hwreg *)s->private;
++	struct mvx_hwreg *hwreg = lsid_hwreg->hwreg;
++	int lsid = lsid_hwreg->lsid;
++	int ret;
++
++	ret = mvx_pm_runtime_get_sync(hwreg->dev);
++	if (ret < 0)
++		return 0;
++
++	seq_printf(s, "CTRL = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_CTRL));
++	seq_printf(s, "MMU_CTRL = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_MMU_CTRL));
++	seq_printf(s, "NPROT = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_NPROT));
++	seq_printf(s, "ALLOC = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_ALLOC));
++	seq_printf(s, "FLUSH_ALL = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_FLUSH_ALL));
++	seq_printf(s, "SCHED = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_SCHED));
++	seq_printf(s, "TERMINATE = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_TERMINATE));
++	seq_printf(s, "LIRQVE = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_LIRQVE));
++	seq_printf(s, "IRQHOST = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_IRQHOST));
++	seq_printf(s, "INTSIG = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_INTSIG));
++	seq_printf(s, "STREAMID = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_STREAMID));
++	seq_printf(s, "BUSATTR_0 = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_BUSATTR_0));
++	seq_printf(s, "BUSATTR_1 = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_BUSATTR_1));
++	seq_printf(s, "BUSATTR_2 = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_BUSATTR_2));
++	seq_printf(s, "BUSATTR_3 = 0x%08x\n",
++		   mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_BUSATTR_3));
++	seq_puts(s, "\n");
++
++	mvx_pm_runtime_put_sync(hwreg->dev);
++
++	return 0;
++}
++
++static int lsid_regs_open(struct inode *inode,
++			  struct file *file)
++{
++	return single_open(file, lsid_regs_show, inode->i_private);
++}
++
++static const struct file_operations lsid_regs_fops = {
++	.open    = lsid_regs_open,
++	.read    = seq_read,
++	.llseek  = seq_lseek,
++	.release = single_release
++};
++
++static int lsid_regs_debugfs_init(struct mvx_lsid_hwreg *lsid_hwreg,
++				  struct dentry *parent)
++{
++	struct dentry *dentry;
++	char name[20];
++
++	scnprintf(name, sizeof(name), "lsid%u_regs", lsid_hwreg->lsid);
++
++	dentry = debugfs_create_file(name, 0400, parent, lsid_hwreg,
++				     &lsid_regs_fops);
++	if (IS_ERR_OR_NULL(dentry))
++		return -ENOMEM;
++
++	return 0;
++}
++
++int debugfs_init(struct mvx_hwreg *hwreg,
++		 struct dentry *parent)
++{
++	int ret;
++
++	if (IS_ENABLED(CONFIG_DEBUG_FS)) {
++		int lsid;
++
++		ret = regs_debugfs_init(hwreg, parent);
++		if (ret != 0)
++			return ret;
++
++		for (lsid = 0; lsid < MVX_LSID_MAX; ++lsid) {
++			ret = lsid_regs_debugfs_init(&hwreg->lsid_hwreg[lsid],
++						     parent);
++			if (ret != 0)
++				return ret;
++		}
++	}
++
++	return 0;
++}
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++int mvx_hwreg_construct(struct mvx_hwreg *hwreg,
++			struct device *dev,
++			struct resource *res,
++			struct dentry *parent)
++{
++	char const *name = dev_name(dev);
++	enum mvx_hw_id hw_id;
++	int ret;
++	int lsid;
++	struct mvx_dev_ctx *ctx = dev_get_drvdata(dev);
++
++	hwreg->dev = dev;
++
++	hwreg->res = request_mem_region(res->start, resource_size(res), name);
++	if (hwreg->res == NULL) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_ERROR,
++			      "Failed to request mem region. start=0x%llx, size=0x%llx.",
++			      res->start, resource_size(res));
++		return -EINVAL;
++	}
++
++	hwreg->registers = ioremap(res->start, resource_size(res));
++	if (hwreg->registers == NULL) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_ERROR,
++			      "Failed to iomap region. start=0x%llx, size=0x%llx.",
++			      res->start, resource_size(res));
++		ret = -ENOMEM;
++		goto release_mem;
++	}
++
++	hw_id = get_hw_id(hwreg->registers, &ctx->hw_revision, &ctx->hw_patch);
++	switch (hw_id) {
++	case MVE_v500:
++		hwreg->ops.get_formats = mvx_hwreg_get_formats_v500;
++		break;
++	case MVE_v550:
++		hwreg->ops.get_formats = mvx_hwreg_get_formats_v550;
++		break;
++	case MVE_v61:
++		hwreg->ops.get_formats = mvx_hwreg_get_formats_v61;
++		break;
++	case MVE_v52_v76:
++		hwreg->ops.get_formats = mvx_hwreg_get_formats_v52_v76;
++		break;
++	default:
++		ret = -EINVAL;
++		goto unmap_io;
++	}
++
++	ctx->hw_id = hw_id;
++
++	for (lsid = 0; lsid < MVX_LSID_MAX; ++lsid) {
++		hwreg->lsid_hwreg[lsid].hwreg = hwreg;
++		hwreg->lsid_hwreg[lsid].lsid = lsid;
++	}
++
++	if (IS_ENABLED(CONFIG_DEBUG_FS)) {
++		ret = debugfs_init(hwreg, parent);
++		if (ret != 0)
++			goto unmap_io;
++	}
++
++	return 0;
++
++unmap_io:
++	iounmap(hwreg->registers);
++
++release_mem:
++	release_mem_region(res->start, resource_size(res));
++
++	return ret;
++}
++
++void mvx_hwreg_destruct(struct mvx_hwreg *hwreg)
++{
++	iounmap(hwreg->registers);
++	release_mem_region(hwreg->res->start, resource_size(hwreg->res));
++}
++
++uint32_t mvx_hwreg_read(struct mvx_hwreg *hwreg,
++			enum mvx_hwreg_what what)
++{
++	unsigned int offset = get_offset(what);
++
++	return readl(hwreg->registers + offset);
++}
++
++void mvx_hwreg_write(struct mvx_hwreg *hwreg,
++		     enum mvx_hwreg_what what,
++		     uint32_t value)
++{
++	unsigned int offset = get_offset(what);
++
++	writel(value, hwreg->registers + offset);
++}
++
++uint32_t mvx_hwreg_read_lsid(struct mvx_hwreg *hwreg,
++			     unsigned int lsid,
++			     enum mvx_hwreg_lsid what)
++{
++	unsigned int offset = get_lsid_offset(lsid, what);
++
++	return readl(hwreg->registers + offset);
++}
++
++void mvx_hwreg_write_lsid(struct mvx_hwreg *hwreg,
++			  unsigned int lsid,
++			  enum mvx_hwreg_lsid what,
++			  uint32_t value)
++{
++	unsigned int offset = get_lsid_offset(lsid, what);
++
++	writel(value, hwreg->registers + offset);
++}
++
++enum mvx_hw_id mvx_hwreg_get_hw_id(struct mvx_hwreg *hwreg,
++				   uint32_t *revision,
++				   uint32_t *patch)
++{
++	return get_hw_id(hwreg->registers, revision, patch);
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9ff71619bb8c01ad39ffb3fc6ef0dc3c4a735757
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg.h
+@@ -0,0 +1,230 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_HW_REG_
++#define _MVX_HW_REG_
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/debugfs.h>
++#include <linux/types.h>
++#include <linux/ioport.h>
++#include "mvx_if.h"
++#include "mvx_lsid.h"
++
++/****************************************************************************
++ * Defines
++ ****************************************************************************/
++
++#define MVX_HWREG_FUSE_DISABLE_AFBC     (1 << 0)
++#define MVX_HWREG_FUSE_DISABLE_REAL     (1 << 1)
++#define MVX_HWREG_FUSE_DISABLE_VPX      (1 << 2)
++#define MVX_HWREG_FUSE_DISABLE_HEVC     (1 << 3)
++
++#define MVE_JOBQUEUE_JOB_BITS           8
++#define MVE_JOBQUEUE_JOB_MASK           ((1 << MVE_JOBQUEUE_JOB_BITS) - 1)
++#define MVE_JOBQUEUE_JOB_INVALID        0xf
++#define MVE_JOBQUEUE_NJOBS              4
++#define MVE_JOBQUEUE_LSID_SHIFT         0
++#define MVE_JOBQUEUE_LSID_BITS          4
++#define MVE_JOBQUEUE_LSID_MASK          ((1 << MVE_JOBQUEUE_LSID_BITS) - 1)
++#define MVE_JOBQUEUE_NCORES_SHIFT       4
++#define MVE_JOBQUEUE_NCORES_BITS        4
++
++#define MVE_CORELSID_LSID_BITS          4
++#define MVX_CORELSID_LSID_MASK          ((1 << MVE_CORELSID_LSID_BITS) - 1)
++
++#define MVE_CTRL_DISALLOW_SHIFT         0
++#define MVE_CTRL_DISALLOW_BITS          8
++#define MVE_CTRL_DISALLOW_MASK          ((1 << MVE_CTRL_DISALLOW_BITS) - 1)
++#define MVE_CTRL_MAXCORES_SHIFT         8
++#define MVE_CTRL_MAXCORES_BITS          4
++#define MVE_CTRL_MAXCORES_MASK          ((1 << MVE_CTRL_MAXCORES_BITS) - 1)
++
++#define MVE_ALLOC_FREE                  0
++#define MVE_ALLOC_NON_PROTECTED         1
++#define MVE_ALLOC_PROTECTED             2
++
++/****************************************************************************
++ * Types
++ ****************************************************************************/
++
++struct device;
++
++/**
++ * enum mvx_hwreg_what - Hardware registers that can be read or written.
++ */
++enum mvx_hwreg_what {
++	MVX_HWREG_HARDWARE_ID,
++	MVX_HWREG_ENABLE,
++	MVX_HWREG_NCORES,
++	MVX_HWREG_NLSID,
++	MVX_HWREG_CORELSID,
++	MVX_HWREG_JOBQUEUE,
++	MVX_HWREG_IRQVE,
++	MVX_HWREG_CLKFORCE,
++	MVX_HWREG_FUSE,
++	MVX_HWREG_PROTCTRL,
++	MVX_HWREG_RESET,
++	MVX_HWREG_CONFIG,
++	MVX_HWREG_WHAT_MAX
++};
++
++/**
++ * enum mvx_hwreg_lsid - Hardware registers per LSID.
++ */
++enum mvx_hwreg_lsid {
++	MVX_HWREG_CTRL,
++	MVX_HWREG_MMU_CTRL,
++	MVX_HWREG_NPROT,
++	MVX_HWREG_ALLOC,
++	MVX_HWREG_FLUSH_ALL,
++	MVX_HWREG_SCHED,
++	MVX_HWREG_TERMINATE,
++	MVX_HWREG_LIRQVE,
++	MVX_HWREG_IRQHOST,
++	MVX_HWREG_INTSIG,
++	MVX_HWREG_STREAMID,
++	MVX_HWREG_BUSATTR_0,
++	MVX_HWREG_BUSATTR_1,
++	MVX_HWREG_BUSATTR_2,
++	MVX_HWREG_BUSATTR_3,
++	MVX_HWREG_LSID_MAX
++};
++
++struct mvx_hwreg;
++
++/**
++ * struct mvx_lsid_hwreg - Helper struct used for debugfs reading of lsid
++ *			   dependent registers.
++ */
++struct mvx_lsid_hwreg {
++	struct mvx_hwreg *hwreg;
++	unsigned int lsid;
++};
++
++/**
++ * struct mvx_hwreg - Context class for the hardware register interface.
++ */
++struct mvx_hwreg {
++	struct device *dev;
++	struct resource *res;
++	void *registers;
++	struct mvx_lsid_hwreg lsid_hwreg[MVX_LSID_MAX];
++	struct {
++		void (*get_formats)(enum mvx_direction direction,
++				    uint64_t *formats);
++	} ops;
++};
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++/**
++ * mvx_hwreg_construct() - Construct the hardware register object.
++ * @hwreg:	Pointer to hwreg object.
++ * @dev:	Pointer to device struct.
++ * @res:	Memory resource.
++ * @parent:	Parent debugfs directory entry.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_hwreg_construct(struct mvx_hwreg *hwreg,
++			struct device *dev,
++			struct resource *res,
++			struct dentry *parent);
++
++/**
++ * mvx_hwreg_destruct() - Destroy the hardware register object.
++ * @hwreg:	Pointer to hwreg object.
++ */
++void mvx_hwreg_destruct(struct mvx_hwreg *hwreg);
++
++/**
++ * mvx_hwreg_read() - Read hardware register.
++ * @hwreg:	Pointer to hwreg object.
++ * @what:	Which register to read.
++ *
++ * Return: Value of register.
++ */
++uint32_t mvx_hwreg_read(struct mvx_hwreg *hwreg,
++			enum mvx_hwreg_what what);
++
++/**
++ * mvx_hwreg_write() - Write hardware register.
++ * @hwreg:	Pointer to hwreg object.
++ * @what:	Which register to write.
++ * @value:	Value to write.
++ */
++void mvx_hwreg_write(struct mvx_hwreg *hwreg,
++		     enum mvx_hwreg_what what,
++		     uint32_t value);
++
++/**
++ * mvx_hwreg_read_lsid() - Read LSID hardware register.
++ * @hwreg:	Pointer to hwreg object.
++ * @lsid:	LSID register index.
++ * @what:	Which register to read.
++ *
++ * Return: Value of register.
++ */
++uint32_t mvx_hwreg_read_lsid(struct mvx_hwreg *hwreg,
++			     unsigned int lsid,
++			     enum mvx_hwreg_lsid what);
++
++/**
++ * mvx_hwreg_write_lsid() - Write LSID hardware register.
++ * @hwreg:	Pointer to hwreg object.
++ * @lsid:	LSID register index.
++ * @what:	Which register to write.
++ * @value:	Value to write.
++ */
++void mvx_hwreg_write_lsid(struct mvx_hwreg *hwreg,
++			  unsigned int lsid,
++			  enum mvx_hwreg_lsid what,
++			  uint32_t value);
++
++/**
++ * mvx_hwreg_get_hw_id() - Get hardware id.
++ * @hwreg:	Pointer to hwreg object.
++ * @revision:	Hardware revision.
++ * @patch:	Hardware patch revision.
++ *
++ * Return: Hardware id.
++ */
++enum mvx_hw_id mvx_hwreg_get_hw_id(struct mvx_hwreg *hwreg,
++				   uint32_t *revision,
++				   uint32_t *patch);
++
++#endif /* _MVX_HW_REG_ */
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..89ad917c21ef2e5c2f9acada472116e738353dcd
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.c
+@@ -0,0 +1,65 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include "mvx_bitops.h"
++#include "mvx_hwreg_v500.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v500(enum mvx_direction direction,
++				uint64_t *formats)
++{
++	if (direction == MVX_DIR_INPUT) {
++		mvx_set_bit(MVX_FORMAT_H263, formats);
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG2, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG4, formats);
++		mvx_set_bit(MVX_FORMAT_RV, formats);
++		mvx_set_bit(MVX_FORMAT_VC1, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++	} else {
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_HEVC, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++	}
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..76bed453280c447577962252f7dbfd35d2127359
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v500.h
+@@ -0,0 +1,48 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_HWREG_V500_H_
++#define _MVX_HWREG_V500_H_
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include "mvx_if.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v500(enum mvx_direction direction,
++				uint64_t *formats);
++
++#endif /* _MVX_HWREG_V500_H_ */
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbc227f84a6b049f6e173d98e841ef29a07410a2
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.c
+@@ -0,0 +1,97 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/io.h>
++#include "mvx_bitops.h"
++#include "mvx_hwreg_v52_v76.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v52_v76(enum mvx_direction direction,
++				   uint64_t *formats)
++{
++	if (direction == MVX_DIR_INPUT) {
++		mvx_set_bit(MVX_FORMAT_AVS, formats);
++		mvx_set_bit(MVX_FORMAT_AVS2, formats);
++		mvx_set_bit(MVX_FORMAT_H263, formats);
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_HEVC, formats);
++		mvx_set_bit(MVX_FORMAT_JPEG, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG2, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG4, formats);
++		mvx_set_bit(MVX_FORMAT_RV, formats);
++		mvx_set_bit(MVX_FORMAT_VC1, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_VP9, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV21, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_P010, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_Y0L2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AQB1, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_YUY2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_UYVY, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_Y210, formats);
++		mvx_set_bit(MVX_FORMAT_RGBA_8888, formats);
++		mvx_set_bit(MVX_FORMAT_BGRA_8888, formats);
++		mvx_set_bit(MVX_FORMAT_ARGB_8888, formats);
++		mvx_set_bit(MVX_FORMAT_ABGR_8888, formats);
++	} else {
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_HEVC, formats);
++		mvx_set_bit(MVX_FORMAT_JPEG, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_VP9, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV21, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_P010, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_Y0L2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AQB1, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_YUY2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_UYVY, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_Y210, formats);
++	}
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ea760a22f7967743aa8cde6f60b9480312421d7
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v52_v76.h
+@@ -0,0 +1,49 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_HWREG_V52_V76_H_
++#define _MVX_HWREG_V52_V76_H_
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include "mvx_hwreg.h"
++#include "mvx_if.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v52_v76(enum mvx_direction direction,
++				   uint64_t *formats);
++
++#endif /* _MVX_HWREG_V52_V76_H_ */
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8e5c9ba6948e6b4cc8567c4a3cc065a69adaf69
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.c
+@@ -0,0 +1,82 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include "mvx_bitops.h"
++#include "mvx_hwreg_v550.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v550(enum mvx_direction direction,
++				uint64_t *formats)
++{
++	if (direction == MVX_DIR_INPUT) {
++		mvx_set_bit(MVX_FORMAT_H263, formats);
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_HEVC, formats);
++		mvx_set_bit(MVX_FORMAT_JPEG, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG2, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG4, formats);
++		mvx_set_bit(MVX_FORMAT_RV, formats);
++		mvx_set_bit(MVX_FORMAT_VC1, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV21, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_P010, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_Y0L2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AQB1, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_YUY2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_UYVY, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_Y210, formats);
++	} else {
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV21, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_P010, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_Y0L2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AQB1, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_YUY2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_UYVY, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_Y210, formats);
++	}
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a599fd11af9cbbca1b01cf294cafd36dbea6f6f
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v550.h
+@@ -0,0 +1,48 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_HWREG_V550_H_
++#define _MVX_HWREG_V550_H_
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include "mvx_if.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v550(enum mvx_direction direction,
++				uint64_t *formats);
++
++#endif /* _MVX_HWREG_V550_H_ */
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb95aaf0ee6ecc6866c6053d1904a558f0d13cee
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.c
+@@ -0,0 +1,95 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/io.h>
++#include "mvx_bitops.h"
++#include "mvx_hwreg_v61.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v61(enum mvx_direction direction,
++			       uint64_t *formats)
++{
++	if (direction == MVX_DIR_INPUT) {
++		mvx_set_bit(MVX_FORMAT_H263, formats);
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_HEVC, formats);
++		mvx_set_bit(MVX_FORMAT_JPEG, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG2, formats);
++		mvx_set_bit(MVX_FORMAT_MPEG4, formats);
++		mvx_set_bit(MVX_FORMAT_RV, formats);
++		mvx_set_bit(MVX_FORMAT_VC1, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_VP9, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV21, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_P010, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_Y0L2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AQB1, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_YUY2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_UYVY, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_Y210, formats);
++		mvx_set_bit(MVX_FORMAT_RGBA_8888, formats);
++		mvx_set_bit(MVX_FORMAT_BGRA_8888, formats);
++		mvx_set_bit(MVX_FORMAT_ARGB_8888, formats);
++		mvx_set_bit(MVX_FORMAT_ABGR_8888, formats);
++	} else {
++		mvx_set_bit(MVX_FORMAT_H264, formats);
++		mvx_set_bit(MVX_FORMAT_HEVC, formats);
++		mvx_set_bit(MVX_FORMAT_JPEG, formats);
++		mvx_set_bit(MVX_FORMAT_VP8, formats);
++		mvx_set_bit(MVX_FORMAT_VP9, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_8, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_AFBC_10, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_I420, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV12, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_NV21, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_P010, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_Y0L2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV420_AQB1, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_YUY2, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_UYVY, formats);
++		mvx_set_bit(MVX_FORMAT_YUV422_Y210, formats);
++	}
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4320d8cf5a482495cad7bc91706fc016fbf8c76
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_hwreg_v61.h
+@@ -0,0 +1,49 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_HWREG_V61_H_
++#define _MVX_HWREG_V61_H_
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include "mvx_hwreg.h"
++#include "mvx_if.h"
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++void mvx_hwreg_get_formats_v61(enum mvx_direction direction,
++			       uint64_t *formats);
++
++#endif /* _MVX_HWREG_V61_H_ */
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a28863a38b78bdd5d1c81f02a2dc28278d6090c
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.c
+@@ -0,0 +1,342 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ *
++ * SPDX-License-Identifier: GPL-2.0-only
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ *
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/device.h>
++#include <linux/of.h>
++#include "mvx_if.h"
++#include "mvx_hwreg.h"
++#include "mvx_lsid.h"
++#include "mvx_log_group.h"
++#include "mvx_session.h"
++
++/****************************************************************************
++ * Private functions
++ ****************************************************************************/
++
++static bool is_alloc(struct mvx_lsid *lsid)
++{
++	uint32_t alloc;
++
++	alloc = mvx_hwreg_read_lsid(lsid->hwreg, lsid->lsid,
++				    MVX_HWREG_ALLOC);
++
++	return alloc != MVE_ALLOC_FREE;
++}
++
++static uint32_t get_core_lsid(uint32_t reg,
++			      unsigned int core)
++{
++	return (reg >> (MVE_CORELSID_LSID_BITS * core)) &
++	       MVX_CORELSID_LSID_MASK;
++}
++
++static uint32_t get_jobqueue_job(uint32_t reg,
++				 unsigned int nr)
++{
++	return (reg >> (MVE_JOBQUEUE_JOB_BITS * nr)) & MVE_JOBQUEUE_JOB_MASK;
++}
++
++static uint32_t set_jobqueue_job(uint32_t reg,
++				 unsigned int nr,
++				 uint32_t job)
++{
++	reg &= ~(MVE_JOBQUEUE_JOB_MASK << (nr * MVE_JOBQUEUE_JOB_BITS));
++	reg |= job << (MVE_JOBQUEUE_JOB_BITS * nr);
++	return reg;
++}
++
++static uint32_t get_jobqueue_lsid(uint32_t reg,
++				  unsigned int nr)
++{
++	return (reg >> (MVE_JOBQUEUE_JOB_BITS * nr + MVE_JOBQUEUE_LSID_SHIFT)) &
++	       MVE_JOBQUEUE_LSID_MASK;
++}
++
++static uint32_t set_lsid_ncores(uint32_t reg,
++				unsigned int nr,
++				unsigned int lsid,
++				unsigned int ncores)
++{
++	reg &= ~(MVE_JOBQUEUE_JOB_MASK << (nr * MVE_JOBQUEUE_JOB_BITS));
++	reg |= ((lsid << MVE_JOBQUEUE_LSID_SHIFT) |
++		((ncores - 1) << MVE_JOBQUEUE_NCORES_SHIFT)) <<
++	       (nr * MVE_JOBQUEUE_JOB_BITS);
++
++	return reg;
++}
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++int mvx_lsid_construct(struct mvx_lsid *lsid,
++		       struct device *dev,
++		       struct mvx_hwreg *hwreg,
++		       unsigned int id)
++{
++	lsid->dev = dev;
++	lsid->hwreg = hwreg;
++	lsid->session = NULL;
++	lsid->lsid = id;
++
++	return 0;
++}
++
++void mvx_lsid_destruct(struct mvx_lsid *lsid)
++{}
++
++int mvx_lsid_map(struct mvx_lsid *lsid,
++		 struct mvx_lsid_pcb *pcb)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++	uint32_t alloc;
++	uint32_t busattr[4];
++	int ret;
++
++	/* Check that the LSID is not already allocated. */
++	if (is_alloc(lsid)) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++			      "Failed to map session to LSID. LSID already allocated. lsid=%u.",
++			      lsid->lsid);
++		return -EFAULT;
++	}
++
++	/* Allocate LSID. */
++	alloc = pcb->nprot == 0 ? MVE_ALLOC_PROTECTED : MVE_ALLOC_NON_PROTECTED;
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_ALLOC, alloc);
++
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_TERMINATE, 1);
++	do {
++		ret = mvx_hwreg_read_lsid(hwreg, lsid->lsid,
++					  MVX_HWREG_TERMINATE);
++	} while (ret != 0);
++
++	/* Configure number of cores to use and which to cores to disable. */
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_CTRL,
++			     pcb->ctrl);
++
++	/* Configure MMU L0 entry and flush MMU tables. */
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_MMU_CTRL,
++			     pcb->mmu_ctrl);
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_FLUSH_ALL, 0);
++
++	if (of_property_read_u32_array(lsid->dev->of_node, "busattr", busattr,
++				       ARRAY_SIZE(busattr))) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_VERBOSE,
++			      "busattr in of_node is not available.");
++
++		/* We apply default values in this case. */
++		busattr[0] = 0;
++		busattr[1] = 0;
++		busattr[2] = 0x33;
++		busattr[3] = 0x33;
++	} else {
++		int i;
++
++		for (i = 0; i < ARRAY_SIZE(busattr); i++)
++			MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_VERBOSE,
++				      "busattr[%d] = 0x%x.", i,
++				      busattr[i]);
++	}
++
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_BUSATTR_0,
++			     busattr[0]);
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_BUSATTR_1,
++			     busattr[1]);
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_BUSATTR_2,
++			     busattr[2]);
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_BUSATTR_3,
++			     busattr[3]);
++
++	/* Restore interrupt registers. */
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_LIRQVE, 0);
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_IRQHOST,
++			     pcb->irqhost);
++
++	/*
++	 * Make sure all register writes have completed before scheduling is
++	 * enabled.
++	 */
++	wmb();
++
++	/* Enable scheduling. */
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_SCHED, 1);
++
++	return 0;
++}
++
++void mvx_lsid_unmap(struct mvx_lsid *lsid,
++		    struct mvx_lsid_pcb *pcb)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++
++	if (!is_alloc(lsid)) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++			      "LSID was not allocated. lsid=%u.",
++			      lsid->lsid);
++		return;
++	}
++
++	/* Disable scheduling. */
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_SCHED, 0);
++
++	/* Store registers in process control block. */
++	pcb->ctrl = mvx_hwreg_read_lsid(hwreg, lsid->lsid, MVX_HWREG_CTRL);
++	pcb->mmu_ctrl = mvx_hwreg_read_lsid(hwreg, lsid->lsid,
++					    MVX_HWREG_MMU_CTRL);
++	pcb->irqhost = mvx_hwreg_read_lsid(hwreg, lsid->lsid,
++					   MVX_HWREG_IRQHOST);
++	pcb->nprot = mvx_hwreg_read_lsid(hwreg, lsid->lsid, MVX_HWREG_NPROT);
++
++	/* Deallocate LSID. */
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_ALLOC,
++			     MVE_ALLOC_FREE);
++}
++
++int mvx_lsid_jobqueue_add(struct mvx_lsid *lsid,
++			  unsigned int ncores)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++	uint32_t jobqueue;
++	int i;
++
++	/* Disable scheduling. */
++	mvx_hwreg_write(hwreg, MVX_HWREG_ENABLE, 0);
++
++	jobqueue = mvx_hwreg_read(hwreg, MVX_HWREG_JOBQUEUE);
++
++	/* Search if the LSID is already in the job queue. */
++	for (i = 0; i < MVE_JOBQUEUE_NJOBS; i++)
++		if (get_jobqueue_lsid(jobqueue, i) == lsid->lsid)
++			goto jobqueue_enable;
++
++	/* Search for a free slot in the job queue. */
++	for (i = 0; i < MVE_JOBQUEUE_NJOBS; i++)
++		if (get_jobqueue_lsid(jobqueue, i) ==
++		    MVE_JOBQUEUE_JOB_INVALID) {
++			jobqueue = set_lsid_ncores(jobqueue, i, lsid->lsid,
++						   ncores);
++			mvx_hwreg_write(hwreg, MVX_HWREG_JOBQUEUE, jobqueue);
++			break;
++		}
++
++jobqueue_enable:
++	/* Reenable scheduling. */
++	mvx_hwreg_write(hwreg, MVX_HWREG_ENABLE, 1);
++
++	return i < MVE_JOBQUEUE_NJOBS ? 0 : -EAGAIN;
++}
++
++void mvx_lsid_send_irq(struct mvx_lsid *lsid)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_IRQHOST, 1);
++}
++
++void mvx_lsid_flush_mmu(struct mvx_lsid *lsid)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_FLUSH_ALL, 0);
++}
++
++void mvx_lsid_terminate(struct mvx_lsid *lsid)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++	uint32_t ret;
++
++	mvx_hwreg_write_lsid(hwreg, lsid->lsid, MVX_HWREG_TERMINATE, 1);
++
++	do {
++		ret = mvx_hwreg_read_lsid(hwreg, lsid->lsid,
++					  MVX_HWREG_TERMINATE);
++	} while (ret != 0);
++}
++
++void mvx_lsid_jobqueue_remove(struct mvx_lsid *lsid)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++	uint32_t jobqueue;
++	int i;
++	int j;
++	uint32_t ncores = mvx_hwreg_read(hwreg, MVX_HWREG_NCORES);
++
++	/* Disable scheduling. */
++	mvx_hwreg_write(hwreg, MVX_HWREG_ENABLE, 0);
++
++	jobqueue = mvx_hwreg_read(hwreg, MVX_HWREG_JOBQUEUE);
++
++	/* Copy job entries that do not match the LSID to be removed. */
++	for (i = 0, j = 0; i < MVE_JOBQUEUE_NJOBS; i++)
++		if (get_jobqueue_lsid(jobqueue, i) != lsid->lsid)
++			jobqueue = set_jobqueue_job(
++				jobqueue, j++, get_jobqueue_job(jobqueue, i));
++
++	/* Blank out remaining job entries. */
++	for (; j < MVE_JOBQUEUE_NJOBS; j++)
++		jobqueue = set_lsid_ncores(jobqueue, j,
++					   MVE_JOBQUEUE_JOB_INVALID, ncores);
++
++	mvx_hwreg_write(hwreg, MVX_HWREG_JOBQUEUE, jobqueue);
++
++	/* Reenable scheduling. */
++	mvx_hwreg_write(hwreg, MVX_HWREG_ENABLE, 1);
++}
++
++bool mvx_lsid_idle(struct mvx_lsid *lsid)
++{
++	struct mvx_hwreg *hwreg = lsid->hwreg;
++	uint32_t jobqueue;
++	uint32_t corelsid;
++	uint32_t ncores;
++	uint32_t i;
++
++	jobqueue = mvx_hwreg_read(hwreg, MVX_HWREG_JOBQUEUE);
++	corelsid = mvx_hwreg_read(hwreg, MVX_HWREG_CORELSID);
++	ncores = mvx_hwreg_read(hwreg, MVX_HWREG_NCORES);
++
++	/* Check if LSID is found in job queue. */
++	for (i = 0; i < MVE_JOBQUEUE_NJOBS; i++)
++		if (get_jobqueue_lsid(jobqueue, i) == lsid->lsid)
++			return false;
++
++	/* Check if LSID is found in core lsid. */
++	for (i = 0; i < ncores; i++)
++		if (get_core_lsid(corelsid, i) == lsid->lsid)
++			return false;
++
++	return true;
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab608acfaa70e5a58f6d8ecc7b2769e0aa1deb85
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_lsid.h
+@@ -0,0 +1,166 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_LSID_H_
++#define _MVX_LSID_H_
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/types.h>
++
++/****************************************************************************
++ * Defines
++ ****************************************************************************/
++
++#define MVX_LSID_MAX    4
++
++/****************************************************************************
++ * Types
++ ****************************************************************************/
++
++struct device;
++struct mvx_hwreg;
++struct mvx_sched_session;
++
++/**
++ * struct mvx_lsid_pcb - LSID process control block.
++ *
++ * This structure is used to store the register map when a session is unmapped
++ * from a LSID, so it can be restored again when the session is remapped.
++ */
++struct mvx_lsid_pcb {
++	uint32_t ctrl;
++	uint32_t mmu_ctrl;
++	uint32_t irqhost;
++	uint32_t nprot;
++};
++
++/**
++ * struct mvx_lsid - LSID class.
++ */
++struct mvx_lsid {
++	struct device *dev;
++	struct mvx_hwreg *hwreg;
++	struct mvx_sched_session *session;
++	unsigned int lsid;
++};
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++/**
++ * mvx_lsid_construct() - Construct the LSID object.
++ * @lsid:	Pointer to LSID object.
++ * @dev:	Pointer to device.
++ * @hwreg:	Pointer to hwreg object.
++ * @id:		LSID number.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_lsid_construct(struct mvx_lsid *lsid,
++		       struct device *dev,
++		       struct mvx_hwreg *hwreg,
++		       unsigned int id);
++
++/**
++ * mvx_lsid_destruct() - Destruct the LSID object.
++ * @lsid:	Pointer to LSID object.
++ */
++void mvx_lsid_destruct(struct mvx_lsid *lsid);
++
++/**
++ * mvx_lsid_map() - Map a session to this LSID.
++ * @lsid:	Pointer to LSID object.
++ * @pcb:	Process control block to be restored.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_lsid_map(struct mvx_lsid *lsid,
++		 struct mvx_lsid_pcb *pcb);
++
++/**
++ * mvx_lsid_unmap() - Unmap session from LSID.
++ * @lsid:	Pointer to LSID object.
++ * @pcb:	Process control block where the registers are stored.
++ *
++ * A LSID must not be unmapped if it is present in the job queue or core LSID.
++ * It is the responsibility of the scheduler to guarantee that the LSID is idle
++ * before it is unmapped.
++ */
++void mvx_lsid_unmap(struct mvx_lsid *lsid,
++		    struct mvx_lsid_pcb *pcb);
++
++/**
++ * mvx_lsid_jobqueue_add() - Add LSID to job queue.
++ * @lsid:	Pointer to LSID object.
++ * @ncores:	Number of cores to request.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_lsid_jobqueue_add(struct mvx_lsid *lsid,
++			  unsigned int ncores);
++
++/**
++ * mvx_lsid_send_irq() - Send IRQ to firmware.
++ * @lsid:	Pointer to LSID object.
++ */
++void mvx_lsid_send_irq(struct mvx_lsid *lsid);
++
++/**
++ * mvx_lsid_flush_mmu() - Flush MMU tables.
++ * @lsid:	Pointer to LSID object.
++ */
++void mvx_lsid_flush_mmu(struct mvx_lsid *lsid);
++
++/**
++ * mvx_lsid_terminate() - Terminate the LSID.
++ * @lsid:	Pointer to LSID object.
++ */
++void mvx_lsid_terminate(struct mvx_lsid *lsid);
++
++/**
++ * mvx_lsid_jobqueue_remove() - Remove LSID from job queue.
++ * @lsid:	Pointer to LSID object.
++ */
++void mvx_lsid_jobqueue_remove(struct mvx_lsid *lsid);
++
++/**
++ * mvx_lsid_idle() - Check if LSID is idle.
++ * @lsid:	Pointer to LSID object.
++ *
++ * Return: true if LSID is idle, else false.
++ */
++bool mvx_lsid_idle(struct mvx_lsid *lsid);
++
++#endif /* _MVX_LSID_H_ */
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.c b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..534c7ff41f511a443093f22d4597415978f810f7
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.c
+@@ -0,0 +1,944 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ *
++ * SPDX-License-Identifier: GPL-2.0-only
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ *
++ */
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/errno.h>
++#include <linux/debugfs.h>
++#include <linux/device.h>
++#include <linux/workqueue.h>
++#include <linux/delay.h>
++#include "mvx_if.h"
++#include "mvx_hwreg.h"
++#include "mvx_mmu.h"
++#include "mvx_scheduler.h"
++#include "mvx_session.h"
++#include "mvx_seq.h"
++#include "mvx_pm_runtime.h"
++#include "mvx_log_group.h"
++#include "mvx_dvfs.h"
++
++/****************************************************************************
++ * Static functions
++ ****************************************************************************/
++
++static struct mvx_lsid *find_free_lsid(struct mvx_sched *sched)
++{
++	unsigned int i;
++
++	for (i = 0; i < sched->nlsid; i++)
++		if (sched->lsid[i].session == NULL)
++			return &sched->lsid[i];
++
++	return NULL;
++}
++
++static struct mvx_lsid *find_idle_lsid(struct mvx_sched *sched)
++{
++	unsigned int i;
++
++	for (i = 0; i < sched->nlsid; i++) {
++		bool idle;
++
++		idle = mvx_lsid_idle(&sched->lsid[i]);
++		if (idle != false)
++			return &sched->lsid[i];
++	}
++
++	return NULL;
++}
++
++static int map_session(struct mvx_sched *sched,
++		       struct mvx_sched_session *session,
++		       struct mvx_lsid *lsid)
++{
++	int ret;
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO,
++		      "%p Map LSID. lsid=%u, jobqueue=%08x, corelsid=%08x.",
++		      mvx_if_session_to_session(session->isession),
++		      lsid->lsid,
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_JOBQUEUE),
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_CORELSID));
++
++	ret = mvx_lsid_map(lsid, &session->pcb);
++	if (ret != 0)
++		return ret;
++
++	session->lsid = lsid;
++	lsid->session = session;
++
++	return 0;
++}
++
++static void unmap_session(struct mvx_sched *sched,
++			  struct mvx_sched_session *session)
++{
++	struct mvx_lsid *lsid = session->lsid;
++
++	if (lsid == NULL)
++		return;
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO,
++		      "%p Unmap LSID. lsid=%u, jobqueue=%08x, corelsid=%08x.",
++		      mvx_if_session_to_session(session->isession),
++		      lsid->lsid,
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_JOBQUEUE),
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_CORELSID));
++
++	mvx_lsid_unmap(lsid, &session->pcb);
++	session->lsid = NULL;
++	lsid->session = NULL;
++}
++
++static struct list_head *list_find_node(struct list_head *list,
++					struct list_head *node)
++{
++	struct list_head *i;
++
++	list_for_each(i, list) {
++		if (i == node)
++			return i;
++	}
++
++	return NULL;
++}
++
++/**
++ * pending list is only updated when sched is locked.
++ * a session can only be added once
++ *
++ * notify_list = []
++ * lock_sched
++ * for pending in pending_list:
++ *      if is_mapped(pending):
++ *              jobqueue.add(pending)
++ *              pending_list.remove(pending)
++ *              continue
++ *
++ *      l = free_lsid
++ *      if l is Nul:
++ *              l = idle_lsid
++ *              if l is Nul:
++ *                      break
++ *      if is_mapped(l):
++ *              s = session[l]
++ *              unmap(s)
++ *              notify_list.add(s)
++ *
++ *      map(pending)
++ *      jobqueue.add(pending)
++ *      pending_list.remove(pending)
++ * unlock_sched
++ *
++ * for s in notify_list:
++ *      session_notify(s)
++ *      notify_list.remove(s)
++ */
++static void sched_task(struct work_struct *ws)
++{
++	struct mvx_sched *sched =
++		container_of(ws, struct mvx_sched, sched_task);
++	struct mvx_sched_session *pending;
++	struct mvx_sched_session *unmapped;
++	struct mvx_sched_session *tmp;
++	struct mvx_session *m_session;
++	LIST_HEAD(notify_list);
++	int ret;
++
++	mvx_pm_runtime_get_sync(sched->dev);
++	ret = mutex_lock_interruptible(&sched->mutex);
++	if (ret != 0) {
++		mvx_pm_runtime_put_sync(sched->dev);
++		return;
++	}
++
++	/*
++	 * Try to map sessions from pending queue while possible.
++	 */
++	list_for_each_entry_safe(pending, tmp, &sched->pending, pending) {
++		struct mvx_lsid *lsid;
++
++		/*
++		 * This session is already mapped to LSID.
++		 * Just make sure it is scheduled.
++		 */
++		if (pending->lsid != NULL) {
++			m_session = mvx_if_session_to_session(pending->isession);
++			if (sched->is_suspend == true && m_session != NULL && m_session->switched_in == false) {
++                continue;
++			}
++
++			ret = mvx_lsid_jobqueue_add(pending->lsid,
++						    pending->isession->ncores);
++			if (ret != 0) {
++				MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++					      "Cannot add pending session to job queue. csession=%p, mvx_session=%p",
++					      pending,
++					      mvx_if_session_to_session(
++						      pending->isession));
++				continue;
++			}
++
++			pending->in_pending = false;
++			list_del(&pending->pending);
++			continue;
++		} else if (sched->is_suspend == true) {
++            continue;
++        }
++
++		/* Find LSID to be used for the pending session. */
++		lsid = find_free_lsid(sched);
++		if (lsid == NULL)
++			lsid = find_idle_lsid(sched);
++
++		if (lsid == NULL)
++			break;
++
++		/*
++		 * This LSID was mapped to some session. We have to notify
++		 * the session about an irq in case there are messages in
++		 * a message queue.
++		 *
++		 * Notifications are done after pending list is processed.
++		 */
++		if (lsid->session != NULL) {
++			struct mvx_sched_session *unmapped = lsid->session;
++
++			unmap_session(sched, unmapped);
++
++			/*
++			 * If the reference count is 0, then the session is
++			 * about to be removed and should be ignored.
++			 */
++			ret = kref_get_unless_zero(&unmapped->isession->kref);
++			if (ret != 0) {
++				if (list_find_node(&notify_list,
++						   &unmapped->notify))
++					/*
++					 * Consider a situation when a session
++					 * that was unmapped from LSID and added
++					 * notify_list was also present in the
++					 * pending_list. It is possible that
++					 * such a session will be mapped to the
++					 * new LSID, executed by the hardware
++					 * and switched to idle state while
++					 * this function is still looping
++					 * through pending list.
++					 *
++					 * If it happens, then this session
++					 * might be unmapped again in order to
++					 * make a room for another pending
++					 * session. As a result we will try to
++					 * add this session to notify_list
++					 * again. This will break notify list
++					 * and could lead to crashes or hangs.
++					 *
++					 * However, it is safe just to skip
++					 * adding the session to notify_list if
++					 * it is already there, because it will
++					 * be processed anyway.
++					 */
++					kref_put(&unmapped->isession->kref,
++						 unmapped->isession->release);
++				else
++					list_add_tail(&unmapped->notify,
++						      &notify_list);
++			} else {
++				MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO,
++					      "Ref is zero. csession=%p",
++					      unmapped);
++			}
++		}
++
++		ret = map_session(sched, pending, lsid);
++		if (ret != 0) {
++			MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++				      "Cannot map pending session. csession=%p, mvx_session=%p",
++				      pending,
++				      mvx_if_session_to_session(
++					      pending->isession));
++			break;
++		}
++
++		ret = mvx_lsid_jobqueue_add(lsid, pending->isession->ncores);
++		if (ret != 0) {
++			MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++				      "Cannot add pending session to job queue. csession=%p, mvx_session=%p",
++				      pending,
++				      mvx_if_session_to_session(
++					      pending->isession));
++			continue;
++		}
++
++		pending->in_pending = false;
++		list_del(&pending->pending);
++	}
++
++	/*
++	 * It is important that the scheduler mutex is released before the
++	 * callbacks to the if-module are invoked. The if-module may issue
++	 * requests to the dev-module (for example switch_in()) that would
++	 * otherwise deadlock.
++	 */
++	mutex_unlock(&sched->mutex);
++
++	list_for_each_entry_safe(unmapped, tmp, &notify_list, notify) {
++		struct mvx_if_session *iunmapped = unmapped->isession;
++
++		list_del(&unmapped->notify);
++
++		mutex_lock(iunmapped->mutex);
++		sched->if_ops->irq(iunmapped);
++		ret = kref_put(&iunmapped->kref, iunmapped->release);
++		if (ret == 0)
++			mutex_unlock(iunmapped->mutex);
++	}
++
++	mvx_pm_runtime_put_sync(sched->dev);
++}
++
++static void sched_session_print(struct seq_file *s,
++				struct mvx_sched_session *session,
++				struct mvx_hwreg *hwreg,
++				int ind)
++{
++	struct mvx_lsid *lsid;
++
++	if (session == NULL)
++		return;
++
++	mvx_seq_printf(s, "Client session", ind, "%p\n", session->isession);
++	mvx_seq_printf(s, "Dev session", ind, "%p\n", session);
++	mvx_seq_printf(s, "MVX session", ind, "%p\n",
++		       mvx_if_session_to_session(session->isession));
++
++	lsid = session->lsid;
++	if (lsid == NULL)
++		return;
++
++	mvx_seq_printf(s, "IRQ host", ind, "%d\n",
++		       mvx_hwreg_read_lsid(hwreg, lsid->lsid,
++					   MVX_HWREG_IRQHOST));
++	mvx_seq_printf(s, "IRQ MVE", ind, "%d\n",
++		       mvx_hwreg_read_lsid(hwreg, lsid->lsid,
++					   MVX_HWREG_LIRQVE));
++}
++
++static int sched_show(struct seq_file *s,
++		      void *v)
++{
++	struct mvx_sched *sched = (struct mvx_sched *)s->private;
++	struct mvx_hwreg *hwreg = sched->hwreg;
++	struct mvx_sched_session *session;
++	int i;
++	int ret;
++
++	ret = mvx_pm_runtime_get_sync(hwreg->dev);
++	if (ret < 0)
++		return 0;
++
++	ret = mutex_lock_interruptible(&sched->mutex);
++	if (ret != 0) {
++		mvx_pm_runtime_put_sync(hwreg->dev);
++		return ret;
++	}
++
++	mvx_seq_printf(s, "Core LSID", 0, "%08x\n",
++		       mvx_hwreg_read(hwreg, MVX_HWREG_CORELSID));
++	mvx_seq_printf(s, "Job queue", 0, "%08x\n",
++		       mvx_hwreg_read(hwreg, MVX_HWREG_JOBQUEUE));
++	seq_puts(s, "\n");
++
++	seq_puts(s, "scheduled:\n");
++	for (i = 0; i < sched->nlsid; ++i) {
++		mvx_seq_printf(s, "LSID", 1, "%d\n", i);
++		session = sched->lsid[i].session;
++		sched_session_print(s, session, hwreg, 2);
++	}
++
++	seq_puts(s, "pending:\n");
++	i = 0;
++	list_for_each_entry(session, &sched->pending, pending) {
++		char tmp[10];
++
++		scnprintf(tmp, sizeof(tmp), "%d", i++);
++		mvx_seq_printf(s, tmp, 1, "\n");
++		sched_session_print(s, session, hwreg, 2);
++	}
++
++	mutex_unlock(&sched->mutex);
++	mvx_pm_runtime_put_sync(hwreg->dev);
++
++	return 0;
++}
++
++static int sched_open(struct inode *inode,
++		      struct file *file)
++{
++	return single_open(file, sched_show, inode->i_private);
++}
++
++static const struct file_operations sched_fops = {
++	.open    = sched_open,
++	.read    = seq_read,
++	.llseek  = seq_lseek,
++	.release = single_release
++};
++
++int sched_debugfs_init(struct mvx_sched *sched,
++		       struct dentry *parent)
++{
++	struct dentry *dentry;
++
++	dentry = debugfs_create_file("sched", 0400, parent, sched,
++				     &sched_fops);
++	if (IS_ERR_OR_NULL(dentry))
++		return -ENOMEM;
++
++	return 0;
++}
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++int mvx_sched_construct(struct mvx_sched *sched,
++			struct device *dev,
++			struct mvx_if_ops *if_ops,
++			struct mvx_hwreg *hwreg,
++			struct dentry *parent)
++{
++	unsigned int lsid;
++	int ret;
++
++	sched->dev = dev;
++	sched->hwreg = hwreg;
++	sched->if_ops = if_ops;
++	sched->is_suspend = false;
++	mutex_init(&sched->mutex);
++	INIT_LIST_HEAD(&sched->pending);
++	INIT_WORK(&sched->sched_task, sched_task);
++	sched->sched_queue = create_singlethread_workqueue("mvx_sched");
++	if (!sched->sched_queue) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++			      "Cannot create work queue");
++		return -EINVAL;
++	}
++
++	sched->nlsid = mvx_hwreg_read(hwreg, MVX_HWREG_NLSID);
++
++	for (lsid = 0; lsid < sched->nlsid; lsid++) {
++		ret = mvx_lsid_construct(&sched->lsid[lsid], dev, hwreg, lsid);
++		if (ret != 0)
++			goto destruct_lsid;
++	}
++
++	if (IS_ENABLED(CONFIG_DEBUG_FS)) {
++		ret = sched_debugfs_init(sched, parent);
++		if (ret != 0)
++			goto destruct_lsid;
++	}
++
++	mvx_hwreg_write(hwreg, MVX_HWREG_RESET, 1);
++	mvx_hwreg_write(hwreg, MVX_HWREG_CLKFORCE, 0);
++
++	return 0;
++
++destruct_lsid:
++	while (lsid-- > 0)
++		mvx_lsid_destruct(&sched->lsid[lsid]);
++
++	return ret;
++}
++
++void mvx_sched_destruct(struct mvx_sched *sched)
++{
++	destroy_workqueue(sched->sched_queue);
++
++	while (sched->nlsid-- > 0)
++		mvx_lsid_destruct(&sched->lsid[sched->nlsid]);
++}
++
++int mvx_sched_session_construct(struct mvx_sched_session *session,
++				struct mvx_if_session *isession)
++{
++	uint32_t disallow;
++	uint32_t maxcores;
++
++	session->isession = isession;
++	INIT_LIST_HEAD(&session->pending);
++	INIT_LIST_HEAD(&session->notify);
++	session->lsid = NULL;
++	session->in_pending = false;
++
++	memset(&session->pcb, 0, sizeof(session->pcb));
++
++	disallow = (0xffffffff << isession->ncores) & MVE_CTRL_DISALLOW_MASK;
++	maxcores = isession->ncores & MVE_CTRL_MAXCORES_MASK;
++	session->pcb.ctrl = (disallow << MVE_CTRL_DISALLOW_SHIFT) |
++			    (maxcores << MVE_CTRL_MAXCORES_SHIFT);
++
++	session->pcb.mmu_ctrl = isession->l0_pte;
++	session->pcb.nprot = isession->securevideo == false;
++
++	return 0;
++}
++
++void mvx_sched_session_destruct(struct mvx_sched_session *session)
++{}
++
++int mvx_sched_switch_in(struct mvx_sched *sched,
++			struct mvx_sched_session *session)
++{
++	int ret;
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO,
++		      "%p Switch in session. jobqueue=%08x, coreslid=%08x.",
++		      mvx_if_session_to_session(session->isession),
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_JOBQUEUE),
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_CORELSID));
++
++	ret = mutex_lock_interruptible(&sched->mutex);
++	if (ret != 0)
++		return ret;
++
++	if (session->in_pending) {
++		MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_VERBOSE,
++			      "Session is already in pending state.");
++		goto unlock_mutex;
++	}
++
++	session->in_pending = true;
++	list_add_tail(&session->pending, &sched->pending);
++	queue_work(sched->sched_queue, &sched->sched_task);
++
++unlock_mutex:
++	mutex_unlock(&sched->mutex);
++	return 0;
++}
++
++int mvx_sched_send_irq(struct mvx_sched *sched,
++		       struct mvx_sched_session *session)
++{
++	mutex_lock(&sched->mutex);
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_DEBUG,
++		      "%p Send irq. lsid=%d, jobqueue=%08x, corelsid=%08x.",
++		      mvx_if_session_to_session(session->isession),
++		      session->lsid == NULL ? -1 : session->lsid->lsid,
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_JOBQUEUE),
++		      mvx_hwreg_read(sched->hwreg, MVX_HWREG_CORELSID));
++
++	if (session->lsid == NULL)
++		session->pcb.irqhost = 1;
++	else
++		mvx_lsid_send_irq(session->lsid);
++
++	mutex_unlock(&sched->mutex);
++
++	return 0;
++}
++
++int mvx_sched_flush_mmu(struct mvx_sched *sched,
++			struct mvx_sched_session *session)
++{
++	mutex_lock(&sched->mutex);
++
++	if (session->lsid != NULL)
++		mvx_lsid_flush_mmu(session->lsid);
++
++	mutex_unlock(&sched->mutex);
++
++	return 0;
++}
++
++static void print_session(struct mvx_sched *sched,
++			  struct mvx_sched_session *session,
++			  struct mvx_session *s)
++{
++	int lsid = -1;
++	uint32_t irqve = 0;
++	uint32_t irqhost = 0;
++
++	if (session != NULL && session->lsid != NULL) {
++		struct mvx_hwreg *hwreg = sched->hwreg;
++
++		lsid = session->lsid->lsid;
++		irqve = mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_LIRQVE);
++		irqhost = mvx_hwreg_read_lsid(hwreg, lsid, MVX_HWREG_IRQHOST);
++	}
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++		      "%p    session=%p, lsid=%d, irqve=%08x, irqhost=%08x",
++		      s, mvx_if_session_to_session(session->isession), lsid,
++		      irqve, irqhost);
++}
++
++void mvx_sched_wait_session_idle(struct mvx_sched *sched,
++        struct mvx_sched_session *session)
++{
++    bool is_idle = 0;
++    int wait_count = 20;
++
++    mutex_lock(&sched->mutex);
++
++    if (session->lsid != NULL) {
++        is_idle = mvx_lsid_idle(session->lsid);
++        if (is_idle == 0) {
++            do {
++                mutex_unlock(&sched->mutex);
++                msleep(50);
++                mutex_lock(&sched->mutex);
++                if (session->lsid != NULL) {
++                    is_idle = mvx_lsid_idle(session->lsid);
++                } else {
++                    is_idle = 1;
++                }
++            } while(wait_count-- && is_idle != 1);
++        }
++
++        if (is_idle == 0) {
++            mvx_lsid_terminate(session->lsid);
++        }
++    }
++    mutex_unlock(&sched->mutex);
++}
++
++void mvx_sched_print_debug(struct mvx_sched *sched,
++			   struct mvx_sched_session *session)
++{
++	struct mvx_hwreg *hwreg = sched->hwreg;
++	struct mvx_sched_session *pending;
++	struct mvx_sched_session *tmp;
++	struct mvx_session *s = mvx_if_session_to_session(session->isession);
++	unsigned int i;
++	int ret;
++
++	mvx_pm_runtime_get_sync(sched->dev);
++
++	ret = mutex_lock_interruptible(&sched->mutex);
++	if (ret != 0) {
++		mvx_pm_runtime_put_sync(sched->dev);
++		return;
++	}
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING, "%p Current session:", s);
++	print_session(sched, session, s);
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING, "%p Pending queue:", s);
++	list_for_each_entry_safe(pending, tmp, &sched->pending, pending) {
++		print_session(sched, pending, s);
++	}
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING, "%p Print register:", s);
++
++	MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++		      "%p     jobqueue=%08x, corelsid=%08x, irqve=%08x,HARDWARE_ID=0x%08x,ENABLE=0x%08x,NCORES=0x%08x,NLSID=0x%08x,CLKFORCE=0x%08x,PROTCTRL=0x%08x,RESET=0x%08x,FUSE=0x%08x",
++		      s,
++		      mvx_hwreg_read(hwreg, MVX_HWREG_JOBQUEUE),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_CORELSID),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_IRQVE),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_HARDWARE_ID),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_ENABLE),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_NCORES),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_NLSID),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_CLKFORCE),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_PROTCTRL),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_RESET),
++		      mvx_hwreg_read(hwreg, MVX_HWREG_FUSE));
++
++	for (i = 0; i < sched->nlsid; i++) {
++		struct mvx_sched_session *ss = sched->lsid[i].session;
++		struct mvx_session *ls = NULL;
++
++		if (ss != NULL)
++			ls = mvx_if_session_to_session(ss->isession);
++
++		MVX_LOG_PRINT(
++			&mvx_log_dev, MVX_LOG_WARNING,
++			"%p     lsid=%u, session=%p, irqve=%08x, irqhost=%08x,CTRL=0x%08x,MMU_CTRL=0x%08x,NPROT=0x%08x,ALLOC=0x%08x,FLUSH_ALL=0x%08x,SCHED=0x%08x,TERMINATE=0x%08x,INTSIG=0x%08x,STREAMID=0x%08x",
++			s, i, ls,
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_LIRQVE),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_IRQHOST),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_CTRL),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_MMU_CTRL),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_NPROT),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_ALLOC),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_FLUSH_ALL),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_SCHED),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_TERMINATE),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_INTSIG),
++			mvx_hwreg_read_lsid(hwreg, i, MVX_HWREG_STREAMID));
++	}
++
++	mutex_unlock(&sched->mutex);
++
++	mvx_pm_runtime_put_sync(sched->dev);
++}
++
++void mvx_sched_handle_irq(struct mvx_sched *sched,
++			  unsigned int lsid)
++{
++	struct mvx_sched_session *session;
++	struct mvx_if_session *isession = NULL;
++	int ret;
++
++	ret = mutex_lock_interruptible(&sched->mutex);
++	if (ret != 0)
++		return;
++
++	/*
++	 * If a session has been terminated/unmapped just before the IRQ bottom
++	 * handler has been executed, then the session pointer will be NULL or
++	 * may even point at a different session. This is an unharmful
++	 * situation.
++	 *
++	 * If the reference count is 0, then the session is about to be removed
++	 * and should be ignored.
++	 */
++	session = sched->lsid[lsid].session;
++	if (session != NULL) {
++		ret = kref_get_unless_zero(&session->isession->kref);
++		if (ret != 0)
++			isession = session->isession;
++	}
++
++	/*
++	 * It is important that the scheduler mutex is released before the
++	 * callbacks to the if-module are invoked. The if-module may issue
++	 * requests to the dev-module (for example switch_in()) that would
++	 * otherwise deadlock.
++	 */
++	mutex_unlock(&sched->mutex);
++
++	/* Inform if-session that an IRQ was received. */
++	if (isession != NULL) {
++		mutex_lock(isession->mutex);
++		sched->if_ops->irq(isession);
++		ret = kref_put(&isession->kref, isession->release);
++
++		if (ret == 0)
++			mutex_unlock(isession->mutex);
++	}
++
++	ret = mutex_lock_interruptible(&sched->mutex);
++	if (ret != 0)
++		return;
++
++	if (!list_empty(&sched->pending)) {
++		queue_work(sched->sched_queue, &sched->sched_task);
++	}
++	mutex_unlock(&sched->mutex);
++}
++
++void mvx_sched_terminate(struct mvx_sched *sched,
++			 struct mvx_sched_session *session)
++{
++	struct list_head *head;
++	struct list_head *tmp;
++
++	mutex_lock(&sched->mutex);
++
++	if (session->lsid != NULL) {
++		mvx_lsid_jobqueue_remove(session->lsid);
++		mvx_lsid_terminate(session->lsid);
++		unmap_session(sched, session);
++	}
++
++	list_for_each_safe(head, tmp, &sched->pending) {
++		if (head == &session->pending) {
++			list_del(head);
++			break;
++		}
++	}
++
++	mutex_unlock(&sched->mutex);
++}
++
++static void suspend_session(struct mvx_sched *sched,
++        struct mvx_sched_session *session)
++{
++    struct mvx_lsid *lsid = session->lsid;
++
++    if (lsid == NULL)
++        return;
++
++    MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++            "%p suspend_session LSID. lsid=%u, jobqueue=%08x, corelsid=%08x.",
++            mvx_if_session_to_session(session->isession),
++            lsid->lsid,
++            mvx_hwreg_read(sched->hwreg, MVX_HWREG_JOBQUEUE),
++            mvx_hwreg_read(sched->hwreg, MVX_HWREG_CORELSID));
++
++    mvx_lsid_unmap(lsid, &session->pcb);
++}
++
++static int resume_session(struct mvx_sched *sched,
++        struct mvx_sched_session *session,
++        struct mvx_lsid *lsid)
++{
++    int ret;
++
++    MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++            "%p resume_session LSID. lsid=%u, jobqueue=%08x, corelsid=%08x.",
++            mvx_if_session_to_session(session->isession),
++            lsid->lsid,
++            mvx_hwreg_read(sched->hwreg, MVX_HWREG_JOBQUEUE),
++            mvx_hwreg_read(sched->hwreg, MVX_HWREG_CORELSID));
++
++    ret = mvx_lsid_map(lsid, &session->pcb);
++    if (ret != 0)
++        return ret;
++
++    return 0;
++}
++
++static void switch_out_session(struct mvx_sched *sched, unsigned int lsid_id)
++{
++    int i;
++    int ret;
++    struct mvx_session *session = NULL;
++    struct mvx_if_session *isession = NULL;
++    struct mvx_sched_session *sched_session = sched->lsid[lsid_id].session;
++    int wait_count = 20;
++
++    if (sched_session != NULL) {
++        ret = kref_get_unless_zero(&sched_session->isession->kref);
++        if (ret != 0)
++            isession = sched_session->isession;
++    }
++
++    mutex_unlock(&sched->mutex);
++
++    if (isession != NULL) {
++        session = mvx_if_session_to_session(sched_session->isession);
++        mutex_lock(isession->mutex);
++        if (session != NULL) {
++            session->is_suspend = true;
++        }
++        ret = kref_put(&isession->kref, isession->release);
++
++        if (ret == 0)
++            mutex_unlock(isession->mutex);
++    }
++
++    mutex_lock(&sched->mutex);
++    for (i = 0; i < wait_count; i++) {
++        if (sched->lsid[lsid_id].session != NULL && session != NULL && session->switched_in == false) {
++            MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++                    "%p finish switch_out session LSID. lsid=%u.", session, sched_session->lsid->lsid);
++            break;
++        }
++        mutex_unlock(&sched->mutex);
++        msleep(10);
++
++        mutex_lock(&sched->mutex);
++
++        if (sched->lsid[lsid_id].session != NULL && session != NULL) {
++            MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING,
++                    "%p wait switch_out session LSID. lsid=%u. loop=%d, switch_in=%d", session, sched_session->lsid->lsid, i, session->switched_in);
++        }
++    }
++}
++
++static int switch_in_session(struct mvx_sched_session *sched_session)
++{
++    int ret;
++    struct mvx_session *session;
++    session = mvx_if_session_to_session(sched_session->isession);
++    if (session == NULL) {
++        MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING, "session is null when switch in.");
++        return -EINVAL;
++    }
++
++    session->is_suspend = false;
++    if (session->fw.msg_pending > 0) {
++        session->idle_count = 0;
++
++        if (session->switched_in != false)
++            return 0;
++
++        MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_INFO, "switch_in_session.");
++
++        ret = session->client_ops->switch_in(session->csession);
++        if (ret != 0) {
++            MVX_LOG_PRINT(&mvx_log_dev, MVX_LOG_WARNING, "Failed to switch in session.");
++            session->error = ret;
++            wake_up(&session->waitq);
++            session->event(session, MVX_SESSION_EVENT_ERROR, (void *)session->error);
++            return ret;
++        }
++
++        session->switched_in = true;
++    }
++    return 0;
++}
++
++void mvx_sched_suspend(struct mvx_sched *sched)
++{
++    unsigned int i;
++
++    mutex_lock(&sched->mutex);
++    sched->is_suspend = true;
++    mvx_dvfs_suspend_session();
++
++    for (i = 0; i < sched->nlsid; i++) {
++        if (sched->lsid[i].session != NULL) {
++            switch_out_session(sched, i);
++            if (sched->lsid[i].session != NULL) {
++                mvx_lsid_terminate(sched->lsid[i].session->lsid);
++                suspend_session(sched, sched->lsid[i].session);
++            }
++        }
++    }
++
++    mutex_unlock(&sched->mutex);
++}
++
++void mvx_sched_resume(struct mvx_sched *sched)
++{
++    unsigned int i;
++
++    mutex_lock(&sched->mutex);
++
++    for (i = 0; i < sched->nlsid; i++) {
++        if (sched->lsid[i].session != NULL) {
++            resume_session(sched, sched->lsid[i].session, &(sched->lsid[i]));
++            switch_in_session(sched->lsid[i].session);
++        }
++    }
++    sched->is_suspend = false;
++    mvx_dvfs_resume_session();
++    mutex_unlock(&sched->mutex);
++}
+diff --git a/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.h b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3b8d0ea4f2ab7bace2fcd2d738de2ad041da043
+--- /dev/null
++++ b/drivers/media/platform/spacemit/vpu_k1x/dev/mvx_scheduler.h
+@@ -0,0 +1,201 @@
++/*
++ * The confidential and proprietary information contained in this file may
++ * only be used by a person authorised under and to the extent permitted
++ * by a subsisting licensing agreement from Arm Technology (China) Co., Ltd.
++ *
++ *            (C) COPYRIGHT 2021-2021 Arm Technology (China) Co., Ltd.
++ *                ALL RIGHTS RESERVED
++ *
++ * This entire notice must be reproduced on all copies of this file
++ * and copies of this file may only be made by a person if such person is
++ * permitted to do so under the terms of a subsisting license agreement
++ * from Arm Technology (China) Co., Ltd.
++ * 
++ * SPDX-License-Identifier: GPL-2.0-only
++ * 
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ * 
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ * 
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
++ * 
++ */
++
++#ifndef _MVX_SCHEDULER_H_
++#define _MVX_SCHEDULER_H_
++
++/****************************************************************************
++ * Includes
++ ****************************************************************************/
++
++#include <linux/kref.h>
++#include <linux/list.h>
++#include <linux/mutex.h>
++#include "mvx_lsid.h"
++
++/****************************************************************************
++ * Types
++ ****************************************************************************/
++
++struct mvx_if_ops;
++struct mvx_hwreg;
++
++/**
++ * struct mvx_sched - Scheduler class.
++ * @dev:	Pointer to device.
++ * @if_ops:	Pointer to if module operations.
++ * @hwreg:	Pointer to hwreg.
++ * @mutex:	Mutex protecting the scheduler.
++ * @pending:	List if sessions pending scheduling.
++ * @nlsid:	Number of LSID.
++ * @lsid:	Array of LSID instances.
++ */
++struct mvx_sched {
++	struct device *dev;
++	struct mvx_if_ops *if_ops;
++	struct mvx_hwreg *hwreg;
++	struct mutex mutex;
++	struct list_head pending;
++	unsigned int nlsid;
++	struct mvx_lsid lsid[MVX_LSID_MAX];
++	struct work_struct sched_task;
++	struct workqueue_struct *sched_queue;
++	bool is_suspend;
++};
++
++/**
++ * struct mvx_sched_session - Client session class.
++ * @isession:	Pointer to if session.
++ * @head:	List head used to insert session into scheduler pending list.
++ * @lsid:	Pointer to LSID the session is mapped to.
++ * @pcb:	LSID pcb.
++ *
++ * This struct is used to keep track of sessions specific information.
++ */
++struct mvx_sched_session {
++	struct mvx_if_session *isession;
++	struct list_head pending;
++	struct list_head notify;
++	struct mvx_lsid *lsid;
++	struct mvx_lsid_pcb pcb;
++	bool in_pending;
++};
++
++/****************************************************************************
++ * Exported functions
++ ****************************************************************************/
++
++/**
++ * mvx_sched_construct() - Construct the scheduler object.
++ * @sched:	Pointer to scheduler object.
++ * @dev:	Pointer to device.
++ * @if_ops:	Pointer to if ops.
++ * @hwreg:	Pointer to hwreg.
++ * @parent:	Pointer to parent debugfs directory entry.
++ *
++ * Return: 0 on success, else errorr code.
++ */
++int mvx_sched_construct(struct mvx_sched *sched,
++			struct device *dev,
++			struct mvx_if_ops *if_ops,
++			struct mvx_hwreg *hwreg,
++			struct dentry *parent);
++
++/**
++ * mvx_sched_destruct() - Destruct the scheduler object.
++ * @sched:	Pointer to scheduler object.
++ */
++void mvx_sched_destruct(struct mvx_sched *sched);
++
++/**
++ * mvx_sched_session_construct() - Construct the scheduler session object.
++ * @if_ops:	If module operations.
++ * @session:	Pointer to session object.
++ * @isession:	Pointer to if session.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_sched_session_construct(struct mvx_sched_session *session,
++				struct mvx_if_session *isession);
++
++/**
++ * mvx_sched_session_destruct() - Destruct the scheduler session object.
++ * @session:	Pointer to session object.
++ *
++ * The client must make sure the session is terminated before the destructor
++ * is called.
++ */
++void mvx_sched_session_destruct(struct mvx_sched_session *session);
++
++/**
++ * mvx_sched_switch_in() - Switch in a session.
++ * @sched:	Pointer to scheduler object.
++ * @session:	Pointer to session object.
++ *
++ * Map a session to a LSID and schedule session for execution. If no LSID
++ * is available the session is placed in the pending queue.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_sched_switch_in(struct mvx_sched *sched,
++			struct mvx_sched_session *session);
++
++/**
++ * mvx_sched_send_irq() - Send IRQ to session.
++ * @sched:	Pointer to scheduler object.
++ * @session:	Pointer to session object.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_sched_send_irq(struct mvx_sched *sched,
++		       struct mvx_sched_session *session);
++
++/**
++ * mvx_sched_flush_mmu() - Flush MMU tables.
++ * @sched:	Pointer to scheduler object.
++ * @session:	Pointer to session object.
++ *
++ * Return: 0 on success, else error code.
++ */
++int mvx_sched_flush_mmu(struct mvx_sched *sched,
++			struct mvx_sched_session *session);
++
++/**
++ * mvx_sched_handle_irq() - Handle interrupt for a LSID.
++ * @sched:	Pointer to scheduler object.
++ * @lsid:	LSID number.
++ */
++void mvx_sched_handle_irq(struct mvx_sched *sched,
++			  unsigned int lsid);
++
++/**
++ * mvx_sched_terminate() - Terminate a session.
++ * @sched:	Pointer to scheduler object.
++ * @session:	Pointer to session object.
++ */
++void mvx_sched_terminate(struct mvx_sched *sched,
++			 struct mvx_sched_session *session);
++
++/**
++ * mvx_sched_print_debug() - Print debug information.
++ * @sched:	Pointer to scheduler object.
++ * @session:	Pointer to session object.
++ */
++void mvx_sched_print_debug(struct mvx_sched *sched,
++			   struct mvx_sched_session *session);
++
++void mvx_sched_suspend(struct mvx_sched *sched);
++
++void mvx_sched_resume(struct mvx_sched *sched);
++
++void mvx_sched_wait_session_idle(struct mvx_sched *sched, struct mvx_sched_session *session);
++
++#endif /* _MVX_SCHEDULER_H_ */

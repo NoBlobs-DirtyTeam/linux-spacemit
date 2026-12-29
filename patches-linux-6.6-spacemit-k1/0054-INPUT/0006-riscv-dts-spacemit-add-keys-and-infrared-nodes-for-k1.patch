@@ -1,0 +1,38 @@
+riscv: dts: spacemit: add keys and infrared nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index a237812633ee7e802c9ff9d034be1f1550db2863..5b77bbb3b546c1d7297d905d15a77c7830b75a5d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -1792,6 +1792,27 @@ rpwm9: pwm@c0888a00 {
+ 			status = "disabled";
+ 		};
+ 
++		ircrx: irc-rx@d4017f00 {
++			compatible = "spacemit,k1x-irc";
++			reg = <0x0 0xd4017f00 0x0 0x100>;
++			interrupts = <69>;
++			interrupt-parent = <&intc>;
++			clocks = <&ccu CLK_IR>;
++			resets = <&reset RESET_IR>;
++			clock-frequency = <102400000>;
++			status = "disabled";
++		};
++
++		r_ircrx: irc-rx@c088e000 {
++			compatible = "spacemit,k1x-rirc";
++			reg = <0x0 0xc088e000 0x0 0x100>;
++			clocks = <&ccu CLK_RCPU_IR>;
++			resets = <&reset RESET_RCPU_IR>;
++			clock-frequency = <30720000>;
++			rcpu-ir;
++			status = "disabled";
++		};
++
+ 		ddraxi_mon: ddraxi_mon@c0058500 {
+ 			compatible = "spacemit,ddraxi-mon";
+ 			reg = <0 0xc0058500 0 0x80>;

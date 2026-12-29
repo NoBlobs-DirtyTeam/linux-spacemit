@@ -1,0 +1,18 @@
+ACPI: scan: add the K3 eSPI controller to the indirect I/O hosts
+
+---
+ drivers/acpi/scan.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/acpi/scan.c b/drivers/acpi/scan.c
+index ab8382c812e8fc73600bba7e8cac5b739f84a9c2..dbc18b0eb9c76cd3803a454f6f4cecf2a8f07f48 100644
+--- a/drivers/acpi/scan.c
++++ b/drivers/acpi/scan.c
+@@ -1804,6 +1804,7 @@ static bool acpi_is_indirect_io_slave(struct acpi_device *device)
+ 	struct acpi_device *parent = acpi_dev_parent(device);
+ 	static const struct acpi_device_id indirect_io_hosts[] = {
+ 		{"HISI0191", 0},
++		{"SPMT001B", 0},
+ 		{}
+ 	};
+ 

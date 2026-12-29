@@ -1,0 +1,28 @@
+riscv: defconfig: enable OP-TEE and QSPI
+
+---
+ arch/riscv/configs/defconfig | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/arch/riscv/configs/defconfig b/arch/riscv/configs/defconfig
+index fc2725cbca1879c181d179a3d59ac3a0ce206061..8eae620cb0237a1aadeba91f6660e29da3124786 100644
+--- a/arch/riscv/configs/defconfig
++++ b/arch/riscv/configs/defconfig
+@@ -158,6 +158,7 @@ CONFIG_I2C_DESIGNWARE_CORE=y
+ CONFIG_I2C_MV64XXX=m
+ CONFIG_SPI=y
+ CONFIG_SPI_CADENCE_QUADSPI=m
++CONFIG_SPI_FSL_QUADSPI=m
+ CONFIG_SPI_PL022=m
+ CONFIG_SPI_SIFIVE=y
+ CONFIG_SPI_SUN6I=y
+@@ -304,3 +305,9 @@ CONFIG_DEBUG_KERNEL=y
+ CONFIG_DEBUG_FS=y
+ # CONFIG_RUNTIME_TESTING_MENU is not set
+ CONFIG_MEMTEST=y
++CONFIG_TEE=y
++CONFIG_OPTEE=y
++CONFIG_DEBUG_INFO_DWARF5=y
++CONFIG_READABLE_ASM=y
++CONFIG_GDB_SCRIPTS=y
++CONFIG_RISCV_SBI_MPXY_MBOX=y

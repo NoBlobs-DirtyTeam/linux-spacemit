@@ -1,0 +1,314 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] wifi/bluetooth: K3 changes to rtw89, btrtl, btusb and hci_h5
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (7):
+  9a94e02fe419 (huzhen) wifi: rtw89: pci: enable 36-bit DMA on specific spacemit k3
+  8563770bad15 (wanlong) Bluetooth: hci_h5: Add support for binding RTL8852BS with device tree
+  aa51de74f553 (wanlong) Bluetooth: hci_h5: Add runtime PM, host-wake IRQ and regulator support
+  987f5c9dc600 (wanlong) Bluetooth: btrtl: fix NULL pointer dereference when RTL_SEC_PROJ read fails
+  a6f60b4527b0 (liujing) wifi: rtw89: pci: restore LDO setting after device resume
+  403cd0d51b33 (wanlong) Bluetooth: btusb: Tolerate busy reset GPIO managed by onboard_usb_dev
+  e2a9f8916e5f (wanlong) Bluetooth: hci_h5: add ACPI support for RTL8852BS
+---
+ drivers/bluetooth/btrtl.c                |   5 +--
+ drivers/bluetooth/btusb.c                |  15 +++++++-
+ drivers/bluetooth/hci_h5.c               | 105 ++++++++++++++++++++++++++++++++++++++++++++++++++-
+ drivers/net/wireless/realtek/rtw89/pci.c |   5 +++
+ 4 files changed, 123 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/bluetooth/btrtl.c b/drivers/bluetooth/btrtl.c
+index 52794db2739bfc2956abc2150b7e838e621c7fca..2b4e2445866a6cfb8a5459151f2c98de405f40a9 100644
+--- a/drivers/bluetooth/btrtl.c
++++ b/drivers/bluetooth/btrtl.c
+@@ -1062,7 +1062,6 @@ struct btrtl_device_info *btrtl_initialize(struct hci_dev *hdev,
+ 	u16 hci_rev, lmp_subver;
+ 	u8 hci_ver, lmp_ver, chip_type = 0;
+ 	int ret;
+-	int rc;
+ 	u8 key_id;
+ 	u8 reg_val[2];
+ 
+@@ -1174,8 +1173,8 @@ next:
+ 		goto err_free;
+ 	}
+ 
+-	rc = btrtl_vendor_read_reg16(hdev, RTL_SEC_PROJ, reg_val);
+-	if (rc < 0)
++	ret = btrtl_vendor_read_reg16(hdev, RTL_SEC_PROJ, reg_val);
++	if (ret < 0)
+ 		goto err_free;
+ 
+ 	key_id = reg_val[0];
+diff --git a/drivers/bluetooth/btusb.c b/drivers/bluetooth/btusb.c
+index b92bfd131567ea7146ccb3349337b4293de22550..5ee1660cb6b15e540da0af74de0b6c94a647d800 100644
+--- a/drivers/bluetooth/btusb.c
++++ b/drivers/bluetooth/btusb.c
+@@ -3732,6 +3732,7 @@ static const struct of_device_id btusb_match_table[] = {
+ 	{ .compatible = "usb1286,204e" },
+ 	{ .compatible = "usbcf3,e300" }, /* QCA6174A */
+ 	{ .compatible = "usb4ca,301a" }, /* QCA6174A (Lite-On) */
++	{ .compatible = "usbbda,b85b" }, /* RTL8852BE */
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, btusb_match_table);
+@@ -4110,8 +4111,18 @@ static int btusb_probe(struct usb_interface *intf,
+ 					GPIOD_OUT_LOW);
+ 	if (IS_ERR(reset_gpio)) {
+ 		err = PTR_ERR(reset_gpio);
+-		goto out_free_dev;
+-	} else if (reset_gpio) {
++		/*
++		 * The reset GPIO may already be held by another driver that is
++		 * responsible for powering on/resetting the device before
++		 * enumeration (e.g. onboard_usb_dev). In that case the line is
++		 * busy; carry on without an in-driver hard reset and fall back
++		 * to USB-level reset for recovery.
++		 */
++		if (err != -EBUSY)
++			goto out_free_dev;
++		dev_dbg(&data->udev->dev,
++			"reset GPIO busy, managed by another driver");
++	} else {
+ 		data->reset_gpio = reset_gpio;
+ 	}
+ 
+diff --git a/drivers/bluetooth/hci_h5.c b/drivers/bluetooth/hci_h5.c
+index d0d4420c1a0f9afa749e6934fc85343bb3220ac1..e4c9c36d52e2e9118238183be906fdb75c5f5ca6 100644
+--- a/drivers/bluetooth/hci_h5.c
++++ b/drivers/bluetooth/hci_h5.c
+@@ -9,10 +9,14 @@
+ #include <linux/acpi.h>
+ #include <linux/errno.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/interrupt.h>
+ #include <linux/kernel.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/of.h>
++#include <linux/of_irq.h>
+ #include <linux/pm_runtime.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/regulator/consumer.h>
+ #include <linux/serdev.h>
+ #include <linux/skbuff.h>
+ 
+@@ -100,6 +104,9 @@ struct h5 {
+ 
+ 	struct gpio_desc *enable_gpio;
+ 	struct gpio_desc *device_wake_gpio;
++	int host_wake_irq;
++	struct regulator_bulk_data *supplies;
++	int num_supplies;
+ };
+ 
+ enum h5_driver_info {
+@@ -864,6 +871,19 @@ static int h5_serdev_probe(struct serdev_device *serdev)
+ 	if (IS_ERR(h5->device_wake_gpio))
+ 		return PTR_ERR(h5->device_wake_gpio);
+ 
++	h5->host_wake_irq = dev->of_node ? of_irq_get(dev->of_node, 0) : -ENODEV;
++	if (h5->host_wake_irq == -EPROBE_DEFER)
++		return -EPROBE_DEFER;
++	if (h5->host_wake_irq < 0)
++		h5->host_wake_irq = 0;
++
++	/* Get all regulators from DTS supply properties, optional */
++	if (dev->of_node) {
++		h5->num_supplies = of_regulator_bulk_get_all(dev, dev->of_node, &h5->supplies);
++		if (h5->num_supplies < 0)
++			h5->num_supplies = 0;
++	}
++
+ 	return hci_uart_register_device_priv(&h5->serdev_hu, &h5p,
+ 					     h5->vnd->sizeof_priv);
+ }
+@@ -873,6 +893,7 @@ static void h5_serdev_remove(struct serdev_device *serdev)
+ 	struct h5 *h5 = serdev_device_get_drvdata(serdev);
+ 
+ 	hci_uart_unregister_device(&h5->serdev_hu);
++	kfree(h5->supplies);
+ }
+ 
+ static int __maybe_unused h5_serdev_suspend(struct device *dev)
+@@ -898,6 +919,41 @@ static int __maybe_unused h5_serdev_resume(struct device *dev)
+ }
+ 
+ #ifdef CONFIG_BT_HCIUART_RTL
++static irqreturn_t h5_btrtl_host_wake(int irq, void *data)
++{
++	struct h5 *h5 = data;
++
++	pm_wakeup_event(&h5->hu->serdev->dev, 0);
++	pm_system_wakeup();
++
++	return IRQ_HANDLED;
++}
++
++/*
++ * Register host-wake IRQ as a system wakeup source after firmware download.
++ * Only called when H5_WAKEUP_DISABLE is not set (device supports host wakeup).
++ */
++static void h5_btrtl_setup_wakeup(struct h5 *h5)
++{
++	struct device *dev = &h5->hu->serdev->dev;
++	int err;
++
++	if (h5->host_wake_irq <= 0)
++		return;
++
++	err = devm_request_threaded_irq(dev, h5->host_wake_irq, NULL,
++					h5_btrtl_host_wake,
++					IRQF_ONESHOT,
++					"bt_host_wake", h5);
++	if (err) {
++		dev_warn(dev, "failed to setup host wakeup: %d\n", err);
++		return;
++	}
++
++	device_init_wakeup(dev, true);
++	dev_pm_set_wake_irq(dev, h5->host_wake_irq);
++}
++
+ static int h5_btrtl_setup(struct h5 *h5)
+ {
+ 	struct btrtl_device_info *btrtl_dev;
+@@ -945,6 +1001,10 @@ static int h5_btrtl_setup(struct h5 *h5)
+ 
+ 	btrtl_set_quirks(h5->hu->hdev, btrtl_dev);
+ 
++	/* Register host-wake IRQ as wakeup source after firmware is loaded */
++	if (!test_bit(H5_WAKEUP_DISABLE, &h5->flags))
++		h5_btrtl_setup_wakeup(h5);
++
+ out_free:
+ 	btrtl_free(btrtl_dev);
+ 
+@@ -953,6 +1013,9 @@ out_free:
+ 
+ static void h5_btrtl_open(struct h5 *h5)
+ {
++	struct device *dev = &h5->hu->serdev->dev;
++	int err;
++
+ 	/*
+ 	 * Since h5_btrtl_resume() does a device_reprobe() the suspend handling
+ 	 * done by the hci_suspend_notifier is not necessary; it actually causes
+@@ -974,6 +1037,17 @@ static void h5_btrtl_open(struct h5 *h5)
+ 		pm_runtime_enable(&h5->hu->serdev->dev);
+ 	}
+ 
++	/* Power on the controller */
++	if (h5->num_supplies > 0) {
++		err = regulator_bulk_enable(h5->num_supplies, h5->supplies);
++		if (err) {
++			dev_err(dev, "Failed to enable regulators: %d\n", err);
++			if (!test_bit(H5_WAKEUP_DISABLE, &h5->flags))
++				pm_runtime_disable(dev);
++			return;
++		}
++	}
++
+ 	/* The controller needs reset to startup */
+ 	gpiod_set_value_cansleep(h5->enable_gpio, 0);
+ 	gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
+@@ -987,11 +1061,22 @@ static void h5_btrtl_open(struct h5 *h5)
+ 
+ static void h5_btrtl_close(struct h5 *h5)
+ {
++	struct device *dev = &h5->hu->serdev->dev;
++
++	if (h5->host_wake_irq > 0) {
++		dev_pm_clear_wake_irq(dev);
++		device_init_wakeup(dev, false);
++		devm_free_irq(dev, h5->host_wake_irq, h5);
++	}
++
+ 	if (!test_bit(H5_WAKEUP_DISABLE, &h5->flags))
+-		pm_runtime_disable(&h5->hu->serdev->dev);
++		pm_runtime_disable(dev);
+ 
+ 	gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
+ 	gpiod_set_value_cansleep(h5->enable_gpio, 0);
++
++	if (h5->num_supplies > 0)
++		regulator_bulk_disable(h5->num_supplies, h5->supplies);
+ }
+ 
+ /* Suspend/resume support. On many devices the RTL BT device loses power during
+@@ -1005,8 +1090,11 @@ static int h5_btrtl_suspend(struct h5 *h5)
+ 	serdev_device_set_flow_control(h5->hu->serdev, false);
+ 	gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
+ 
+-	if (test_bit(H5_WAKEUP_DISABLE, &h5->flags))
++	if (test_bit(H5_WAKEUP_DISABLE, &h5->flags)) {
+ 		gpiod_set_value_cansleep(h5->enable_gpio, 0);
++		if (h5->num_supplies > 0)
++			regulator_bulk_disable(h5->num_supplies, h5->supplies);
++	}
+ 
+ 	return 0;
+ }
+@@ -1033,9 +1121,19 @@ static void h5_btrtl_reprobe_worker(struct work_struct *work)
+ 
+ static int h5_btrtl_resume(struct h5 *h5)
+ {
++	int err;
++
+ 	if (test_bit(H5_WAKEUP_DISABLE, &h5->flags)) {
+ 		struct h5_btrtl_reprobe *reprobe;
+ 
++		/* Full power restore and reprobe */
++		if (h5->num_supplies > 0) {
++			err = regulator_bulk_enable(h5->num_supplies, h5->supplies);
++			if (err)
++				return err;
++		}
++		gpiod_set_value_cansleep(h5->enable_gpio, 1);
++
+ 		reprobe = kzalloc(sizeof(*reprobe), GFP_KERNEL);
+ 		if (!reprobe)
+ 			return -ENOMEM;
+@@ -1090,6 +1188,7 @@ static const struct acpi_device_id h5_acpi_match[] = {
+ #ifdef CONFIG_BT_HCIUART_RTL
+ 	{ "OBDA0623", (kernel_ulong_t)&h5_data_rtl8723bs },
+ 	{ "OBDA8723", (kernel_ulong_t)&h5_data_rtl8723bs },
++	{ "OBDA8852", (kernel_ulong_t)&h5_data_rtl8822cs },
+ #endif
+ 	{ },
+ };
+@@ -1111,6 +1210,8 @@ static const struct of_device_id rtl_bluetooth_of_match[] = {
+ 	  .data = (const void *)&h5_data_rtl8723bs },
+ 	{ .compatible = "realtek,rtl8723ds-bt",
+ 	  .data = (const void *)&h5_data_rtl8723bs },
++	{ .compatible = "realtek,rtl8852bs-bt",
++	  .data = (const void *)&h5_data_rtl8822cs },
+ #endif
+ 	{ },
+ };
+diff --git a/drivers/net/wireless/realtek/rtw89/pci.c b/drivers/net/wireless/realtek/rtw89/pci.c
+index 0ee5f8579447642129090c8d1a6add95510e9b89..2962c59bdf41811a7b1fd511eab6bc652ec5a6c9 100644
+--- a/drivers/net/wireless/realtek/rtw89/pci.c
++++ b/drivers/net/wireless/realtek/rtw89/pci.c
+@@ -3288,6 +3288,10 @@ static bool rtw89_pci_is_dac_compatible_bridge(struct rtw89_dev *rtwdev)
+ 		if (bridge->device == 0x2806)
+ 			return true;
+ 		break;
++	case PCI_VENDOR_ID_SPACEMIT:
++		if (bridge->device == 0x0002)
++			return true;
++		break;
+ 	}
+ 
+ 	return false;
+@@ -4584,6 +4588,7 @@ static int __maybe_unused rtw89_pci_resume(struct device *dev)
+ 		rtw89_write32_clr(rtwdev, R_AX_PCIE_PS_CTRL_V1,
+ 				  B_AX_SEL_REQ_ENTR_L1);
+ 	}
++	rtw89_pci_hci_ldo(rtwdev);
+ 	rtw89_pci_l2_hci_ldo(rtwdev);
+ 
+ 	rtw89_pci_basic_cfg(rtwdev, true);

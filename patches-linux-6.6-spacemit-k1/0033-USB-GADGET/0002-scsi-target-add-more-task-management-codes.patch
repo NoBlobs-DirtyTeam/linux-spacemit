@@ -1,0 +1,58 @@
+scsi: target: add more task management codes
+
+---
+ drivers/target/target_core_transport.c | 10 ++++++++++
+ include/target/target_core_base.h      |  5 +++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/drivers/target/target_core_transport.c b/drivers/target/target_core_transport.c
+index f4e3ba173dbe389508e0e51de902b6ce0d2e1091..38201d4df4f33a5a5b7dc8a0f3f42cbde2a16882 100644
+--- a/drivers/target/target_core_transport.c
++++ b/drivers/target/target_core_transport.c
+@@ -3142,6 +3142,10 @@ static const char *target_tmf_name(enum tcm_tmreq_table tmf)
+ 	case TMR_TARGET_WARM_RESET:	return "TARGET_WARM_RESET";
+ 	case TMR_TARGET_COLD_RESET:	return "TARGET_COLD_RESET";
+ 	case TMR_LUN_RESET_PRO:		return "LUN_RESET_PRO";
++	case TMR_I_T_NEXUS_RESET:	return "I_T_NEXUS_RESET";
++	case TMR_QUERY_TASK:		return "QUERY_TASK";
++	case TMR_QUERY_TASK_SET:	return "QUERY_TASK_SET";
++	case TMR_QUERY_ASYNC_EVENT:	return "QUERY_ASYNC_EVENT";
+ 	case TMR_UNKNOWN:		break;
+ 	}
+ 	return "(?)";
+@@ -3610,6 +3614,12 @@ static void target_tmr_work(struct work_struct *work)
+ 	case TMR_TARGET_COLD_RESET:
+ 		tmr->response = TMR_FUNCTION_REJECTED;
+ 		break;
++	case TMR_I_T_NEXUS_RESET:
++	case TMR_QUERY_TASK:
++	case TMR_QUERY_TASK_SET:
++	case TMR_QUERY_ASYNC_EVENT:
++		tmr->response = TMR_FUNCTION_REJECTED;
++		break;
+ 	default:
+ 		pr_err("Unknown TMR function: 0x%02x.\n",
+ 				tmr->function);
+diff --git a/include/target/target_core_base.h b/include/target/target_core_base.h
+index 246bf6c9e7cc0cd5cb84a25aefe5be6b6cd55b95..8dad981415743f9d6d8ef7683f014d55c6f6abc2 100644
+--- a/include/target/target_core_base.h
++++ b/include/target/target_core_base.h
+@@ -213,6 +213,10 @@ enum tcm_tmreq_table {
+ 	TMR_LUN_RESET		= 5,
+ 	TMR_TARGET_WARM_RESET	= 6,
+ 	TMR_TARGET_COLD_RESET	= 7,
++	TMR_I_T_NEXUS_RESET	= 8,
++	TMR_QUERY_TASK		= 9,
++	TMR_QUERY_TASK_SET	= 10,
++	TMR_QUERY_ASYNC_EVENT	= 11,
+ 	TMR_LUN_RESET_PRO	= 0x80,
+ 	TMR_UNKNOWN		= 0xff,
+ };
+@@ -225,6 +229,7 @@ enum tcm_tmrsp_table {
+ 	TMR_LUN_DOES_NOT_EXIST		= 3,
+ 	TMR_TASK_MGMT_FUNCTION_NOT_SUPPORTED	= 4,
+ 	TMR_FUNCTION_REJECTED		= 5,
++	TMR_OVERLAPPED_TAG_ATTEMPTED	= 6,
+ };
+ 
+ /*

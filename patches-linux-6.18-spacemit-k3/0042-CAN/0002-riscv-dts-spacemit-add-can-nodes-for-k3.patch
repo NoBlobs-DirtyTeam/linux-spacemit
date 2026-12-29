@@ -1,0 +1,154 @@
+riscv: dts: spacemit: add CAN nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi | 65 ++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi         | 60 ++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 125 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index 215606206cd6b95a5b334e90a5577f519e04e9f5..15c8ef5cde1848669e8ef12f6394b2468b7b47db 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -119,6 +119,71 @@ r_uart5: serial@c0881500 {
+ 		status = "disabled";
+ 	};
+ 
++	r_flexcan0: fdcan@c0710000 {
++		compatible = "spacemit,k1-flexcan";
++		reg = <0x0 0xc0710000 0x0 0x4000>;
++		clocks = <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN0>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN0_BUS>;
++		clock-names = "per","ipg";
++		interrupts = <241 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-parent = <&saplic>;
++		fsl,clk-source = <0>;
++		resets = <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RCAN0>;
++		status = "disabled";
++	};
++
++	r_flexcan1: fdcan@c0720000 {
++		compatible = "spacemit,k1-flexcan";
++		reg = <0x0 0xc0720000 0x0 0x4000>;
++		clocks = <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN1>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN1_BUS>;
++		clock-names = "per","ipg";
++		interrupts = <243 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-parent = <&saplic>;
++		fsl,clk-source = <0>;
++		resets = <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RCAN1>;
++		status = "disabled";
++	};
++
++	r_flexcan2: fdcan@c0730000 {
++		compatible = "spacemit,k1-flexcan";
++		reg = <0x0 0xc0730000 0x0 0x4000>;
++		clocks = <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN2>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN2_BUS>;
++		clock-names = "per","ipg";
++		interrupts = <245 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-parent = <&saplic>;
++		fsl,clk-source = <0>;
++		resets = <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RCAN2>;
++		status = "disabled";
++	};
++
++	r_flexcan3: fdcan@c0740000 {
++		compatible = "spacemit,k1-flexcan";
++		reg = <0x0 0xc0740000 0x0 0x4000>;
++		clocks = <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN3>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN3_BUS>;
++		clock-names = "per","ipg";
++		interrupts = <247 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-parent = <&saplic>;
++		fsl,clk-source = <0>;
++		resets = <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RCAN3>;
++		status = "disabled";
++	};
++
++	r_flexcan4: fdcan@c0750000 {
++		compatible = "spacemit,k1-flexcan";
++		reg = <0x0 0xc0750000 0x0 0x4000>;
++		clocks = <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN4>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RCAN4_BUS>;
++		clock-names = "per","ipg";
++		interrupts = <249 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-parent = <&saplic>;
++		fsl,clk-source = <0>;
++		resets = <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RCAN4>;
++		status = "disabled";
++	};
++
+ 	rpwm0: pwm@c088d100 {
+ 		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
+ 		reg = <0x0 0xc088d100 0x0 0x10>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 27603c81551dc9ec0565427fbff56c1112b4744e..dfb74c1806c7b815d5923cc09f605830d844f3a0 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1240,6 +1240,66 @@ rcpu0: rcpu_rproc0@0 {
+ 			status = "disabled";
+ 		};
+ 
++		flexcan0: fdcan@d4028000 {
++			compatible = "spacemit,k1-flexcan";
++			reg = <0x0 0xd4028000 0x0 0x4000>;
++			interrupts = <161 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			fsl,clk-source = <0>;
++			clocks = <&syscon_apbc CLK_APBC_CAN0>,<&syscon_apbc CLK_APBC_CAN0_BUS>;
++			clock-names = "per","ipg";
++			resets = <&syscon_apbc RESET_APBC_CAN0>;
++			status = "disabled";
++		};
++
++		flexcan1: fdcan@d402c000 {
++			compatible = "spacemit,k1-flexcan";
++			reg = <0x0 0xd402c000 0x0 0x4000>;
++			interrupts = <163 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			fsl,clk-source = <0>;
++			clocks = <&syscon_apbc CLK_APBC_CAN1>,<&syscon_apbc CLK_APBC_CAN1_BUS>;
++			clock-names = "per","ipg";
++			resets = <&syscon_apbc RESET_APBC_CAN1>;
++			status = "disabled";
++		};
++
++		flexcan2: fdcan@d4034000 {
++			compatible = "spacemit,k1-flexcan";
++			reg = <0x0 0xd4034000 0x0 0x4000>;
++			interrupts = <165 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			fsl,clk-source = <0>;
++			clocks = <&syscon_apbc CLK_APBC_CAN2>,<&syscon_apbc CLK_APBC_CAN2_BUS>;
++			clock-names = "per","ipg";
++			resets = <&syscon_apbc RESET_APBC_CAN2>;
++			status = "disabled";
++		};
++
++		flexcan3: fdcan@d4038000 {
++			compatible = "spacemit,k1-flexcan";
++			reg = <0x0 0xd4038000 0x0 0x4000>;
++			interrupts = <167 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			fsl,clk-source = <0>;
++			clocks = <&syscon_apbc CLK_APBC_CAN3>,<&syscon_apbc CLK_APBC_CAN3_BUS>;
++			clock-names = "per","ipg";
++			resets = <&syscon_apbc RESET_APBC_CAN3>;
++			status = "disabled";
++		};
++
++		flexcan4: fdcan@d403c000 {
++			compatible = "spacemit,k1-flexcan";
++			reg = <0x0 0xd403c000 0x0 0x4000>;
++			interrupts = <169 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			fsl,clk-source = <0>;
++			clocks = <&syscon_apbc CLK_APBC_CAN4>,<&syscon_apbc CLK_APBC_CAN4_BUS>;
++			clock-names = "per","ipg";
++			resets = <&syscon_apbc RESET_APBC_CAN4>;
++			status = "disabled";
++		};
++
+ 		rcpu1: rcpu_rproc1@1 {
+ 			compatible = "spacemit,k3-rproc";
+ 			reg =  <0 0 0 0>;

@@ -1,0 +1,19 @@
+vfio: enable the type 1 IOMMU driver on RISC-V
+
+---
+ drivers/vfio/Kconfig | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/vfio/Kconfig b/drivers/vfio/Kconfig
+index ceae52fd7586d019778cb7d1026942bea962315d..ad62205b4e4541dc5875933053e52c32f40149b4 100644
+--- a/drivers/vfio/Kconfig
++++ b/drivers/vfio/Kconfig
+@@ -39,7 +39,7 @@ config VFIO_GROUP
+ 
+ config VFIO_CONTAINER
+ 	bool "Support for the VFIO container /dev/vfio/vfio"
+-	select VFIO_IOMMU_TYPE1 if MMU && (X86 || S390 || ARM || ARM64)
++	select VFIO_IOMMU_TYPE1 if MMU && (X86 || S390 || ARM || ARM64 || RISCV)
+ 	depends on VFIO_GROUP
+ 	default y
+ 	help

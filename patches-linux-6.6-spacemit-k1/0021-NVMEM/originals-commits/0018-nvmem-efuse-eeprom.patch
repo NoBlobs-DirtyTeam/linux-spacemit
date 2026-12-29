@@ -1,0 +1,406 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] nvmem: spacemit: add eFuse driver, at24 changes
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (5):
+  fe974eb4dffb (wancong) k1x: unique mac address in eeprom
+  0980cc2ff174 (zhangmeng) eeprom/at24: fix compile warning
+  5e6f326047c0 (zhangmeng) at24: clean compile warning
+  c9f0f6e9815f (zhangmeng) efuse: add spacemit efuse driver
+  fe9c2bae7a4d (zhangmeng) efuse: add nvmem cells according to the dts
+---
+ drivers/misc/eeprom/at24.c     |  73 ++++++++------------------
+ drivers/nvmem/Kconfig          |  10 ++++
+ drivers/nvmem/Makefile         |   2 +
+ drivers/nvmem/spacemit-efuse.c | 173 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 206 insertions(+), 52 deletions(-)
+
+diff --git a/drivers/misc/eeprom/at24.c b/drivers/misc/eeprom/at24.c
+index c290e849b2ed824f7f5371420d4a319079c475a0..474b8cfd1b6c7fdfa1926f03f6ff0d35670da4ac 100644
+--- a/drivers/misc/eeprom/at24.c
++++ b/drivers/misc/eeprom/at24.c
+@@ -433,7 +433,8 @@ static int at24_read(void *priv, unsigned int off, void *val, size_t count)
+ 
+ 	ret = pm_runtime_get_sync(dev);
+ 	if (ret < 0) {
+-		pm_runtime_put_noidle(dev);
++		pm_runtime_mark_last_busy(dev);
++		pm_runtime_put_autosuspend(dev);
+ 		return ret;
+ 	}
+ 
+@@ -447,14 +448,16 @@ static int at24_read(void *priv, unsigned int off, void *val, size_t count)
+ 		ret = at24_regmap_read(at24, buf + i, off + i, count);
+ 		if (ret < 0) {
+ 			mutex_unlock(&at24->lock);
+-			pm_runtime_put(dev);
++			pm_runtime_mark_last_busy(dev);
++			pm_runtime_put_autosuspend(dev);
+ 			return ret;
+ 		}
+ 	}
+ 
+ 	mutex_unlock(&at24->lock);
+ 
+-	pm_runtime_put(dev);
++	pm_runtime_mark_last_busy(dev);
++	pm_runtime_put_autosuspend(dev);
+ 
+ 	if (unlikely(at24->read_post))
+ 		at24->read_post(off, buf, i);
+@@ -480,7 +483,8 @@ static int at24_write(void *priv, unsigned int off, void *val, size_t count)
+ 
+ 	ret = pm_runtime_get_sync(dev);
+ 	if (ret < 0) {
+-		pm_runtime_put_noidle(dev);
++		pm_runtime_mark_last_busy(dev);
++		pm_runtime_put_autosuspend(dev);
+ 		return ret;
+ 	}
+ 
+@@ -494,7 +498,8 @@ static int at24_write(void *priv, unsigned int off, void *val, size_t count)
+ 		ret = at24_regmap_write(at24, buf, off, count);
+ 		if (ret < 0) {
+ 			mutex_unlock(&at24->lock);
+-			pm_runtime_put(dev);
++			pm_runtime_mark_last_busy(dev);
++			pm_runtime_put_autosuspend(dev);
+ 			return ret;
+ 		}
+ 		buf += ret;
+@@ -504,7 +509,8 @@ static int at24_write(void *priv, unsigned int off, void *val, size_t count)
+ 
+ 	mutex_unlock(&at24->lock);
+ 
+-	pm_runtime_put(dev);
++	pm_runtime_mark_last_busy(dev);
++	pm_runtime_put_autosuspend(dev);
+ 
+ 	return 0;
+ }
+@@ -616,10 +622,8 @@ static int at24_probe(struct i2c_client *client)
+ 	bool i2c_fn_i2c, i2c_fn_block;
+ 	unsigned int i, num_addresses;
+ 	struct at24_data *at24;
+-	bool full_power;
+ 	struct regmap *regmap;
+ 	bool writable;
+-	u8 test_byte;
+ 	int err;
+ 
+ 	i2c_fn_i2c = i2c_check_functionality(client->adapter, I2C_FUNC_I2C);
+@@ -716,10 +720,6 @@ static int at24_probe(struct i2c_client *client)
+ 	at24->offset_adj = at24_get_offset_adj(flags, byte_len);
+ 	at24->client_regmaps[0] = regmap;
+ 
+-	at24->vcc_reg = devm_regulator_get(dev, "vcc");
+-	if (IS_ERR(at24->vcc_reg))
+-		return PTR_ERR(at24->vcc_reg);
+-
+ 	writable = !(flags & AT24_FLAG_READONLY);
+ 	if (writable) {
+ 		at24->write_max = min_t(unsigned int,
+@@ -769,38 +769,16 @@ static int at24_probe(struct i2c_client *client)
+ 
+ 	i2c_set_clientdata(client, at24);
+ 
+-	full_power = acpi_dev_state_d0(&client->dev);
+-	if (full_power) {
+-		err = regulator_enable(at24->vcc_reg);
+-		if (err) {
+-			dev_err(dev, "Failed to enable vcc regulator\n");
+-			return err;
+-		}
+-
+-		pm_runtime_set_active(dev);
+-	}
+-	pm_runtime_enable(dev);
+ 
+-	/*
+-	 * Perform a one-byte test read to verify that the chip is functional,
+-	 * unless powering on the device is to be avoided during probe (i.e.
+-	 * it's powered off right now).
+-	 */
+-	if (full_power) {
+-		err = at24_read(at24, 0, &test_byte, 1);
+-		if (err) {
+-			pm_runtime_disable(dev);
+-			if (!pm_runtime_status_suspended(dev))
+-				regulator_disable(at24->vcc_reg);
+-			return -ENODEV;
+-		}
+-	}
++	pm_runtime_use_autosuspend(dev);
++	pm_runtime_set_autosuspend_delay(dev, 10);
++ 	pm_runtime_enable(dev);
++ 
++	pm_runtime_get_sync(dev);
+ 
+ 	at24->nvmem = devm_nvmem_register(dev, &nvmem_config);
+ 	if (IS_ERR(at24->nvmem)) {
+ 		pm_runtime_disable(dev);
+-		if (!pm_runtime_status_suspended(dev))
+-			regulator_disable(at24->vcc_reg);
+ 		return dev_err_probe(dev, PTR_ERR(at24->nvmem),
+ 				     "failed to register nvmem\n");
+ 	}
+@@ -809,7 +787,8 @@ static int at24_probe(struct i2c_client *client)
+ 	if (cdata == &at24_data_spd)
+ 		at24_probe_temp_sensor(client);
+ 
+-	pm_runtime_idle(dev);
++	pm_runtime_mark_last_busy(dev);
++	pm_runtime_put_autosuspend(dev);
+ 
+ 	if (writable)
+ 		dev_info(dev, "%u byte %s EEPROM, writable, %u bytes/write\n",
+@@ -823,30 +802,20 @@ static int at24_probe(struct i2c_client *client)
+ 
+ static void at24_remove(struct i2c_client *client)
+ {
+-	struct at24_data *at24 = i2c_get_clientdata(client);
+-
+ 	pm_runtime_disable(&client->dev);
+ 	if (acpi_dev_state_d0(&client->dev)) {
+-		if (!pm_runtime_status_suspended(&client->dev))
+-			regulator_disable(at24->vcc_reg);
+ 		pm_runtime_set_suspended(&client->dev);
+ 	}
+ }
+ 
+ static int __maybe_unused at24_suspend(struct device *dev)
+ {
+-	struct i2c_client *client = to_i2c_client(dev);
+-	struct at24_data *at24 = i2c_get_clientdata(client);
+-
+-	return regulator_disable(at24->vcc_reg);
++	return 0;
+ }
+ 
+ static int __maybe_unused at24_resume(struct device *dev)
+ {
+-	struct i2c_client *client = to_i2c_client(dev);
+-	struct at24_data *at24 = i2c_get_clientdata(client);
+-
+-	return regulator_enable(at24->vcc_reg);
++	return 0;
+ }
+ 
+ static const struct dev_pm_ops at24_pm_ops = {
+diff --git a/drivers/nvmem/Kconfig b/drivers/nvmem/Kconfig
+index 5bc9c4874fe3bb1faa55ded3d24d5af7546f537a..c509a2a0d246d649744e93b3564a6ac14b925196 100644
+--- a/drivers/nvmem/Kconfig
++++ b/drivers/nvmem/Kconfig
+@@ -298,6 +298,16 @@ config NVMEM_SNVS_LPGPR
+ 	  This driver can also be built as a module. If so, the module
+ 	  will be called nvmem-snvs-lpgpr.
+ 
++config NVMEM_SPACEMIT_EFUSE
++	tristate "Spacemit SoCs efuse support"
++	depends on SOC_SPACEMIT || COMPILE_TEST
++	help
++	  This is a simple efuse provider driver for Spacemit SoC
++	  provide data from eFuse, such as chip-version.
++
++	  This driver can also be built as a module. If so, the module
++	  will be called nvmem_spacemit_efuse.
++
+ config NVMEM_SPMI_SDAM
+ 	tristate "SPMI SDAM Support"
+ 	depends on SPMI
+diff --git a/drivers/nvmem/Makefile b/drivers/nvmem/Makefile
+index 423baf089515c2b4acbd1adf65fbe3912094b58d..2cfed2c6ed4b3acc85ac18fe7ab0ce2dbfbc1f76 100644
+--- a/drivers/nvmem/Makefile
++++ b/drivers/nvmem/Makefile
+@@ -60,6 +60,8 @@ obj-$(CONFIG_NVMEM_SC27XX_EFUSE)	+= nvmem-sc27xx-efuse.o
+ nvmem-sc27xx-efuse-y			:= sc27xx-efuse.o
+ obj-$(CONFIG_NVMEM_SNVS_LPGPR)		+= nvmem_snvs_lpgpr.o
+ nvmem_snvs_lpgpr-y			:= snvs_lpgpr.o
++obj-$(CONFIG_NVMEM_SPACEMIT_EFUSE)	+= nvmem_spacemit_efuse.o
++nvmem_spacemit_efuse-y			:= spacemit-efuse.o
+ obj-$(CONFIG_NVMEM_SPMI_SDAM)		+= nvmem_qcom-spmi-sdam.o
+ nvmem_qcom-spmi-sdam-y			+= qcom-spmi-sdam.o
+ obj-$(CONFIG_NVMEM_SPRD_EFUSE)		+= nvmem_sprd_efuse.o
+diff --git a/drivers/nvmem/spacemit-efuse.c b/drivers/nvmem/spacemit-efuse.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..282ecc8977c3667bc86fb44438994e176c98e6c3
+--- /dev/null
++++ b/drivers/nvmem/spacemit-efuse.c
+@@ -0,0 +1,173 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit eFuse Driver
++ *
++ * Copyright (c) 2024 Spacemit Co. Ltd.
++ */
++
++#include <linux/clk.h>
++#include <linux/reset.h>
++#include <linux/delay.h>
++#include <linux/device.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/nvmem-provider.h>
++#include <linux/slab.h>
++#include <linux/of.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
++
++
++struct spacemit_efuse_bank {
++	struct device *dev;
++	void __iomem *base;
++	struct clk *clk;
++	struct reset_control *reset;
++	struct nvmem_device *nvmem;
++	struct nvmem_config *econfig;
++	u8 *efuse_data;
++	u32 size;
++};
++
++
++/*
++ * read efuse data to buffer for k1 soc.
++ */
++static int spacemit_k1_efuse_read(struct spacemit_efuse_bank *efuse)
++{
++	int i, ret;
++	u32 *buffer;
++
++	ret = clk_prepare_enable(efuse->clk);
++	if (ret < 0) {
++		dev_err(efuse->dev, "failed to prepare/enable efuse clk\n");
++		return ret;
++	}
++	ret = reset_control_deassert(efuse->reset);
++	if (ret < 0) {
++		dev_err(efuse->dev, "failed to deassert efuse\n");
++		clk_disable_unprepare(efuse->clk);
++		return ret;
++	}
++
++	/*
++	 * efuse data has been load into register by uboot already,
++	 * just get efuse data from register
++	 */
++	buffer = (u32 *)efuse->efuse_data;
++	for (i = 0; i < efuse->size/sizeof(u32); i++) {
++		buffer[i] = readl(efuse->base + i*4);
++	}
++
++	reset_control_assert(efuse->reset);
++	clk_disable_unprepare(efuse->clk);
++
++	return ret;
++}
++
++
++/*
++ * call-back function, just read data from buffer
++ */
++static int spacemit_efuse_read(void *context, unsigned int offset,
++				      void *val, size_t bytes)
++{
++	int i;
++	u8 *buf = (u8 *)val;
++	struct spacemit_efuse_bank *efuse = context;
++
++	/* check if data request is out of bound */
++	for(i=0; i<bytes; i++) {
++		buf[i] = efuse->efuse_data[offset + i];
++	}
++
++	return 0;
++}
++
++static int spacemit_efuse_probe(struct platform_device *pdev)
++{
++	int ret = 0;
++	struct resource *res;
++	struct nvmem_device *nvmem;
++	struct nvmem_config *econfig;
++	struct spacemit_efuse_bank *efuse;
++	struct device *dev = &pdev->dev;
++	int (*efuse_read)(struct spacemit_efuse_bank *efuse);
++
++	efuse_read = of_device_get_match_data(dev);
++	if (!efuse_read) {
++		return -EINVAL;
++	}
++
++	efuse = devm_kzalloc(dev, sizeof(struct spacemit_efuse_bank),
++			     GFP_KERNEL);
++	if (!efuse)
++		return -ENOMEM;
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	efuse->base = devm_ioremap_resource(dev, res);
++	if (IS_ERR(efuse->base))
++		return PTR_ERR(efuse->base);
++
++	efuse->clk = devm_clk_get(dev, NULL);
++	if (IS_ERR(efuse->clk))
++		return PTR_ERR(efuse->clk);
++
++	efuse->reset = devm_reset_control_get_optional_shared(dev, NULL);
++	if (IS_ERR(efuse->reset))
++		return PTR_ERR(efuse->reset);
++
++	/* try read efuse data to buffer */
++	efuse->size = roundup(resource_size(res), sizeof(u32));
++	efuse->efuse_data = devm_kzalloc(dev, efuse->size, GFP_KERNEL);
++	if (!efuse->efuse_data)
++		return -ENOMEM;
++
++	ret = efuse_read(efuse);
++	if (ret < 0)
++		return -EBUSY;
++	efuse->dev = dev;
++
++	econfig = devm_kzalloc(dev, sizeof(*econfig), GFP_KERNEL);
++        if (!econfig)
++		return -ENOMEM;
++
++	efuse->econfig = econfig;
++	econfig->dev = dev;
++	econfig->name = dev_name(dev),
++	econfig->stride = 1;
++	econfig->word_size = 1;
++	econfig->read_only = true;
++	econfig->reg_read = spacemit_efuse_read;
++	econfig->size = resource_size(res);
++	econfig->priv = efuse;
++	econfig->add_legacy_fixed_of_cells = true;
++
++	nvmem = devm_nvmem_register(dev, econfig);
++	efuse->nvmem = nvmem;
++
++	platform_set_drvdata(pdev, efuse);
++
++	return PTR_ERR_OR_ZERO(nvmem);
++}
++
++static const struct of_device_id spacemit_efuse_match[] = {
++	{
++		.compatible = "spacemit,k1-efuse",
++		.data = (void *)&spacemit_k1_efuse_read,
++	},
++	{ /* sentinel */},
++};
++
++static struct platform_driver spacemit_efuse_driver = {
++	.probe = spacemit_efuse_probe,
++	.driver = {
++		.name = "spacemit-efuse",
++		.of_match_table = spacemit_efuse_match,
++	},
++};
++module_platform_driver(spacemit_efuse_driver);
++
++MODULE_DESCRIPTION("Spacemit eFuse driver");
++MODULE_LICENSE("GPL v2");
++

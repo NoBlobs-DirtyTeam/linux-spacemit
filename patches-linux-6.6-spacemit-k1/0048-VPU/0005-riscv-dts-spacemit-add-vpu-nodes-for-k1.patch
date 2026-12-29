@@ -1,0 +1,32 @@
+riscv: dts: spacemit: add VPU nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index c776407bf403f083e9e4f2ab661c89fdad494861..0bc8c61985927f8750a72af08c83f024450bd25e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -2445,6 +2445,21 @@ thermal_zones: thermal-zones {
+ 
+ 		};
+ 
++		linlon-v5@c0500000 {
++			compatible = "arm china,linlon-v5";
++			reg = <0x0 0xC0500000 0x0 0x10000>;
++			interrupt-parent = <&intc>;
++			interrupts = <74>;
++			clocks = <&ccu CLK_VPU>;
++			clock-names = "vpu_clk";
++			power-domains = <&power K1X_PMU_VPU_PWR_DOMAIN>;
++			resets = <&reset RESET_VPU>;
++			interconnects = <&dram_range1>;
++			interconnect-names = "dma-mem";
++			clk,pm-runtime,no-sleep;
++			status = "okay";
++		};
++
+ 		pwm_bl: lcd_backlight {
+ 			compatible = "pwm-backlight";
+ 			status = "disabled";

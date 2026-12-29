@@ -1,0 +1,760 @@
+riscv: dts: spacemit: describe USB gadget on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          |  5 +++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 10 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 11 +++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 11 +++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 11 +++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 10 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 10 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 10 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 10 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 11 +++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 10 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts                | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga.dts               |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 13 +++++++++++++
+ 26 files changed, 282 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 24680bf0b87160c9a30fbff8587cd9deffe200a6..d5f17dca2623be7e57f11394fb747637a920d435 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -641,6 +641,11 @@ &ehci {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index e45ef9163574154b9d5f070ee4fcf810fb428ce3..eadb9bfca5d2ce0b357fc8e2f2c28d4c19d8a32b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -688,6 +688,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	spacemit,reset-on-resume;
+@@ -707,6 +712,11 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,udc-mode = <MV_USB_MODE_HOST>;
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 5487d0010183466b749d5ce4d810bf651fe72fb6..0d02c14e3ed11c9e4f438c3a7b670bec8c600272 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -673,6 +673,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	spacemit,reset-on-resume;
+@@ -692,6 +698,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 3f8806d265ed2e7a03c6b49d54aedef944a06363..19a74fe633db6b12126e054207af7021549156b4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -563,6 +563,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "disabled";
++};
++
+ &ehci {
+ 	spacemit,udc-mode = <MV_USB_MODE_HOST>;
+ 	spacemit,reset-on-resume;
+@@ -582,6 +588,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 49186e7945cfd8b857b31d8d8bc1938898a58071..b0030f692de682ab67209599f1ec9441b2bc98dc 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -607,6 +607,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	status = "okay";
+@@ -623,6 +628,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 5b158512a025c83fbc0edc726965506cf9d7c6ac..2fdf70ddcfc4f81728798704b3e70d3b9adcde4b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -579,6 +579,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -598,6 +604,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 9f2b57c3fada8ced6a1316409aded8b62fd91036..673938e365d5665f9d56190918d8b8b28ebe120f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -531,6 +531,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -550,6 +556,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 0a40ae83ca038e3163021ea6c15648d0461270e0..ed751431a95702e23ff2804e5a18927bd424b105 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -757,6 +757,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -788,6 +793,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index d11eccf4bdb54b100d2523afe1733b1ba6b04232..eb6de90f520f6f1c95f8fdbf8b8be739f370ccf9 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -869,6 +869,11 @@ &ehci {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+@@ -894,6 +899,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index 708409d52327f6d31602ec9b3330ec1e3c62df06..7e1e9eefefa53cfd7595e6a25288932052b7c5b3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -694,6 +694,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -713,6 +718,11 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,udc-mode = <MV_USB_MODE_HOST>;
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 59475d922b0c510b0e4dae5d84eb5b80ee1f9b14..939aee37d0b7c6f9390c4a9e1697fda4237d9528 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -668,6 +668,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -687,6 +692,11 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci1 {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index e5096ebd52962820c717cb680cadfc53eb21a290..d938e676aae95cc23ce5ba8666d0ec8b2dd0135e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -499,6 +499,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	spacemit,reset-on-resume;
+@@ -518,6 +523,11 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,udc-mode = <MV_USB_MODE_HOST>;
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 8f3d122868b4ae8bd54f70419b7a9dd8d5d930a2..00eae0dbd208378fab59f34738f796c52b37d7d0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -678,6 +678,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -697,6 +702,11 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	/* spacemit,udc-mode = <MV_USB_MODE_OTG>; */
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 26054814acc66a11065cfb039b3f601d0137f9af..d44f537020f3ae34d94110e8d86eec82cfa0d66d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -642,6 +642,12 @@ &ehci {
+ 	status = "disabled";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	monitor-vbus-with-psy = <&sgm4154x>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+@@ -657,6 +663,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 2f096c101ccf8be1e660d8ab3fcb9bf24c49ee52..fd69ad8c28971f06ddf6fb8ef6589e167630b51c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -685,6 +685,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -715,6 +720,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 5d57d99498a08922e737887aee852c74de859c2b..7eeff93f8373fa1b8c55c3cd23e736a5a48ef463 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -608,6 +608,13 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,extern-attr = <MV_USB_HAS_VBUS_IDPIN_DETECTION>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &usbphy1 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 9b971ea88ff1ce6b8939b788e49d8847fbc8d3a4..793b5fb208c38b3252f320fedc3bea5a6d5f1757 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -654,6 +654,11 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &usbphy1 {
+ 	status = "okay";
+ };
+@@ -667,6 +672,11 @@ &otg1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &ehci1 {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 97c88ef2b8b4b159461fb554b1b72be61cc61af1..30e1fea63746baddf4afb918995dd66066c945db 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -653,6 +653,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -672,6 +678,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 724dacf29beb3ac07656a7de1e980354a25e09b1..a84dac01d0cafff6ec1d2e400dd27e94d502da86 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -595,6 +595,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -614,6 +620,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index ce57975ab3189813a82e3892404e89d4e3794af1..8b40cb596e859a81c2208ec3726f4436735e920b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -568,6 +568,13 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,extern-attr = <MV_USB_HAS_VBUS_IDPIN_DETECTION>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	spacemit,reset-on-resume;
+@@ -578,6 +585,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&usbp1_vbus>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+index 2c6662d53866be0962c552628f5dbf8e8368a1ab..ded3db9d98e0b1ba858d66111b0c20ef05b03815 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+@@ -147,6 +147,13 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,extern-attr = <MV_USB_HAS_VBUS_IDPIN_DETECTION>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &usbdrd3 {
+ 	status = "disabled";
+ 	dwc3@c0a00000 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 001c2432201779e56abd41b11db7bed2d93ae7e1..d910f9ab42e7455aa53298300cc98408489f2e1f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -728,6 +728,13 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,extern-attr = <MV_USB_HAS_VBUS_IDPIN_DETECTION>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -747,6 +754,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	spacemit,reset-on-resume;
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index a53fc5f180ea3620f1f5b835214f890335cf707a..e4a4949f2a22f183d022c1a3bf3456050a4b5d6f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -675,6 +675,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -690,6 +696,12 @@ &otg {
+ 	status = "disabled";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &usbphy1 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index bfeb1c692c17d6f6116244502e1b8c7a98a7b38a..ebdd4b649016b7e62677c3cf0eca002a569105d4 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -498,6 +498,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -517,6 +523,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 2f9c35d51170117a504328b8766304b195fc4617..f181e0c87d81ca10efb89bc0863ba8f1cb4a5348 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -728,6 +728,12 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -747,6 +753,12 @@ &usbphy1 {
+ 	status = "okay";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &ehci1 {
+ 	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
+ 	spacemit,reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index f58dc6ce0466aae0d57c6a6c296bd223f4b0e04a..8d07f3df46882cbd3c69130dcba348d46047df4f 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -672,6 +672,13 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&udc {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,extern-attr = <MV_USB_HAS_VBUS_IDPIN_DETECTION>;*/
++	spacemit,udc-mode = <MV_USB_MODE_UDC>;
++	status = "okay";
++};
++
+ &ehci {
+ 	spacemit,reset-on-resume;
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+@@ -687,6 +694,12 @@ &otg {
+ 	status = "disabled";
+ };
+ 
++&udc1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_UDC>;*/
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
+ &usbphy1 {
+ 	status = "okay";
+ };

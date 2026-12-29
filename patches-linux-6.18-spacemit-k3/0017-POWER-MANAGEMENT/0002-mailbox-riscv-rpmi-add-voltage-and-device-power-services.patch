@@ -1,0 +1,51 @@
+mailbox: riscv-rpmi: add voltage and device power services
+
+Used by the RPMI regulator and power domain drivers.
+
+---
+ include/linux/mailbox/riscv-rpmi-message.h | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/include/linux/mailbox/riscv-rpmi-message.h b/include/linux/mailbox/riscv-rpmi-message.h
+index e135c6564d0c8034fc059358ce2922279199560a..43b12f73bdc01a9e3f7d0d6c58f79c7482c2e842 100644
+--- a/include/linux/mailbox/riscv-rpmi-message.h
++++ b/include/linux/mailbox/riscv-rpmi-message.h
+@@ -92,7 +92,22 @@ static inline int rpmi_to_linux_error(int rpmi_error)
+ 
+ /* RPMI service group IDs */
+ #define RPMI_SRVGRP_SYSTEM_MSI		0x00002
++#define RPMI_SRVGRP_REGULATOR		0x00007
+ #define RPMI_SRVGRP_CLOCK		0x00008
++#define RPMI_SRVGRP_DEVICE_POWER	0x00009
++
++/** RPMI voltage service IDs */
++enum rpmi_regulator_service_id {
++	RPMI_REGULATOR_SRV_ENABLE_NOTIFICATION = 0x01,
++	RPMI_REGULATOR_SRV_GET_NUM_DOMAINS = 0x02,
++	RPMI_REGULATOR_SRV_GET_ATTRIBUTES = 0x03,
++	RPMI_REGULATOR_SRV_GET_SUPPORTED_LEVELS = 0x04,
++	RPMI_REGULATOR_SRV_SET_CONFIG = 0x05,
++	RPMI_REGULATOR_SRV_GET_CONFIG = 0x06,
++	RPMI_REGULATOR_SRV_SET_LEVEL = 0x07,
++	RPMI_REGULATOR_SRV_GET_LEVEL = 0x08,
++	RPMI_REGULATOR_SRV_ID_MAX_COUNT,
++};
+ 
+ /* RPMI clock service IDs */
+ enum rpmi_clock_service_id {
+@@ -119,6 +134,15 @@ enum rpmi_sysmsi_service_id {
+ 	RPMI_SYSMSI_SRV_ID_MAX_COUNT
+ };
+ 
++enum rpmi_domain_service_id {
++	RPMI_DOMAIN_SRV_ENABLE_NOTIFICATION = 0x01,
++	RPMI_DOMAIN_SRV_GET_NUM_DOMAINS = 0x02,
++	RPMI_DOMAIN_SRV_GET_ATTRIBUTES = 0x03,
++	RPMI_DOMAIN_SRV_SET_STATE = 0x04,
++	RPMI_DOMAIN_SRV_GET_STATE = 0x05,
++	RPMI_DOMAIN_SRV_ID_MAX_COUNT,
++};
++
+ /* RPMI Linux mailbox attribute IDs */
+ enum rpmi_mbox_attribute_id {
+ 	RPMI_MBOX_ATTR_SPEC_VERSION,

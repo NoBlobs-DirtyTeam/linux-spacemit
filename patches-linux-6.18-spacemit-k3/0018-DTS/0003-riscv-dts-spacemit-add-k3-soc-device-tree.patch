@@ -1,0 +1,6512 @@
+riscv: dts: spacemit: add K3 SoC device tree
+
+---
+ arch/riscv/boot/dts/spacemit/k3-camera.dtsi    |    5 +
+ arch/riscv/boot/dts/spacemit/k3-cpus.dtsi      | 1006 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-dp0.dtsi       |   71 +
+ arch/riscv/boot/dts/spacemit/k3-dp1.dtsi       |   70 +
+ arch/riscv/boot/dts/spacemit/k3-edp0.dtsi      |   70 +
+ arch/riscv/boot/dts/spacemit/k3-pinctrl.dtsi   | 3350 ++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi   |  124 ++
+ arch/riscv/boot/dts/spacemit/k3-trace.dtsi     |  803 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi           |  921 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_opp_table.dtsi |   17 +
+ 10 files changed, 6437 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-camera.dtsi b/arch/riscv/boot/dts/spacemit/k3-camera.dtsi
+new file mode 100755
+index 0000000000000000000000000000000000000000..76980c97962c5ccd9fc03cb650f041769a00d065
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-camera.dtsi
+@@ -0,0 +1,5 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2023 SPACEMIT Micro Limited
++ */
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3-cpus.dtsi b/arch/riscv/boot/dts/spacemit/k3-cpus.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..0794b610af7b1a38e21cfa6969c130de74353bae
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-cpus.dtsi
+@@ -0,0 +1,1006 @@
++/ {
++	cpus: cpus {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			timebase-frequency = <24000000>;
++
++			cpu_0: cpu@0 {
++				device_type = "cpu";
++				reg = <0>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache1>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu0_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_1: cpu@1 {
++				device_type = "cpu";
++				reg = <1>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache1>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu1_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_2: cpu@2 {
++				device_type = "cpu";
++				reg = <2>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache1>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu2_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_3: cpu@3 {
++				device_type = "cpu";
++				reg = <3>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache1>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu3_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_4: cpu@4 {
++				device_type = "cpu";
++				reg = <4>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache2>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu4_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_5: cpu@5 {
++				device_type = "cpu";
++				reg = <5>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache2>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu5_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_6: cpu@6 {
++				device_type = "cpu";
++				reg = <6>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache2>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu6_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_7: cpu@7 {
++				device_type = "cpu";
++				reg = <7>;
++				model = "Spacemit(R) X100";
++				status = "okay";
++				compatible = "spacemit,x100", "riscv";
++				riscv,isa = "rv64imafdcvh";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h",
++						       "sha", "shcounterenw", "shgatpa", "shtvala",
++						       "shvsatpa", "shvstvala", "shvstvecd", "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <65536>;
++				i-cache-sets = <256>;
++				d-cache-block-size = <64>;
++				d-cache-size = <65536>;
++				d-cache-sets = <256>;
++				next-level-cache = <&l2_cache2>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu7_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_8: cpu@8 {
++				device_type = "cpu";
++				reg = <8>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache3>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu8_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_9: cpu@9 {
++				device_type = "cpu";
++				reg = <9>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache3>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu9_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_10: cpu@10 {
++				device_type = "cpu";
++				reg = <10>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache3>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu10_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_11: cpu@11 {
++				device_type = "cpu";
++				reg = <11>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache3>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu11_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_12: cpu@12 {
++				device_type = "cpu";
++				reg = <12>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache4>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu12_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_13: cpu@13 {
++				device_type = "cpu";
++				reg = <13>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache4>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu13_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_14: cpu@14 {
++				device_type = "cpu";
++				reg = <14>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache4>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu14_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			cpu_15: cpu@15 {
++				device_type = "cpu";
++				reg = <15>;
++				model = "Spacemit(R) A100";
++				status = "okay";
++				compatible = "spacemit,a100", "riscv";
++				cpu-ai = "true";
++				riscv,isa = "rv64imafdcv";
++				riscv,isa-base = "rv64i";
++				riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v",
++						       "smaia",
++						       "smstateen", "ssaia", "ssccptr", "sscofpmf",
++						       "sscounterenw", "ssnpm", "ssstateen", "sstc",
++						       "sstvala", "sstvecd", "ssu64xl", "svade",
++						       "svinval", "svnapot", "svpbmt", "za64rs",
++						       "zawrs", "zba", "zbb", "zbc", "zbs", "zca",
++						       "zcb", "zcd", "zcmop", "zfa", "zfbfmin",
++						       "zfh", "zfhmin", "zicbom", "zicbop", "zicboz",
++						       "ziccamoa", "ziccif", "zicclsm", "zicntr",
++						       "zicond", "zicsr", "zifencei", "zihintntl",
++						       "zihintpause", "zihpm", "zimop", "zkt", "zvbb",
++						       "zvbc", "zvfbfmin", "zvfbfwma", "zvfh",
++						       "zvfhmin", "zvkb", "zvkg", "zvkn", "zvknc",
++						       "zvkned", "zvkng", "zvknha", "zvknhb", "zvks",
++						       "zvksc", "zvksed", "zvksg", "zvksh", "zvkt",
++						       "sdtrig";
++				riscv,cbom-block-size = <64>;
++				riscv,cboz-block-size = <64>;
++				riscv,cbop-block-size = <64>;
++				i-cache-block-size = <64>;
++				i-cache-size = <32768>;
++				i-cache-sets = <128>;
++				d-cache-block-size = <64>;
++				d-cache-size = <32768>;
++				d-cache-sets = <128>;
++				next-level-cache = <&l2_cache4>;
++				cpu-idle-states = <&CPU_NONRET>, <&CLUSTER_NONRET>;
++				mmu-type = "riscv,sv39";
++				#cooling-cells = <2>;
++				cpu15_intc: interrupt-controller {
++					#interrupt-cells = <1>;
++					compatible = "riscv,cpu-intc";
++					interrupt-controller;
++				};
++				debug {
++					compatible = "riscv,debug-v1.0.0";
++					trigger-module {
++						mcontext-present;
++						hcontext-present;
++						scontext-present;
++					};
++				};
++			};
++
++			l2_cache1: l2-cache1 {
++				compatible = "cache";
++				cache-block-size = <64>;
++				cache-level = <2>;
++				cache-size = <4194304>;
++				cache-sets = <4096>;
++				cache-unified;
++			};
++
++			l2_cache2: l2-cache2 {
++				compatible = "cache";
++				cache-block-size = <64>;
++				cache-level = <2>;
++				cache-size = <4194304>;
++				cache-sets = <4096>;
++				cache-unified;
++			};
++
++			l2_cache3: l2-cache3 {
++				compatible = "cache";
++				cache-block-size = <64>;
++				cache-level = <2>;
++				cache-size = <1048576>;
++				cache-sets = <1024>;
++				cache-unified;
++			};
++
++			l2_cache4: l2-cache4 {
++				compatible = "cache";
++				cache-block-size = <64>;
++				cache-level = <2>;
++				cache-size = <1048576>;
++				cache-sets = <1024>;
++				cache-unified;
++			};
++
++			cpu-map {
++				cluster0 {
++					core0 {
++						cpu = <&cpu_0>;
++					};
++
++					core1 {
++						cpu = <&cpu_1>;
++					};
++
++					core2 {
++						cpu = <&cpu_2>;
++					};
++
++					core3 {
++						cpu = <&cpu_3>;
++					};
++				};
++				cluster1 {
++					core0 {
++						cpu = <&cpu_4>;
++					};
++
++					core1 {
++						cpu = <&cpu_5>;
++					};
++
++					core2 {
++						cpu = <&cpu_6>;
++					};
++
++					core3 {
++						cpu = <&cpu_7>;
++					};
++				};
++				cluster2 {
++					core0 {
++						cpu = <&cpu_8>;
++					};
++
++					core1 {
++						cpu = <&cpu_9>;
++					};
++
++					core2 {
++						cpu = <&cpu_10>;
++					};
++
++					core3 {
++						cpu = <&cpu_11>;
++					};
++				};
++				cluster3 {
++					core0 {
++						cpu = <&cpu_12>;
++					};
++
++					core1 {
++						cpu = <&cpu_13>;
++					};
++
++					core2 {
++						cpu = <&cpu_14>;
++					};
++
++					core3 {
++						cpu = <&cpu_15>;
++					};
++				};
++			};
++	};
++
++	riscv-timer {
++		compatible = "riscv,timer";
++		riscv,timer-cannot-wake-cpu;
++	};
++
++	idle-states {
++		CPU_NONRET: cpu-nonret {
++			compatible = "riscv,idle-state";
++			idle-state-name = "riscv,cpu-nonret";
++			riscv,sbi-suspend-param = <0x90000000>;
++			local-timer-stop;
++			entry-latency-us = <200>;
++			exit-latency-us = <500>;
++			min-residency-us = <950>;
++		};
++
++		CLUSTER_NONRET: cluster-nonret {
++			compatible = "riscv,idle-state";
++			idle-state-name = "riscv,cluster-nonret";
++			riscv,sbi-suspend-param = <0x91000000>;
++			local-timer-stop;
++			entry-latency-us = <600>;
++			exit-latency-us = <1100>;
++			min-residency-us = <2700>;
++			wakeup-latency-us = <1500>;
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-dp0.dtsi b/arch/riscv/boot/dts/spacemit/k3-dp0.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..90ddc3e2fb4e31875d426e75c7d3ee1747be9139
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-dp0.dtsi
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++&soc {
++	dpu0_crtc0: dpu0_crtc0 {
++		compatible = "spacemit,dpu-saturn";
++		interrupt-parent = <&saplic>;
++		interrupts = <90 IRQ_TYPE_LEVEL_HIGH>,
++			     <89 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-names = "ONLINE_IRQ",
++				  "OFFLINE_IRQ";
++		clocks = <&syscon_apmu CLK_APMU_LCD_PXCLK>,
++			<&syscon_apmu CLK_APMU_LCD_MCLK>,
++			<&syscon_apmu CLK_APMU_LCD_HCLK>,
++			<&syscon_apmu CLK_APMU_DSI_ESC>,
++			<&syscon_apmu CLK_APMU_DPU_ACLK>,
++			<&syscon_apmu CLK_APMU_LCD_DSC>;
++		clock-names = "pxclk", "mclk", "hclk", "escclk", "aclk", "dscclk";
++		resets = <&syscon_apmu RESET_APMU_LCD_MCLK>,
++			<&syscon_apmu RESET_APMU_LCD>,
++			<&syscon_apmu RESET_APMU_DSI_ESC>,
++			<&syscon_apmu RESET_APMU_DPU_ACLK>,
++			<&syscon_apmu RESET_APMU_LCD_DSCCLK>;
++		reset-names= "mclk_reset", "lcd_reset", "esc_reset", "aclk_reset", "dsc_reset";
++		power-domains = <&power K3_PMU_LCD0_PWR_DOMAIN>;
++		pipeline-id = <1>;
++		is_edp = <1>;
++		dpu-id = <0>;
++		ip = "spacemit-saturn";
++		spacemit-dpu-min-mclk = <40960000>;
++		status = "disabled";
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				dpu0_crtc0_out0: endpoint@0 {
++					remote-endpoint = <&dp0_in>;
++				};
++			};
++		};
++	};
++
++	dp0: dp0@cac84000 {
++		compatible = "spacemit,inno-dp0";
++		reg = <0x0 0xcac84000 0x0 0x4000>;
++		spacemit,apmu = <&syscon_apmu>;
++		interrupt-parent = <&saplic>;
++		interrupts = <132 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_apmu CLK_APMU_EDP0_PXCLK>;
++		clock-names = "pxclk";
++		resets = <&syscon_apmu RESET_APMU_EDP0>;
++		reset-names= "reset";
++		dp-id = <0>;
++		#sound-dai-cells = <0>;
++		status = "disabled";
++
++		port {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			dp0_in: endpoint@0 {
++				reg = <0>;
++				remote-endpoint = <&dpu0_crtc0_out0>;
++			};
++		};
++	};
++
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-dp1.dtsi b/arch/riscv/boot/dts/spacemit/k3-dp1.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..ccafa8e455571395e87cd757168bb5c1999f3498
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-dp1.dtsi
+@@ -0,0 +1,70 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++&soc {
++	dpu1_crtc0: dpu1_crtc0 {
++		compatible = "spacemit,dpu-saturn";
++		interrupt-parent = <&saplic>;
++		interrupts = <139 IRQ_TYPE_LEVEL_HIGH>,
++			     <138 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-names = "ONLINE_IRQ",
++				  "OFFLINE_IRQ";
++		clocks = <&syscon_apmu CLK_APMU_DSI4LN2_LCD_PXCLK>,
++			<&syscon_apmu CLK_APMU_DSI4LN2_LCD_MCLK>,
++			<&syscon_apmu CLK_APMU_DSI4LN2_DPU_ACLK>,
++			<&syscon_apmu CLK_APMU_DSI4LN2_DSI_ESC>,
++			<&syscon_apmu CLK_APMU_DSI4LN2_LCD_DSC>;
++		clock-names = "pxclk", "mclk", "aclk", "escclk", "dscclk";
++		resets = <&syscon_apmu RESET_APMU_DSI4LN2_LCD_MCLK>,
++			<&syscon_apmu RESET_APMU_DSI4LN2_ESCCLK>,
++			<&syscon_apmu RESET_APMU_DSI4LN2_LCD_SW>,
++			<&syscon_apmu RESET_APMU_DSI4LN2_DPU_ACLK>,
++			<&syscon_apmu RESET_APMU_DSI4LN2_LCD_DSCCLK>;
++		reset-names= "mclk_reset", "esc_reset", "lcd_reset", "aclk_reset", "dsc_reset";
++		power-domains = <&power K3_PMU_LCD1_PWR_DOMAIN>;
++		pipeline-id = <1>;
++		is_edp = <1>;
++		dpu-id = <1>;
++		ip = "spacemit-saturn";
++		spacemit-dpu-min-mclk = <40960000>;
++		status = "disabled";
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				dpu1_crtc0_out0: endpoint@0 {
++					remote-endpoint = <&dp1_in>;
++				};
++			};
++		};
++	};
++
++	dp1: dp1@cac88000 {
++		compatible = "spacemit,inno-dp1";
++		reg = <0x0 0xcac88000 0x0 0x4000>;
++		spacemit,apmu = <&syscon_apmu>;
++		interrupt-parent = <&saplic>;
++		interrupts = <140 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_apmu CLK_APMU_EDP1_PXCLK>;
++		clock-names = "pxclk";
++		resets = <&syscon_apmu RESET_APMU_EDP1>;
++		reset-names= "reset";
++		dp-id = <1>;
++		#sound-dai-cells = <0>;
++		status = "disabled";
++
++		port {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			dp1_in: endpoint@0 {
++				reg = <0>;
++				remote-endpoint = <&dpu1_crtc0_out0>;
++			};
++		};
++	};
++
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-edp0.dtsi b/arch/riscv/boot/dts/spacemit/k3-edp0.dtsi
+new file mode 100755
+index 0000000000000000000000000000000000000000..f023ea1af06b948dcfbcf51d0a2f285649ce60fd
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-edp0.dtsi
+@@ -0,0 +1,70 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++&soc {
++	dpu0_crtc0: dpu0_crtc0 {
++		compatible = "spacemit,dpu-saturn";
++		interrupt-parent = <&saplic>;
++		interrupts = <90 IRQ_TYPE_LEVEL_HIGH>,
++			     <89 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-names = "ONLINE_IRQ",
++				  "OFFLINE_IRQ";
++		clocks = <&syscon_apmu CLK_APMU_LCD_PXCLK>,
++			<&syscon_apmu CLK_APMU_LCD_MCLK>,
++			<&syscon_apmu CLK_APMU_LCD_HCLK>,
++			<&syscon_apmu CLK_APMU_DSI_ESC>,
++			<&syscon_apmu CLK_APMU_DPU_ACLK>,
++			<&syscon_apmu CLK_APMU_LCD_DSC>;
++		clock-names = "pxclk", "mclk", "hclk", "escclk", "aclk", "dscclk";
++		resets = <&syscon_apmu RESET_APMU_LCD_MCLK>,
++			<&syscon_apmu RESET_APMU_LCD>,
++			<&syscon_apmu RESET_APMU_DSI_ESC>,
++			<&syscon_apmu RESET_APMU_DPU_ACLK>,
++			<&syscon_apmu RESET_APMU_LCD_DSCCLK>;
++		reset-names= "mclk_reset", "lcd_reset", "esc_reset", "aclk_reset", "dsc_reset";
++		power-domains = <&power K3_PMU_LCD0_PWR_DOMAIN>;
++		pipeline-id = <1>;
++		is_edp = <1>;
++		dpu-id = <0>;
++		ip = "spacemit-saturn";
++		spacemit-dpu-min-mclk = <40960000>;
++		status = "disabled";
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				dpu0_crtc0_out0: endpoint@0 {
++					remote-endpoint = <&edp0_in>;
++				};
++			};
++		};
++	};
++
++	edp0: edp0@cac84000 {
++		compatible = "spacemit,inno-edp0";
++		reg = <0x0 0xcac84000 0x0 0x4000>;
++		spacemit,apmu = <&syscon_apmu>;
++		interrupt-parent = <&saplic>;
++		interrupts = <132 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_apmu CLK_APMU_EDP0_PXCLK>;
++		clock-names = "pxclk";
++		resets = <&syscon_apmu RESET_APMU_EDP0>;
++		reset-names= "reset";
++		edp-id = <0>;
++		status = "disabled";
++
++		port {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			edp0_in: endpoint@0 {
++				reg = <0>;
++				remote-endpoint = <&dpu0_crtc0_out0>;
++			};
++		};
++	};
++
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pinctrl.dtsi b/arch/riscv/boot/dts/spacemit/k3-pinctrl.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..2893688715f5601ca649514532a0406434a3c2a8
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-pinctrl.dtsi
+@@ -0,0 +1,3350 @@
++#include <dt-bindings/gpio/gpio.h>
++
++#define K3_PADCONF(pin, func) (((pin) << 16) | (func))
++
++&pinctrl {
++	uart0_0_cfg: uart0-0-cfg {
++		uart0-0-pins {
++			pinmux = <K3_PADCONF(149, 2)>,	/* uart0 tx */
++				 <K3_PADCONF(150, 2)>;	/* uart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart0_1_cfg: uart0-1-cfg {
++		uart0-0-pins {
++			pinmux = <K3_PADCONF(132, 2)>,	/* uart0 tx */
++				 <K3_PADCONF(133, 2)>;	/* uart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart0_2_cfg: uart0-2-cfg {
++		uart0-0-pins {
++			pinmux = <K3_PADCONF(145, 5)>,	/* uart0 tx */
++				 <K3_PADCONF(146, 5)>;	/* uart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart0_3_cfg: uart0-3-cfg {
++		uart0-0-pins {
++			pinmux = <K3_PADCONF(42, 2)>,	/* uart0 tx */
++				 <K3_PADCONF(43, 2)>;	/* uart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart0_4_cfg: uart0-4-cfg {
++		uart0-0-pins {
++			pinmux = <K3_PADCONF(93, 3)>,	/* uart0 tx */
++				 <K3_PADCONF(94, 3)>;	/* uart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart1_0_cfg: uart1-0-cfg {
++		uart1-0-pins {
++			pinmux = <K3_PADCONF(95, 2)>,	/* uart1 tx */
++				 <K3_PADCONF(96, 2)>,	/* uart1 rx */
++				 <K3_PADCONF(97, 2)>,	/* uart1 cts */
++				 <K3_PADCONF(98, 2)>;	/* uart1 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart1_1_cfg: uart1-1-cfg {
++		uart1-0-pins {
++			pinmux = <K3_PADCONF(118, 1)>,	/* uart1 rts */
++				 <K3_PADCONF(119, 1)>,	/* uart1 cts */
++				 <K3_PADCONF(120, 1)>,	/* uart1 rx */
++				 <K3_PADCONF(121, 1)>;	/* uart1 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart2_0_cfg: uart2-0-cfg {
++		uart2-0-pins {
++			pinmux = <K3_PADCONF(134, 2)>,	/* uart2 tx */
++				 <K3_PADCONF(135, 2)>,	/* uart2 rx */
++				 <K3_PADCONF(136, 2)>,	/* uart2 cts */
++				 <K3_PADCONF(137, 2)>;	/* uart2 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart2_1_cfg: uart2-1-cfg {
++		uart2-0-pins {
++			pinmux = <K3_PADCONF(97, 1)>,	/* uart2 tx */
++				 <K3_PADCONF(98, 1)>;	/* uart2 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart3_0_cfg: uart3-0-cfg {
++		uart3-0-pins {
++			pinmux = <K3_PADCONF(26, 2)>,	/* uart3 tx */
++				 <K3_PADCONF(27, 2)>,	/* uart3 rx */
++				 <K3_PADCONF(28, 2)>,	/* uart3 cts */
++				 <K3_PADCONF(29, 2)>;	/* uart3 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart3_1_cfg: uart3-1-cfg {
++		uart3-0-pins {
++			pinmux = <K3_PADCONF(53, 2)>,	/* uart3 cts */
++				 <K3_PADCONF(54, 2)>,	/* uart3 rts */
++				 <K3_PADCONF(55, 2)>,	/* uart3 rx */
++				 <K3_PADCONF(56, 2)>;	/* uart3 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart4_0_cfg: uart4-0-cfg {
++		uart4-0-pins {
++			pinmux = <K3_PADCONF(86, 3)>,	/* uart4 tx */
++				 <K3_PADCONF(87, 3)>,	/* uart4 rx */
++				 <K3_PADCONF(90, 3)>,	/* uart4 cts */
++				 <K3_PADCONF(91, 3)>;	/* uart4 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart4_1_cfg: uart4-1-cfg {
++		uart4-0-pins {
++			pinmux = <K3_PADCONF(99, 3)>,	/* uart4 tx */
++				 <K3_PADCONF(100, 3)>,	/* uart4 rx */
++				 <K3_PADCONF(101, 3)>,	/* uart4 cts */
++				 <K3_PADCONF(102, 3)>;	/* uart4 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart5_0_cfg: uart5-0-cfg {
++		uart5-0-pins {
++			pinmux = <K3_PADCONF(145, 4)>,	/* uart5 tx */
++				 <K3_PADCONF(146, 4)>;	/* uart5 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart5_1_cfg: uart5-1-cfg {
++		uart5-0-pins {
++			pinmux = <K3_PADCONF(21, 2)>,	/* uart5 tx */
++				 <K3_PADCONF(22, 2)>,	/* uart5 rx */
++				 <K3_PADCONF(23, 2)>,	/* uart5 cts */
++				 <K3_PADCONF(24, 2)>;	/* uart5 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart5_2_cfg: uart5-2-cfg {
++		uart5-0-pins {
++			pinmux = <K3_PADCONF(82, 4)>,	/* uart5 rx */
++				 <K3_PADCONF(83, 4)>;	/* uart5 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart6_0_cfg: uart6-0-cfg {
++		uart6-0-pins {
++			pinmux = <K3_PADCONF(48, 2)>,	/* uart6 tx */
++				 <K3_PADCONF(49, 2)>,	/* uart6 rx */
++				 <K3_PADCONF(50, 2)>,	/* uart6 cts */
++				 <K3_PADCONF(51, 2)>;	/* uart6 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart6_1_cfg: uart6-1-cfg {
++		uart6-0-pins {
++			pinmux = <K3_PADCONF(122, 3)>,	/* uart6 tx */
++				 <K3_PADCONF(123, 3)>;	/* uart6 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart7_0_cfg: uart7-0-cfg {
++		uart7-0-pins {
++			pinmux = <K3_PADCONF(11, 2)>,	/* uart7 rts */
++				 <K3_PADCONF(12, 2)>,	/* uart7 cts */
++				 <K3_PADCONF(13, 2)>,	/* uart7 tx */
++				 <K3_PADCONF(14, 2)>;	/* uart7 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart7_1_cfg: uart7-1-cfg {
++		uart7-0-pins {
++			pinmux = <K3_PADCONF(23, 5)>,	/* uart7 tx */
++				 <K3_PADCONF(24, 5)>,	/* uart7 rx */
++				 <K3_PADCONF(25, 5)>,	/* uart7 cts */
++				 <K3_PADCONF(26, 5)>;	/* uart7 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart8_0_cfg: uart8-0-cfg {
++		uart8-0-pins {
++			pinmux = <K3_PADCONF(11, 5)>,	/* uart8 rx */
++				 <K3_PADCONF(12, 5)>;	/* uart8 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart8_1_cfg: uart8-1-cfg {
++		uart8-0-pins {
++			pinmux = <K3_PADCONF(76, 3)>,	/* uart8 tx */
++				 <K3_PADCONF(77, 3)>,	/* uart8 rx */
++				 <K3_PADCONF(78, 3)>,	/* uart8 cts */
++				 <K3_PADCONF(79, 3)>;	/* uart8 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart9_0_cfg: uart9-0-cfg {
++		uart9-0-pins {
++			pinmux = <K3_PADCONF(147, 4)>,	/* uart9 tx */
++				 <K3_PADCONF(148, 4)>;	/* uart9 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart9_1_cfg: uart9-1-cfg {
++		uart9-0-pins {
++			pinmux = <K3_PADCONF(82, 3)>,	/* uart9 cts */
++				 <K3_PADCONF(83, 3)>,	/* uart9 rts */
++				 <K3_PADCONF(84, 3)>,	/* uart9 tx */
++				 <K3_PADCONF(85, 3)>;	/* uart9 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart10_0_cfg: uart10-0-cfg {
++		uart10-0-pins {
++			pinmux = <K3_PADCONF(31, 2)>,	/* uart10 tx */
++				 <K3_PADCONF(32, 2)>,	/* uart10 rx */
++				 <K3_PADCONF(33, 2)>,	/* uart10 cts */
++				 <K3_PADCONF(34, 2)>;	/* uart10 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	uart10_1_cfg: uart10-1-cfg {
++		uart10-0-pins {
++			pinmux = <K3_PADCONF(44, 2)>,	/* uart10 tx */
++				 <K3_PADCONF(45, 2)>,	/* uart10 rx */
++				 <K3_PADCONF(46, 2)>,	/* uart10 cts */
++				 <K3_PADCONF(47, 2)>;	/* uart10 rts */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart0_0_cfg: ruart0-0-cfg {
++		ruart0-0-pins {
++			pinmux = <K3_PADCONF(132, 4)>,	/* ruart0 tx */
++				 <K3_PADCONF(133, 4)>;	/* ruart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart0_1_cfg: ruart0-1-cfg {
++		ruart0-0-pins {
++			pinmux = <K3_PADCONF(145, 6)>,	/* ruart0 tx */
++				 <K3_PADCONF(146, 6)>;	/* ruart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart0_2_cfg: ruart0-2-cfg {
++		ruart0-0-pins {
++			pinmux = <K3_PADCONF(109, 3)>,	/* ruart0 tx */
++				 <K3_PADCONF(110, 3)>;	/* ruart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart0_3_cfg: ruart0-3-cfg {
++		ruart0-0-pins {
++			pinmux = <K3_PADCONF(122, 4)>,	/* ruart0 tx */
++				 <K3_PADCONF(123, 4)>;	/* ruart0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart1_0_cfg: ruart1_0-cfg {
++		ruart1-0-pins {
++			pinmux = <K3_PADCONF(138, 2)>,	/* ruart1 rts */
++				 <K3_PADCONF(139, 2)>,	/* ruart1 cts */
++				 <K3_PADCONF(140, 2)>,	/* ruart1 rx */
++				 <K3_PADCONF(141, 2)>;	/* ruart1 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart1_1_cfg: ruart1-1-cfg {
++		ruart1-0-pins {
++			pinmux = <K3_PADCONF(17, 5)>,	/* ruart1 tx */
++				 <K3_PADCONF(18, 5)>,	/* ruart1 rx */
++				 <K3_PADCONF(19, 5)>,	/* ruart1 cts */
++				 <K3_PADCONF(20, 5)>;	/* ruart1 rts */
++
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart2_0_cfg: ruart2-0-cfg {
++		ruart2-0-pins {
++			pinmux = <K3_PADCONF(57, 2)>,	/* ruart2 tx */
++				 <K3_PADCONF(58, 2)>;	/* ruart2 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart3_0_cfg: ruart3-0-cfg {
++		ruart3-0-pins {
++			pinmux = <K3_PADCONF(55, 4)>,	/* ruart3 rx */
++				 <K3_PADCONF(56, 4)>;	/* ruart3 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart3_1_cfg: ruart3-1-cfg {
++		ruart3-0-pins {
++			pinmux = <K3_PADCONF(88, 3)>,	/* ruart3 tx */
++				 <K3_PADCONF(89, 3)>;	/* ruart3 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart4_0_cfg: ruart4-0-cfg {
++		ruart4-0-pins {
++			pinmux = <K3_PADCONF(21, 5)>,	/* ruart4 tx */
++				 <K3_PADCONF(22, 5)>;	/* ruart4 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart4_1_cfg: ruart4-1-cfg {
++		ruart4-0-pins {
++			pinmux = <K3_PADCONF(80, 3)>,	/* ruart4 tx */
++				 <K3_PADCONF(81, 3)>;	/* ruart4 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ruart5_0_cfg: ruart5-0-cfg {
++		ruart5-0-pins {
++			pinmux = <K3_PADCONF(59, 2)>,	/* ruart5 rx */
++				 <K3_PADCONF(60, 2)>;	/* ruart5 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c0_0_cfg: i2c0-0-cfg {
++		i2c0-0-pins {
++			pinmux = <K3_PADCONF(0, 6)>,	/* i2c0 scl */
++				 <K3_PADCONF(1, 6)>;	/* i2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c0_1_cfg: i2c0-1-cfg {
++		i2c0-0-pins {
++			pinmux = <K3_PADCONF(42, 5)>,	/* i2c0 scl */
++				 <K3_PADCONF(43, 5)>;	/* i2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c0_2_cfg: i2c0-2-cfg {
++		i2c0-0-pins {
++			pinmux = <K3_PADCONF(48, 5)>,	/* i2c0 scl */
++				 <K3_PADCONF(49, 5)>;	/* i2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c0_3_cfg: i2c0-3-cfg {
++		i2c0-0-pins {
++			pinmux = <K3_PADCONF(76, 6)>,	/* i2c0 scl */
++				 <K3_PADCONF(77, 6)>;	/* i2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c0_4_cfg: i2c0-4-cfg {
++		i2c0-0-pins {
++			pinmux = <K3_PADCONF(115, 4)>,	/* i2c0 scl */
++				 <K3_PADCONF(116, 4)>;	/* i2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c1_0_cfg: i2c1-0-cfg {
++		i2c1-0-pins {
++			pinmux = <K3_PADCONF(2, 6)>,	/* i2c1 scl */
++				 <K3_PADCONF(3, 6)>;	/* i2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c1_1_cfg: i2c1-1-cfg {
++		i2c1-0-pins {
++			pinmux = <K3_PADCONF(54, 5)>,	/* i2c1 scl */
++				 <K3_PADCONF(55, 5)>;	/* i2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c1_2_cfg: i2c1-2-cfg {
++		i2c1-0-pins {
++			pinmux = <K3_PADCONF(78, 6)>,	/* i2c1 scl */
++				 <K3_PADCONF(79, 6)>;	/* i2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c1_3_cfg: i2c1-3-cfg {
++		i2c1-0-pins {
++			pinmux = <K3_PADCONF(102, 6)>,	/* i2c1 scl */
++				 <K3_PADCONF(103, 6)>;	/* i2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c2_0_cfg: i2c2-0-cfg {
++		i2c2-0-pins {
++			pinmux = <K3_PADCONF(5, 6)>,	/* i2c2 scl */
++				 <K3_PADCONF(6, 6)>;	/* i2c2 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c2_1_cfg: i2c2-1-cfg {
++		i2c2-0-pins {
++			pinmux = <K3_PADCONF(46, 5)>,	/* i2c2 scl */
++				 <K3_PADCONF(47, 5)>;	/* i2c2 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c2_2_cfg: i2c2-2-cfg {
++		i2c2-0-pins {
++			pinmux = <K3_PADCONF(80, 6)>,	/* i2c2 scl */
++				 <K3_PADCONF(81, 6)>;	/* i2c2 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c2_3_cfg: i2c2-3-cfg {
++		i2c2-0-pins {
++			pinmux = <K3_PADCONF(120, 2)>,	/* i2c2 scl */
++				 <K3_PADCONF(121, 2)>;	/* i2c2 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c3_0_cfg: i2c3-0-cfg {
++		i2c3-0-pins {
++			pinmux = <K3_PADCONF(142, 5)>,	/* i2c3 scl */
++				 <K3_PADCONF(143, 5)>;	/* i2c3 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c3_1_cfg: i2c3-1-cfg {
++		i2c3-0-pins {
++			pinmux = <K3_PADCONF(36, 4)>,	/* i2c3 scl */
++				 <K3_PADCONF(37, 4)>;	/* i2c3 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c3_2_cfg: i2c3-2-cfg {
++		i2c3-0-pins {
++			pinmux = <K3_PADCONF(82, 6)>,	/* i2c3 scl */
++				 <K3_PADCONF(83, 6)>;	/* i2c3 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c3_3_cfg: i2c3-3-cfg {
++		i2c3-0-pins {
++			pinmux = <K3_PADCONF(105, 4)>,	/* i2c3 scl */
++				 <K3_PADCONF(106, 4)>;	/* i2c3 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c4_0_cfg: i2c4-0-cfg {
++		i2c4-0-pins {
++			pinmux = <K3_PADCONF(136, 6)>,	/* i2c4 scl */
++				 <K3_PADCONF(137, 6)>;	/* i2c4 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c4_1_cfg: i2c4-1-cfg {
++		i2c4-0-pins {
++			pinmux = <K3_PADCONF(11, 6)>,	/* i2c4 scl */
++				 <K3_PADCONF(12, 6)>;	/* i2c4 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c4_2_cfg: i2c4-2-cfg {
++		i2c4-0-pins {
++			pinmux = <K3_PADCONF(50, 5)>,	/* i2c4 scl */
++				 <K3_PADCONF(51, 5)>;	/* i2c4 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c4_3_cfg: i2c4-3-cfg {
++		i2c4-0-pins {
++			pinmux = <K3_PADCONF(111, 4)>,	/* i2c4 scl */
++				 <K3_PADCONF(112, 4)>;	/* i2c4 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	touchpad_int_cfg: touchpad-int-cfg {
++		touchpad-int-pins {
++			pinmux = <K3_PADCONF(26, 0)>;	/* gpio26 */
++
++			bias-pull-up;
++			power-source = <3300>;
++		};
++	};
++
++	i2c5_0_cfg: i2c5-0-cfg {
++		i2c5-0-pins {
++			pinmux = <K3_PADCONF(25, 6)>,	/* i2c5 sda */
++				 <K3_PADCONF(26, 6)>;	/* i2c5 scl */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c5_1_cfg: i2c5-1-cfg {
++		i2c5-0-pins {
++			pinmux = <K3_PADCONF(63, 5)>,	/* i2c5 scl */
++				 <K3_PADCONF(64, 5)>;	/* i2c5 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c5_2_cfg: i2c5-2-cfg {
++		i2c5-0-pins {
++			pinmux = <K3_PADCONF(93, 5)>,	/* i2c5 scl */
++				 <K3_PADCONF(94, 5)>;	/* i2c5 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c5_3_cfg: i2c5-3-cfg {
++		i2c5-0-pins {
++			pinmux = <K3_PADCONF(126, 4)>,	/* i2c5 scl */
++				 <K3_PADCONF(127, 4)>;	/* i2c5 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c6_0_cfg: i2c6-0-cfg {
++		i2c6-0-pins {
++			pinmux = <K3_PADCONF(151, 2)>,	/* i2c6 scl */
++				 <K3_PADCONF(152, 2)>;	/* i2c6 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c6_1_cfg: i2c6-1-cfg {
++		i2c6-0-pins {
++			pinmux = <K3_PADCONF(7, 6)>,	/* i2c6 scl */
++				 <K3_PADCONF(8, 6)>;	/* i2c6 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <18>;		/* 3V_DS4 */
++		};
++	};
++
++	i2c6_2_cfg: i2c6-2-cfg {
++		i2c6-0-pins {
++			pinmux = <K3_PADCONF(14, 6)>,	/* i2c6 scl */
++				 <K3_PADCONF(15, 6)>;	/* i2c6 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <18>;		/* 3V_DS4 */
++		};
++	};
++
++	i2c6_3_cfg: i2c6-3-cfg {
++		i2c6-0-pins {
++			pinmux = <K3_PADCONF(61, 5)>,	/* i2c6 scl */
++				 <K3_PADCONF(62, 5)>;	/* i2c6 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c8_cfg: i2c8-cfg {
++		i2c8-pins {
++			pinmux = <K3_PADCONF(128, 0)>,	/* i2c8 scl */
++				 <K3_PADCONF(129, 0)>;	/* i2c8 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c8_cfg_rcpu: i2c8-cfg-rcpu {
++		i2c8-pins-rcpu {
++			pinmux = <K3_PADCONF(128, 1)>,	/* ri2c2 scl */
++				 <K3_PADCONF(129, 1)>;	/* ri2c2 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c0_0_cfg: ri2c0-0-cfg {
++		ri2c0-0-pins {
++			pinmux = <K3_PADCONF(27, 6)>,	/* ri2c0 scl */
++				 <K3_PADCONF(28, 6)>;	/* ri2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c0_1_cfg: ri2c0-1-cfg {
++		ri2c0-0-pins {
++			pinmux = <K3_PADCONF(57, 5)>,	/* ri2c0 scl */
++				 <K3_PADCONF(58, 5)>;	/* ri2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c0_2_cfg: ri2c0-2-cfg {
++		ri2c0-0-pins {
++			pinmux = <K3_PADCONF(74, 6)>,	/* ri2c0 scl */
++				 <K3_PADCONF(75, 6)>;	/* ri2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c0_3_cfg: ri2c0-3-cfg {
++		ri2c0-0-pins {
++			pinmux = <K3_PADCONF(115, 6)>,	/* ri2c0 scl */
++				 <K3_PADCONF(116, 6)>;	/* ri2c0 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c1_0_cfg: ri2c1-0-cfg {
++		ri2c1-0-pins {
++			pinmux = <K3_PADCONF(33, 6)>,	/* ri2c1 scl */
++				 <K3_PADCONF(34, 6)>;	/* ri2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c1_1_cfg: ri2c1-1-cfg {
++		ri2c1-0-pins {
++			pinmux = <K3_PADCONF(39, 4)>,	/* ri2c1 scl */
++				 <K3_PADCONF(40, 4)>;	/* ri2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c1_2_cfg: ri2c1-2-cfg {
++		ri2c1-0-pins {
++			pinmux = <K3_PADCONF(59, 5)>,	/* ri2c1 scl */
++				 <K3_PADCONF(60, 5)>;	/* ri2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ri2c1_3_cfg: ri2c1-3-cfg {
++		ri2c1-0-pins {
++			pinmux = <K3_PADCONF(105, 3)>,	/* ri2c1 scl */
++				 <K3_PADCONF(106, 3)>;	/* ri2c1 sda */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm0_0_cfg: pwm0-0-cfg {
++		pwm0-0-pins {
++			pinmux = <K3_PADCONF(0, 3)>;	/* pwm0 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm0_1_cfg: pwm0-1-cfg {
++		pwm0-0-pins {
++			pinmux = <K3_PADCONF(42, 6)>;	/* pwm0 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm1_0_cfg: pwm1-0-cfg {
++		pwm1-0-pins {
++			pinmux = <K3_PADCONF(1, 3)>;	/* pwm1 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm1_1_cfg: pwm0-0-cfg {
++		pwm0-0-pins {
++			pinmux = <K3_PADCONF(43, 6)>;	/* pwm1 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm1_2_cfg: pwm1-2-cfg {
++		pwm1-0-pins {
++			pinmux = <K3_PADCONF(95, 6)>;	/* pwm1 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm2_0_cfg: pwm2-0-cfg {
++		pwm2-0-pins {
++			pinmux = <K3_PADCONF(2, 3)>;	/* pwm2 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm2_1_cfg: pwm2-1-cfg {
++		pwm2-0-pins {
++			pinmux = <K3_PADCONF(44, 6)>;	/* pwm2 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm2_2_cfg: pwm2-2-cfg {
++		pwm2-0-pins {
++			pinmux = <K3_PADCONF(96, 6)>;	/* pwm2 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm2_3_cfg: pwm2-3-cfg {
++		pwm2-0-pins {
++			pinmux = <K3_PADCONF(134, 4)>;	/* pwm2 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm3_0_cfg: pwm3-0-cfg {
++		pwm3-0-pins {
++			pinmux = <K3_PADCONF(3, 3)>;	/* pwm3 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm3_1_cfg: pwm3-1-cfg {
++		pwm3-0-pins {
++			pinmux = <K3_PADCONF(45, 6)>;	/* pwm3 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm3_2_cfg: pwm3-2-cfg {
++		pwm3-0-pins {
++			pinmux = <K3_PADCONF(97, 6)>;	/* pwm3 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm3_3_cfg: pwm3-3-cfg {
++		pwm3-0-pins {
++			pinmux = <K3_PADCONF(135, 4)>;	/* pwm3 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm4_0_cfg: pwm4-0-cfg {
++		pwm4-0-pins {
++			pinmux = <K3_PADCONF(4, 3)>;	/* pwm4 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm4_1_cfg: pwm4-1-cfg {
++		pwm4-0-pins {
++			pinmux = <K3_PADCONF(46, 6)>;	/* pwm4 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm4_2_cfg: pwm4-2-cfg {
++		pwm4-0-pins {
++			pinmux = <K3_PADCONF(136, 4)>;	/* pwm4 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm5_0_cfg: pwm5-0-cfg {
++		pwm5-0-pins {
++			pinmux = <K3_PADCONF(5, 3)>;	/* pwm5 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm5_1_cfg: pwm5-1-cfg {
++		pwm5-0-pins {
++			pinmux = <K3_PADCONF(47, 6)>;	/* pwm5 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm5_2_cfg: pwm5-2-cfg {
++		pwm5-0-pins {
++			pinmux = <K3_PADCONF(137, 4)>;	/* pwm5 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm6_0_cfg: pwm6-0-cfg {
++		pwm6-0-pins {
++			pinmux = <K3_PADCONF(6, 3)>;	/* pwm6 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm6_1_cfg: pwm6-1-cfg {
++		pwm6-0-pins {
++			pinmux = <K3_PADCONF(145, 3)>;	/* pwm6 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm6_2_cfg: pwm6-2-cfg {
++		pwm6-0-pins {
++			pinmux = <K3_PADCONF(48, 6)>;	/* pwm6 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm7_0_cfg: pwm7-0-cfg {
++		pwm7-0-pins {
++			pinmux = <K3_PADCONF(7, 3)>;	/* pwm7 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm7_1_cfg: pwm7-1-cfg {
++		pwm7-0-pins {
++			pinmux = <K3_PADCONF(146, 3)>;	/* pwm7 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm7_2_cfg: pwm7-2-cfg {
++		pwm7-0-pins {
++			pinmux = <K3_PADCONF(49, 6)>;	/* pwm7 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm8_0_cfg: pwm8-0-cfg {
++		pwm8-0-pins {
++			pinmux = <K3_PADCONF(8, 3)>;	/* pwm8 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm8_1_cfg: pwm8-1-cfg {
++		pwm8-0-pins {
++			pinmux = <K3_PADCONF(147, 3)>;	/* pwm8 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm8_2_cfg: pwm8-2-cfg {
++		pwm8-0-pins {
++			pinmux = <K3_PADCONF(50, 6)>;	/* pwm8 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm9_0_cfg: pwm9-0-cfg {
++		pwm9-0-pins {
++			pinmux = <K3_PADCONF(9, 3)>;	/* pwm9 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm9_1_cfg: pwm9-1-cfg {
++		pwm9-0-pins {
++			pinmux = <K3_PADCONF(148, 3)>;	/* pwm9 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm9_2_cfg: pwm9-2-cfg {
++		pwm9-0-pins {
++			pinmux = <K3_PADCONF(51, 6)>;	/* pwm9 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm10_0_cfg: pwm10-0-cfg {
++		pwm10-0-pins {
++			pinmux = <K3_PADCONF(10, 3)>;	/* pwm10 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm10_1_cfg: pwm10-1-cfg {
++		pwm10-0-pins {
++			pinmux = <K3_PADCONF(52, 6)>;	/* pwm10 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm10_2_cfg: pwm10-2-cfg {
++		pwm10-0-pins {
++			pinmux = <K3_PADCONF(141, 4)>;	/* pwm10 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm11_0_cfg: pwm11-0-cfg {
++		pwm11-0-pins {
++			pinmux = <K3_PADCONF(53, 6)>;	/* pwm11 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm11_1_cfg: pwm11-1-cfg {
++		pwm11-0-pins {
++			pinmux = <K3_PADCONF(140, 4)>;	/* pwm11 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm12_0_cfg: pwm12-0-cfg {
++		pwm12-0-pins {
++			pinmux = <K3_PADCONF(54, 6)>;	/* pwm12 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm12_1_cfg: pwm12-1-cfg {
++		pwm12-0-pins {
++			pinmux = <K3_PADCONF(139, 4)>;	/* pwm12 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm13_0_cfg: pwm13-0-cfg {
++		pwm13-0-pins {
++			pinmux = <K3_PADCONF(55, 6)>;	/* pwm13 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm13_1_cfg: pwm13-1-cfg {
++		pwm13-0-pins {
++			pinmux = <K3_PADCONF(138, 4)>;	/* pwm13 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm13_2_cfg: pwm13-2-cfg {
++		pwm13-0-pins {
++			pinmux = <K3_PADCONF(13, 3)>;	/* pwm13 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm14_0_cfg: pwm14-0-cfg {
++		pwm14-0-pins {
++			pinmux = <K3_PADCONF(56, 6)>;	/* pwm14 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm14_1_cfg: pwm14-1-cfg {
++		pwm14-0-pins {
++			pinmux = <K3_PADCONF(144, 4)>;	/* pwm14 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm14_2_cfg: pwm14-2-cfg {
++		pwm14-0-pins {
++			pinmux = <K3_PADCONF(14, 3)>;	/* pwm14 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm15_0_cfg: pwm15-0-cfg {
++		pwm15-0-pins {
++			pinmux = <K3_PADCONF(57, 6)>;	/* pwm15 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm15_1_cfg: pwm15-1-cfg {
++		pwm15-0-pins {
++			pinmux = <K3_PADCONF(142, 4)>;	/* pwm15 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm15_2_cfg: pwm15-2-cfg {
++		pwm15-0-pins {
++			pinmux = <K3_PADCONF(21, 3)>;	/* pwm15 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm16_0_cfg: pwm16-0-cfg {
++		pwm16-0-pins {
++			pinmux = <K3_PADCONF(58, 6)>;	/* pwm16 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm16_1_cfg: pwm16-1-cfg {
++		pwm16-0-pins {
++			pinmux = <K3_PADCONF(143, 4)>;	/* pwm16 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm16_2_cfg: pwm16-2-cfg {
++		pwm16-0-pins {
++			pinmux = <K3_PADCONF(22, 3)>;	/* pwm16 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm17_0_cfg: pwm17-0-cfg {
++		pwm17-0-pins {
++			pinmux = <K3_PADCONF(23, 3)>;	/* pwm17 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm17_1_cfg: pwm17-1-cfg {
++		pwm17-0-pins {
++			pinmux = <K3_PADCONF(59, 6)>;	/* pwm17 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm17_2_cfg: pwm17-2-cfg {
++		pwm17-0-pins {
++			pinmux = <K3_PADCONF(105, 6)>;	/* pwm17 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm18_0_cfg: pwm18-0-cfg {
++		pwm18-0-pins {
++			pinmux = <K3_PADCONF(24, 3)>;	/* pwm18 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm18_1_cfg: pwm18-1-cfg {
++		pwm18-0-pins {
++			pinmux = <K3_PADCONF(60, 6)>;	/* pwm18 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm18_2_cfg: pwm18-2-cfg {
++		pwm18-0-pins {
++			pinmux = <K3_PADCONF(106, 6)>;	/* pwm18 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm19_0_cfg: pwm19-0-cfg {
++		pwm19-0-pins {
++			pinmux = <K3_PADCONF(25, 3)>;	/* pwm19 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm19_1_cfg: pwm19-1-cfg {
++		pwm19-0-pins {
++			pinmux = <K3_PADCONF(61, 6)>;	/* pwm19 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwm19_2_cfg: pwm19-2-cfg {
++		pwm19-0-pins {
++			pinmux = <K3_PADCONF(107, 6)>;	/* pwm19 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm0_0_cfg: rpwm0-0-cfg {
++		rpwm0-0-pins {
++			pinmux = <K3_PADCONF(15, 3)>;	/* rpwm0 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm0_1_cfg: rpwm0-1-cfg {
++		rpwm0-0-pins {
++			pinmux = <K3_PADCONF(27, 3)>;	/* rpwm0 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm0_2_cfg: rpwm0-2-cfg {
++		rpwm0-0-pins {
++			pinmux = <K3_PADCONF(64, 6)>;	/* rpwm0 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm1_0_cfg: rpwm1-0-cfg {
++		rpwm1-0-pins {
++			pinmux = <K3_PADCONF(16, 3)>;	/* rpwm1 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm1_1_cfg: rpwm1-1-cfg {
++		rpwm1-0-pins {
++			pinmux = <K3_PADCONF(28, 3)>;	/* rpwm1 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm1_2_cfg: rpwm1-2-cfg {
++		rpwm1-0-pins {
++			pinmux = <K3_PADCONF(65, 6)>;	/* rpwm1 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm2_0_cfg: rpwm2-0-cfg {
++		rpwm2-0-pins {
++			pinmux = <K3_PADCONF(17, 3)>;	/* rpwm2 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm2_1_cfg: rpwm2-1-cfg {
++		rpwm2-0-pins {
++			pinmux = <K3_PADCONF(29, 3)>;	/* rpwm2 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm2_2_cfg: rpwm2-2-cfg {
++		rpwm2-0-pins {
++			pinmux = <K3_PADCONF(66, 6)>;	/* rpwm2 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm3_0_cfg: rpwm3-0-cfg {
++		rpwm3-0-pins {
++			pinmux = <K3_PADCONF(18, 3)>;	/* rpwm3 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm3_1_cfg: rpwm3-1-cfg {
++		rpwm3-0-pins {
++			pinmux = <K3_PADCONF(30, 3)>;	/* rpwm3 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm3_2_cfg: rpwm3-2-cfg {
++		rpwm3-0-pins {
++			pinmux = <K3_PADCONF(67, 6)>;	/* rpwm3 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm4_0_cfg: rpwm4-0-cfg {
++		rpwm4-0-pins {
++			pinmux = <K3_PADCONF(19, 3)>;	/* rpwm4 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm4_1_cfg: rpwm4-1-cfg {
++		rpwm4-0-pins {
++			pinmux = <K3_PADCONF(31, 3)>;	/* rpwm4 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm4_2_cfg: rpwm4-2-cfg {
++		rpwm4-0-pins {
++			pinmux = <K3_PADCONF(93, 6)>;	/* rpwm4 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm5_0_cfg: rpwm5-0-cfg {
++		rpwm5-0-pins {
++			pinmux = <K3_PADCONF(20, 3)>;	/* rpwm5 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm5_1_cfg: rpwm5-1-cfg {
++		rpwm5-0-pins {
++			pinmux = <K3_PADCONF(32, 3)>;	/* rpwm5 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm5_2_cfg: rpwm5-2-cfg {
++		rpwm5-0-pins {
++			pinmux = <K3_PADCONF(92, 5)>;	/* rpwm5 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm6_0_cfg: rpwm6-0-cfg {
++		rpwm6-0-pins {
++			pinmux = <K3_PADCONF(33, 3)>;	/* rpwm6 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm6_1_cfg: rpwm6-1-cfg {
++		rpwm6-0-pins {
++			pinmux = <K3_PADCONF(94, 6)>;	/* rpwm6 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm6_2_cfg: rpwm6-2-cfg {
++		rpwm6-0-pins {
++			pinmux = <K3_PADCONF(109, 6)>;	/* rpwm6 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm7_0_cfg: rpwm7-0-cfg {
++		rpwm7-0-pins {
++			pinmux = <K3_PADCONF(34, 3)>;	/* rpwm7 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm7_1_cfg: rpwm7-1-cfg {
++		rpwm7-0-pins {
++			pinmux = <K3_PADCONF(110, 6)>;	/* rpwm7 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm8_0_cfg: rpwm8-0-cfg {
++		rpwm8-0-pins {
++			pinmux = <K3_PADCONF(35, 3)>;	/* rpwm8 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm8_1_cfg: rpwm8-1-cfg {
++		rpwm8-0-pins {
++			pinmux = <K3_PADCONF(111, 6)>;	/* rpwm8 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm9_0_cfg: rpwm9-0-cfg {
++		rpwm9-0-pins {
++			pinmux = <K3_PADCONF(36, 3)>;	/* rpwm9 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rpwm9_1_cfg: rpwm9-1-cfg {
++		rpwm9-0-pins {
++			pinmux = <K3_PADCONF(112, 6)>;	/* rpwm9 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ir0_0_cfg: ir0-0-cfg {
++		ir0-0-pins {
++			pinmux = <K3_PADCONF(41, 5)>;	/* ir0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ir0_1_cfg: ir0-1-cfg {
++		ir0-0-pins {
++			pinmux = <K3_PADCONF(108, 4)>;	/* ir0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ir1_0_cfg: ir1-0-cfg {
++		ir1-0-pins {
++			pinmux = <K3_PADCONF(0, 4)>;	/* ir1 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ir1_1_cfg: ir1-1-cfg {
++		ir1-0-pins {
++			pinmux = <K3_PADCONF(70, 4)>;	/* ir1 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rir0_0_cfg: rir0-0-cfg {
++		rir0-0-pins {
++			pinmux = <K3_PADCONF(40, 5)>;	/* rir0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rir0_1_cfg: rir0-1-cfg {
++		rir0-0-pins {
++			pinmux = <K3_PADCONF(71, 4)>;	/* rir0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rir1_0_cfg: rir1-0-cfg {
++		rir1-0-pins {
++			pinmux = <K3_PADCONF(1, 4)>;	/* rir1 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rir1_1_cfg: rir1-1-cfg {
++		rir1-0-pins {
++			pinmux = <K3_PADCONF(73, 4)>;	/* rir1 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can0_0_cfg: can0-0-cfg {
++		can0-0-pins {
++			pinmux = <K3_PADCONF(11, 3)>,	/* can0 tx */
++				 <K3_PADCONF(12, 3)>;	/* can0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can0_1_cfg: can0-1-cfg {
++		can0-0-pins {
++			pinmux = <K3_PADCONF(44, 3)>,	/* can0 tx */
++				 <K3_PADCONF(45, 3)>;	/* can0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can0_2_cfg: can0-2-cfg {
++		can0-0-pins {
++			pinmux = <K3_PADCONF(76, 4)>,	/* can0 tx */
++				 <K3_PADCONF(77, 4)>;	/* can0 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can1_0_cfg: can1-0-cfg {
++		can1-0-pins {
++			pinmux = <K3_PADCONF(48, 3)>,	/* can1 rx */
++				 <K3_PADCONF(49, 3)>;	/* can1 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can1_1_cfg: can1-1-cfg {
++		can1-0-pins {
++			pinmux = <K3_PADCONF(88, 6)>,	/* can1 rx */
++				 <K3_PADCONF(89, 6)>;	/* can1 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can1_2_cfg: can1-2-cfg {
++		can1-0-pins {
++			pinmux = <K3_PADCONF(109, 4)>,	/* can1 tx */
++				 <K3_PADCONF(110, 4)>;	/* can1 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can2_0_cfg: can2-0-cfg {
++		can2-0-pins {
++			pinmux = <K3_PADCONF(50, 3)>,	/* can2 tx */
++				 <K3_PADCONF(51, 3)>;	/* can2 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can2_1_cfg: can2-1-cfg {
++		can2-0-pins {
++			pinmux = <K3_PADCONF(86, 4)>,	/* can2 tx */
++				 <K3_PADCONF(87, 4)>;	/* can2 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can3_0_cfg: can3-0-cfg {
++		can3-0-pins {
++			pinmux = <K3_PADCONF(80, 4)>,	/* can3 rx */
++				 <K3_PADCONF(81, 4)>;	/* can3 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can3_1_cfg: can3-1-cfg {
++		can3-0-pins {
++			pinmux = <K3_PADCONF(103, 4)>,	/* can3 tx */
++				 <K3_PADCONF(104, 4)>;	/* can3 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can4_0_cfg: can4-0-cfg {
++		can4-0-pins {
++			pinmux = <K3_PADCONF(40, 6)>,	/* can4 tx */
++				 <K3_PADCONF(41, 6)>;	/* can4 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can4_1_cfg: can4-1-cfg {
++		can4-0-pins {
++			pinmux = <K3_PADCONF(101, 4)>,	/* can4 rx */
++				 <K3_PADCONF(102, 4)>;	/* can4 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	can4_2_cfg: can4-2-cfg {
++		can4-0-pins {
++			pinmux = <K3_PADCONF(120, 4)>,	/* can4 tx */
++				 <K3_PADCONF(121, 4)>;	/* can4 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rcan0_0_cfg: rcan0-0-cfg {
++		rcan0-0-pins {
++			pinmux = <K3_PADCONF(57, 3)>,	/* rcan0 rx */
++				 <K3_PADCONF(58, 3)>;	/* rcan0 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rcan0_1_cfg: rcan0-1-cfg {
++		rcan0-0-pins {
++			pinmux = <K3_PADCONF(90, 6)>,	/* rcan0 rx */
++				 <K3_PADCONF(91, 6)>;	/* rcan0 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rcan1_0_cfg: rcan1-0-cfg {
++		rcan1-0-pins {
++			pinmux = <K3_PADCONF(142, 2)>,	/* rcan1 rx */
++				 <K3_PADCONF(144, 2)>;	/* rcan1 tx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rcan2_0_cfg: rcan2-0-cfg {
++		rcan2-0-pins {
++			pinmux = <K3_PADCONF(99, 4)>,	/* rcan2 tx */
++				 <K3_PADCONF(100, 4)>;	/* rcan2 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rcan3_0_cfg: rcan3-0-cfg {
++		rcan3-0-pins {
++			pinmux = <K3_PADCONF(120, 3)>,	/* rcan3 tx */
++				 <K3_PADCONF(121, 3)>;	/* rcan3 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rcan4_0_cfg: rcan4-0-cfg {
++		rcan4-0-pins {
++			pinmux = <K3_PADCONF(107, 3)>,	/* rcan4 tx */
++				 <K3_PADCONF(108, 3)>;	/* rcan4 rx */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa0_0_cfg: sspa0-0-cfg {
++		sspa0-0-pins {
++			pinmux = <K3_PADCONF(81, 2)>,	/* sspa0 clk */
++				 <K3_PADCONF(82, 2)>,	/* sspa0 frm */
++				 <K3_PADCONF(83, 2)>,	/* sspa0 tx */
++				 <K3_PADCONF(84, 2)>,	/* sspa0 rx */
++				 <K3_PADCONF(85, 2)>;	/* sspa0 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa0_1_cfg: sspa0-1-cfg {
++		sspa0-0-pins {
++			pinmux = <K3_PADCONF(111, 2)>,	/* sspa0 clk */
++				 <K3_PADCONF(112, 2)>,	/* sspa0 frm */
++				 <K3_PADCONF(113, 2)>,	/* sspa0 tx */
++				 <K3_PADCONF(114, 2)>,	/* sspa0 rx */
++				 <K3_PADCONF(115, 2)>;	/* sspa0 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa1_0_cfg: sspa1-0-cfg {
++		sspa1-0-pins {
++			pinmux = <K3_PADCONF(15, 2)>,	/* sspa1 clk */
++				 <K3_PADCONF(16, 2)>,	/* sspa1 frm */
++				 <K3_PADCONF(17, 2)>,	/* sspa1 tx */
++				 <K3_PADCONF(18, 2)>,	/* sspa1 rx */
++				 <K3_PADCONF(19, 2)>;	/* sspa1 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa1_1_cfg: sspa1-1-cfg {
++		sspa1-0-pins {
++			pinmux = <K3_PADCONF(122, 2)>,	/* sspa1 clk */
++				 <K3_PADCONF(123, 2)>,	/* sspa1 frm */
++				 <K3_PADCONF(124, 2)>,	/* sspa1 tx */
++				 <K3_PADCONF(125, 2)>,	/* sspa1 rx */
++				 <K3_PADCONF(126, 2)>;	/* sspa1 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa2_0_cfg: sspa2-0-cfg {
++		sspa2-0-pins {
++			pinmux = <K3_PADCONF(76, 2)>,	/* sspa2 clk */
++				 <K3_PADCONF(77, 2)>,	/* sspa2 frm */
++				 <K3_PADCONF(78, 2)>,	/* sspa2 tx */
++				 <K3_PADCONF(79, 2)>,	/* sspa2 rx */
++				 <K3_PADCONF(80, 2)>;	/* sspa2 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa3_0_cfg: sspa3-0-cfg {
++		sspa3-0-pins {
++			pinmux = <K3_PADCONF(99, 2)>,	/* sspa3 clk */
++				 <K3_PADCONF(100, 2)>,	/* sspa3 frm */
++				 <K3_PADCONF(101, 2)>,	/* sspa3 tx */
++				 <K3_PADCONF(102, 2)>,	/* sspa3 rx */
++				 <K3_PADCONF(103, 2)>;	/* sspa3 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa4_0_cfg: sspa4-0-cfg {
++		sspa4-0-pins {
++			pinmux = <K3_PADCONF(69, 2)>,	/* sspa4 clk */
++				 <K3_PADCONF(70, 2)>,	/* sspa4 frm */
++				 <K3_PADCONF(71, 2)>,	/* sspa4 tx */
++				 <K3_PADCONF(72, 2)>,	/* sspa4 rx */
++				 <K3_PADCONF(73, 2)>;	/* sspa4 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	sspa5_0_cfg: sspa5-0-cfg {
++		sspa5-0-pins {
++			pinmux = <K3_PADCONF(0, 2)>,	/* sspa5 clk */
++				 <K3_PADCONF(1, 2)>,	/* sspa5 frm */
++				 <K3_PADCONF(2, 2)>,	/* sspa5 tx */
++				 <K3_PADCONF(3, 2)>,	/* sspa5 rx */
++				 <K3_PADCONF(4, 2)>;	/* sspa5 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rsspa0_0_cfg: rsspa0-0-cfg {
++		rsspa0-0-pins {
++			pinmux = <K3_PADCONF(6, 2)>,	/* rsspa0 clk */
++				 <K3_PADCONF(7, 2)>,	/* rsspa0 frm */
++				 <K3_PADCONF(8, 2)>,	/* rsspa0 tx */
++				 <K3_PADCONF(9, 2)>,	/* rsspa0 rx */
++				 <K3_PADCONF(10, 2)>;	/* rsspa0 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rsspa0_1_cfg: rsspa0-1-cfg {
++		rsspa0-0-pins {
++			pinmux = <K3_PADCONF(76, 1)>,	/* rsspa0 clk */
++				 <K3_PADCONF(77, 1)>,	/* rsspa0 frm */
++				 <K3_PADCONF(78, 1)>,	/* rsspa0 tx */
++				 <K3_PADCONF(79, 1)>,	/* rsspa0 rx */
++				 <K3_PADCONF(80, 1)>;	/* rsspa0 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rsspa1_0_cfg: rsspa1-0-cfg {
++		rsspa1-0-pins {
++			pinmux = <K3_PADCONF(36, 2)>,	/* rsspa1 clk */
++				 <K3_PADCONF(37, 2)>,	/* rsspa1 frm */
++				 <K3_PADCONF(38, 2)>,	/* rsspa1 tx */
++				 <K3_PADCONF(39, 2)>,	/* rsspa1 rx */
++				 <K3_PADCONF(40, 2)>;	/* rsspa1 sysclk */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie0_0_cfg: pcie0-0-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(42, 4)>,	/* pcie0 perst */
++				 <K3_PADCONF(43, 4)>,	/* pcie0 wake */
++				 <K3_PADCONF(44, 4)>;	/* pcie0 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie0_1_cfg: pcie0-1-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(79, 5)>,	/* pcie0 perst */
++				 <K3_PADCONF(80, 5)>,	/* pcie0 wake */
++				 <K3_PADCONF(81, 5)>;	/* pcie0 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie0_2_cfg: pcie0-2-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(108, 5)>,	/* pcie0 perst */
++				 <K3_PADCONF(109, 5)>,	/* pcie0 wake */
++				 <K3_PADCONF(110, 5)>;	/* pcie0 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie1_0_cfg: pcie1-0-cfg {
++		pcie1-0-pins {
++			pinmux = <K3_PADCONF(21, 4)>,	/* pcie1 perst */
++				 <K3_PADCONF(22, 4)>,	/* pcie1 wake */
++				 <K3_PADCONF(23, 4)>;	/* pcie1 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie1_1_cfg: pcie1-1-cfg {
++		pcie1-0-pins {
++			pinmux = <K3_PADCONF(88, 4)>,	/* pcie1 perst */
++				 <K3_PADCONF(89, 4)>,	/* pcie1 wake */
++				 <K3_PADCONF(90, 4)>;	/* pcie1 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie1_2_cfg: pcie1-2-cfg {
++		pcie1-0-pins {
++			pinmux = <K3_PADCONF(113, 5)>,	/* pcie1 perst */
++				 <K3_PADCONF(114, 5)>,	/* pcie1 wake */
++				 <K3_PADCONF(115, 5)>;	/* pcie1 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie2_0_cfg: pcie2-0-cfg {
++		pcie2-0-pins {
++			pinmux = <K3_PADCONF(12, 4)>,	/* pcie2 perst */
++				 <K3_PADCONF(13, 4)>,	/* pcie2 wake */
++				 <K3_PADCONF(14, 4)>;	/* pcie2 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie2_1_cfg: pcie2-1-cfg {
++		pcie2-0-pins {
++			pinmux = <K3_PADCONF(25, 4)>,	/* pcie2 perst */
++				 <K3_PADCONF(26, 4)>,	/* pcie2 wake */
++				 <K3_PADCONF(27, 4)>;	/* pcie2 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie2_2_cfg: pcie2-2-cfg {
++		pcie2-0-pins {
++			pinmux = <K3_PADCONF(58, 4)>,	/* pcie2 perst */
++				 <K3_PADCONF(59, 4)>,	/* pcie2 wake */
++				 <K3_PADCONF(60, 4)>;	/* pcie2 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie3_0_cfg: pcie3-0-cfg {
++		pcie3-0-pins {
++			pinmux = <K3_PADCONF(3, 4)>,	/* pcie3 perst */
++				 <K3_PADCONF(4, 4)>,	/* pcie3 wake */
++				 <K3_PADCONF(5, 4)>;	/* pcie3 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie3_1_cfg: pcie3-1-cfg {
++		pcie3-0-pins {
++			pinmux = <K3_PADCONF(105, 5)>,	/* pcie3 perst */
++				 <K3_PADCONF(106, 5)>,	/* pcie3 wake */
++				 <K3_PADCONF(107, 5)>;	/* pcie3 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie3_2_cfg: pcie3-2-cfg {
++		pcie3-0-pins {
++			pinmux = <K3_PADCONF(124, 3)>,	/* pcie3 perst */
++				 <K3_PADCONF(125, 3)>,	/* pcie3 wake */
++				 <K3_PADCONF(126, 3)>;	/* pcie3 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie4_0_cfg: pcie4-0-cfg {
++		pcie4-0-pins {
++			pinmux = <K3_PADCONF(31, 4)>,	/* pcie4 perst */
++				 <K3_PADCONF(32, 4)>,	/* pcie4 wake */
++				 <K3_PADCONF(33, 4)>;	/* pcie4 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pcie4_1_cfg: pcie4-1-cfg {
++		pcie4-0-pins {
++			pinmux = <K3_PADCONF(76, 5)>,	/* pcie4 perst */
++				 <K3_PADCONF(77, 5)>,	/* pcie4 wake */
++				 <K3_PADCONF(78, 5)>;	/* pcie4 clkreq */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	gmac0_cfg: gmac0-cfg {
++		/* Base pins: - Used by RMII directly */
++		gmac0_base_pins: gmac0-0-pins {
++			pinmux = <K3_PADCONF(0, 1)>,	/* gmac0: MII=rxdv | RMII=crs_dv | RGMII=rx_ctl */
++				 <K3_PADCONF(1, 1)>,	/* gmac0 rx d0 */
++				 <K3_PADCONF(2, 1)>,	/* gmac0 rx d1 */
++				 <K3_PADCONF(3, 1)>,	/* gmac0: MII=rxc | RMII=ref_clk | RGMII=rxc */
++				 <K3_PADCONF(6, 1)>,	/* gmac0 tx d0 */
++				 <K3_PADCONF(7, 1)>,	/* gmac0 tx d1 */
++				 <K3_PADCONF(11, 1)>,	/* gmac0: MII=tx_en | RMII=tx_en | RGMII=tx_ctl */
++				 <K3_PADCONF(12, 1)>,	/* gmac0 mdc */
++				 <K3_PADCONF(13, 1)>;	/* gmac0 mdio */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* RGMII extra pins: add on top of base pins */
++		gmac0_rgmii_add_pins: gmac0-1-pins {
++			pinmux = <K3_PADCONF(4, 1)>,	/* gmac0 rx d2 */
++				 <K3_PADCONF(5, 1)>,	/* gmac0 rx d3 */
++				 <K3_PADCONF(8, 1)>,	/* gmac0 tx clk */
++				 <K3_PADCONF(9, 1)>,	/* gmac0 tx d2 */
++				 <K3_PADCONF(10, 1)>;	/* gmac0 tx d3 */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* MII extra pins: add on top of (base + rgmii extra pins) */
++		gmac0_mii_add_pins: gmac0-2-pins {
++			pinmux = <K3_PADCONF(15, 1)>,	/* gmac0 rxer */
++				 <K3_PADCONF(16, 1)>,	/* gmac0 txer */
++				 <K3_PADCONF(17, 1)>,	/* gmac0 crs */
++				 <K3_PADCONF(18, 1)>;	/* gmac0 col */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional int pins */
++		gmac0_int_pins: gmac0-3-pins {
++			pinmux = <K3_PADCONF(14, 1)>;	/* gmac0 int (from phy) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional pps pins */
++		gmac0_pps_pins: gmac0-4-pins {
++			pinmux = <K3_PADCONF(19, 1)>;	/* gmac0 pps (tsn/1588) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional reference clock output */
++		gmac0_refclk_pins: gmac0-5-pins {
++			pinmux = <K3_PADCONF(20, 1)>;	/* gmac0 clk ref */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++
++	gmac1_cfg: gmac1-cfg {
++		/* Base pins: - Used by RMII directly */
++		gmac1_base_pins: gmac1-0-pins {
++			pinmux = <K3_PADCONF(21, 1)>,	/* gmac1: MII=rxdv | RMII=crs_dv | RGMII=rx_ctl */
++				 <K3_PADCONF(22, 1)>,	/* gmac1 rx d0 */
++				 <K3_PADCONF(23, 1)>,	/* gmac1 rx d1 */
++				 <K3_PADCONF(24, 1)>,	/* gmac1: MII=rxc | RMII=ref_clk | RGMII=rxc */
++				 <K3_PADCONF(27, 1)>,	/* gmac1 tx d0 */
++				 <K3_PADCONF(28, 1)>,	/* gmac1 tx d1 */
++				 <K3_PADCONF(32, 1)>,	/* gmac1: MII=tx_en | RMII=tx_en | RGMII=tx_ctl */
++				 <K3_PADCONF(33, 1)>,	/* gmac1 mdc */
++				 <K3_PADCONF(34, 1)>;	/* gmac1 mdio */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* RGMII extra pins: add on top of base pins */
++		gmac1_rgmii_add_pins: gmac1-1-pins {
++			pinmux = <K3_PADCONF(25, 1)>,	/* gmac1 rx d2 */
++				 <K3_PADCONF(26, 1)>,	/* gmac1 rx d3 */
++				 <K3_PADCONF(29, 1)>,	/* gmac1 tx clk */
++				 <K3_PADCONF(30, 1)>,	/* gmac1 tx d2 */
++				 <K3_PADCONF(31, 1)>;	/* gmac1 tx d3 */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* MII extra pins: add on top of (base + rgmii extra pins) */
++		gmac1_mii_add_pins: gmac1-2-pins {
++			pinmux = <K3_PADCONF(37, 1)>,	/* gmac1 rxer */
++				 <K3_PADCONF(38, 1)>,	/* gmac1 txer */
++				 <K3_PADCONF(39, 1)>,	/* gmac1 crs */
++				 <K3_PADCONF(40, 1)>;	/* gmac1 col */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional int pins */
++		gmac1_int_pins: gmac1-3-pins {
++			pinmux = <K3_PADCONF(35, 1)>;	/* gmac1 int (from phy) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional pps pins */
++		gmac1_pps_pins: gmac1-4-pins {
++			pinmux = <K3_PADCONF(41, 1)>;	/* gmac1 pps (tsn/1588) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional reference clock output */
++		gmac1_refclk_pins: gmac1-5-pins {
++			pinmux = <K3_PADCONF(36, 1)>;	/* gmac1 clk ref */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++
++	gmac2_cfg: gmac2-cfg {
++		/* Base pins: - Used by RMII directly */
++		gmac2_base_pins: gmac2-0-pins {
++			pinmux = <K3_PADCONF(42, 1)>,	/* gmac2: RMII=crs_dv | RGMII=rx_ctl */
++				 <K3_PADCONF(43, 1)>,	/* gmac2 rx d0 */
++				 <K3_PADCONF(44, 1)>,	/* gmac2 rx d1 */
++				 <K3_PADCONF(45, 1)>,	/* gmac2: RMII=ref_clk | RGMII=rxc */
++				 <K3_PADCONF(48, 1)>,	/* gmac2 tx d0 */
++				 <K3_PADCONF(49, 1)>,	/* gmac2 tx d1 */
++				 <K3_PADCONF(53, 1)>,	/* gmac2: RMII=tx_en | RGMII=tx_ctl */
++				 <K3_PADCONF(54, 1)>,	/* gmac2 mdc */
++				 <K3_PADCONF(55, 1)>;	/* gmac2 mdio */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* RGMII extra pins: add on top of base pins */
++		gmac2_rgmii_add_pins: gmac2-1-pins {
++			pinmux = <K3_PADCONF(46, 1)>,	/* gmac2 rx d2 */
++				 <K3_PADCONF(47, 1)>,	/* gmac2 rx d3 */
++				 <K3_PADCONF(50, 1)>,	/* gmac2 tx clk */
++				 <K3_PADCONF(51, 1)>,	/* gmac2 tx d2 */
++				 <K3_PADCONF(52, 1)>;	/* gmac2 tx d3 */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional int pins */
++		gmac2_int_pins: gmac2-2-pins {
++			pinmux = <K3_PADCONF(56, 1)>;	/* gmac2 int (from phy) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional pps pins */
++		gmac2_pps_pins: gmac2-3-pins {
++			pinmux = <K3_PADCONF(58, 1)>;	/* gmac2 pps (tsn/1588) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional reference clock output */
++		gmac2_refclk_pins: gmac2-4-pins {
++			pinmux = <K3_PADCONF(57, 1)>;	/* gmac2 clk ref */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++
++	gmac3_cfg: gmac3-cfg {
++		/* Base pins: - Used by RMII directly */
++		gmac3_base_pins: gmac3-0-pins {
++			pinmux = <K3_PADCONF(59, 1)>,	/* gmac3: RMII=crs_dv | RGMII=rx_ctl */
++				 <K3_PADCONF(60, 1)>,	/* gmac3 rx d0 */
++				 <K3_PADCONF(61, 1)>,	/* gmac3 rx d1 */
++				 <K3_PADCONF(62, 1)>,	/* gmac3: RMII=ref_clk | RGMII=rxc */
++				 <K3_PADCONF(65, 1)>,	/* gmac3 tx d0 */
++				 <K3_PADCONF(66, 1)>,	/* gmac3 tx d1 */
++				 <K3_PADCONF(70, 1)>,	/* gmac3: RMII=tx_en | RGMII=tx_ctl */
++				 <K3_PADCONF(71, 1)>,	/* gmac3 mdc */
++				 <K3_PADCONF(72, 1)>;	/* gmac3 mdio */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* RGMII extra pins: add on top of base pins */
++		gmac3_rgmii_add_pins: gmac3-1-pins {
++			pinmux = <K3_PADCONF(63, 1)>,	/* gmac3 rx d2 */
++				 <K3_PADCONF(64, 1)>,	/* gmac3 rx d3 */
++				 <K3_PADCONF(67, 1)>,	/* gmac3 tx clk */
++				 <K3_PADCONF(68, 1)>,	/* gmac3 tx d2 */
++				 <K3_PADCONF(69, 1)>;	/* gmac3 tx d3 */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional int pins */
++		gmac3_int_pins: gmac3-2-pins {
++			pinmux = <K3_PADCONF(73, 1)>;	/* gmac3 int (from phy) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional pps pins */
++		gmac3_pps_pins: gmac3-3-pins {
++			pinmux = <K3_PADCONF(75, 1)>;	/* gmac3 pps (tsn/1588) */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		/* Optional reference clock output */
++		gmac3_refclk_pins: gmac3-4-pins {
++			pinmux = <K3_PADCONF(74, 1)>;	/* gmac3 clk ref */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++
++	ssp0_0_cfg: ssp0-0-cfg {
++		ssp0-0-pins {
++			pinmux = <K3_PADCONF(53, 3)>,	/* ssp0 tx */
++				 <K3_PADCONF(54, 3)>,	/* ssp0 rx */
++				 <K3_PADCONF(55, 3)>;	/* ssp0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp0-1-pins {
++			pinmux = <K3_PADCONF(56, 3)>;	/* ssp0 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp0_1_cfg: ssp0-1-cfg {
++		ssp0-0-pins {
++			pinmux = <K3_PADCONF(81, 1)>,	/* ssp0 tx */
++				 <K3_PADCONF(82, 1)>,	/* ssp0 rx */
++				 <K3_PADCONF(83, 1)>;	/* ssp0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp0-1-pins {
++			pinmux = <K3_PADCONF(84, 1)>;	/* ssp0 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp0_2_cfg: ssp0-2-cfg {
++		ssp0-0-pins {
++			pinmux = <K3_PADCONF(104, 1)>,	/* ssp0 tx */
++				 <K3_PADCONF(105, 1)>,	/* ssp0 rx */
++				 <K3_PADCONF(106, 1)>;	/* ssp0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp0-1-pins {
++			pinmux = <K3_PADCONF(107, 1)>;	/* ssp0 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp1_0_cfg: ssp1-0-cfg {
++		ssp1-0-pins {
++			pinmux = <K3_PADCONF(32, 5)>,	/* ssp1 tx */
++				 <K3_PADCONF(33, 5)>,	/* ssp1 rx */
++				 <K3_PADCONF(34, 5)>;	/* ssp1 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp1-1-pins {
++			pinmux = <K3_PADCONF(35, 5)>;	/* ssp1 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp1_1_cfg: ssp1-1-cfg {
++		ssp1-0-pins {
++			pinmux = <K3_PADCONF(111, 1)>,	/* ssp1 tx */
++				 <K3_PADCONF(112, 1)>,	/* ssp1 rx */
++				 <K3_PADCONF(113, 1)>;	/* ssp1 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp1-1-pins {
++			pinmux = <K3_PADCONF(114, 1)>;	/* ssp1 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp2_0_cfg: ssp2-0-cfg {
++		ssp2-0-pins {
++			pinmux = <K3_PADCONF(28, 5)>,	/* ssp2 tx */
++				 <K3_PADCONF(29, 5)>,	/* ssp2 rx */
++				 <K3_PADCONF(30, 5)>;	/* ssp2 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp2-1-pins {
++			pinmux = <K3_PADCONF(31, 5)>;	/* ssp2 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp2_1_cfg: ssp2-1-cfg {
++		ssp2-0-pins {
++			pinmux = <K3_PADCONF(104, 2)>,	/* ssp2 tx */
++				 <K3_PADCONF(105, 2)>,	/* ssp2 rx */
++				 <K3_PADCONF(106, 2)>;	/* ssp2 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp2-1-pins {
++			pinmux = <K3_PADCONF(107, 2)>;	/* ssp2 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp3_0_cfg: ssp3-0-cfg {
++		ssp3-0-pins {
++			pinmux = <K3_PADCONF(68, 6)>,	/* ssp3 tx */
++				 <K3_PADCONF(69, 6)>,	/* ssp3 rx */
++				 <K3_PADCONF(70, 6)>;	/* ssp3 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp3-1-pins {
++			pinmux = <K3_PADCONF(71, 6)>;	/* ssp3 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	ssp3_1_cfg: ssp3-1-cfg {
++		ssp3-0-pins {
++			pinmux = <K3_PADCONF(99, 1)>,	/* ssp3 tx */
++				 <K3_PADCONF(100, 1)>,	/* ssp3 rx */
++				 <K3_PADCONF(101, 1)>;	/* ssp3 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		ssp3-1-pins {
++			pinmux = <K3_PADCONF(102, 1)>;	/* ssp3 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rssp0_0_cfg: rssp0-0-cfg {
++		rssp0-0-pins {
++			pinmux = <K3_PADCONF(60, 3)>,	/* rssp0 tx */
++				 <K3_PADCONF(61, 3)>,	/* rssp0 rx */
++				 <K3_PADCONF(62, 3)>;	/* rssp0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		rssp0-1-pins {
++			pinmux = <K3_PADCONF(63, 3)>;	/* rssp0 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rssp0_1_cfg: rssp0-1-cfg {
++		rssp0-0-pins {
++			pinmux = <K3_PADCONF(86, 1)>,	/* rssp0 tx */
++				 <K3_PADCONF(87, 1)>,	/* rssp0 rx */
++				 <K3_PADCONF(88, 1)>;	/* rssp0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		rssp0-1-pins {
++			pinmux = <K3_PADCONF(89, 1)>;	/* rssp0 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rssp1_0_cfg: rssp1-0-cfg {
++		rssp1-0-pins {
++			pinmux = <K3_PADCONF(64, 3)>,	/* rssp1 tx */
++				 <K3_PADCONF(65, 3)>,	/* rssp1 rx */
++				 <K3_PADCONF(66, 3)>;	/* rssp1 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		rssp1-1-pins {
++			pinmux = <K3_PADCONF(67, 3)>;	/* rssp1 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	rssp1_1_cfg: rssp1-1-cfg {
++		rssp1-0-pins {
++			pinmux = <K3_PADCONF(108, 1)>,	/* rssp1 tx */
++				 <K3_PADCONF(109, 1)>,	/* rssp1 rx */
++				 <K3_PADCONF(116, 1)>;	/* rssp1 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		rssp1-1-pins {
++			pinmux = <K3_PADCONF(117, 1)>;	/* rssp1 frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	pwr_ssp_cfg: pwr_ssp-cfg {
++		pwr_ssp-0-pins {
++			pinmux = <K3_PADCONF(151, 0)>,	/* pwr ssp tx */
++				 <K3_PADCONF(152, 0)>,	/* pwr ssp rx */
++				 <K3_PADCONF(149, 0)>;	/* pwr ssp clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		pwr_ssp-1-pins {
++			pinmux = <K3_PADCONF(150, 0)>;	/* pwr ssp frm */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	qspi_cfg: qspi-cfg {
++		qspi-pins {
++			pinmux = <K3_PADCONF(138, 0)>,	/* qspi dat0 */
++				 <K3_PADCONF(139, 0)>,	/* qspi dat1 */
++				 <K3_PADCONF(140, 0)>,	/* qspi dat2 */
++				 <K3_PADCONF(141, 0)>,	/* qspi dat3 */
++				 <K3_PADCONF(144, 0)>;	/* qspi clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	qspi_cs0_cfg: qspi-cs0-cfg {
++		qspi-cs0-pins {
++			pinmux = <K3_PADCONF(142, 0)>;	/* qspi cs0 */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	qspi_cs1_cfg: qspi-cs1-cfg {
++		qspi-cs1-pins {
++			pinmux = <K3_PADCONF(143, 0)>;	/* qspi cs1 */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	espi0_0_cfg: espi0-0-cfg {
++		espi0-0-pins {
++			pinmux = <K3_PADCONF(0, 5)>,	/* espi0 d0 */
++				 <K3_PADCONF(1, 5)>,	/* espi0 d1 */
++				 <K3_PADCONF(2, 5)>,	/* espi0 d2 */
++				 <K3_PADCONF(3, 5)>,	/* espi0 d3 */
++				 <K3_PADCONF(4, 5)>,	/* espi0 cs */
++				 <K3_PADCONF(6, 5)>,	/* espi0 reset */
++				 <K3_PADCONF(7, 5)>;	/* espi0 alert */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		espi0-1-pins {
++			pinmux = <K3_PADCONF(5, 5)>;	/* espi0 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	espi0_1_cfg: espi0-1-cfg {
++		espi0-0-pins {
++			pinmux = <K3_PADCONF(68, 3)>,	/* espi0 d0 */
++				 <K3_PADCONF(69, 3)>,	/* espi0 d1 */
++				 <K3_PADCONF(70, 3)>,	/* espi0 d2 */
++				 <K3_PADCONF(71, 3)>,	/* espi0 d3 */
++				 <K3_PADCONF(72, 3)>,	/* espi0 cs */
++				 <K3_PADCONF(74, 3)>,	/* espi0 reset */
++				 <K3_PADCONF(75, 3)>;	/* espi0 alert */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		espi0-1-pins {
++			pinmux = <K3_PADCONF(73, 3)>;	/* espi0 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	espi0_2_cfg: espi0-2-cfg {
++		espi0-0-pins {
++			pinmux = <K3_PADCONF(91, 4)>,	/* espi0 d0 */
++				 <K3_PADCONF(92, 4)>,	/* espi0 d1 */
++				 <K3_PADCONF(93, 4)>,	/* espi0 d2 */
++				 <K3_PADCONF(94, 4)>,	/* espi0 d3 */
++				 <K3_PADCONF(95, 4)>,	/* espi0 cs */
++				 <K3_PADCONF(97, 4)>,	/* espi0 reset */
++				 <K3_PADCONF(98, 4)>;	/* espi0 alert */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <1800>;
++		};
++
++		espi0-1-pins {
++			pinmux = <K3_PADCONF(96, 4)>;	/* espi0 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <1800>;
++		};
++	};
++
++	respi0_cfg: respi0-cfg {
++		respi0-0-pins {
++			pinmux = <K3_PADCONF(86, 2)>,	/* respi0 d0 */
++				 <K3_PADCONF(87, 2)>,	/* respi0 d1 */
++				 <K3_PADCONF(88, 2)>,	/* respi0 d2 */
++				 <K3_PADCONF(89, 2)>,	/* respi0 d3 */
++				 <K3_PADCONF(90, 2)>,	/* respi0 cs */
++				 <K3_PADCONF(92, 2)>,	/* respi0 reset */
++				 <K3_PADCONF(93, 2)>;	/* respi0 alert */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++		};
++
++		respi0-1-pins {
++			pinmux = <K3_PADCONF(91, 2)>;	/* respi0 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	mmc1_cfg: mmc1-cfg {
++		mmc1-0-pins {
++			pinmux = <K3_PADCONF(132, 0)>,	/* mmc1 dat3 */
++				 <K3_PADCONF(133, 0)>,	/* mmc1 dat2 */
++				 <K3_PADCONF(134, 0)>,	/* mmc1 dat1 */
++				 <K3_PADCONF(135, 0)>,	/* mmc1 dat0 */
++				 <K3_PADCONF(136, 0)>;	/* mmc1 cmd */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <8>;		/* DS3 */
++			power-source = <3300>;
++		};
++
++		mmc1-1-pins {
++			pinmux = <K3_PADCONF(137, 0)>;	/* mmc1 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <8>;		/* DS3 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc1_uhs_cfg: mmc1-uhs-cfg {
++		mmc1-0-pins {
++			pinmux = <K3_PADCONF(132, 0)>,	/* mmc1 dat3 */
++				 <K3_PADCONF(133, 0)>,	/* mmc1 dat2 */
++				 <K3_PADCONF(134, 0)>,	/* mmc1 dat1 */
++				 <K3_PADCONF(135, 0)>,	/* mmc1 dat0 */
++				 <K3_PADCONF(136, 0)>;	/* mmc1 cmd */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <7>;		/* DS3 */
++			power-source = <1800>;
++		};
++
++		mmc1-1-pins {
++			pinmux = <K3_PADCONF(137, 0)>;	/* mmc1 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <6>;		/* DS2 */
++			power-source = <1800>;
++		};
++	};
++
++	mmc1_debug_cfg: mmc1-debug-cfg {
++		mmc1-0-pins {
++			pinmux = <K3_PADCONF(132, 2)>,	/* uart0 tx */
++				 <K3_PADCONF(133, 2)>,	/* uart0 rx */
++				 <K3_PADCONF(134, 0)>,	/* mmc1 dat1 */
++				 <K3_PADCONF(135, 0)>,	/* mmc1 dat0 */
++				 <K3_PADCONF(136, 0)>;	/* mmc1 cmd */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <8>;		/* DS3 */
++			power-source = <3300>;
++		};
++
++		mmc1-1-pins {
++			pinmux = <K3_PADCONF(137, 0)>;	/* mmc1 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <8>;		/* DS3 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc1_jtag_cfg: mmc1-jtag-cfg {
++		mmc1-0-pins {
++			pinmux = <K3_PADCONF(132, 5)>,	/* pri tdi */
++				 <K3_PADCONF(133, 5)>,	/* pri tms */
++				 <K3_PADCONF(134, 5)>,	/* pri tdo */
++				 <K3_PADCONF(137, 5)>;	/* pri tck */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <8>;		/* DS3 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc2_cfg: mmc2-cfg {
++		mmc2-0-pins {
++			pinmux = <K3_PADCONF(122, 1)>,	/* mmc2 dat3 */
++				 <K3_PADCONF(123, 1)>,	/* mmc2 dat2 */
++				 <K3_PADCONF(124, 1)>,	/* mmc2 dat1 */
++				 <K3_PADCONF(125, 1)>,	/* mmc2 dat0 */
++				 <K3_PADCONF(126, 1)>;	/* mmc2 cmd */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <7>;		/* DS3 */
++		};
++
++		mmc2-1-pins {
++			pinmux = <K3_PADCONF(127, 1)>;	/* mmc2 clk */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <6>;		/* DS2 */
++		};
++	};
++
++	cam0_0_cfg: cam0-0-cfg {
++		cam0-0-pins {
++			pinmux = <K3_PADCONF(13, 5)>;	/* cam0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam0_1_cfg: cam0-1-cfg {
++		cam0-0-pins {
++			pinmux = <K3_PADCONF(46, 3)>;	/* cam0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam0_2_cfg: cam0-2-cfg {
++		cam0-0-pins {
++			pinmux = <K3_PADCONF(75, 2)>;	/* cam0 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam1_0_cfg: cam1-0-cfg {
++		cam1-0-pins {
++			pinmux = <K3_PADCONF(34, 4)>;	/* cam1 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam1_1_cfg: cam1-1-cfg {
++		cam1-0-pins {
++			pinmux = <K3_PADCONF(47, 3)>;	/* cam1 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam1_2_cfg: cam1-2-cfg {
++		cam1-0-pins {
++			pinmux = <K3_PADCONF(74, 2)>;	/* cam1 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam2_0_cfg: cam2-0-cfg {
++		cam2-0-pins {
++			pinmux = <K3_PADCONF(35, 4)>;	/* cam2 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam2_1_cfg: cam2-1-cfg {
++		cam2-0-pins {
++			pinmux = <K3_PADCONF(52, 5)>;	/* cam2 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam2_2_cfg: cam2-2-cfg {
++		cam2-0-pins {
++			pinmux = <K3_PADCONF(85, 1)>;	/* cam2 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam3_0_cfg: cam3-0-cfg {
++		cam3-0-pins {
++			pinmux = <K3_PADCONF(43, 3)>;	/* cam3 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam3_1_cfg: cam3-1-cfg {
++		cam3-0-pins {
++			pinmux = <K3_PADCONF(67, 4)>;	/* cam3 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	cam3_2_cfg: cam3-2-cfg {
++		cam3-0-pins {
++			pinmux = <K3_PADCONF(99, 6)>;	/* cam3 clk */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dsi_0_cfg: dsi-0-cfg {
++		dsi-0-pins {
++			pinmux = <K3_PADCONF(13, 6)>;	/* dsi te */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dsi_1_cfg: dsi-1-cfg {
++		dsi-0-pins {
++			pinmux = <K3_PADCONF(38, 6)>;	/* dsi te */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dsi_2_cfg: dsi-2-cfg {
++		dsi-0-pins {
++			pinmux = <K3_PADCONF(69, 5)>;	/* dsi te */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dsi_3_cfg: dsi-3-cfg {
++		dsi-0-pins {
++			pinmux = <K3_PADCONF(72, 5)>;	/* dsi te */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dsi_4_cfg: dsi-4-cfg {
++		dsi-0-pins {
++			pinmux = <K3_PADCONF(84, 6)>;	/* dsi te */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dsi_5_cfg: dsi-5-cfg {
++		dsi-0-pins {
++			pinmux = <K3_PADCONF(90, 1)>;	/* dsi te */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dsi_6_cfg: dsi-6-cfg {
++		dsi-0-pins {
++			pinmux = <K3_PADCONF(92, 6)>;	/* dsi te */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	/* edp only for edp */
++	edp0_0_cfg: edp0-0-cfg {
++		edp0-0-pins {
++			pinmux = <K3_PADCONF(30, 6)>;	/* edp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	edp0_1_cfg: edp0-1-cfg {
++		edp0-0-pins {
++			pinmux = <K3_PADCONF(57, 4)>;	/* edp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	edp1_0_cfg: edp1-0-cfg {
++		edp1-0-pins {
++			pinmux = <K3_PADCONF(31, 6)>;	/* edp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	/* dp only for edp&dp */
++	dp0_0_cfg: dp0-0-cfg {
++		dp0-0-pins {
++			pinmux = <K3_PADCONF(9, 6)>;	/* dp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dp0_1_cfg: dp0-1-cfg {
++		dp0-0-pins {
++			pinmux = <K3_PADCONF(23, 6)>;	/* dp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dp0_2_cfg: dp0-2-cfg {
++		dp0-0-pins {
++			pinmux = <K3_PADCONF(97, 5)>;	/* dp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source= <3300>;
++		};
++	};
++
++	dp0_3_cfg: dp0-3-cfg {
++		dp0-0-pins {
++			pinmux = <K3_PADCONF(124, 4)>;	/* dp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dp1_0_cfg: dp1-0-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(10, 6)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dp1_1_cfg: dp1-1-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(24, 6)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dp1_2_cfg: dp1-2-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(69, 4)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dp1_3_cfg: dp1-3-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(72, 4)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	dp1_4_cfg: dp1-4-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(98, 5)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	dp1_5_cfg: dp1-5-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(125, 4)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb20_host_drv_0_cfg: usb20_host_drv-0-cfg {
++		usb20_host_drv-pins {
++			pinmux = <K3_PADCONF(16, 6)>;	/* usb20 host drive */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb20_host_drv_1_cfg: usb20_host_drv-1-cfg {
++		usb20_host_drv-pins {
++			pinmux = <K3_PADCONF(39, 5)>;	/* usb20 host drive */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb20_host_drv_2_cfg: usb20_host_drv-2-cfg {
++		usb20_host_drv-pins {
++			pinmux = <K3_PADCONF(73, 5)>;	/* usb20 host drive */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb20_host_drv_3_cfg: usb20_host_drv-3-cfg {
++		usb20_host_drv-pins {
++			pinmux = <K3_PADCONF(103, 3)>;	/* usb20 host drive */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb20_host_drv_4_cfg: usb20_host_drv-4-cfg {
++		usb20_host_drv-pins {
++			pinmux = <K3_PADCONF(108, 2)>;	/* usb20 host drive */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_drd_0_cfg: usb30_drd-0-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(17, 6)>,	/* usb30 drd id */
++				 <K3_PADCONF(18, 6)>,	/* usb30 drd vbuson */
++				 <K3_PADCONF(19, 6)>;	/* usb30 drd drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_drd_1_cfg: usb30_drd-1-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(95, 3)>,	/* usb30 drd id */
++				 <K3_PADCONF(96, 3)>,	/* usb30 drd vbuson */
++				 <K3_PADCONF(97, 3)>;	/* usb30 drd drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_drd_2_cfg: usb30_drd-2-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(116, 2)>,	/* usb30 drd id */
++				 <K3_PADCONF(117, 2)>,	/* usb30 drd vbuson */
++				 <K3_PADCONF(118, 2)>;	/* usb30 drd drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_drd_int_0_cfg: usb30_drd_int-0-cfg {
++		usb30_drd_int-pins {
++			pinmux = <K3_PADCONF(111, 5)>;	/* usb30 drd int */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_drd_int_1_cfg: usb30_drd_int-1-cfg {
++		usb30_drd_int-pins {
++			pinmux = <K3_PADCONF(119, 2)>;	/* usb30 drd int */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_b_drv_0_cfg: usb30_b_drv-0-cfg {
++		usb30_c_drv-pins {
++			pinmux = <K3_PADCONF(84, 4)>;	/* usb30 b drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_c_drv_0_cfg: usb30_c_drv-0-cfg {
++		usb30_c_drv-pins {
++			pinmux = <K3_PADCONF(85, 4)>;	/* usb30 c drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_c_drv_1_cfg: usb30_c_drv-1-cfg {
++		usb30_c_drv-pins {
++			pinmux = <K3_PADCONF(127, 6)>;	/* usb30 c drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_d_drv_0_cfg: usb30_d_drv-0-cfg {
++		usb30_d_drv-pins {
++			pinmux = <K3_PADCONF(20, 6)>;	/* usb30 d drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_d_drv_1_cfg: usb30_d_drv-1-cfg {
++		usb30_d_drv-pins {
++			pinmux = <K3_PADCONF(27, 5)>;	/* usb30 d drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_d_drv_2_cfg: usb30_d_drv-2-cfg {
++		usb30_d_drv-pins {
++			pinmux = <K3_PADCONF(112, 5)>;	/* usb30 d drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30h1_drv_0_cfg: usb30h1_drv-0-cfg {
++		usb30h1_drv-pins {
++			pinmux = <K3_PADCONF(74, 5)>;	/* usb30h-1 drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30h1_drv_1_cfg: usb30h1_drv-1-cfg {
++		usb30h1_drv-pins {
++			pinmux = <K3_PADCONF(104, 3)>;	/* usb30h-1 drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30h2_drv_0_cfg: usb30h2_drv-0-cfg {
++		usb30h2_drv-pins {
++			pinmux = <K3_PADCONF(75, 5)>;	/* usb30h-2 drv */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_drd_dir_0_cfg: usb30_drd_dir-0-cfg {
++		usb30_drd_dir-pins {
++			pinmux = <K3_PADCONF(86, 6)>;	/* usb30 drd dir */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	usb30_drd_dir_1_cfg: usb30_drd_dir-1-cfg {
++		usb30_drd_dir-pins {
++			pinmux = <K3_PADCONF(107, 4)>;	/* usb30 drd dir */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..b236b19f5d60b83077d7f1dbbc89e231e1a44924
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -0,0 +1,124 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++&soc {
++	#address-cells = <2>;
++	#size-cells = <2>;
++
++	adma0: adma0@C0883000 {
++		compatible = "spacemit,k3-adma";
++		reg = <0x0 0xc0883000 0x0 0x100>,
++		      <0x0 0xc08d0000 0x0 0x100>;
++		reg-names = "adma_reg", "buf_addr";
++		interrupt-parent = <&saplic>;
++		interrupts = <257 IRQ_TYPE_LEVEL_HIGH>,
++			     <258 IRQ_TYPE_LEVEL_HIGH>;
++		#dma-cells= <1>;
++		#dma-channels = <2>;
++		status = "disabled";
++	};
++
++	adma1: adma1@C0883400 {
++		compatible = "spacemit,k3-adma";
++		reg = <0x0 0xc0883400 0x0 0x100>,
++		      <0x0 0xc08d0100 0x0 0x100>;
++		reg-names = "adma_reg", "buf_addr";
++		interrupt-parent = <&saplic>;
++		interrupts = <260 IRQ_TYPE_LEVEL_HIGH>,
++			     <261 IRQ_TYPE_LEVEL_HIGH>;
++		#dma-cells= <1>;
++		#dma-channels = <2>;
++		rpmsg-services = "adma-service";
++		rpmsg-channels = <1>;
++		status = "disabled";
++	};
++
++	adma2: adma2@C0883800 {
++		compatible = "spacemit,k3-adma";
++		reg = <0x0 0xc0883800 0x0 0x100>,
++		      <0x0 0xc08d0200 0x0 0x100>;
++		reg-names = "adma_reg", "buf_addr";
++		interrupt-parent = <&saplic>;
++		interrupts = <263 IRQ_TYPE_LEVEL_HIGH>,
++			     <264 IRQ_TYPE_LEVEL_HIGH>;
++		#dma-cells= <1>;
++		#dma-channels = <2>;
++		status = "disabled";
++	};
++
++	adma3: adma3@C0883C00 {
++		compatible = "spacemit,k3-adma";
++		reg = <0x0 0xc0883C00 0x0 0x100>,
++		      <0x0 0xc08d0300 0x0 0x100>;
++		reg-names = "adma_reg", "buf_addr";
++		interrupt-parent = <&saplic>;
++		interrupts = <266 IRQ_TYPE_LEVEL_HIGH>,
++			     <267 IRQ_TYPE_LEVEL_HIGH>;
++		#dma-cells= <1>;
++		#dma-channels = <2>;
++		status = "disabled";
++	};
++
++	ri2s2: ri2s2@c0883900 {
++		compatible = "spacemit,k3-ri2s";
++		#sound-dai-cells = <0>;
++		reg = <0x0 0xc0883900 0x0 0x300>,
++		      <0x0 0xc08d8400 0x0 0x4000>;
++		clocks = <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S2>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S2_BUS>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S2_SYSCLK>;
++		clock-names = "func", "bus", "sysclk";
++		resets = <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S2>,
++			 <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S2_SYSCLK>;
++		reset-names = "reset", "reset-sys";
++		dmas = <&adma2 1>, <&adma2 0>;
++		dma-names = "rx", "tx";
++		status = "disabled";
++	};
++
++	ri2s3: ri2s3@c0883D00 {
++		compatible = "spacemit,k3-ri2s";
++		#sound-dai-cells = <0>;
++		reg = <0x0 0xc0883d00 0x0 0x300>,
++		      <0x0 0xc08dc400 0x0 0x4000>;
++		clocks = <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S3>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S3_BUS>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S3_SYSCLK>;
++		clock-names = "func", "bus", "sysclk";
++		resets = <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S3>,
++			 <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S3_SYSCLK>;
++		reset-names = "reset", "reset-sys";
++		dmas = <&adma3 1>, <&adma3 0>;
++		dma-names = "rx", "tx";
++		status = "disabled";
++	};
++
++	sound_card_dp0: sound-card-dp0@0 {
++		compatible = "simple-audio-card";
++		simple-audio-card,mclk-fs = <512>;
++		status = "disabled";
++		simple-audio-card,dai-link@0 {
++			format = "left_j";
++			frame-master = <&dp0_link_cpu>;
++			bitclock-master = <&dp0_link_cpu>;
++			dp0_link_cpu: cpu {
++				sound-dai = <&ri2s2>;
++			};
++		};
++	};
++
++	sound_card_dp1: sound-card-dp1@1 {
++		compatible = "simple-audio-card";
++		simple-audio-card,mclk-fs = <512>;
++		status = "disabled";
++		simple-audio-card,dai-link@0 {
++			format = "left_j";
++			frame-master = <&dp1_link_cpu>;
++			bitclock-master = <&dp1_link_cpu>;
++			dp1_link_cpu: cpu {
++				sound-dai = <&ri2s3>;
++			};
++		};
++	};
++
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-trace.dtsi b/arch/riscv/boot/dts/spacemit/k3-trace.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..aad1a58500773b29d69b1c75159f67fdaa96abc4
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-trace.dtsi
+@@ -0,0 +1,803 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2026 Spacemit, Inc */
++
++/{
++	soc: soc {
++		#address-cells = <2>;
++		#size-cells = <2>;
++
++		encoder0: encoder@d9002000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9002000 0x0 0x1000>;
++			cpus = <&cpu_0>;
++			out-ports {
++				port {
++					cluster0_encoder0_out_port: endpoint {
++						remote-endpoint = <&cluster0_bridge0_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge0: bridge@d9003000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9003000 0x0 0x1000>;
++			cpus = <&cpu_0>;
++			out-ports {
++				port {
++					cluster0_bridge0_out_port: endpoint {
++						remote-endpoint = <&cluster0_funnel_in_port0>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster0_bridge0_in_port: endpoint {
++						remote-endpoint = <&cluster0_encoder0_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder1: encoder@d9004000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9004000 0x0 0x1000>;
++			cpus = <&cpu_1>;
++			out-ports {
++				port {
++					cluster0_encoder1_out_port: endpoint {
++						remote-endpoint = <&cluster0_bridge1_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge1: bridge@d9005000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9005000 0x0 0x1000>;
++			cpus = <&cpu_1>;
++			out-ports {
++				port {
++					cluster0_bridge1_out_port: endpoint {
++						remote-endpoint = <&cluster0_funnel_in_port1>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster0_bridge1_in_port: endpoint {
++						remote-endpoint = <&cluster0_encoder1_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder2: encoder@d9006000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9006000 0x0 0x1000>;
++			cpus = <&cpu_2>;
++			out-ports {
++				port {
++					cluster0_encoder2_out_port: endpoint {
++						remote-endpoint = <&cluster0_bridge2_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge2: bridge@d9007000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9007000 0x0 0x1000>;
++			cpus = <&cpu_2>;
++			out-ports {
++				port {
++					cluster0_bridge2_out_port: endpoint {
++						remote-endpoint = <&cluster0_funnel_in_port2>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster0_bridge2_in_port: endpoint {
++						remote-endpoint = <&cluster0_encoder2_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder3: encoder@d9008000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9008000 0x0 0x1000>;
++			cpus = <&cpu_3>;
++			out-ports {
++				port {
++					cluster0_encoder3_out_port: endpoint {
++						remote-endpoint = <&cluster0_bridge3_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge3: bridge@d9009000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9009000 0x0 0x1000>;
++			cpus = <&cpu_3>;
++			out-ports {
++				port {
++					cluster0_bridge3_out_port: endpoint {
++						remote-endpoint = <&cluster0_funnel_in_port3>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster0_bridge3_in_port: endpoint {
++						remote-endpoint = <&cluster0_encoder3_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder4: encoder@d9012000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9012000 0x0 0x1000>;
++			cpus = <&cpu_4>;
++			out-ports {
++				port {
++					cluster1_encoder0_out_port: endpoint {
++						remote-endpoint = <&cluster1_bridge0_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge4: bridge@d9013000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9013000 0x0 0x1000>;
++			cpus = <&cpu_4>;
++			out-ports {
++				port {
++					cluster1_bridge0_out_port: endpoint {
++						remote-endpoint = <&cluster1_funnel_in_port0>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster1_bridge0_in_port: endpoint {
++						remote-endpoint = <&cluster1_encoder0_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder5: encoder@d9014000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9014000 0x0 0x1000>;
++			cpus = <&cpu_5>;
++			out-ports {
++				port {
++					cluster1_encoder1_out_port: endpoint {
++						remote-endpoint = <&cluster1_bridge1_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge5: bridge@d9015000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9015000 0x0 0x1000>;
++			cpus = <&cpu_5>;
++			out-ports {
++				port {
++					cluster1_bridge1_out_port: endpoint {
++						remote-endpoint = <&cluster1_funnel_in_port1>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster1_bridge1_in_port: endpoint {
++						remote-endpoint = <&cluster1_encoder1_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder6: encoder@d9016000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9016000 0x0 0x1000>;
++			cpus = <&cpu_6>;
++			out-ports {
++				port {
++					cluster1_encoder2_out_port: endpoint {
++						remote-endpoint = <&cluster1_bridge2_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge6: bridge@d9017000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9017000 0x0 0x1000>;
++			cpus = <&cpu_6>;
++			out-ports {
++				port {
++					cluster1_bridge2_out_port: endpoint {
++						remote-endpoint = <&cluster1_funnel_in_port2>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster1_bridge2_in_port: endpoint {
++						remote-endpoint = <&cluster1_encoder2_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder7: encoder@d9018000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9018000 0x0 0x1000>;
++			cpus = <&cpu_7>;
++			out-ports {
++				port {
++					cluster1_encoder3_out_port: endpoint {
++						remote-endpoint = <&cluster1_bridge3_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge7: bridge@d9019000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9019000 0x0 0x1000>;
++			cpus = <&cpu_7>;
++			out-ports {
++				port {
++					cluster1_bridge3_out_port: endpoint {
++						remote-endpoint = <&cluster1_funnel_in_port3>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster1_bridge3_in_port: endpoint {
++						remote-endpoint = <&cluster1_encoder3_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder8: encoder@d9022000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9022000 0x0 0x1000>;
++			cpus = <&cpu_8>;
++			out-ports {
++				port {
++					cluster2_encoder0_out_port: endpoint {
++						remote-endpoint = <&cluster2_bridge0_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge8: bridge@d9023000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9023000 0x0 0x1000>;
++			cpus = <&cpu_8>;
++			out-ports {
++				port {
++					cluster2_bridge0_out_port: endpoint {
++						remote-endpoint = <&cluster2_funnel_in_port0>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster2_bridge0_in_port: endpoint {
++						remote-endpoint = <&cluster2_encoder0_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder9: encoder@d9024000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9024000 0x0 0x1000>;
++			cpus = <&cpu_9>;
++			out-ports {
++				port {
++					cluster2_encoder1_out_port: endpoint {
++						remote-endpoint = <&cluster2_bridge1_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge9: bridge@d9025000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9025000 0x0 0x1000>;
++			cpus = <&cpu_9>;
++			out-ports {
++				port {
++					cluster2_bridge1_out_port: endpoint {
++						remote-endpoint = <&cluster2_funnel_in_port1>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster2_bridge1_in_port: endpoint {
++						remote-endpoint = <&cluster2_encoder1_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder10: encoder@d9026000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9026000 0x0 0x1000>;
++			cpus = <&cpu_10>;
++			out-ports {
++				port {
++					cluster2_encoder2_out_port: endpoint {
++						remote-endpoint = <&cluster2_bridge2_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge10: bridge@d9027000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9027000 0x0 0x1000>;
++			cpus = <&cpu_10>;
++			out-ports {
++				port {
++					cluster2_bridge2_out_port: endpoint {
++						remote-endpoint = <&cluster2_funnel_in_port2>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster2_bridge2_in_port: endpoint {
++						remote-endpoint = <&cluster2_encoder2_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder11: encoder@d9028000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9028000 0x0 0x1000>;
++			cpus = <&cpu_11>;
++			out-ports {
++				port {
++					cluster2_encoder3_out_port: endpoint {
++						remote-endpoint = <&cluster2_bridge3_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge11: bridge@d9029000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9029000 0x0 0x1000>;
++			cpus = <&cpu_11>;
++			out-ports {
++				port {
++					cluster2_bridge3_out_port: endpoint {
++						remote-endpoint = <&cluster2_funnel_in_port3>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster2_bridge3_in_port: endpoint {
++						remote-endpoint = <&cluster2_encoder3_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder12: encoder@d9032000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9032000 0x0 0x1000>;
++			cpus = <&cpu_12>;
++			out-ports {
++				port {
++					cluster3_encoder0_out_port: endpoint {
++						remote-endpoint = <&cluster3_bridge0_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge12: bridge@d9033000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9033000 0x0 0x1000>;
++			cpus = <&cpu_12>;
++			out-ports {
++				port {
++					cluster3_bridge0_out_port: endpoint {
++						remote-endpoint = <&cluster3_funnel_in_port0>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster3_bridge0_in_port: endpoint {
++						remote-endpoint = <&cluster3_encoder0_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder13: encoder@d9034000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9034000 0x0 0x1000>;
++			cpus = <&cpu_13>;
++			out-ports {
++				port {
++					cluster3_encoder1_out_port: endpoint {
++						remote-endpoint = <&cluster3_bridge1_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge13: bridge@d9035000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9035000 0x0 0x1000>;
++			cpus = <&cpu_13>;
++			out-ports {
++				port {
++					cluster3_bridge1_out_port: endpoint {
++						remote-endpoint = <&cluster3_funnel_in_port1>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster3_bridge1_in_port: endpoint {
++						remote-endpoint = <&cluster3_encoder1_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder14: encoder@d9036000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9036000 0x0 0x1000>;
++			cpus = <&cpu_14>;
++			out-ports {
++				port {
++					cluster3_encoder2_out_port: endpoint {
++						remote-endpoint = <&cluster3_bridge2_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge14: bridge@d9037000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9037000 0x0 0x1000>;
++			cpus = <&cpu_14>;
++			out-ports {
++				port {
++					cluster3_bridge2_out_port: endpoint {
++						remote-endpoint = <&cluster3_funnel_in_port2>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster3_bridge2_in_port: endpoint {
++						remote-endpoint = <&cluster3_encoder2_out_port>;
++					};
++				};
++			};
++		};
++
++		encoder15: encoder@d9038000 {
++			compatible = "riscv,trace-encoder";
++			reg = <0x0 0xd9038000 0x0 0x1000>;
++			cpus = <&cpu_15>;
++			out-ports {
++				port {
++					cluster3_encoder3_out_port: endpoint {
++						remote-endpoint = <&cluster3_bridge3_in_port>;
++					};
++				};
++			};
++		};
++
++		bridge15: bridge@d9039000 {
++			compatible = "riscv,trace-atbbridge";
++			reg = <0x0 0xd9039000 0x0 0x1000>;
++			cpus = <&cpu_15>;
++			out-ports {
++				port {
++					cluster3_bridge3_out_port: endpoint {
++						remote-endpoint = <&cluster3_funnel_in_port3>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					cluster3_bridge3_in_port: endpoint {
++						remote-endpoint = <&cluster3_encoder3_out_port>;
++					};
++				};
++			};
++		};
++
++		cluster0_funnel: funnel@d9000000 {
++			compatible = "riscv,trace-funnel";
++			reg = <0x0 0xd9000000 0x0 0x1000>;
++			cpus = <&cpu_0>, <&cpu_1>, <&cpu_2>, <&cpu_3>;
++			riscv,timestamp-present;
++			out-ports {
++				port {
++					cluster0_funnel_out_port: endpoint {
++						remote-endpoint = <&main_funnel_in_port0>;
++					};
++				};
++			};
++			in-ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++					cluster0_funnel_in_port0: endpoint {
++						remote-endpoint = <&cluster0_bridge0_out_port>;
++					};
++				};
++
++				port@1 {
++					reg = <1>;
++					cluster0_funnel_in_port1: endpoint {
++						remote-endpoint = <&cluster0_bridge1_out_port>;
++					};
++				};
++
++				port@2 {
++					reg = <2>;
++					cluster0_funnel_in_port2: endpoint {
++						remote-endpoint = <&cluster0_bridge2_out_port>;
++					};
++				};
++
++				port@3 {
++					reg = <3>;
++					cluster0_funnel_in_port3: endpoint {
++						remote-endpoint = <&cluster0_bridge3_out_port>;
++					};
++				};
++			};
++		};
++
++		cluster1_funnel: funnel@d9010000 {
++			compatible = "riscv,trace-funnel";
++			reg = <0x0 0xd9010000 0x0 0x1000>;
++			cpus = <&cpu_4>, <&cpu_5>, <&cpu_6>, <&cpu_7>;
++			riscv,timestamp-present;
++			out-ports {
++				port {
++					cluster1_funnel_out_port: endpoint {
++						remote-endpoint = <&main_funnel_in_port1>;
++					};
++				};
++			};
++			in-ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++					cluster1_funnel_in_port0: endpoint {
++						remote-endpoint = <&cluster1_bridge0_out_port>;
++					};
++				};
++
++				port@1 {
++					reg = <1>;
++					cluster1_funnel_in_port1: endpoint {
++						remote-endpoint = <&cluster1_bridge1_out_port>;
++					};
++				};
++
++				port@2 {
++					reg = <2>;
++					cluster1_funnel_in_port2: endpoint {
++						remote-endpoint = <&cluster1_bridge2_out_port>;
++					};
++				};
++
++				port@3 {
++					reg = <3>;
++					cluster1_funnel_in_port3: endpoint {
++						remote-endpoint = <&cluster1_bridge3_out_port>;
++					};
++				};
++			};
++		};
++
++		cluster2_funnel: funnel@d9020000 {
++			compatible = "riscv,trace-funnel";
++			reg = <0x0 0xd9020000 0x0 0x1000>;
++			cpus = <&cpu_8>, <&cpu_9>, <&cpu_10>, <&cpu_11>;
++			riscv,timestamp-present;
++			out-ports {
++				port {
++					cluster2_funnel_out_port: endpoint {
++						remote-endpoint = <&main_funnel_in_port2>;
++					};
++				};
++			};
++			in-ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++					cluster2_funnel_in_port0: endpoint {
++						remote-endpoint = <&cluster2_bridge0_out_port>;
++					};
++				};
++
++				port@1 {
++					reg = <1>;
++					cluster2_funnel_in_port1: endpoint {
++						remote-endpoint = <&cluster2_bridge1_out_port>;
++					};
++				};
++
++				port@2 {
++					reg = <2>;
++					cluster2_funnel_in_port2: endpoint {
++						remote-endpoint = <&cluster2_bridge2_out_port>;
++					};
++				};
++
++				port@3 {
++					reg = <3>;
++					cluster2_funnel_in_port3: endpoint {
++						remote-endpoint = <&cluster2_bridge3_out_port>;
++					};
++				};
++			};
++		};
++
++		cluster3_funnel: funnel@d9030000 {
++			compatible = "riscv,trace-funnel";
++			reg = <0x0 0xd9030000 0x0 0x1000>;
++			cpus = <&cpu_12>, <&cpu_13>, <&cpu_14>, <&cpu_15>;
++			riscv,timestamp-present;
++			out-ports {
++				port {
++					cluster3_funnel_out_port: endpoint {
++						remote-endpoint = <&main_funnel_in_port3>;
++					};
++				};
++			};
++			in-ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++					cluster3_funnel_in_port0: endpoint {
++						remote-endpoint = <&cluster3_bridge0_out_port>;
++					};
++				};
++
++				port@1 {
++					reg = <1>;
++					cluster3_funnel_in_port1: endpoint {
++						remote-endpoint = <&cluster3_bridge1_out_port>;
++					};
++				};
++
++				port@2 {
++					reg = <2>;
++					cluster3_funnel_in_port2: endpoint {
++						remote-endpoint = <&cluster3_bridge2_out_port>;
++					};
++				};
++
++				port@3 {
++					reg = <3>;
++					cluster3_funnel_in_port3: endpoint {
++						remote-endpoint = <&cluster3_bridge3_out_port>;
++					};
++				};
++			};
++		};
++
++		main_funnel: funnel@d9042000 {
++			compatible = "arm,coresight-dynamic-funnel", "arm,primecell";
++			reg = <0x0 0xd9042000 0x0 0x1000>;
++			clocks = <&dummy_clk>;
++			clock-names = "apb_pclk";
++			out-ports {
++				port {
++					main_funnel_out_port: endpoint {
++						remote-endpoint = <&etf_in_port>;
++					};
++				};
++			};
++			in-ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++					main_funnel_in_port0: endpoint {
++						remote-endpoint = <&cluster0_funnel_out_port>;
++					};
++				};
++
++				port@1 {
++					reg = <1>;
++					main_funnel_in_port1: endpoint {
++						remote-endpoint = <&cluster1_funnel_out_port>;
++					};
++				};
++
++				port@2 {
++					reg = <2>;
++					main_funnel_in_port2: endpoint {
++						remote-endpoint = <&cluster2_funnel_out_port>;
++					};
++				};
++
++				port@3 {
++					reg = <3>;
++					main_funnel_in_port3: endpoint {
++						remote-endpoint = <&cluster3_funnel_out_port>;
++					};
++				};
++			};
++		};
++
++		etf: etf@d9043000 {
++			compatible = "arm,coresight-tmc", "arm,primecell";
++			reg = <0x0 0xd9043000 0x0 0x1000>;
++			clocks = <&dummy_clk>;
++			clock-names = "apb_pclk";
++			out-ports {
++				port {
++					etf_out_port: endpoint {
++						remote-endpoint = <&etr_in_port>;
++					};
++				};
++			};
++			in-ports {
++				port {
++					etf_in_port: endpoint {
++						remote-endpoint = <&main_funnel_out_port>;
++					};
++				};
++			};
++		};
++
++		etr: etr@d9044000 {
++			compatible = "arm,coresight-tmc", "arm,primecell";
++			reg = <0x0 0xd9044000 0x0 0x1000>;
++			clocks = <&dummy_clk>;
++			clock-names = "apb_pclk";
++			arm,scatter-gather;
++			in-ports {
++				port {
++					etr_in_port: endpoint {
++						remote-endpoint = <&etf_out_port>;
++					};
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f49ca675dd94ce91bb2ddf4da4b4bf47d94e3b4
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -0,0 +1,921 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++/dts-v1/;
++
++/* Inline SoC GPIO helper: expand a linear GPIO to <bank,offset> */
++#define K3_GPIO(x) ((x) / 32) ((x) % 32)
++
++/* Keep frequently searched metadata ahead of the large SoC subtree. */
++/ {
++	reserved-memory {};
++	aliases {};
++};
++
++#include "k3-cpus.dtsi"
++#include "k3-trace.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/clock/spacemit,k3-syscon.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/pmu/k3_pmu.h>
++#include <dt-bindings/dma/k3-dmac.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	#address-cells = <2>;
++	#size-cells = <2>;
++
++	aliases {
++		i2c3 = &i2c3;
++	};
++
++	clocks {
++		vctcxo_1m: clock-1m {
++			compatible = "fixed-clock";
++			clock-frequency = <1000000>;
++			clock-output-names = "vctcxo_1m";
++			#clock-cells = <0>;
++		};
++
++		vctcxo_24m: clock-24m {
++			compatible = "fixed-clock";
++			clock-frequency = <24000000>;
++			clock-output-names = "vctcxo_24m";
++			#clock-cells = <0>;
++		};
++
++		vctcxo_3m: clock-3m {
++			compatible = "fixed-clock";
++			clock-frequency = <3000000>;
++			clock-output-names = "vctcxo_3m";
++			#clock-cells = <0>;
++		};
++
++		osc_32k: clock-32k {
++			compatible = "fixed-clock";
++			clock-frequency = <32768>;
++			clock-output-names = "osc_32k";
++			#clock-cells = <0>;
++		};
++
++		reserved_clk: clock-reserved {
++			compatible = "fixed-clock";
++			clock-frequency = <0>;
++			clock-output-names = "reserved_clk";
++			#clock-cells = <0>;
++		};
++
++		external_clk: clock-external {
++			compatible = "fixed-clock";
++			clock-frequency = <0>;
++			clock-output-names = "external_clk";
++			#clock-cells = <0>;
++		};
++	};
++
++	memory@102000000 {
++		device_type = "memory";
++		reg = <0x1 0x02000000 0x1 0xfe000000>;
++	};
++
++	dummy_clk: apb-pclk {
++		compatible = "fixed-clock";
++		#clock-cells = <0x0>;
++		clock-output-names = "clk14mhz";
++		clock-frequency = <14000000>;
++	};
++
++	resmem: reserved-memory {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		/* used for rcpu0 code & data & bss space */
++		rcpu0_pwr: rcpu0_pwr@100200000 {
++			reg = <0x1 0x200000 0x0 0x200000>;
++			no-map;
++		};
++
++		/* rcpu0's heap */
++		rcpu0_heap: rcpu0_heap@100400000 {
++			reg = <0x1 0x400000 0x0 0x200000>;
++			no-map;
++		};
++
++		/* vring0 */
++		rcpu0_vdev0vring0: vdev0vring0@c0876000 {
++			reg = <0x0 0xc0876000 0x0 0x3000>;
++			no-map;
++		};
++
++		/* vring1 */
++		rcpu0_vdev0vring1: vdev0vring1@c0879000 {
++			reg = <0x0 0xc0879000 0x0 0x3000>;
++			no-map;
++		};
++
++		/* rcpu0 misc-used */
++		rcpu0_misc_used: rcpu0_misc-used@c087c000 {
++			reg = <0x0 0xc087c000 0x0 0x4000>;
++			no-map;
++		};
++
++		/* the rcpu0's share memory buffer */
++		rcpu0_vdev0buffer: vdev0buffer@100600000 {
++			compatible = "shared-dma-pool";
++			reg = <0x1 0x600000 0x0 0xfc000>;
++			no-map;
++		};
++
++		/* the rcpu0's resource table */
++		rcpu0_rsc_table: rcpu0_rsc_table@1006fc000 {
++			reg = <0x1 0x6fc000 0x0 0x4000>;
++			no-map;
++		};
++
++		/*****************rcpu1**********************/
++		/* used for rcp1 code & data & bss space */
++		rcpu1_runtime: rcpu1_runtime@100800000 {
++			reg = <0x1 0x800000 0x0 0x200000>;
++			no-map;
++		};
++
++		/* rcpu1's heap */
++		rcpu1_heap: rcpu1_heap@100a00000 {
++			reg = <0x1 0xa00000 0x0 0x200000>;
++			no-map;
++		};
++
++		/* vring0 */
++		rcpu1_vdev0vring0: vdev0vring0@c086c000 {
++			reg = <0x0 0xc086c000 0x0 0x3000>;
++			no-map;
++		};
++
++		/* vring1 */
++		rcpu1_vdev0vring1: vdev0vring1@c086f000 {
++			reg = <0x0 0xc086f000 0x0 0x3000>;
++			no-map;
++		};
++
++		/* rcpu1 misc-used */
++		rcpu1_misc_used: rcpu1_misc-used@c0872000 {
++			reg = <0x0 0xc0872000 0x0 0x4000>;
++			no-map;
++		};
++
++		sram_for_tcm: sram_for_tcm@c0868000 {
++			reg = <0x0 0xc0868000 0x0 0x4000>;
++			no-map;
++		};
++
++		/* the rcpu1's share memory buffer */
++		rcpu1_vdev0buffer: vdev0buffer@100c00000 {
++			compatible = "shared-dma-pool";
++			reg = <0x1 0xc00000 0x0 0xfc000>;
++			no-map;
++		};
++
++		/* the rcpu1's resource table */
++		rcpu1_rsc_table: rcpu1_rsc_table@100cfc000 {
++			reg = <0x1 0xcfc000 0x0 0x4000>;
++			no-map;
++		};
++
++		/* rpmi */
++		rpmi0: rpmi0@100e00000 {
++			reg = <0x1 0xe00000 0x0 0x4000>;
++			no-map;
++		};
++
++		/* reseved rpmi for feture use */
++
++		/* reserve 1M for rcpu's dtb space */
++		rcpu_dtb_table: rcpu_dtb_table@100d00000 {
++			reg = <0x1 0xd00000 0x0 0x100000>;
++			no-map;
++		};
++
++		/*
++		 * Merged no-map region for rcpu hibernation misc state.
++		 * Owner: k3-rproc driver (rcpu1 probe path), referenced via
++		 * hibernation_snap[0] and rcpu1 memory-region.
++		 * Firmware ABI (must stay in sync with OpenSBI and rcpu firmware):
++		 *   +0x000000 (0x000400): rcpu_hiber_rtsp — rcpu hibernate runtime stack pointer
++		 *   +0x000400 (0x001000): hiber_apuse     — AP persistent state (survives image restore)
++		 *   +0x001400 (0x084000): snap_srrpi      — SRAM + RPMI snapshots
++		 */
++		hibernation_nomap: hibernation_nomap@100700000 {
++			reg = <0x1 0x700000 0x0 0x85400>;
++			no-map;
++		};
++
++		/*
++		 * Contiguous snapshot storage for rcpu DRAM and OpenSBI.
++		 * Owner: k3-rproc driver (rcpu1 probe path), referenced via
++		 * hibernation_snap[1] and rcpu1 memory-region.
++		 * Firmware ABI (must stay in sync with rcpu firmware):
++		 *   +0x000000 (0x500000): rcpu0 DRAM snapshot — 5 MiB
++		 *   +0x500000 (0x500000): rcpu1 DRAM snapshot — 5 MiB
++		 *   +0xa00000 (0x200000): OpenSBI snapshot     — 2 MiB
++		 */
++		hibernation_snap_rcpu: hibernation_snap_rcpu@100f00000 {
++			reg = <0x1 0xf00000 0x0 0xc00000>;
++			no-map;
++		};
++
++		/* reserved 5M for dpu, including mmu table and cmdlist */
++		dpu_resv0: dpu_reserved@101b00000 {
++			compatible = "shared-dma-pool";
++			reg = <0x1 0x01b00000 0x0 0x00280000>;
++			no-map;
++		};
++
++		dpu_resv1: dpu_reserved1@101d80000 {
++			compatible = "shared-dma-pool";
++			reg = <0x1 0x01d80000 0x0 0x00280000>;
++			no-map;
++		};
++	};
++
++	soc: soc {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		compatible = "simple-bus";
++		dma-noncoherent;
++		ranges;
++
++		simsic: interrupt-controller@e0400000 {
++			compatible = "riscv,imsics";
++			interrupts-extended = <
++				&cpu0_intc 9 &cpu1_intc 9
++				&cpu2_intc 9 &cpu3_intc 9
++				&cpu4_intc 9 &cpu5_intc 9
++				&cpu6_intc 9 &cpu7_intc 9
++				&cpu8_intc 9 &cpu9_intc 9
++				&cpu10_intc 9 &cpu11_intc 9
++				&cpu12_intc 9 &cpu13_intc 9
++				&cpu14_intc 9 &cpu15_intc 9>;
++
++			reg = <0x0 0xe0400000 0x0 0x400000>;
++			interrupt-controller;
++			#interrupt-cells = <0>;
++			#msi-cells = <0>;
++			msi-controller;
++			/* Number of interrupt identities: 511 */
++			riscv,num-ids = <511>;
++			/* Number of guest interrupt identities: 63 */
++			riscv,num-guest-ids = <63>;
++			/* Number of HART index bits: 4 (2^4 = 16 harts) */
++			riscv,hart-index-bits = <4>;
++			/*
++			 * Number of guest index bits: 6
++			 *    2^6 = 64 interrupt files
++			 *        = 1 s-level interrupt file + 63 vs-level interrupt files
++			 *
++			 * But on K3,
++			 *   X100: only 7 of the 63 vs-level interrupt files are valid.
++			 *   A100: no valid vs-level interrupt files.
++			 */
++			riscv,guest-index-bits = <6>;
++			status = "okay";
++		};
++
++		saplic: interrupt-controller@e0804000 {
++			compatible = "riscv,aplic";
++			/* aplic config */
++			reg = <0x0 0xe0804000 0x0 0x4000>;
++			msi-parent = <&simsic>;
++			#interrupt-cells = <2>;
++			interrupt-controller;
++			/* the number of wired interrupt sources:512 */
++			riscv,num-sources = <512>;
++			status = "okay";
++		};
++
++		syscon_mpmu: system-controller@d4050000 {
++			compatible = "spacemit,k3-syscon-mpmu";
++			reg = <0x0 0xd4050000 0x0 0x10000>;
++			clocks = <&osc_32k>, <&vctcxo_1m>, <&vctcxo_3m>,
++				 <&vctcxo_24m>, <&reserved_clk>, <&external_clk>;
++			clock-names = "osc_32k", "vctcxo_1m", "vctcxo_3m", "vctcxo_24m",
++				      "reserved_clk", "external_clk";
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		pll: clock-controller@d4090000 {
++			compatible = "spacemit,k3-pll";
++			reg = <0x0 0xd4090000 0x0 0x10000>;
++			clocks = <&vctcxo_24m>;
++			spacemit,mpmu = <&syscon_mpmu>;
++			#clock-cells = <1>;
++		};
++
++		syscon_apmu: system-controller@d4282800 {
++			compatible = "spacemit,k3-syscon-apmu";
++			reg = <0x0 0xd4282800 0x0 0x400>;
++			clocks = <&osc_32k>, <&vctcxo_1m>, <&vctcxo_3m>, <&vctcxo_24m>,
++				 <&reserved_clk>, <&external_clk>;
++			clock-names = "osc_32k", "vctcxo_1m", "vctcxo_3m", "vctcxo_24m",
++				      "reserved_clk", "external_clk";
++			#clock-cells = <1>;
++			#power-domain-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		ciu_qos: qos@d4282d00 {
++			compatible = "spacemit,k3-ciu-qos";
++			reg = <0x0 0xd4282d00 0x0 0x28>;
++			#qos-cells = <4>;
++		};
++
++		syscon_apbc: system-controller@d4015000 {
++			compatible = "spacemit,k3-syscon-apbc";
++			reg = <0x0 0xd4015000 0x0 0x1000>;
++			clocks = <&osc_32k>, <&vctcxo_1m>, <&vctcxo_3m>, <&vctcxo_24m>,
++				 <&reserved_clk>, <&external_clk>;
++			clock-names = "osc_32k", "vctcxo_1m", "vctcxo_3m", "vctcxo_24m",
++				      "reserved_clk", "external_clk";
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_apbc2: system-controller@f0610000 {
++			compatible = "spacemit,k3-syscon-apbc2";
++			reg = <0x0 0xf0610000 0x0 0x2000>;
++			clocks = <&osc_32k>, <&vctcxo_1m>, <&vctcxo_3m>, <&vctcxo_24m>,
++				 <&reserved_clk>, <&external_clk>;
++			clock-names = "osc_32k", "vctcxo_1m", "vctcxo_3m", "vctcxo_24m",
++				      "reserved_clk", "external_clk";
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_dciu: system-controller@d8440000 {
++			compatible = "spacemit,k3-syscon-dciu";
++			reg = <0x0 0xd8440000 0x0 0xc000>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_rcpu_sysctrl: system-controller@c0880000 {
++			compatible = "spacemit,k3-syscon-rcpu-sysctrl";
++			reg = <0x0 0xc0880000 0x0 0x1000>;
++			clocks = <&vctcxo_24m>, <&external_clk>;
++			clock-names = "vctcxo_24m", "external_clk";
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_rcpu_uartctrl: system-controller@c0881f00 {
++			compatible = "spacemit,k3-syscon-rcpu-uartctrl";
++			reg = <0x0 0xc0881f00 0x0 0x100>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_rcpu_i2sctrl: system-controller@c0882000 {
++			compatible = "spacemit,k3-syscon-rcpu-i2sctrl";
++			reg = <0x0 0xc0882000 0x0 0x1000>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_rcpu_spictrl: system-controller@c0885f00 {
++			compatible = "spacemit,k3-syscon-rcpu-spictrl";
++			reg = <0x0 0xc0885f00 0x0 0x100>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_rcpu_i2cctrl: system-controller@c0886f00 {
++			compatible = "spacemit,k3-syscon-rcpu-i2cctrl";
++			reg = <0x0 0xc0886f00 0x0 0x100>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_rpmu: system-controller@c088c000 {
++			compatible = "spacemit,k3-syscon-rpmu";
++			reg = <0x0 0xc088c000 0x0 0x800>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_rcpu_pwmctrl: system-controller@c088d000 {
++			compatible = "spacemit,k3-syscon-rcpu-pwmctrl";
++			reg = <0x0 0xc088d000 0x0 0x100>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		syscon_gpio: syscon-gpio{
++			reg = <0x0 0xd4019000 0x0 0x800>;
++		};
++
++		syscon_gpio_edge: syscon-gpio-edge{
++			compatible = "syscon";
++			reg = <0x0 0xd4019800 0x0 0x10>;
++		};
++
++		gpio: gpio@d4019000 {
++			compatible = "spacemit,k3-gpio";
++			reg = <0x0 0xd4019000 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_GPIO>,
++				 <&syscon_apbc CLK_APBC_GPIO_BUS>;
++			clock-names = "core", "bus";
++			gpio-controller;
++			#gpio-cells = <3>;
++			interrupts = <58 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			interrupt-controller;
++			#interrupt-cells = <3>;
++			syscon-gpio-regs = <&syscon_gpio>;
++			syscon-gpio-edge = <&syscon_gpio_edge>;
++			gpio-ranges = <&pinctrl 0 0 0 32>,
++				      <&pinctrl 1 0 32 32>,
++				      <&pinctrl 2 0 64 32>,
++				      <&pinctrl 3 0 96 32>;
++		};
++
++		pinctrl: pinctrl@d401e000 {
++			compatible = "spacemit,k3-pinctrl";
++			reg = <0x0 0xd401e000 0x0 0x400>,
++			      <0x0 0xd401e800 0x0 0x34>;
++			clocks = <&syscon_apbc CLK_APBC_AIB>,
++                                <&syscon_apbc CLK_APBC_AIB_BUS>;
++			clock-names = "func", "bus";
++			interrupt-controller;
++			#interrupt-cells = <2>;
++			interrupts = <60 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			spacemit,gpio-edge = <&syscon_gpio_edge>;
++			spacemit,apbc = <&syscon_apbc 0x50>;
++			spacemit,apmu = <&syscon_apmu>;
++		};
++
++		pdma: pdma@d4000000 {
++			compatible = "spacemit,k1-pdma";
++			reg = <0x0 0xd4000000 0x0 0x4000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <72 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apmu CLK_APMU_DMA>;
++			resets = <&syscon_apmu RESET_APMU_DMA>;
++			#dma-cells= <1>;
++			#dma-channels = <16>;
++			max-burst-size = <64>;
++			status = "okay";
++		};
++
++		pdma1: pdma@f0600000 {
++			compatible = "spacemit,k1-pdma";
++			reg = <0x0 0xf0600000 0x0 0x4000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <150 IRQ_TYPE_LEVEL_HIGH>;
++			#dma-cells= <1>;
++			#dma-channels = <16>;
++			max-burst-size = <64>;
++			status = "disabled";
++		};
++
++		udma: udma {
++			compatible = "spacemit,udma";
++			status = "okay";
++		};
++
++		i2c3: i2c@f0614000 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xf0614000 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <39 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc2 CLK_APBC2_SEC_TWSI3>,
++				 <&syscon_apbc2 CLK_APBC2_SEC_TWSI3_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc2 RESET_APBC2_SEC_TWSI3>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
++		mpxy_mbox: mpxy_mbox@0 {
++			compatible = "riscv,sbi-mpxy-mbox";
++			#mbox-cells = <2>;
++			status = "okay";
++		};
++
++		rpmi_regulator: rpmi_regulator@0 {
++			compatible = "riscv,rpmi-regulator";
++			mboxes = <&mpxy_mbox 0x0007 0x0>;
++			status = "okay";
++		};
++
++		pwrkey_monitor: pwrkey_monitor@1101 {
++			compatible = "spacemit,k3-pwrkey-monitor";
++			status = "disabled";
++		};
++
++		pmu: power-management@0 {
++			compatible = "simple-bus";
++			#address-cells = <2>;
++			#size-cells = <2>;
++			ranges;
++
++			power: power-controller {
++				compatible = "spacemit,power-controller";
++				mboxes = <&mpxy_mbox 0x9 0x0>;
++				#power-domain-cells = <1>;
++				#address-cells = <1>;
++				#size-cells = <0>;
++				status = "okay";
++
++				vpu: vpu@0 {
++					#power-domain-cells = <0>;
++				};
++
++				gpu: gpu@1 {
++					#power-domain-cells = <0>;
++				};
++
++				audio: audio@2 {
++					#power-domain-cells = <0>;
++				};
++
++				lcd0: lcd@0 {
++					#power-domain-cells = <0>;
++				};
++
++				lcd1: lcd@1 {
++					#power-domain-cells = <0>;
++				};
++
++				dummy: dummy@0 {
++					#power-domain-cells = <0>;
++				};
++			};
++		};
++
++		timer0: timer@d4016000 {
++			compatible = "spacemit,soc-timer";
++			reg = <0x0 0xd4016000 0x0 0xc8>;
++			spacemit,timer-id = <0>;
++			spacemit,timer-fastclk-frequency = <1000000>;
++			spacemit,timer-apb-frequency = <102400000>;
++			spacemit,timer-frequency = <1000000>;
++			clocks = <&syscon_apbc CLK_APBC_TIMERS1>,
++				<&syscon_apbc CLK_APBC_TIMERS1_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_TIMERS1>;
++			status = "okay";
++
++			counter0 {
++				compatible = "spacemit,timer-match";
++				interrupts = <26 IRQ_TYPE_LEVEL_HIGH>;
++				interrupt-parent = <&saplic>;
++				spacemit,timer-broadcast;
++				spacemit,timer-counter-id = <0>;
++				status = "okay";
++			};
++		};
++
++		rtc: rtc@d4010000 {
++			compatible = "mrvl,mmp-rtc";
++			reg = <0x0 0xd4010000 0x0 0x100>;
++			interrupt-parent = <&saplic>;
++			interrupts = <21 IRQ_TYPE_LEVEL_HIGH>, <22 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "rtc 1Hz", "rtc alarm";
++			clocks = <&syscon_apbc CLK_APBC_RTC>,
++				 <&syscon_apbc CLK_APBC_RTC_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_RTC>;
++			status = "okay";
++		};
++
++		gmac_axi_setup: stmmac-axi-config {
++			snps,wr_osr_lmt = <0xf>;
++			snps,rd_osr_lmt = <0xf>;
++			/* max axi burst len is 256 */
++			snps,blen = <256 128 64 32 16 0 0>;
++		};
++
++		gmac_default_rxq_setup: rx-queues-config {
++			snps,rx-queues-to-use = <2>;
++			snps,rx-sched-sp;
++
++			queue0 {
++				snps,dcb-algorithm;
++				snps,priority = <0x0f>;
++				snps,map-to-dma-channel = <0>;
++			};
++
++			queue1 {
++				snps,dcb-algorithm;
++				snps,priority = <0xf0>;
++				snps,map-to-dma-channel = <1>;
++			};
++		};
++
++		gmac_default_txq_setup: tx-queues-config {
++			snps,tx-queues-to-use = <2>;
++
++			queue0 {
++				snps,dcb-algorithm;
++			};
++
++			queue1 {
++				snps,dcb-algorithm;
++			};
++		};
++
++		i2s1: i2s1@d4026800 {
++			compatible = "spacemit,k1-i2s";
++			#sound-dai-cells = <0>;
++			reg = <0x0 0xD4026800 0x0 0x30>;
++			clocks = <&syscon_mpmu CLK_MPMU_I2S1_SYSCLK>,
++				 <&syscon_apbc CLK_APBC_I2S1_BCLK>,
++				 <&syscon_apbc CLK_APBC_I2S1_BUS>,
++				 <&syscon_apbc CLK_APBC_I2S1>,
++				 <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++				 <&syscon_mpmu CLK_MPMU_I2S_BCLK>;
++			clock-names = "sysclk", "bclk", "sspa_bus", "sspa", "c_sysclk", "c_bclk";
++			resets = <&syscon_apbc RESET_APBC_I2S1>;
++			assigned-clocks = <&syscon_mpmu CLK_MPMU_I2S_153P6_BASE>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK_SRC>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S_BCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S1_SYSCLK_SRC>;
++			assigned-clock-rates = <307200000>, <307200000>,
++					       <12288000>, <1536000>, <307200000>;
++			/* must set to same value when enable multi i2s: 8000/16000/48000Hz */
++			/* spacemit,fixed-sample-rate = <48000>; */
++			dmas = <&pdma 24>, <&pdma 23>;
++			dma-names = "rx", "tx";
++			status = "disabled";
++		};
++
++		sound_card0: sound-card@0 {
++			status = "disabled";
++			compatible = "simple-audio-card";
++		};
++
++		sound_card1: sound-card@1 {
++			status = "disabled";
++			compatible = "simple-audio-card";
++		};
++
++		ai_dmac0: hdma0@d8804000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd8804000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <7 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA0>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status  = "okay";
++		};
++
++		ai_dmac1: hdma1@d8805000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd8805000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <8 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA1>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status = "okay";
++		};
++
++		ai_dmac2: hdma2@d8806000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd8806000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <9 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA2>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status = "okay";
++		};
++
++		ai_dmac3: hdma3@d8807000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd8807000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <10 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA3>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status = "okay";
++		};
++
++		ai_dmac4: hdma4@d8808000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd8808000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <11 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA4>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status  = "okay";
++		};
++
++		ai_dmac5: hdma5@d8809000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd8809000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <12 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA5>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status = "okay";
++		};
++
++		ai_dmac6: hdma6@d880a000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd880a000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <13 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA6>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status = "okay";
++		};
++
++		ai_dmac7: hdma7@d880b000 {
++			compatible = "spacemit-ai-dmac";
++			reg = <0x0 0xd880b000 0x0 0x1000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <14 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_dciu CLK_DCIU_HDMA>;
++			resets = <&syscon_dciu RESET_DCIU_HDMA>, <&syscon_dciu RESET_DCIU_AXIDMA7>;
++			reset-names = "bus", "dma";
++			dma-coherent;
++			status = "okay";
++		};
++
++		ai_dmadev: aidma-dev@0 {
++			compatible = "ai-dma-dev";
++			msi-parent = <&simsic>;
++			status = "okay";
++		};
++
++		iommu: iommu@c0f00000 {
++			compatible = "spacemit,k3-iommu";
++			reg = <0x0 0xc0f00000 0x0 0x1000>;
++			interrupts = <234 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			#iommu-cells = <0x01>;
++			clocks = <&syscon_apmu CLK_APMU_IOMMU>;
++			status = "disabled";
++		};
++
++		espi0: espi@cac8c000 {
++			compatible = "spacemit,k3-espi";
++			reg = <0x0 0xcac8c000 0x0 0x1000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++			ranges = <0x0 0x0 0x84000000 0x2000000>,
++				 <0x2000000 0x0 0x86000000 0x2000000>;
++			/*
++			 * eSPI Peripheral Channel windows:
++			 * MEM0 / SHM: EC shared-memory aperture.
++			 * MEM1 / IO : host I/O-port compatible aperture,
++			 *             accessed by Linux via MMIO.
++			 */
++			pr-mem-base-shm = <0x84000000>;
++			pr-mem-size-shm = <0x2000000>;
++			pr-mem-base-io = <0x86000000>;
++			pr-mem-size-io = <0x2000000>;
++			clocks = <&syscon_apmu CLK_APMU_ESPI_SCLK_SRC>,
++				 <&syscon_apmu CLK_APMU_ESPI_SCLK>,
++				 <&syscon_apmu CLK_APMU_ESPI_MCLK>;
++			clock-names = "sclk_src", "sclk", "mclk";
++			resets = <&syscon_apmu RESET_APMU_ESPI_MCLK>,
++				 <&syscon_apmu RESET_APMU_ESPI_SCLK>;
++			assigned-clocks = <&syscon_apmu CLK_APMU_ESPI_SCLK>;
++			assigned-clock-parents = <&syscon_apmu CLK_APMU_ESPI_SCLK_SRC>;
++			operating-frequency = <20>;
++			io-mode = "single";
++			alert-mode = "io1";
++			alert-type = "open-drain";
++			watchdog-timeout = <0xffff>;
++			crc-enable;
++			auto-gating-enable;
++			peripheral-channel-enable;
++			vwire-channel-enable;
++			oob-channel-enable;
++			flash-channel-enable;
++			status = "disabled";
++
++			ec: ec@0 {
++				compatible = "google,cros-ec-espi";
++				reg = <0x0 0x1000>;
++				status = "disabled";
++			};
++		};
++
++		ccic0: cam_ccic@d420a000 {
++			status = "disabled";
++		};
++
++		ccic1: cam_ccic@d420a800 {
++			status = "disabled";
++		};
++
++		ccic2: cam_ccic@d4206000 {
++			status = "disabled";
++		};
++
++		ccic3: cam_ccic@d4206800 {
++			status = "disabled";
++		};
++
++		ccic_dma: cam_ccic_dma@d420f000 {
++			status = "disabled";
++		};
++
++		efuse: fuse@f0702800 {
++			compatible = "simple-mfd";
++			#address-cells = <1>;
++			#size-cells = <1>;
++			ranges = <0 0x0 0xf0702800 0x400>;
++			status = "okay";
++
++			efuse_bank7: efuse_bank@7 {
++				compatible = "spacemit,efuse";
++				#address-cells = <1>;
++				#size-cells = <1>;
++				reg = <0x190 0x20>;
++				resets = <&syscon_apmu RESET_APMU_AES_WTM>;
++				reset-names = "aes_reset";
++				clocks = <&syscon_apmu CLK_APMU_AES_WTM>;
++				clock-names = "aes_core";
++				status = "okay";
++
++				soc_die_id: bank7@11,3 {
++					reg = <0x11 3>;
++					bits = <3 16>;
++				};
++
++				soc_ver_id: bank7@1f,6 {
++					reg = <0x1F 1>;
++					bits = <6 2>;
++				};
++
++				soc_pack_id: bank7@16,6 {
++					reg = <0x16 2>;
++					bits = <6 9>;
++				};
++
++				soc_svt_dro: bank7@15,5 {
++					reg = <0x15 2>;
++					bits = <5 9>;
++				};
++
++				/* Chip ID: bank7 bit191~251 (61 bits)
++				 * offset 0x17 (23) from bank7 start, spans 9 bytes
++				 * (byte 23 ~ byte 31), matches U-Boot's fuses[9]
++				 * bit 7 of byte 23 is global bit 191
++				 */
++				soc_chip_id: bank7@17,7 {
++					reg = <0x17 9>;
++					bits = <7 61>;
++				};
++
++				soc_rtemp_trim: bank7@a,4 {
++					reg = <0x0A 2>;
++					bits = <4 8>;
++				};
++			};
++		};
++
++		socinfo: socinfo@0 {
++			compatible = "spacemit,socinfo";
++			status = "okay";
++
++			nvmem-cells = <&soc_die_id>, <&soc_ver_id>, <&soc_pack_id>,
++				      <&soc_svt_dro>, <&soc_chip_id>;
++			nvmem-cell-names = "soc_die_id", "soc_ver_id", "soc_pack_id",
++					   "soc_svt_dro", "soc_chip_id";
++		};
++
++		reboot_mode_helper: reboot-mode-helper@c087c000 {
++			compatible = "spacemit,k3-reboot";
++			reg = <0x0 0xc087c000 0x0 0x1000>;
++		};
++
++		irq_affinity: irq-aff@0 {
++			compatible = "spacemit,irq-affinity-restore";
++			msi-parent = <&simsic>;
++			status = "okay";
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_opp_table.dtsi b/arch/riscv/boot/dts/spacemit/k3_opp_table.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3afdee7f11a76d5766b25c65133d10a0be92619
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_opp_table.dtsi
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2023 Spacemit, Inc */
++
++/*
++ * K3 X100 CPU OPP tables — two tables for different PMIC solutions:
++ *   table0 (index 0) — spacemit,tda38740 and other PMICs (default)
++ *   table1 (index 1) — spacemit,au4562
++ *
++ * Non-boost frequencies: fixed voltage managed by OPP framework
++ *   tda38740/others: 0.95 V
++ *   au4562:          0.91 V
++ * Boost frequencies: kernel adjusts voltage via rpmi_regulator (edcdc1)
++ *   2.2 GHz -> 0.95 V
++ *   2.3 GHz -> 1.0 V
++ *   2.4 GHz -> 1.0 V
++ */
++

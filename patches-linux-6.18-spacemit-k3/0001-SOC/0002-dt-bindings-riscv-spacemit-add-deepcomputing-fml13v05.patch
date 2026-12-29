@@ -1,0 +1,21 @@
+dt-bindings: riscv: spacemit: add DeepComputing FML13V05
+
+---
+ Documentation/devicetree/bindings/riscv/spacemit.yaml | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/riscv/spacemit.yaml b/Documentation/devicetree/bindings/riscv/spacemit.yaml
+index c56b62a6299ac24d3cdef7edcdfc407dc62a1846..5ab3e855a9111bec071fdc88bfa29bc20a8a9316 100644
+--- a/Documentation/devicetree/bindings/riscv/spacemit.yaml
++++ b/Documentation/devicetree/bindings/riscv/spacemit.yaml
+@@ -24,6 +24,10 @@ properties:
+               - milkv,jupiter
+               - xunlong,orangepi-rv2
+           - const: spacemit,k1
++      - items:
++          - enum:
++              - deepcomputing,fml13v05
++          - const: spacemit,k3
+ 
+ additionalProperties: true
+ 

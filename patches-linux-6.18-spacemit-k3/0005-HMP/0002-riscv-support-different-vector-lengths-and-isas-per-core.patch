@@ -1,0 +1,181 @@
+riscv: support different vector lengths and ISAs per core
+
+---
+ arch/riscv/kernel/cpufeature.c | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ arch/riscv/kernel/signal.c     |  8 ++++++++
+ arch/riscv/kernel/vector.c     | 10 ++++++++++
+ 3 files changed, 74 insertions(+), 2 deletions(-)
+
+diff --git a/arch/riscv/kernel/cpufeature.c b/arch/riscv/kernel/cpufeature.c
+index 897840ffa0f262533121bc360d34b3923adc1595..a84cf11ad43ed2102e034dd2b6756b49a06b6327 100644
+--- a/arch/riscv/kernel/cpufeature.c
++++ b/arch/riscv/kernel/cpufeature.c
+@@ -28,6 +28,7 @@
+ #include <asm/vector.h>
+ #include <asm/vendor_extensions.h>
+ #include <asm/vendor_extensions/thead.h>
++#include <linux/soc/spacemit/spacemit-hmp.h>
+ 
+ #define NUM_ALPHA_EXTS ('z' - 'a' + 1)
+ 
+@@ -95,6 +96,16 @@ bool __riscv_isa_extension_available(const unsigned long *isa_bitmap, unsigned i
+ 	if (bit >= RISCV_ISA_EXT_MAX)
+ 		return false;
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	if ((bit == RISCV_ISA_EXT_h) && test_bit(bit, bmap)) {
++		struct cpumask	cpumask;
++		unsigned int cpu = smp_processor_id();
++
++		hmp_get_cpumask(&cpumask, HMP_REGULAR);
++		return cpumask_test_cpu(cpu, &cpumask);
++	}
++#endif
++
+ 	return test_bit(bit, bmap);
+ }
+ EXPORT_SYMBOL_GPL(__riscv_isa_extension_available);
+@@ -879,14 +890,36 @@ static void __init riscv_fill_hwcap_from_isa_string(unsigned long *isa2hwcap)
+ 		 * have.
+ 		 */
+ 		if (elf_hwcap)
++#ifndef CONFIG_SPACEMIT_HMP
+ 			elf_hwcap &= this_hwcap;
++#else
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			elf_hwcap &= (this_hwcap | isa2hwcap[RISCV_ISA_EXT_h]);
++#endif
+ 		else
+ 			elf_hwcap = this_hwcap;
+ 
+ 		if (bitmap_empty(riscv_isa, RISCV_ISA_EXT_MAX))
+ 			bitmap_copy(riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
+ 		else
++#ifndef CONFIG_SPACEMIT_HMP
+ 			bitmap_and(riscv_isa, riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
++#else
++		{
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			bitmap_copy(source_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
++			bitmap_set(source_isa, RISCV_ISA_EXT_h, 1);
++			bitmap_and(riscv_isa, riscv_isa, source_isa, RISCV_ISA_EXT_MAX);
++		}
++#endif
+ 	}
+ 
+ 	if (!acpi_disabled && rhct)
+@@ -1030,15 +1063,36 @@ static int __init riscv_fill_hwcap_from_ext_list(unsigned long *isa2hwcap)
+ 		 * common capabilities of every "okay" hart, in case they don't.
+ 		 */
+ 		if (elf_hwcap)
++#ifndef CONFIG_SPACEMIT_HMP
+ 			elf_hwcap &= this_hwcap;
++#else
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			elf_hwcap &= (this_hwcap | isa2hwcap[RISCV_ISA_EXT_h]);
++#endif
+ 		else
+ 			elf_hwcap = this_hwcap;
+ 
+ 		if (bitmap_empty(riscv_isa, RISCV_ISA_EXT_MAX))
+ 			bitmap_copy(riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
+ 		else
++#ifndef CONFIG_SPACEMIT_HMP
+ 			bitmap_and(riscv_isa, riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
+-
++#else
++		{
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			bitmap_copy(source_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
++			bitmap_set(source_isa, RISCV_ISA_EXT_h, 1);
++			bitmap_and(riscv_isa, riscv_isa, source_isa, RISCV_ISA_EXT_MAX);
++		}
++#endif
+ 		riscv_fill_vendor_ext_list(cpu);
+ 	}
+ 
+@@ -1287,7 +1341,7 @@ void __init riscv_user_isa_enable(void)
+ 		pr_warn("Zicboz disabled as it is unavailable on some harts\n");
+ 
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_ZICBOM))
+-		current->thread.envcfg |= ENVCFG_CBCFE;
++		current->thread.envcfg |= (ENVCFG_CBCFE | ENVCFG_CBIE);
+ 	else if (any_cpu_has_zicbom)
+ 		pr_warn("Zicbom disabled as it is unavailable on some harts\n");
+ 
+diff --git a/arch/riscv/kernel/signal.c b/arch/riscv/kernel/signal.c
+index 609a02550e21dd6d7ea900dba9af42c6ea0d30da..43a89b65f60d6285a6865a1666636ce0b7a508b2 100644
+--- a/arch/riscv/kernel/signal.c
++++ b/arch/riscv/kernel/signal.c
+@@ -96,7 +96,11 @@ static long save_v_state(struct pt_regs *regs, void __user **sc_vec)
+ 	/* Copy the pointer datap itself. */
+ 	err |= __put_user((__force void *)datap, &state->v_state.datap);
+ 	/* Copy the whole vector content to user space datap. */
++#ifdef CONFIG_SPACEMIT_HMP
++	err |= __copy_to_user(datap, current->thread.vstate.datap, current->thread.vstate.vlenb * 32);
++#else
+ 	err |= __copy_to_user(datap, current->thread.vstate.datap, riscv_v_vsize);
++#endif
+ 	/* Copy magic to the user space after saving  all vector conetext */
+ 	err |= __put_user(RISCV_V_MAGIC, &hdr->magic);
+ 	err |= __put_user(riscv_v_sc_size, &hdr->size);
+@@ -142,7 +146,11 @@ static long __restore_v_state(struct pt_regs *regs, void __user *sc_vec)
+ 	 * Copy the whole vector content from user space datap. Use
+ 	 * copy_from_user to prevent information leak.
+ 	 */
++#ifdef CONFIG_SPACEMIT_HMP
++	return copy_from_user(current->thread.vstate.datap, datap, current->thread.vstate.vlenb * 32);
++#else
+ 	return copy_from_user(current->thread.vstate.datap, datap, riscv_v_vsize);
++#endif
+ }
+ #else
+ #define save_v_state(task, regs) (0)
+diff --git a/arch/riscv/kernel/vector.c b/arch/riscv/kernel/vector.c
+index 34048c4c26dcd4ad6d66b307977a4d4b6cbee157..a9de802b685a15d58deac4d18f85f31f7c8d0d5d 100644
+--- a/arch/riscv/kernel/vector.c
++++ b/arch/riscv/kernel/vector.c
+@@ -31,6 +31,14 @@ EXPORT_SYMBOL_GPL(riscv_v_vsize);
+ 
+ int riscv_v_setup_vsize(void)
+ {
++#ifdef CONFIG_SPACEMIT_HMP
++	/*
++	 * The vector context size of X100 is 32*32=1024,
++	 * and the vector context size of A100 is 128*32=4096,
++	 * so, config to 4096, it'll be ok for both X100 and A100.
++	*/
++	riscv_v_vsize = 4096;
++#else
+ 	unsigned long this_vsize;
+ 
+ 	/*
+@@ -53,10 +61,12 @@ int riscv_v_setup_vsize(void)
+ 		return 0;
+ 	}
+ 
++	/* the different vsize is allowed on spacemit hmp architecture */
+ 	if (riscv_v_vsize != this_vsize) {
+ 		WARN(1, "RISCV_ISA_V only supports one vlenb on SMP systems");
+ 		return -EOPNOTSUPP;
+ 	}
++#endif
+ 
+ 	return 0;
+ }

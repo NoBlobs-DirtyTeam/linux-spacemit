@@ -1,0 +1,1260 @@
+riscv: support kernel-mode Vector
+
+Backport, with the vectorized xor and user copy helpers.
+
+---
+ arch/riscv/include/asm/asm-prototypes.h |  27 ++++++
+ arch/riscv/include/asm/simd.h           |  64 ++++++++++++++
+ arch/riscv/include/asm/thread_info.h    |  15 ++++
+ arch/riscv/include/asm/vector.h         | 113 ++++++++++++++++++++----
+ arch/riscv/include/asm/xor.h            |  68 +++++++++++++++
+ arch/riscv/kernel/Makefile              |   1 +
+ arch/riscv/kernel/kernel_mode_vector.c  | 247 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/kernel/process.c             |  31 ++++++-
+ arch/riscv/kernel/ptrace.c              |   7 +-
+ arch/riscv/kernel/signal.c              |  20 +++--
+ arch/riscv/kernel/vector.c              |  59 ++++++++++---
+ arch/riscv/lib/Makefile                 |   8 +-
+ arch/riscv/lib/riscv_v_helpers.c        |  45 ++++++++++
+ arch/riscv/lib/uaccess.S                |  23 +++--
+ arch/riscv/lib/uaccess_vector.S         |  53 +++++++++++
+ arch/riscv/lib/xor.S                    |  81 +++++++++++++++++
+ 16 files changed, 816 insertions(+), 46 deletions(-)
+
+diff --git a/arch/riscv/include/asm/asm-prototypes.h b/arch/riscv/include/asm/asm-prototypes.h
+index 36b955c762ba08e92ca0441ee8fbae9219c1f2fa..cd627ec289f163a630b73dd03dd52a6b28692997 100644
+--- a/arch/riscv/include/asm/asm-prototypes.h
++++ b/arch/riscv/include/asm/asm-prototypes.h
+@@ -9,6 +9,33 @@ long long __lshrti3(long long a, int b);
+ long long __ashrti3(long long a, int b);
+ long long __ashlti3(long long a, int b);
+ 
++#ifdef CONFIG_RISCV_ISA_V
++
++#ifdef CONFIG_MMU
++asmlinkage int enter_vector_usercopy(void *dst, void *src, size_t n);
++#endif /* CONFIG_MMU  */
++
++void xor_regs_2_(unsigned long bytes, unsigned long *__restrict p1,
++		 const unsigned long *__restrict p2);
++void xor_regs_3_(unsigned long bytes, unsigned long *__restrict p1,
++		 const unsigned long *__restrict p2,
++		 const unsigned long *__restrict p3);
++void xor_regs_4_(unsigned long bytes, unsigned long *__restrict p1,
++		 const unsigned long *__restrict p2,
++		 const unsigned long *__restrict p3,
++		 const unsigned long *__restrict p4);
++void xor_regs_5_(unsigned long bytes, unsigned long *__restrict p1,
++		 const unsigned long *__restrict p2,
++		 const unsigned long *__restrict p3,
++		 const unsigned long *__restrict p4,
++		 const unsigned long *__restrict p5);
++
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs);
++asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs);
++#endif /* CONFIG_RISCV_ISA_V_PREEMPTIVE */
++
++#endif /* CONFIG_RISCV_ISA_V */
+ 
+ #define DECLARE_DO_ERROR_INFO(name)	asmlinkage void name(struct pt_regs *regs)
+ 
+diff --git a/arch/riscv/include/asm/simd.h b/arch/riscv/include/asm/simd.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..54efbf523d49c67d75921c7f8454efc87ad0f257
+--- /dev/null
++++ b/arch/riscv/include/asm/simd.h
+@@ -0,0 +1,64 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Copyright (C) 2017 Linaro Ltd. <ard.biesheuvel@linaro.org>
++ * Copyright (C) 2023 SiFive
++ */
++
++#ifndef __ASM_SIMD_H
++#define __ASM_SIMD_H
++
++#include <linux/compiler.h>
++#include <linux/irqflags.h>
++#include <linux/percpu.h>
++#include <linux/preempt.h>
++#include <linux/types.h>
++#include <linux/thread_info.h>
++
++#include <asm/vector.h>
++
++#ifdef CONFIG_RISCV_ISA_V
++/*
++ * may_use_simd - whether it is allowable at this time to issue vector
++ *                instructions or access the vector register file
++ *
++ * Callers must not assume that the result remains true beyond the next
++ * preempt_enable() or return from softirq context.
++ */
++static __must_check inline bool may_use_simd(void)
++{
++	/*
++	 * RISCV_KERNEL_MODE_V is only set while preemption is disabled,
++	 * and is clear whenever preemption is enabled.
++	 */
++	if (in_hardirq() || in_nmi())
++		return false;
++
++	/*
++	 * Nesting is acheived in preempt_v by spreading the control for
++	 * preemptible and non-preemptible kernel-mode Vector into two fields.
++	 * Always try to match with prempt_v if kernel V-context exists. Then,
++	 * fallback to check non preempt_v if nesting happens, or if the config
++	 * is not set.
++	 */
++	if (IS_ENABLED(CONFIG_RISCV_ISA_V_PREEMPTIVE) && current->thread.kernel_vstate.datap) {
++		if (!riscv_preempt_v_started(current))
++			return true;
++	}
++	/*
++	 * Non-preemptible kernel-mode Vector temporarily disables bh. So we
++	 * must not return true on irq_disabled(). Otherwise we would fail the
++	 * lockdep check calling local_bh_enable()
++	 */
++	return !irqs_disabled() && !(riscv_v_flags() & RISCV_KERNEL_MODE_V);
++}
++
++#else /* ! CONFIG_RISCV_ISA_V */
++
++static __must_check inline bool may_use_simd(void)
++{
++	return false;
++}
++
++#endif /* ! CONFIG_RISCV_ISA_V */
++
++#endif
+diff --git a/arch/riscv/include/asm/thread_info.h b/arch/riscv/include/asm/thread_info.h
+index 8c72d1bcdf141edb41454df9a638ef0d5c35a39a..eec9d4394f5ba3d66ce5d1445690276396f73285 100644
+--- a/arch/riscv/include/asm/thread_info.h
++++ b/arch/riscv/include/asm/thread_info.h
+@@ -61,8 +61,20 @@ struct thread_info {
+ 	long			user_sp;	/* User stack pointer */
+ 	int			cpu;
+ 	unsigned long		syscall_work;	/* SYSCALL_WORK_ flags */
++#ifdef CONFIG_SHADOW_CALL_STACK
++	void			*scs_base;
++	void			*scs_sp;
++#endif
+ };
+ 
++#ifdef CONFIG_SHADOW_CALL_STACK
++#define INIT_SCS							\
++	.scs_base	= init_shadow_call_stack,			\
++	.scs_sp		= init_shadow_call_stack,
++#else
++#define INIT_SCS
++#endif
++
+ /*
+  * macros/functions for gaining access to the thread information structure
+  *
+@@ -72,6 +84,7 @@ struct thread_info {
+ {						\
+ 	.flags		= 0,			\
+ 	.preempt_count	= INIT_PREEMPT_COUNT,	\
++	INIT_SCS				\
+ }
+ 
+ void arch_release_task_struct(struct task_struct *tsk);
+@@ -94,12 +107,14 @@ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src);
+ #define TIF_NOTIFY_SIGNAL	9	/* signal notifications exist */
+ #define TIF_UPROBE		10	/* uprobe breakpoint or singlestep */
+ #define TIF_32BIT		11	/* compat-mode 32bit process */
++#define TIF_RISCV_V_DEFER_RESTORE	12 /* restore Vector before returing to user */
+ 
+ #define _TIF_NOTIFY_RESUME	(1 << TIF_NOTIFY_RESUME)
+ #define _TIF_SIGPENDING		(1 << TIF_SIGPENDING)
+ #define _TIF_NEED_RESCHED	(1 << TIF_NEED_RESCHED)
+ #define _TIF_NOTIFY_SIGNAL	(1 << TIF_NOTIFY_SIGNAL)
+ #define _TIF_UPROBE		(1 << TIF_UPROBE)
++#define _TIF_RISCV_V_DEFER_RESTORE	(1 << TIF_RISCV_V_DEFER_RESTORE)
+ 
+ #define _TIF_WORK_MASK \
+ 	(_TIF_NOTIFY_RESUME | _TIF_SIGPENDING | _TIF_NEED_RESCHED | \
+diff --git a/arch/riscv/include/asm/vector.h b/arch/riscv/include/asm/vector.h
+index c5ee07b3df071d16ad956fd62e6981403d9bf133..c741e7b29603a444157ac3b73d0e47343ca9d203 100644
+--- a/arch/riscv/include/asm/vector.h
++++ b/arch/riscv/include/asm/vector.h
+@@ -15,17 +15,29 @@
+ #include <linux/sched.h>
+ #include <linux/sched/task_stack.h>
+ #include <asm/ptrace.h>
+-#include <asm/hwcap.h>
++#include <asm/cpufeature.h>
+ #include <asm/csr.h>
+ #include <asm/asm.h>
+ 
+ extern unsigned long riscv_v_vsize;
+ int riscv_v_setup_vsize(void);
+ bool riscv_v_first_use_handler(struct pt_regs *regs);
++void kernel_vector_begin(void);
++void kernel_vector_end(void);
++void get_cpu_vector_context(void);
++void put_cpu_vector_context(void);
++void riscv_v_thread_free(struct task_struct *tsk);
++void __init riscv_v_setup_ctx_cache(void);
++void riscv_v_thread_alloc(struct task_struct *tsk);
++
++static inline u32 riscv_v_flags(void)
++{
++	return READ_ONCE(current->thread.riscv_v_flags);
++}
+ 
+ static __always_inline bool has_vector(void)
+ {
+-	return riscv_has_extension_unlikely(RISCV_ISA_EXT_v);
++	return riscv_has_extension_unlikely(RISCV_ISA_EXT_ZVE32X);
+ }
+ 
+ static inline void __riscv_v_vstate_clean(struct pt_regs *regs)
+@@ -79,7 +91,7 @@ static __always_inline void __vstate_csr_restore(struct __riscv_v_ext_state *src
+ {
+ 	asm volatile (
+ 		".option push\n\t"
+-		".option arch, +v\n\t"
++		".option arch, +zve32x\n\t"
+ 		"vsetvl	 x0, %2, %1\n\t"
+ 		".option pop\n\t"
+ 		"csrw	" __stringify(CSR_VSTART) ", %0\n\t"
+@@ -97,7 +109,7 @@ static inline void __riscv_v_vstate_save(struct __riscv_v_ext_state *save_to,
+ 	__vstate_csr_save(save_to);
+ 	asm volatile (
+ 		".option push\n\t"
+-		".option arch, +v\n\t"
++		".option arch, +zve32x\n\t"
+ 		"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
+ 		"vse8.v		v0, (%1)\n\t"
+ 		"add		%1, %1, %0\n\t"
+@@ -119,7 +131,7 @@ static inline void __riscv_v_vstate_restore(struct __riscv_v_ext_state *restore_
+ 	riscv_v_enable();
+ 	asm volatile (
+ 		".option push\n\t"
+-		".option arch, +v\n\t"
++		".option arch, +zve32x\n\t"
+ 		"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
+ 		"vle8.v		v0, (%1)\n\t"
+ 		"add		%1, %1, %0\n\t"
+@@ -141,7 +153,7 @@ static inline void __riscv_v_vstate_discard(void)
+ 	riscv_v_enable();
+ 	asm volatile (
+ 		".option push\n\t"
+-		".option arch, +v\n\t"
++		".option arch, +zve32x\n\t"
+ 		"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
+ 		"vmv.v.i	v0, -1\n\t"
+ 		"vmv.v.i	v8, -1\n\t"
+@@ -162,36 +174,89 @@ static inline void riscv_v_vstate_discard(struct pt_regs *regs)
+ 	__riscv_v_vstate_dirty(regs);
+ }
+ 
+-static inline void riscv_v_vstate_save(struct task_struct *task,
++static inline void riscv_v_vstate_save(struct __riscv_v_ext_state *vstate,
+ 				       struct pt_regs *regs)
+ {
+ 	if ((regs->status & SR_VS) == SR_VS_DIRTY) {
+-		struct __riscv_v_ext_state *vstate = &task->thread.vstate;
+-
+ 		__riscv_v_vstate_save(vstate, vstate->datap);
+ 		__riscv_v_vstate_clean(regs);
+ 	}
+ }
+ 
+-static inline void riscv_v_vstate_restore(struct task_struct *task,
++static inline void riscv_v_vstate_restore(struct __riscv_v_ext_state *vstate,
+ 					  struct pt_regs *regs)
+ {
+ 	if ((regs->status & SR_VS) != SR_VS_OFF) {
+-		struct __riscv_v_ext_state *vstate = &task->thread.vstate;
+-
+ 		__riscv_v_vstate_restore(vstate, vstate->datap);
+ 		__riscv_v_vstate_clean(regs);
+ 	}
+ }
+ 
++static inline void riscv_v_vstate_set_restore(struct task_struct *task,
++					      struct pt_regs *regs)
++{
++	if ((regs->status & SR_VS) != SR_VS_OFF) {
++		set_tsk_thread_flag(task, TIF_RISCV_V_DEFER_RESTORE);
++		riscv_v_vstate_on(regs);
++	}
++}
++
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++static inline bool riscv_preempt_v_dirty(struct task_struct *task)
++{
++	return !!(task->thread.riscv_v_flags & RISCV_PREEMPT_V_DIRTY);
++}
++
++static inline bool riscv_preempt_v_restore(struct task_struct *task)
++{
++	return !!(task->thread.riscv_v_flags & RISCV_PREEMPT_V_NEED_RESTORE);
++}
++
++static inline void riscv_preempt_v_clear_dirty(struct task_struct *task)
++{
++	barrier();
++	task->thread.riscv_v_flags &= ~RISCV_PREEMPT_V_DIRTY;
++}
++
++static inline void riscv_preempt_v_set_restore(struct task_struct *task)
++{
++	barrier();
++	task->thread.riscv_v_flags |= RISCV_PREEMPT_V_NEED_RESTORE;
++}
++
++static inline bool riscv_preempt_v_started(struct task_struct *task)
++{
++	return !!(task->thread.riscv_v_flags & RISCV_PREEMPT_V);
++}
++
++#else /* !CONFIG_RISCV_ISA_V_PREEMPTIVE */
++static inline bool riscv_preempt_v_dirty(struct task_struct *task) { return false; }
++static inline bool riscv_preempt_v_restore(struct task_struct *task) { return false; }
++static inline bool riscv_preempt_v_started(struct task_struct *task) { return false; }
++#define riscv_preempt_v_clear_dirty(tsk)	do {} while (0)
++#define riscv_preempt_v_set_restore(tsk)	do {} while (0)
++#endif /* CONFIG_RISCV_ISA_V_PREEMPTIVE */
++
+ static inline void __switch_to_vector(struct task_struct *prev,
+ 				      struct task_struct *next)
+ {
+ 	struct pt_regs *regs;
+ 
+-	regs = task_pt_regs(prev);
+-	riscv_v_vstate_save(prev, regs);
+-	riscv_v_vstate_restore(next, task_pt_regs(next));
++	if (riscv_preempt_v_started(prev)) {
++		if (riscv_preempt_v_dirty(prev)) {
++			__riscv_v_vstate_save(&prev->thread.kernel_vstate,
++					      prev->thread.kernel_vstate.datap);
++			riscv_preempt_v_clear_dirty(prev);
++		}
++	} else {
++		regs = task_pt_regs(prev);
++		riscv_v_vstate_save(&prev->thread.vstate, regs);
++	}
++
++	if (riscv_preempt_v_started(next))
++		riscv_preempt_v_set_restore(next);
++	else
++		riscv_v_vstate_set_restore(next, task_pt_regs(next));
+ }
+ 
+ void riscv_v_vstate_ctrl_init(struct task_struct *tsk);
+@@ -208,12 +273,26 @@ static inline bool riscv_v_vstate_query(struct pt_regs *regs) { return false; }
+ static inline bool riscv_v_vstate_ctrl_user_allowed(void) { return false; }
+ #define riscv_v_vsize (0)
+ #define riscv_v_vstate_discard(regs)		do {} while (0)
+-#define riscv_v_vstate_save(task, regs)		do {} while (0)
+-#define riscv_v_vstate_restore(task, regs)	do {} while (0)
++#define riscv_v_vstate_save(vstate, regs)	do {} while (0)
++#define riscv_v_vstate_restore(vstate, regs)	do {} while (0)
+ #define __switch_to_vector(__prev, __next)	do {} while (0)
+ #define riscv_v_vstate_off(regs)		do {} while (0)
+ #define riscv_v_vstate_on(regs)			do {} while (0)
++#define riscv_v_thread_free(tsk)		do {} while (0)
++#define riscv_v_setup_ctx_cache()		do {} while (0)
++#define riscv_v_thread_alloc(tsk)		do {} while (0)
+ 
+ #endif /* CONFIG_RISCV_ISA_V */
+ 
++/*
++ * Return the implementation's vlen value.
++ *
++ * riscv_v_vsize contains the value of "32 vector registers with vlenb length"
++ * so rebuild the vlen value in bits from it.
++ */
++static inline int riscv_vector_vlen(void)
++{
++	return riscv_v_vsize / 32 * 8;
++}
++
+ #endif /* ! __ASM_RISCV_VECTOR_H */
+diff --git a/arch/riscv/include/asm/xor.h b/arch/riscv/include/asm/xor.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..96011861e46b4df24cb973a9066324283ad17b60
+--- /dev/null
++++ b/arch/riscv/include/asm/xor.h
+@@ -0,0 +1,68 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * Copyright (C) 2021 SiFive
++ */
++
++#include <linux/hardirq.h>
++#include <asm-generic/xor.h>
++#ifdef CONFIG_RISCV_ISA_V
++#include <asm/vector.h>
++#include <asm/switch_to.h>
++#include <asm/asm-prototypes.h>
++
++static void xor_vector_2(unsigned long bytes, unsigned long *__restrict p1,
++			 const unsigned long *__restrict p2)
++{
++	kernel_vector_begin();
++	xor_regs_2_(bytes, p1, p2);
++	kernel_vector_end();
++}
++
++static void xor_vector_3(unsigned long bytes, unsigned long *__restrict p1,
++			 const unsigned long *__restrict p2,
++			 const unsigned long *__restrict p3)
++{
++	kernel_vector_begin();
++	xor_regs_3_(bytes, p1, p2, p3);
++	kernel_vector_end();
++}
++
++static void xor_vector_4(unsigned long bytes, unsigned long *__restrict p1,
++			 const unsigned long *__restrict p2,
++			 const unsigned long *__restrict p3,
++			 const unsigned long *__restrict p4)
++{
++	kernel_vector_begin();
++	xor_regs_4_(bytes, p1, p2, p3, p4);
++	kernel_vector_end();
++}
++
++static void xor_vector_5(unsigned long bytes, unsigned long *__restrict p1,
++			 const unsigned long *__restrict p2,
++			 const unsigned long *__restrict p3,
++			 const unsigned long *__restrict p4,
++			 const unsigned long *__restrict p5)
++{
++	kernel_vector_begin();
++	xor_regs_5_(bytes, p1, p2, p3, p4, p5);
++	kernel_vector_end();
++}
++
++static struct xor_block_template xor_block_rvv = {
++	.name = "rvv",
++	.do_2 = xor_vector_2,
++	.do_3 = xor_vector_3,
++	.do_4 = xor_vector_4,
++	.do_5 = xor_vector_5
++};
++
++#undef XOR_TRY_TEMPLATES
++#define XOR_TRY_TEMPLATES           \
++	do {        \
++		xor_speed(&xor_block_8regs);    \
++		xor_speed(&xor_block_32regs);    \
++		if (has_vector()) { \
++			xor_speed(&xor_block_rvv);\
++		} \
++	} while (0)
++#endif
+diff --git a/arch/riscv/kernel/Makefile b/arch/riscv/kernel/Makefile
+index 8ab016f67541faa74e7d9df13abc040daebedff9..18dc571f64acc5c8bbe705847c42566041590485 100644
+--- a/arch/riscv/kernel/Makefile
++++ b/arch/riscv/kernel/Makefile
+@@ -65,6 +65,7 @@ obj-$(CONFIG_MMU) += vdso.o vdso/
+ obj-$(CONFIG_RISCV_M_MODE)	+= traps_misaligned.o
+ obj-$(CONFIG_FPU)		+= fpu.o
+ obj-$(CONFIG_RISCV_ISA_V)	+= vector.o
++obj-$(CONFIG_RISCV_ISA_V)	+= kernel_mode_vector.o
+ obj-$(CONFIG_SMP)		+= smpboot.o
+ obj-$(CONFIG_SMP)		+= smp.o
+ obj-$(CONFIG_SMP)		+= cpu_ops.o
+diff --git a/arch/riscv/kernel/kernel_mode_vector.c b/arch/riscv/kernel/kernel_mode_vector.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..6afe80c7f03ab0c195ee43725d6dfd041dc0464b
+--- /dev/null
++++ b/arch/riscv/kernel/kernel_mode_vector.c
+@@ -0,0 +1,247 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Copyright (C) 2012 ARM Ltd.
++ * Author: Catalin Marinas <catalin.marinas@arm.com>
++ * Copyright (C) 2017 Linaro Ltd. <ard.biesheuvel@linaro.org>
++ * Copyright (C) 2021 SiFive
++ */
++#include <linux/compiler.h>
++#include <linux/irqflags.h>
++#include <linux/percpu.h>
++#include <linux/preempt.h>
++#include <linux/types.h>
++
++#include <asm/vector.h>
++#include <asm/switch_to.h>
++#include <asm/simd.h>
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++#include <asm/asm-prototypes.h>
++#endif
++
++static inline void riscv_v_flags_set(u32 flags)
++{
++	WRITE_ONCE(current->thread.riscv_v_flags, flags);
++}
++
++static inline void riscv_v_start(u32 flags)
++{
++	int orig;
++
++	orig = riscv_v_flags();
++	BUG_ON((orig & flags) != 0);
++	riscv_v_flags_set(orig | flags);
++	barrier();
++}
++
++static inline void riscv_v_stop(u32 flags)
++{
++	int orig;
++
++	barrier();
++	orig = riscv_v_flags();
++	BUG_ON((orig & flags) == 0);
++	riscv_v_flags_set(orig & ~flags);
++}
++
++/*
++ * Claim ownership of the CPU vector context for use by the calling context.
++ *
++ * The caller may freely manipulate the vector context metadata until
++ * put_cpu_vector_context() is called.
++ */
++void get_cpu_vector_context(void)
++{
++	/*
++	 * disable softirqs so it is impossible for softirqs to nest
++	 * get_cpu_vector_context() when kernel is actively using Vector.
++	 */
++	if (!IS_ENABLED(CONFIG_PREEMPT_RT))
++		local_bh_disable();
++	else
++		preempt_disable();
++
++	riscv_v_start(RISCV_KERNEL_MODE_V);
++}
++
++/*
++ * Release the CPU vector context.
++ *
++ * Must be called from a context in which get_cpu_vector_context() was
++ * previously called, with no call to put_cpu_vector_context() in the
++ * meantime.
++ */
++void put_cpu_vector_context(void)
++{
++	riscv_v_stop(RISCV_KERNEL_MODE_V);
++
++	if (!IS_ENABLED(CONFIG_PREEMPT_RT))
++		local_bh_enable();
++	else
++		preempt_enable();
++}
++
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++static __always_inline u32 *riscv_v_flags_ptr(void)
++{
++	return &current->thread.riscv_v_flags;
++}
++
++static inline void riscv_preempt_v_set_dirty(void)
++{
++	*riscv_v_flags_ptr() |= RISCV_PREEMPT_V_DIRTY;
++}
++
++static inline void riscv_preempt_v_reset_flags(void)
++{
++	*riscv_v_flags_ptr() &= ~(RISCV_PREEMPT_V_DIRTY | RISCV_PREEMPT_V_NEED_RESTORE);
++}
++
++static inline void riscv_v_ctx_depth_inc(void)
++{
++	*riscv_v_flags_ptr() += RISCV_V_CTX_UNIT_DEPTH;
++}
++
++static inline void riscv_v_ctx_depth_dec(void)
++{
++	*riscv_v_flags_ptr() -= RISCV_V_CTX_UNIT_DEPTH;
++}
++
++static inline u32 riscv_v_ctx_get_depth(void)
++{
++	return *riscv_v_flags_ptr() & RISCV_V_CTX_DEPTH_MASK;
++}
++
++static int riscv_v_stop_kernel_context(void)
++{
++	if (riscv_v_ctx_get_depth() != 0 || !riscv_preempt_v_started(current))
++		return 1;
++
++	riscv_preempt_v_clear_dirty(current);
++	riscv_v_stop(RISCV_PREEMPT_V);
++	return 0;
++}
++
++static int riscv_v_start_kernel_context(bool *is_nested)
++{
++	struct __riscv_v_ext_state *kvstate, *uvstate;
++
++	kvstate = &current->thread.kernel_vstate;
++	if (!kvstate->datap)
++		return -ENOENT;
++
++	if (riscv_preempt_v_started(current)) {
++		WARN_ON(riscv_v_ctx_get_depth() == 0);
++		*is_nested = true;
++		get_cpu_vector_context();
++		if (riscv_preempt_v_dirty(current)) {
++			__riscv_v_vstate_save(kvstate, kvstate->datap);
++			riscv_preempt_v_clear_dirty(current);
++		}
++		riscv_preempt_v_set_restore(current);
++		return 0;
++	}
++
++	/* Transfer the ownership of V from user to kernel, then save */
++	riscv_v_start(RISCV_PREEMPT_V | RISCV_PREEMPT_V_DIRTY);
++	if ((task_pt_regs(current)->status & SR_VS) == SR_VS_DIRTY) {
++		uvstate = &current->thread.vstate;
++		__riscv_v_vstate_save(uvstate, uvstate->datap);
++	}
++	riscv_preempt_v_clear_dirty(current);
++	return 0;
++}
++
++/* low-level V context handling code, called with irq disabled */
++asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs)
++{
++	int depth;
++
++	if (!riscv_preempt_v_started(current))
++		return;
++
++	depth = riscv_v_ctx_get_depth();
++	if (depth == 0 && (regs->status & SR_VS) == SR_VS_DIRTY)
++		riscv_preempt_v_set_dirty();
++
++	riscv_v_ctx_depth_inc();
++}
++
++asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs)
++{
++	struct __riscv_v_ext_state *vstate = &current->thread.kernel_vstate;
++	u32 depth;
++
++	WARN_ON(!irqs_disabled());
++
++	if (!riscv_preempt_v_started(current))
++		return;
++
++	riscv_v_ctx_depth_dec();
++	depth = riscv_v_ctx_get_depth();
++	if (depth == 0) {
++		if (riscv_preempt_v_restore(current)) {
++			__riscv_v_vstate_restore(vstate, vstate->datap);
++			__riscv_v_vstate_clean(regs);
++			riscv_preempt_v_reset_flags();
++		}
++	}
++}
++#else
++#define riscv_v_start_kernel_context(nested)	(-ENOENT)
++#define riscv_v_stop_kernel_context()		(-ENOENT)
++#endif /* CONFIG_RISCV_ISA_V_PREEMPTIVE */
++
++/*
++ * kernel_vector_begin(): obtain the CPU vector registers for use by the calling
++ * context
++ *
++ * Must not be called unless may_use_simd() returns true.
++ * Task context in the vector registers is saved back to memory as necessary.
++ *
++ * A matching call to kernel_vector_end() must be made before returning from the
++ * calling context.
++ *
++ * The caller may freely use the vector registers until kernel_vector_end() is
++ * called.
++ */
++void kernel_vector_begin(void)
++{
++	bool nested = false;
++
++	if (WARN_ON(!has_vector()))
++		return;
++
++	BUG_ON(!may_use_simd());
++
++	if (riscv_v_start_kernel_context(&nested)) {
++		get_cpu_vector_context();
++		riscv_v_vstate_save(&current->thread.vstate, task_pt_regs(current));
++	}
++
++	if (!nested)
++		riscv_v_vstate_set_restore(current, task_pt_regs(current));
++
++	riscv_v_enable();
++}
++EXPORT_SYMBOL_GPL(kernel_vector_begin);
++
++/*
++ * kernel_vector_end(): give the CPU vector registers back to the current task
++ *
++ * Must be called from a context in which kernel_vector_begin() was previously
++ * called, with no call to kernel_vector_end() in the meantime.
++ *
++ * The caller must not use the vector registers after this function is called,
++ * unless kernel_vector_begin() is called again in the meantime.
++ */
++void kernel_vector_end(void)
++{
++	if (WARN_ON(!has_vector()))
++		return;
++
++	riscv_v_disable();
++
++	if (riscv_v_stop_kernel_context())
++		put_cpu_vector_context();
++}
++EXPORT_SYMBOL_GPL(kernel_vector_end);
+diff --git a/arch/riscv/kernel/process.c b/arch/riscv/kernel/process.c
+index 83e223318822ae5952d7684e50d98cc055cac068..51042f48da173c9c215848d4b9118b92dc4cc100 100644
+--- a/arch/riscv/kernel/process.c
++++ b/arch/riscv/kernel/process.c
+@@ -25,6 +25,7 @@
+ #include <asm/thread_info.h>
+ #include <asm/cpuidle.h>
+ #include <asm/vector.h>
++#include <asm/cpufeature.h>
+ 
+ #if defined(CONFIG_STACKPROTECTOR) && !defined(CONFIG_STACKPROTECTOR_PER_TASK)
+ #include <linux/stackprotector.h>
+@@ -39,6 +40,23 @@ void arch_cpu_idle(void)
+ 	cpu_do_idle();
+ }
+ 
++int set_unalign_ctl(struct task_struct *tsk, unsigned int val)
++{
++	if (!unaligned_ctl_available())
++		return -EINVAL;
++
++	tsk->thread.align_ctl = val;
++	return 0;
++}
++
++int get_unalign_ctl(struct task_struct *tsk, unsigned long adr)
++{
++	if (!unaligned_ctl_available())
++		return -EINVAL;
++
++	return put_user(tsk->thread.align_ctl, (unsigned long __user *)adr);
++}
++
+ void __show_regs(struct pt_regs *regs)
+ {
+ 	show_regs_print_info(KERN_DEFAULT);
+@@ -151,6 +169,7 @@ void flush_thread(void)
+ 	riscv_v_vstate_off(task_pt_regs(current));
+ 	kfree(current->thread.vstate.datap);
+ 	memset(&current->thread.vstate, 0, sizeof(struct __riscv_v_ext_state));
++	clear_tsk_thread_flag(current, TIF_RISCV_V_DEFER_RESTORE);
+ #endif
+ }
+ 
+@@ -158,7 +177,7 @@ void arch_release_task_struct(struct task_struct *tsk)
+ {
+ 	/* Free the vector context of datap. */
+ 	if (has_vector())
+-		kfree(tsk->thread.vstate.datap);
++		riscv_v_thread_free(tsk);
+ }
+ 
+ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src)
+@@ -167,6 +186,8 @@ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src)
+ 	*dst = *src;
+ 	/* clear entire V context, including datap for a new task */
+ 	memset(&dst->thread.vstate, 0, sizeof(struct __riscv_v_ext_state));
++	memset(&dst->thread.kernel_vstate, 0, sizeof(struct __riscv_v_ext_state));
++	clear_tsk_thread_flag(dst, TIF_RISCV_V_DEFER_RESTORE);
+ 
+ 	return 0;
+ }
+@@ -200,7 +221,15 @@ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
+ 		childregs->a0 = 0; /* Return value of fork() */
+ 		p->thread.s[0] = 0;
+ 	}
++	p->thread.riscv_v_flags = 0;
++	if (has_vector())
++		riscv_v_thread_alloc(p);
+ 	p->thread.ra = (unsigned long)ret_from_fork;
+ 	p->thread.sp = (unsigned long)childregs; /* kernel sp */
+ 	return 0;
+ }
++
++void __init arch_task_cache_init(void)
++{
++	riscv_v_setup_ctx_cache();
++}
+diff --git a/arch/riscv/kernel/ptrace.c b/arch/riscv/kernel/ptrace.c
+index be412db2ba1f3e43e2245f630ce1093e23f6e58e..438ca7ec75e6f5e1f011445d9cd8a7518af98ec9 100644
+--- a/arch/riscv/kernel/ptrace.c
++++ b/arch/riscv/kernel/ptrace.c
+@@ -99,8 +99,11 @@ static int riscv_vr_get(struct task_struct *target,
+ 	 * Ensure the vector registers have been saved to the memory before
+ 	 * copying them to membuf.
+ 	 */
+-	if (target == current)
+-		riscv_v_vstate_save(current, task_pt_regs(current));
++	if (target == current) {
++		get_cpu_vector_context();
++		riscv_v_vstate_save(&current->thread.vstate, task_pt_regs(current));
++		put_cpu_vector_context();
++	}
+ 
+ 	ptrace_vstate.vstart = vstate->vstart;
+ 	ptrace_vstate.vl = vstate->vl;
+diff --git a/arch/riscv/kernel/signal.c b/arch/riscv/kernel/signal.c
+index 048b9b23d7543e65f529566a27c0e5e6cd2b3f56..0e3bdd520617ea52e06a2e9a68e4b24593d83d1b 100644
+--- a/arch/riscv/kernel/signal.c
++++ b/arch/riscv/kernel/signal.c
+@@ -86,7 +86,10 @@ static long save_v_state(struct pt_regs *regs, void __user **sc_vec)
+ 	/* datap is designed to be 16 byte aligned for better performance */
+ 	WARN_ON(unlikely(!IS_ALIGNED((unsigned long)datap, 16)));
+ 
+-	riscv_v_vstate_save(current, regs);
++	get_cpu_vector_context();
++	riscv_v_vstate_save(&current->thread.vstate, regs);
++	put_cpu_vector_context();
++
+ 	/* Copy everything of vstate but datap. */
+ 	err = __copy_to_user(&state->v_state, &current->thread.vstate,
+ 			     offsetof(struct __riscv_v_ext_state, datap));
+@@ -116,6 +119,13 @@ static long __restore_v_state(struct pt_regs *regs, void __user *sc_vec)
+ 	struct __sc_riscv_v_state __user *state = sc_vec;
+ 	void __user *datap;
+ 
++	/*
++	 * Mark the vstate as clean prior performing the actual copy,
++	 * to avoid getting the vstate incorrectly clobbered by the
++	 *  discarded vector state.
++	 */
++	riscv_v_vstate_set_restore(current, regs);
++
+ 	/* Copy everything of __sc_riscv_v_state except datap. */
+ 	err = __copy_from_user(&current->thread.vstate, &state->v_state,
+ 			       offsetof(struct __riscv_v_ext_state, datap));
+@@ -130,13 +140,7 @@ static long __restore_v_state(struct pt_regs *regs, void __user *sc_vec)
+ 	 * Copy the whole vector content from user space datap. Use
+ 	 * copy_from_user to prevent information leak.
+ 	 */
+-	err = copy_from_user(current->thread.vstate.datap, datap, riscv_v_vsize);
+-	if (unlikely(err))
+-		return err;
+-
+-	riscv_v_vstate_restore(current, regs);
+-
+-	return err;
++	return copy_from_user(current->thread.vstate.datap, datap, riscv_v_vsize);
+ }
+ #else
+ #define save_v_state(task, regs) (0)
+diff --git a/arch/riscv/kernel/vector.c b/arch/riscv/kernel/vector.c
+index 81886fc36ed6ac2c74bb8166171c088b32704c88..a30fb2fb8a2b1652bcd2fbbaec55ea6f5845a0b3 100644
+--- a/arch/riscv/kernel/vector.c
++++ b/arch/riscv/kernel/vector.c
+@@ -21,6 +21,10 @@
+ #include <asm/bug.h>
+ 
+ static bool riscv_v_implicit_uacc = IS_ENABLED(CONFIG_RISCV_ISA_V_DEFAULT_ENABLE);
++static struct kmem_cache *riscv_v_user_cachep;
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++static struct kmem_cache *riscv_v_kernel_cachep;
++#endif
+ 
+ unsigned long riscv_v_vsize __read_mostly;
+ EXPORT_SYMBOL_GPL(riscv_v_vsize);
+@@ -47,6 +51,21 @@ int riscv_v_setup_vsize(void)
+ 	return 0;
+ }
+ 
++void __init riscv_v_setup_ctx_cache(void)
++{
++	if (!has_vector())
++		return;
++
++	riscv_v_user_cachep = kmem_cache_create_usercopy("riscv_vector_ctx",
++							 riscv_v_vsize, 16, SLAB_PANIC,
++							 0, riscv_v_vsize, NULL);
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++	riscv_v_kernel_cachep = kmem_cache_create("riscv_vector_kctx",
++						  riscv_v_vsize, 16,
++						  SLAB_PANIC, NULL);
++#endif
++}
++
+ static bool insn_is_vector(u32 insn_buf)
+ {
+ 	u32 opcode = insn_buf & __INSN_OPCODE_MASK;
+@@ -80,20 +99,37 @@ static bool insn_is_vector(u32 insn_buf)
+ 	return false;
+ }
+ 
+-static int riscv_v_thread_zalloc(void)
++static int riscv_v_thread_zalloc(struct kmem_cache *cache,
++				 struct __riscv_v_ext_state *ctx)
+ {
+ 	void *datap;
+ 
+-	datap = kzalloc(riscv_v_vsize, GFP_KERNEL);
++	datap = kmem_cache_zalloc(cache, GFP_KERNEL);
+ 	if (!datap)
+ 		return -ENOMEM;
+ 
+-	current->thread.vstate.datap = datap;
+-	memset(&current->thread.vstate, 0, offsetof(struct __riscv_v_ext_state,
+-						    datap));
++	ctx->datap = datap;
++	memset(ctx, 0, offsetof(struct __riscv_v_ext_state, datap));
+ 	return 0;
+ }
+ 
++void riscv_v_thread_alloc(struct task_struct *tsk)
++{
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++	riscv_v_thread_zalloc(riscv_v_kernel_cachep, &tsk->thread.kernel_vstate);
++#endif
++}
++
++void riscv_v_thread_free(struct task_struct *tsk)
++{
++	if (tsk->thread.vstate.datap)
++		kmem_cache_free(riscv_v_user_cachep, tsk->thread.vstate.datap);
++#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
++	if (tsk->thread.kernel_vstate.datap)
++		kmem_cache_free(riscv_v_kernel_cachep, tsk->thread.kernel_vstate.datap);
++#endif
++}
++
+ #define VSTATE_CTRL_GET_CUR(x) ((x) & PR_RISCV_V_VSTATE_CTRL_CUR_MASK)
+ #define VSTATE_CTRL_GET_NEXT(x) (((x) & PR_RISCV_V_VSTATE_CTRL_NEXT_MASK) >> 2)
+ #define VSTATE_CTRL_MAKE_NEXT(x) (((x) << 2) & PR_RISCV_V_VSTATE_CTRL_NEXT_MASK)
+@@ -122,7 +158,8 @@ static inline void riscv_v_ctrl_set(struct task_struct *tsk, int cur, int nxt,
+ 	ctrl |= VSTATE_CTRL_MAKE_NEXT(nxt);
+ 	if (inherit)
+ 		ctrl |= PR_RISCV_V_VSTATE_CTRL_INHERIT;
+-	tsk->thread.vstate_ctrl = ctrl;
++	tsk->thread.vstate_ctrl &= ~PR_RISCV_V_VSTATE_CTRL_MASK;
++	tsk->thread.vstate_ctrl |= ctrl;
+ }
+ 
+ bool riscv_v_vstate_ctrl_user_allowed(void)
+@@ -136,8 +173,11 @@ bool riscv_v_first_use_handler(struct pt_regs *regs)
+ 	u32 __user *epc = (u32 __user *)regs->epc;
+ 	u32 insn = (u32)regs->badaddr;
+ 
++	if (!has_vector())
++		return false;
++
+ 	/* Do not handle if V is not supported, or disabled */
+-	if (!(ELF_HWCAP & COMPAT_HWCAP_ISA_V))
++	if (!riscv_v_vstate_ctrl_user_allowed())
+ 		return false;
+ 
+ 	/* If V has been enabled then it is not the first-use trap */
+@@ -162,12 +202,12 @@ bool riscv_v_first_use_handler(struct pt_regs *regs)
+ 	 * context where VS has been off. So, try to allocate the user's V
+ 	 * context and resume execution.
+ 	 */
+-	if (riscv_v_thread_zalloc()) {
++	if (riscv_v_thread_zalloc(riscv_v_user_cachep, &current->thread.vstate)) {
+ 		force_sig(SIGBUS);
+ 		return true;
+ 	}
+ 	riscv_v_vstate_on(regs);
+-	riscv_v_vstate_restore(current, regs);
++	riscv_v_vstate_set_restore(current, regs);
+ 	return true;
+ }
+ 
+@@ -255,7 +295,6 @@ static struct ctl_table riscv_v_default_vstate_table[] = {
+ 		.mode		= 0644,
+ 		.proc_handler	= proc_dobool,
+ 	},
+-	{ }
+ };
+ 
+ static int __init riscv_v_sysctl_init(void)
+diff --git a/arch/riscv/lib/Makefile b/arch/riscv/lib/Makefile
+index 26cb2502ecf8969b76a47e874f6be9e90219887b..a09aab75331f0f82d2aac031230d149dc51a8565 100644
+--- a/arch/riscv/lib/Makefile
++++ b/arch/riscv/lib/Makefile
+@@ -6,8 +6,14 @@ lib-y			+= memmove.o
+ lib-y			+= strcmp.o
+ lib-y			+= strlen.o
+ lib-y			+= strncmp.o
+-lib-$(CONFIG_MMU)	+= uaccess.o
++ifeq ($(CONFIG_MMU), y)
++lib-y				+= uaccess.o
++lib-$(CONFIG_RISCV_ISA_V)	+= uaccess_vector.o
++endif
+ lib-$(CONFIG_64BIT)	+= tishift.o
+ lib-$(CONFIG_RISCV_ISA_ZICBOZ)	+= clear_page.o
++lib-$(CONFIG_RISCV_ISA_V)	+= xor.o
+ 
+ obj-$(CONFIG_FUNCTION_ERROR_INJECTION) += error-inject.o
++lib-$(CONFIG_RISCV_ISA_V)	+= xor.o
++lib-$(CONFIG_RISCV_ISA_V)	+= riscv_v_helpers.o
+diff --git a/arch/riscv/lib/riscv_v_helpers.c b/arch/riscv/lib/riscv_v_helpers.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..be38a93cedaec5dafcd15d2f855df11474d2f383
+--- /dev/null
++++ b/arch/riscv/lib/riscv_v_helpers.c
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Copyright (C) 2023 SiFive
++ * Author: Andy Chiu <andy.chiu@sifive.com>
++ */
++#include <linux/linkage.h>
++#include <asm/asm.h>
++
++#include <asm/vector.h>
++#include <asm/simd.h>
++
++#ifdef CONFIG_MMU
++#include <asm/asm-prototypes.h>
++#endif
++
++#ifdef CONFIG_MMU
++size_t riscv_v_usercopy_threshold = CONFIG_RISCV_ISA_V_UCOPY_THRESHOLD;
++int __asm_vector_usercopy(void *dst, void *src, size_t n);
++int fallback_scalar_usercopy(void *dst, void *src, size_t n);
++asmlinkage int enter_vector_usercopy(void *dst, void *src, size_t n)
++{
++	size_t remain, copied;
++
++	/* skip has_vector() check because it has been done by the asm  */
++	if (!may_use_simd())
++		goto fallback;
++
++	kernel_vector_begin();
++	remain = __asm_vector_usercopy(dst, src, n);
++	kernel_vector_end();
++
++	if (remain) {
++		copied = n - remain;
++		dst += copied;
++		src += copied;
++		n = remain;
++		goto fallback;
++	}
++
++	return remain;
++
++fallback:
++	return fallback_scalar_usercopy(dst, src, n);
++}
++#endif
+diff --git a/arch/riscv/lib/uaccess.S b/arch/riscv/lib/uaccess.S
+index 09b47ebacf2e8743bc1cf77be0693b4499748afb..bbe143bb32a00f75e5adfa2e21e418492c952758 100644
+--- a/arch/riscv/lib/uaccess.S
++++ b/arch/riscv/lib/uaccess.S
+@@ -1,8 +1,10 @@
+ #include <linux/linkage.h>
+-#include <asm-generic/export.h>
++#include <linux/export.h>
+ #include <asm/asm.h>
+ #include <asm/asm-extable.h>
+ #include <asm/csr.h>
++#include <asm/hwcap.h>
++#include <asm/alternative-macros.h>
+ 
+ 	.macro fixup op reg addr lbl
+ 100:
+@@ -10,8 +12,14 @@
+ 	_asm_extable	100b, \lbl
+ 	.endm
+ 
+-ENTRY(__asm_copy_to_user)
+-ENTRY(__asm_copy_from_user)
++SYM_FUNC_START(__asm_copy_to_user)
++#ifdef CONFIG_RISCV_ISA_V
++	ALTERNATIVE("j fallback_scalar_usercopy", "nop", 0, RISCV_ISA_EXT_ZVE32X, CONFIG_RISCV_ISA_V)
++	REG_L	t0, riscv_v_usercopy_threshold
++	bltu	a2, t0, fallback_scalar_usercopy
++	tail enter_vector_usercopy
++#endif
++SYM_FUNC_START(fallback_scalar_usercopy)
+ 
+ 	/* Enable access to user memory */
+ 	li t6, SR_SUM
+@@ -181,13 +189,14 @@ ENTRY(__asm_copy_from_user)
+ 	csrc CSR_STATUS, t6
+ 	sub a0, t5, a0
+ 	ret
+-ENDPROC(__asm_copy_to_user)
+-ENDPROC(__asm_copy_from_user)
++SYM_FUNC_END(__asm_copy_to_user)
++SYM_FUNC_END(fallback_scalar_usercopy)
+ EXPORT_SYMBOL(__asm_copy_to_user)
++SYM_FUNC_ALIAS(__asm_copy_from_user, __asm_copy_to_user)
+ EXPORT_SYMBOL(__asm_copy_from_user)
+ 
+ 
+-ENTRY(__clear_user)
++SYM_FUNC_START(__clear_user)
+ 
+ 	/* Enable access to user memory */
+ 	li t6, SR_SUM
+@@ -233,5 +242,5 @@ ENTRY(__clear_user)
+ 	csrc CSR_STATUS, t6
+ 	sub a0, a3, a0
+ 	ret
+-ENDPROC(__clear_user)
++SYM_FUNC_END(__clear_user)
+ EXPORT_SYMBOL(__clear_user)
+diff --git a/arch/riscv/lib/uaccess_vector.S b/arch/riscv/lib/uaccess_vector.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..51ab5588e9ff36b8b7dc80096be587d09da2881f
+--- /dev/null
++++ b/arch/riscv/lib/uaccess_vector.S
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++#include <linux/linkage.h>
++#include <asm-generic/export.h>
++#include <asm/asm.h>
++#include <asm/asm-extable.h>
++#include <asm/csr.h>
++
++#define pDst a0
++#define pSrc a1
++#define iNum a2
++
++#define iVL a3
++
++#define ELEM_LMUL_SETTING m8
++#define vData v0
++
++	.macro fixup op reg addr lbl
++100:
++	\op \reg, \addr
++	_asm_extable	100b, \lbl
++	.endm
++
++SYM_FUNC_START(__asm_vector_usercopy)
++	/* Enable access to user memory */
++	li	t6, SR_SUM
++	csrs	CSR_STATUS, t6
++
++loop:
++	vsetvli iVL, iNum, e8, ELEM_LMUL_SETTING, ta, ma
++	fixup vle8.v vData, (pSrc), 10f
++	sub iNum, iNum, iVL
++	add pSrc, pSrc, iVL
++	fixup vse8.v vData, (pDst), 11f
++	add pDst, pDst, iVL
++	bnez iNum, loop
++
++	/* Exception fixup for vector load is shared with normal exit */
++10:
++	/* Disable access to user memory */
++	csrc	CSR_STATUS, t6
++	mv	a0, iNum
++	ret
++
++	/* Exception fixup code for vector store. */
++11:
++	/* Undo the subtraction after vle8.v */
++	add	iNum, iNum, iVL
++	/* Make sure the scalar fallback skip already processed bytes */
++	csrr	t2, CSR_VSTART
++	sub	iNum, iNum, t2
++	j	10b
++SYM_FUNC_END(__asm_vector_usercopy)
+diff --git a/arch/riscv/lib/xor.S b/arch/riscv/lib/xor.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..b28f2430e52fa50c199cd80153647fde33088e4c
+--- /dev/null
++++ b/arch/riscv/lib/xor.S
+@@ -0,0 +1,81 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * Copyright (C) 2021 SiFive
++ */
++#include <linux/linkage.h>
++#include <linux/export.h>
++#include <asm/asm.h>
++
++SYM_FUNC_START(xor_regs_2_)
++	vsetvli a3, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a3
++	vxor.vv v16, v0, v8
++	add a2, a2, a3
++	vse8.v v16, (a1)
++	add a1, a1, a3
++	bnez a0, xor_regs_2_
++	ret
++SYM_FUNC_END(xor_regs_2_)
++EXPORT_SYMBOL(xor_regs_2_)
++
++SYM_FUNC_START(xor_regs_3_)
++	vsetvli a4, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a4
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	add a2, a2, a4
++	vxor.vv v16, v0, v16
++	add a3, a3, a4
++	vse8.v v16, (a1)
++	add a1, a1, a4
++	bnez a0, xor_regs_3_
++	ret
++SYM_FUNC_END(xor_regs_3_)
++EXPORT_SYMBOL(xor_regs_3_)
++
++SYM_FUNC_START(xor_regs_4_)
++	vsetvli a5, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a5
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	add a2, a2, a5
++	vxor.vv v0, v0, v16
++	vle8.v v24, (a4)
++	add a3, a3, a5
++	vxor.vv v16, v0, v24
++	add a4, a4, a5
++	vse8.v v16, (a1)
++	add a1, a1, a5
++	bnez a0, xor_regs_4_
++	ret
++SYM_FUNC_END(xor_regs_4_)
++EXPORT_SYMBOL(xor_regs_4_)
++
++SYM_FUNC_START(xor_regs_5_)
++	vsetvli a6, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a6
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	add a2, a2, a6
++	vxor.vv v0, v0, v16
++	vle8.v v24, (a4)
++	add a3, a3, a6
++	vxor.vv v0, v0, v24
++	vle8.v v8, (a5)
++	add a4, a4, a6
++	vxor.vv v16, v0, v8
++	add a5, a5, a6
++	vse8.v v16, (a1)
++	add a1, a1, a6
++	bnez a0, xor_regs_5_
++	ret
++SYM_FUNC_END(xor_regs_5_)
++EXPORT_SYMBOL(xor_regs_5_)

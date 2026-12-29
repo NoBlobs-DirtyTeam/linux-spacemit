@@ -1,0 +1,2064 @@
+drm/spacemit: add MIPI DSI and D-PHY support
+
+---
+ drivers/gpu/drm/spacemit/dphy/spacemit_dphy_drv.c | 481 ++++++++++++++++++++++
+ drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.c  | 232 +++++++++++
+ drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.h  |  44 ++
+ drivers/gpu/drm/spacemit/dsi/spacemit_dsi_drv.c   | 909 ++++++++++++++++++++++++++++++++++++++++++
+ drivers/gpu/drm/spacemit/dsi/spacemit_dsi_hw.h    | 358 +++++++++++++++++
+ 5 files changed, 2024 insertions(+)
+
+diff --git a/drivers/gpu/drm/spacemit/dphy/spacemit_dphy_drv.c b/drivers/gpu/drm/spacemit/dphy/spacemit_dphy_drv.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..079332eba7e931a77f4008c4cf7c374d49cd23a0
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/dphy/spacemit_dphy_drv.c
+@@ -0,0 +1,481 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2023 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/delay.h>
++
++#include "../dsi/spacemit_dsi_hw.h"
++#include "../spacemit_dphy.h"
++#include "../dsi/spacemit_dptc_drv.h"
++
++static unsigned int spacemit_dphy_lane[5] = {0, 0x1, 0x3, 0x7, 0xf};
++
++static void dphy_ana_reset(void __iomem *base_addr)
++{
++	dsi_clear_bits(base_addr, DSI_PHY_ANA_PWR_CTRL, CFG_DPHY_ANA_RESET);
++	udelay(5);
++	dsi_set_bits(base_addr, DSI_PHY_ANA_PWR_CTRL, CFG_DPHY_ANA_RESET);
++}
++
++static void dphy_set_power(void __iomem *base_addr, bool poweron)
++{
++	if(poweron) {
++		dsi_set_bits(base_addr, DSI_PHY_ANA_PWR_CTRL, CFG_DPHY_ANA_RESET);
++		dsi_set_bits(base_addr, DSI_PHY_ANA_PWR_CTRL, CFG_DPHY_ANA_PU);
++	} else {
++		dsi_clear_bits(base_addr, DSI_PHY_ANA_PWR_CTRL, CFG_DPHY_ANA_PU);
++		dsi_clear_bits(base_addr, DSI_PHY_ANA_PWR_CTRL, CFG_DPHY_ANA_RESET);
++	}
++}
++
++static void dphy_set_cont_clk(void __iomem *base_addr, bool cont_clk)
++{
++#ifdef DPTC_DPHY_TEST
++	uint32_t tmp;
++
++	if(cont_clk) {
++		tmp = dptc_dsi_read(0x04);
++		tmp |= CFG_DPHY_CONT_CLK;
++		//dptc_dsi_write(0x04, tmp);
++	} else {
++		tmp = dptc_dsi_read(0x04);
++		tmp &= (~CFG_DPHY_CONT_CLK);
++		//dptc_dsi_write(0x04, tmp);
++	}
++	dptc_dsi_write(0x04, 0x30001);
++#else
++	if(cont_clk)
++		dsi_set_bits(base_addr, DSI_PHY_CTRL_1, CFG_DPHY_CONT_CLK);
++	else
++		dsi_clear_bits(base_addr, DSI_PHY_CTRL_1, CFG_DPHY_CONT_CLK);
++
++	dsi_set_bits(base_addr, DSI_PHY_CTRL_1, CFG_DPHY_ADD_VALID);
++	dsi_set_bits(base_addr, DSI_PHY_CTRL_1, CFG_DPHY_VDD_VALID);
++#endif
++}
++
++static void dphy_set_lane_num(void __iomem *base_addr, uint32_t lane_num)
++{
++#ifdef DPTC_DPHY_TEST
++	uint32_t tmp;
++
++	tmp = dptc_dsi_read(0x08);
++	tmp &= ~CFG_DPHY_LANE_EN_MASK;
++	tmp |= spacemit_dphy_lane[lane_num] << CFG_DPHY_LANE_EN_SHIFT;
++	dptc_dsi_write(0x08, 0);
++	tmp = dptc_dsi_read(0x08);
++	dptc_dsi_write(0x08, 0x30);
++#endif
++	dsi_write_bits(base_addr, DSI_PHY_CTRL_2,
++		CFG_DPHY_LANE_EN_MASK, spacemit_dphy_lane[lane_num] << CFG_DPHY_LANE_EN_SHIFT);
++}
++
++static void dphy_set_bit_clk_src(void __iomem *base_addr, uint32_t bit_clk_src,
++	uint32_t half_pll5)
++{
++#ifdef DPTC_DPHY_TEST
++	uint32_t tmp;
++#endif
++
++	if(bit_clk_src >= DPHY_BIT_CLK_SRC_MAX) {
++		pr_err("%s: Invalid bit clk src (%d)\n", __func__, bit_clk_src);
++		return;
++	}
++
++#ifdef DPTC_DPHY_TEST
++	//if(bit_clk_src == DPHY_BIT_CLK_SRC_MUX) {
++	if(0) {
++		tmp = dptc_dsi_read(0x68);
++		tmp |= CFG_CLK_SEL;
++		dptc_dsi_write(0x68,tmp);
++	} else {
++		tmp = dptc_dsi_read(0x68);
++		tmp &= ~CFG_CLK_SEL;
++		dptc_dsi_write(0x68,tmp);
++	}
++
++	//if(1 == half_pll5) {
++	if(0) {
++		tmp = dptc_dsi_read(0x68);
++		tmp |= CFG_CLK_DIV2;
++		dptc_dsi_write(0x68,tmp);
++	} else {
++		tmp = dptc_dsi_read(0x68);
++		tmp &= ~CFG_CLK_DIV2;
++		dptc_dsi_write(0x68,tmp);
++	}
++#else
++#if 0
++	if(bit_clk_src == DPHY_BIT_CLK_SRC_MUX)
++		dsi_set_bits(base_addr, DSI_PHY_ANA_CTRL1, CFG_CLK_SEL);
++	else
++		dsi_clear_bits(base_addr, DSI_PHY_ANA_CTRL1, CFG_CLK_SEL);
++
++	if(1 == half_pll5)
++		dsi_set_bits(base_addr, DSI_PHY_ANA_CTRL1, CFG_CLK_DIV2);
++	else
++		dsi_clear_bits(base_addr, DSI_PHY_ANA_CTRL1, CFG_CLK_DIV2);
++#else
++	/*
++	dsi_set_bits(base_addr, DSI_PHY_ANA_CTRL1, CFG_CLK_SEL);
++	dsi_clear_bits(base_addr, DSI_PHY_ANA_CTRL1, CFG_CLK_DIV2);
++	*/
++#endif
++#endif
++}
++
++static void dphy_set_timing(struct spacemit_dphy_ctx *dphy_ctx)
++{
++	uint32_t bitclk, lpx_clk, lpx_time, ta_get, ta_go;
++	int ui, wakeup, reg;
++	int hs_prep, hs_zero, hs_trail, hs_exit, ck_zero, ck_trail, ck_exit;
++	int esc_clk, esc_clk_t;
++	struct spacemit_dphy_timing *phy_timing;
++	uint32_t value;
++
++	if(NULL == dphy_ctx) {
++		pr_err("%s: Invalid param!\n", __func__);
++		return;
++	}
++
++	phy_timing = &(dphy_ctx->dphy_timing);
++
++	DRM_DEBUG("%s() phy_freq %d esc_clk %d \n", __func__, dphy_ctx->phy_freq, dphy_ctx->esc_clk);
++
++	esc_clk = dphy_ctx->esc_clk/1000;
++	esc_clk_t = 1000/esc_clk;
++
++	bitclk = dphy_ctx->phy_freq / 1000;
++	ui = 1000/bitclk + 1;
++
++	lpx_clk = (phy_timing->lpx_constant + phy_timing->lpx_ui * ui) / esc_clk_t + 1;
++	lpx_time = lpx_clk * esc_clk_t;
++
++	/* Below is for NT35451 */
++	ta_get = lpx_time * 5 / esc_clk_t - 1;
++	ta_go = lpx_time * 4 / esc_clk_t - 1;
++
++	wakeup = phy_timing->wakeup_constant;
++	wakeup = wakeup / esc_clk_t + 1;
++
++	hs_prep = phy_timing->hs_prep_constant + phy_timing->hs_prep_ui * ui;
++	hs_prep = hs_prep / esc_clk_t + 1;
++
++	/* Our hardware added 3-byte clk automatically.
++	 * 3-byte 3 * 8 * ui.
++	 */
++	hs_zero = phy_timing->hs_zero_constant + phy_timing->hs_zero_ui * ui -
++		(hs_prep + 1) * esc_clk_t;
++	hs_zero = (hs_zero - (3 * ui << 3)) / esc_clk_t + 4;
++	if (hs_zero < 0)
++		hs_zero = 0;
++
++	hs_trail = phy_timing->hs_trail_constant + phy_timing->hs_trail_ui * ui;
++	hs_trail = ((8 * ui) >= hs_trail) ? (8 * ui) : hs_trail;
++	hs_trail = hs_trail / esc_clk_t + 1;
++	if (hs_trail > 3)
++		hs_trail -= 3;
++	else
++		hs_trail = 0;
++
++	hs_exit = phy_timing->hs_exit_constant + phy_timing->hs_exit_ui * ui;
++	hs_exit = hs_exit / esc_clk_t + 1;
++
++	ck_zero = phy_timing->ck_zero_constant + phy_timing->ck_zero_ui * ui -
++		(hs_prep + 1) * esc_clk_t;
++	ck_zero = ck_zero / esc_clk_t + 1;
++
++	ck_trail = phy_timing->ck_trail_constant + phy_timing->ck_trail_ui * ui;
++	ck_trail = ck_trail / esc_clk_t + 1;
++
++	ck_exit = hs_exit;
++
++	reg = (hs_exit << CFG_DPHY_TIME_HS_EXIT_SHIFT)
++		| (hs_trail << CFG_DPHY_TIME_HS_TRAIL_SHIFT)
++		| (hs_zero << CFG_DPHY_TIME_HS_ZERO_SHIFT)
++		| (hs_prep << CFG_DPHY_TIME_HS_PREP_SHIFT);
++
++	DRM_DEBUG("%s dphy time0 hs_exit %d hs_trail %d hs_zero %d hs_prep %d reg 0x%x\n", __func__, hs_exit, hs_trail, hs_zero, hs_prep, reg);
++#ifdef DPTC_DPHY_TEST
++	dptc_dsi_write(0x40 , 0x01000000);
++#else
++	dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_0, reg);
++	// dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_0, 0x06010603);
++#endif
++
++	reg = (ta_get << CFG_DPHY_TIME_TA_GET_SHIFT)
++		| (ta_go << CFG_DPHY_TIME_TA_GO_SHIFT)
++		| (wakeup << CFG_DPHY_TIME_WAKEUP_SHIFT);
++
++	DRM_DEBUG("%s dphy time1 ta_get %d ta_go %d wakeup %d reg 0x%x\n", __func__, ta_get, ta_go, wakeup, reg);
++#ifdef DPTC_DPHY_TEST
++	dptc_dsi_write(0x44, 0x0403001F);
++#else
++	dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_1, reg);
++	// dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_1, 0x130fcd98);
++#endif
++	reg = (ck_exit << CFG_DPHY_TIME_CLK_EXIT_SHIFT)
++		| (ck_trail << CFG_DPHY_TIME_CLK_TRAIL_SHIFT)
++		| (ck_zero << CFG_DPHY_TIME_CLK_ZERO_SHIFT)
++		| (lpx_clk << CFG_DPHY_TIME_CLK_LPX_SHIFT);
++
++	DRM_DEBUG("%s dphy time2 ck_exit %d ck_trail %d ck_zero %d lpx_clk %d reg 0x%x\n", __func__, ck_exit, ck_trail, ck_zero, lpx_clk, reg);
++#ifdef DPTC_DPHY_TEST
++	dptc_dsi_write(0x48, 0x02010500);
++#else
++	dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_2, reg);
++	// dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_2, 0x06040c04);
++#endif
++
++	reg = (lpx_clk << CFG_DPHY_TIME_LPX_SHIFT)
++		| phy_timing->req_ready << CFG_DPHY_TIME_REQRDY_SHIFT;
++
++	DRM_DEBUG("%s dphy time3 lpx_clk %d req_ready %d reg 0x%x\n", __func__, lpx_clk, phy_timing->req_ready, reg);
++#ifdef DPTC_DPHY_TEST
++	dptc_dsi_write(0x4c, 0x001F);
++#else
++	dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_3, reg);
++	// dsi_write(dphy_ctx->base_addr, DSI_PHY_TIME_3, 0x43c);
++#endif
++	/* calculated timing on brownstone:
++	 * DSI_PHY_TIME_0 0x06080204
++	 * DSI_PHY_TIME_1 0x6d2bfff0
++	 * DSI_PHY_TIME_2 0x603130a
++	 * DSI_PHY_TIME_3 0xa3c
++	 */
++
++	value = dsi_read(dphy_ctx->base_addr, DSI_PHY_TIME_0);
++	DRM_DEBUG("%s() DSI_PHY_TIME_0 offset 0x%x value 0x%x\n", __func__, DSI_PHY_TIME_0, value);
++	value = dsi_read(dphy_ctx->base_addr, DSI_PHY_TIME_1);
++	DRM_DEBUG("%s() DSI_PHY_TIME_1 offset 0x%x value 0x%x\n", __func__, DSI_PHY_TIME_1, value);
++	value = dsi_read(dphy_ctx->base_addr, DSI_PHY_TIME_2);
++	DRM_DEBUG("%s() DSI_PHY_TIME_2 offset 0x%x value 0x%x\n", __func__, DSI_PHY_TIME_2, value);
++	value = dsi_read(dphy_ctx->base_addr, DSI_PHY_TIME_3);
++	DRM_DEBUG("%s() DSI_PHY_TIME_3 offset 0x%x value 0x%x\n", __func__, DSI_PHY_TIME_3, value);
++}
++
++static void dphy_get_setting(struct spacemit_dphy_ctx *dphy_ctx, struct device_node *np)
++{
++	struct spacemit_dphy_timing *dphy_timing = &dphy_ctx->dphy_timing;
++	int ret;
++
++	if(NULL == dphy_timing){
++		pr_err("%s: Invalid param\n",__func__);
++		return;
++	}
++
++	ret = of_property_read_u32(np, "hs_prep_constant", &dphy_timing->hs_prep_constant);
++	if(0 != ret)
++		dphy_timing->hs_prep_constant = HS_PREP_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "hs_prep_ui", &dphy_timing->hs_prep_ui);
++	if(0 != ret)
++		dphy_timing->hs_prep_ui = HS_PREP_UI_DEFAULT;
++
++	ret = of_property_read_u32(np, "hs_zero_constant", &dphy_timing->hs_zero_constant);
++	if(0 != ret)
++		dphy_timing->hs_zero_constant = HS_ZERO_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "hs_zero_ui", &dphy_timing->hs_zero_ui);
++	if(0 != ret)
++		dphy_timing->hs_zero_ui = HS_ZERO_UI_DEFAULT;
++
++	ret = of_property_read_u32(np, "hs_trail_constant", &dphy_timing->hs_trail_constant);
++	if(0 != ret)
++		dphy_timing->hs_trail_constant = HS_TRAIL_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "hs_trail_ui", &dphy_timing->hs_trail_ui);
++	if(0 != ret)
++		dphy_timing->hs_trail_ui = HS_TRAIL_UI_DEFAULT;
++
++	ret = of_property_read_u32(np, "hs_exit_constant", &dphy_timing->hs_exit_constant);
++	if(0 != ret)
++		dphy_timing->hs_exit_constant = HS_EXIT_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "hs_exit_ui", &dphy_timing->hs_exit_ui);
++	if(0 != ret)
++		dphy_timing->hs_exit_ui = HS_EXIT_UI_DEFAULT;
++
++	ret = of_property_read_u32(np, "ck_zero_constant", &dphy_timing->ck_zero_constant);
++	if(0 != ret)
++		dphy_timing->ck_zero_constant = CK_ZERO_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "ck_zero_ui", &dphy_timing->ck_zero_ui);
++	if(0 != ret)
++		dphy_timing->ck_zero_ui = CK_ZERO_UI_DEFAULT;
++
++	ret = of_property_read_u32(np, "ck_trail_constant", &dphy_timing->ck_trail_constant);
++	if(0 != ret)
++		dphy_timing->ck_trail_constant = CK_TRAIL_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "ck_zero_ui", &dphy_timing->ck_zero_ui);
++	if(0 != ret)
++		dphy_timing->ck_zero_ui = CK_TRAIL_UI_DEFAULT;
++
++	ret = of_property_read_u32(np, "req_ready", &dphy_timing->req_ready);
++	if(0 != ret)
++		dphy_timing->req_ready = REQ_READY_DEFAULT;
++
++	ret = of_property_read_u32(np, "wakeup_constant", &dphy_timing->wakeup_constant);
++	if(0 != ret)
++		dphy_timing->wakeup_constant = WAKEUP_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "wakeup_ui", &dphy_timing->wakeup_ui);
++	if(0 != ret)
++		dphy_timing->wakeup_ui = WAKEUP_UI_DEFAULT;
++
++	ret = of_property_read_u32(np, "lpx_constant", &dphy_timing->lpx_constant);
++	if(0 != ret)
++		dphy_timing->lpx_constant = LPX_CONSTANT_DEFAULT;
++
++	ret = of_property_read_u32(np, "lpx_ui", &dphy_timing->lpx_ui);
++	if(0 != ret)
++		dphy_timing->lpx_ui = LPX_UI_DEFAULT;
++}
++
++
++void spacemit_dphy_core_get_status(struct spacemit_dphy_ctx *dphy_ctx)
++{
++	pr_debug("%s\n", __func__);
++
++	if(NULL == dphy_ctx){
++		pr_err("%s: Invalid param\n", __func__);
++		return;
++	}
++
++	dphy_ctx->dphy_status0 = dsi_read(dphy_ctx->base_addr, DSI_PHY_STATUS_0);
++	dphy_ctx->dphy_status1 = dsi_read(dphy_ctx->base_addr, DSI_PHY_STATUS_1);
++	dphy_ctx->dphy_status2 = dsi_read(dphy_ctx->base_addr, DSI_PHY_STATUS_2);
++	pr_debug("%s: dphy_status0 = 0x%x\n", __func__, dphy_ctx->dphy_status0);
++	pr_debug("%s: dphy_status1 = 0x%x\n", __func__, dphy_ctx->dphy_status1);
++	pr_debug("%s: dphy_status2 = 0x%x\n", __func__, dphy_ctx->dphy_status2);
++}
++
++void spacemit_dphy_core_reset(struct spacemit_dphy_ctx *dphy_ctx)
++{
++	pr_debug("%s\n", __func__);
++
++	if(NULL == dphy_ctx){
++		pr_err("%s: Invalid param\n", __func__);
++		return;
++	}
++
++	dphy_ana_reset(dphy_ctx->base_addr);
++}
++
++/**
++ * spacemit_dphy_core_init - int spacemit dphy
++ *
++ * @dphy_ctx: pointer to the spacemit_dphy_ctx
++ *
++ * This function will be called by the dsi driver in order to init the dphy
++ * This function will do phy power on, enable continous clk, set dphy timing
++ * and set lane number.
++ *
++ * This function has no return value.
++ *
++ */
++void spacemit_dphy_core_init(struct spacemit_dphy_ctx *dphy_ctx)
++{
++	pr_debug("%s\n", __func__);
++
++	if(NULL == dphy_ctx){
++		pr_err("%s: Invalid param\n", __func__);
++		return;
++	}
++
++	if(DPHY_STATUS_UNINIT != dphy_ctx->status){
++		pr_warn("%s: dphy_ctx has been initialized (%d)\n",
++			__func__, dphy_ctx->status);
++		return;
++	}
++
++	/*use DPHY_BIT_CLK_SRC_MUX as default clk src*/
++	dphy_set_bit_clk_src(dphy_ctx->base_addr, dphy_ctx->clk_src, dphy_ctx->half_pll5);
++
++	/* digital and analog power on */
++	dphy_set_power(dphy_ctx->base_addr, true);
++
++	/* turn on DSI continuous clock for HS */
++	dphy_set_cont_clk(dphy_ctx->base_addr, true);
++
++	/* set dphy */
++	dphy_set_timing(dphy_ctx);
++
++	/* enable data lanes */
++	dphy_set_lane_num(dphy_ctx->base_addr, dphy_ctx->lane_num);
++
++	dphy_ctx->status = DPHY_STATUS_INIT;
++}
++
++/**
++ * spacemit_dphy_core_uninit - unint spacemit dphy
++ *
++ * @dphy_ctx: pointer to the spacemit_dphy_ctx
++ *
++ * This function will be called by the dsi driver in order to unint the dphy
++ * This function will disable continous clk, reset dphy, power down dphy
++ *
++ * This function has no return value.
++ *
++ */
++void spacemit_dphy_core_uninit(struct spacemit_dphy_ctx *dphy_ctx)
++{
++	pr_debug("%s\n", __func__);
++
++	if(NULL == dphy_ctx){
++		pr_err("%s: Invalid param\n", __func__);
++		return;
++	}
++
++	if(DPHY_STATUS_INIT != dphy_ctx->status){
++		pr_warn("%s: dphy_ctx has not been initialized (%d)\n",
++			__func__, dphy_ctx->status);
++		return;
++	}
++
++	dphy_set_cont_clk(dphy_ctx->base_addr, false);
++	dphy_ana_reset(dphy_ctx->base_addr);
++	dphy_set_power(dphy_ctx->base_addr, false);
++
++	dphy_ctx->status = DPHY_STATUS_UNINIT;
++}
++
++int spacemit_dphy_core_parse_dt(struct spacemit_dphy_ctx *dphy_ctx, struct device_node *np)
++{
++	if (!dphy_ctx) {
++		pr_err("%s: Param is NULL\n",__func__);
++		return -1;
++	}
++
++	dphy_get_setting(dphy_ctx, np);
++
++	return 0;
++}
++
++
++static struct dphy_core_ops dphy_core_ops = {
++	.parse_dt = spacemit_dphy_core_parse_dt,
++	.init = spacemit_dphy_core_init,
++	.uninit = spacemit_dphy_core_uninit,
++	.reset = spacemit_dphy_core_reset,
++	.get_status = spacemit_dphy_core_get_status,
++};
++
++static struct ops_entry entry = {
++	.ver = "spacemit-dphy",
++	.ops = &dphy_core_ops,
++};
++
++static int __init dphy_core_register(void)
++{
++	return dphy_core_ops_register(&entry);
++}
++
++subsys_initcall(dphy_core_register);
++
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.c b/drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..66e239a90a9573273dec90884e91027cc284b8ab
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.c
+@@ -0,0 +1,232 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2023 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/of_device.h>
++#include <linux/i2c.h>
++#include <linux/delay.h>
++
++#include "spacemit_dptc_drv.h"
++
++#define I2C_NO 0
++#define TOP_SLAVE_ADDR 0x30
++#define DSI_SLAVE_ADDR 0x33
++
++#ifdef DPTC_DPHY_TEST
++
++static struct twsi_data dptc_i2c_data;
++static DEFINE_MUTEX(cmd_mutex);
++
++static int twsi_write_i2c(struct twsi_data *data)
++{
++	int ret = 0;
++	struct i2c_adapter *adapter;
++	struct i2c_msg msg;
++	u8 val[8];
++	int i ,j =0;
++
++	if (!data || !data->addr || !data->reg_len || !data->val_len) {
++		pr_err("Error: %s, %d", __func__, __LINE__);
++		return -EINVAL;
++	}
++
++	msg.addr = data->addr;
++	msg.flags = 0;
++	msg.len = data->reg_len + data->val_len;
++	msg.buf = val;
++
++	adapter = i2c_get_adapter(data->twsi_no);
++	if (adapter == NULL)
++		return -1;
++
++	mutex_lock(&cmd_mutex);
++	for (i = 0; i < data->reg_len; i++)
++		val[j++]=((u8*)(&data->reg))[i];
++	for (i = 0; i < data->val_len; i++)
++		val[j++]=((u8*)(&data->val))[i];
++	ret = i2c_transfer(adapter, &msg, 1);
++	if (ret < 0) {
++		mutex_unlock(&cmd_mutex);
++		return ret;
++	}
++	mutex_unlock(&cmd_mutex);
++
++	return ret;
++}
++
++static int twsi_read_i2c(struct twsi_data *data)
++{
++	struct i2c_adapter *adapter;
++	struct i2c_msg msg;
++	int ret = 0;
++	u8 val[4];
++
++	if (!data || !data->addr || !data->reg_len || !data->val_len) {
++		pr_err("%s, error param", __func__);
++		return -EINVAL;
++	}
++
++	msg.addr = data->addr;
++	msg.flags = 0;
++	msg.len = data->reg_len;
++	msg.buf = val;
++
++	adapter = i2c_get_adapter(data->twsi_no);
++	if (adapter == NULL)
++		return -1;
++
++	mutex_lock(&cmd_mutex);
++	if (data->reg_len == I2C_8BIT)
++		val[0] = data->reg & 0xff;
++	else if (data->reg_len == I2C_16BIT) {
++		val[0] = (data->reg >> 8) & 0xff;
++		val[1] = data->reg & 0xff;
++	}
++	msg.len = data->reg_len;
++	ret = i2c_transfer(adapter, &msg, 1);
++	if (ret < 0) {
++		mutex_unlock(&cmd_mutex);
++		goto err;
++	}
++
++	msg.flags = I2C_M_RD;
++	msg.len = data->val_len;
++	ret = i2c_transfer(adapter, &msg, 1);
++	if (ret < 0) {
++		mutex_unlock(&cmd_mutex);
++		goto err;
++	}
++
++	if (data->val_len == I2C_8BIT)
++		data->val = val[0];
++	else if (data->val_len == I2C_16BIT)
++		data->val = (val[0] << 8) + val[1];
++	else if (data->val_len == I2C_32BIT)
++		data->val = (val[3] << 24) + (val[2] << 16) + (val[1] << 8) + val[0];
++	//pr_info("twsi_read_i2c: val[0]=0x%x,val[1]=0x%x,val[2]=0x%x,val[3]=0x%x\n",val[0],val[1],val[2],val[3]);
++	mutex_unlock(&cmd_mutex);
++
++	return 0;
++
++err:
++	pr_info("Failed reading register 0x%02x!", data->reg);
++	return ret;
++}
++
++static void TWSI_Init(I2C_FAST_MODE mode, unsigned int i2c_no)
++{
++	dptc_i2c_data.twsi_no = i2c_no;
++	dptc_i2c_data.addr = 0x6c;
++	dptc_i2c_data.reg_len = 1;//I2C_8BIT;
++	dptc_i2c_data.val_len = 4;//I2C_32BIT;
++}
++
++static int TWSI_REG_WRITE_DPTC(uint8_t i2c_no, uint8_t slaveaddress, uint8_t addr, uint32_t data)
++{
++	int ret=0;
++
++	dptc_i2c_data.twsi_no = i2c_no;
++	dptc_i2c_data.addr = slaveaddress;
++	dptc_i2c_data.reg = addr;
++	dptc_i2c_data.val = data;
++	ret = twsi_write_i2c(&dptc_i2c_data);
++	if(0==ret)
++		return 1;
++	else
++		return -1;
++}
++
++static int TWSI_REG_READ_DPTC(uint8_t i2c_no, uint8_t slaveaddress, uint8_t addr)
++{
++	int ret=0;
++
++	dptc_i2c_data.twsi_no = i2c_no;
++	dptc_i2c_data.addr = slaveaddress;
++	dptc_i2c_data.reg = addr;
++	dptc_i2c_data.val = 0x00;
++	ret = twsi_read_i2c(&dptc_i2c_data);
++	if(0==ret)
++		return dptc_i2c_data.val;
++	else
++		return -1;
++}
++
++
++void dptc_top_write(uint32_t reg, uint32_t data)
++{
++	int ret = 0;
++	uint32_t rd_data;
++
++	ret = TWSI_REG_WRITE_DPTC(I2C_NO, TOP_SLAVE_ADDR, reg >> 2, data);
++	rd_data = TWSI_REG_READ_DPTC(I2C_NO, TOP_SLAVE_ADDR, reg >> 2);
++	if(rd_data != data)
++		pr_err("fb: %s failed,  [0x%x] = 0x%x\n", __func__, reg, data);
++}
++
++uint32_t dptc_top_read(uint32_t reg)
++{
++	uint32_t data = 0;
++
++	data = TWSI_REG_READ_DPTC(I2C_NO, TOP_SLAVE_ADDR, reg >> 2);
++	pr_debug("fb: %s [0x%x] = 0x%x\n", __func__, reg, data);
++
++	return data;
++}
++
++void dptc_dsi_write(uint32_t reg, uint32_t data)
++{
++	int ret = 0;
++	uint32_t rd_data;
++
++	ret = TWSI_REG_WRITE_DPTC(I2C_NO, DSI_SLAVE_ADDR, reg >> 2, data);
++	rd_data = TWSI_REG_READ_DPTC(I2C_NO, DSI_SLAVE_ADDR, reg >> 2);
++	if(rd_data != data)
++		pr_err("fb: %s failed,  [0x%x] = 0x%x\n", __func__, reg, data);
++}
++
++uint32_t dptc_dsi_read(uint32_t reg)
++{
++	uint32_t data = 0;
++
++	data = TWSI_REG_READ_DPTC(I2C_NO, DSI_SLAVE_ADDR, reg >> 2);
++
++	pr_debug("fb: %s [0x%x] = 0x%x\n", __func__, reg, data);
++	return data;
++}
++
++void dptc_board_init(void)
++{
++	uint32_t data;
++
++	TWSI_Init(STANDARD_MODE, I2C_NO);
++	msleep(100);
++
++	data = dptc_top_read(0x04);    // enter function 4
++	data |= 0x4;
++	dptc_top_write(0x4, data);
++
++	data = dptc_top_read(0x8);    // pll control
++	data |= 0x1;
++	dptc_top_write(0x8, data);
++
++	data = dptc_top_read(0x18);    // clk reset
++	data |= 0x4;
++	dptc_top_write(0x18, data);
++
++	dptc_top_write(0x0c, 0x3e627627);// setting pll   1.62G // success
++	dptc_top_write(0x10, 0x428D4420);
++
++	data = dptc_top_read(0x14);    // enable ck_dsi
++	data |= (0xff00);            // ???
++	dptc_top_write(0x14, data);
++
++	data = dptc_top_read(0x08);    // power up PLL
++	data |= 0x02;
++}
++
++#endif
+diff --git a/drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.h b/drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..527e6c1359003ba8b8ea4e18650445cf92d5e2c9
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/dsi/spacemit_dptc_drv.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2023 Spacemit Co., Ltd.
++ *
++ */
++
++#ifndef _DPTC_DRV_H_
++#define _DPTC_DRV_H_
++
++
++#ifdef CONFIG_SPACEMIT_FPGA
++#define DPTC_DPHY_TEST 1
++#endif
++
++typedef enum
++{
++	STANDARD_MODE = 0,  /*100Kbps*/
++	FAST_MODE = 1,      /*400Kbps*/
++	HS_MODE = 2,        /*3.4 Mbps slave/3.3 Mbps master,standard mode when not doing a high speed transfer*/
++	HS_MODE_FAST = 3,   /*3.4 Mbps slave/3.3 Mbps master,fast mode when not doing a high speed transfer*/
++} I2C_FAST_MODE;
++
++struct twsi_data {
++	u8 twsi_no;
++	u8 reg_len;/* byte num*/
++	u8 val_len;/* byte num*/
++	u8 addr; /* 7 bit i2c address*/
++	u16 reg;
++	u32 val;
++};
++
++enum i2c_len {
++	I2C_8BIT = 1,
++	I2C_16BIT = 2,
++	I2C_24BIT = 3,
++	I2C_32BIT = 4,
++};
++
++void dptc_dsi_write(uint32_t reg, uint32_t data);
++uint32_t dptc_dsi_read(uint32_t reg);
++void dptc_board_init(void);
++
++#endif
++
+diff --git a/drivers/gpu/drm/spacemit/dsi/spacemit_dsi_drv.c b/drivers/gpu/drm/spacemit/dsi/spacemit_dsi_drv.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d942b5a45ef94a0e9ab3eb47cef5f7d540e4c5c0
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/dsi/spacemit_dsi_drv.c
+@@ -0,0 +1,909 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2023 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/module.h>
++#include <linux/interrupt.h>
++#include <linux/of_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/delay.h>
++#include <linux/clk-provider.h>
++
++#include "spacemit_dsi_hw.h"
++#include "../spacemit_dphy.h"
++#include "../spacemit_dsi.h"
++
++#include "spacemit_dptc_drv.h"
++
++#define SPACEMIT_DSI_MAX_TX_FIFO_BYTES	256
++#define SPACEMIT_DSI_MAX_RX_FIFO_BYTES	64
++#define SPACEMIT_DSI_MAX_CMD_FIFO_BYTES	512
++#define SPACEMIT_DSI_MAX_CMD_PKT_BYTES	256
++
++#define to_dsi_bcnt(timing, bpp)        (((timing) * (bpp)) >> 3)
++
++static unsigned int spacemit_dsi_lane[5] = {0, 0x1, 0x3, 0x7, 0xf};
++
++static unsigned char dsi_bit(unsigned int index, unsigned char *pdata)
++{
++	unsigned char ret;
++	unsigned int cindex, bindex;
++	cindex = index / 8;
++	bindex = index % 8;
++
++	if (pdata[cindex] & (0x1 << bindex))
++		ret = (unsigned char) 0x1;
++	else
++		ret = (unsigned char) 0x0;
++
++	return ret;
++}
++
++static unsigned char calculate_ecc(unsigned char *pdata)
++{
++	unsigned char ret;
++	unsigned char p[8];
++
++	p[7] = (unsigned char) 0x0;
++	p[6] = (unsigned char) 0x0;
++
++	p[5] = (unsigned char) (
++	(
++		dsi_bit(10, pdata) ^
++		dsi_bit(11, pdata) ^
++		dsi_bit(12, pdata) ^
++		dsi_bit(13, pdata) ^
++		dsi_bit(14, pdata) ^
++		dsi_bit(15, pdata) ^
++		dsi_bit(16, pdata) ^
++		dsi_bit(17, pdata) ^
++		dsi_bit(18, pdata) ^
++		dsi_bit(19, pdata) ^
++		dsi_bit(21, pdata) ^
++		dsi_bit(22, pdata) ^
++		dsi_bit(23, pdata)
++		)
++	);
++	p[4] = (unsigned char) (
++		dsi_bit(4, pdata) ^
++		dsi_bit(5, pdata) ^
++		dsi_bit(6, pdata) ^
++		dsi_bit(7, pdata) ^
++		dsi_bit(8, pdata) ^
++		dsi_bit(9, pdata) ^
++		dsi_bit(16, pdata) ^
++		dsi_bit(17, pdata) ^
++		dsi_bit(18, pdata) ^
++		dsi_bit(19, pdata) ^
++		dsi_bit(20, pdata) ^
++		dsi_bit(22, pdata) ^
++		dsi_bit(23, pdata)
++	);
++	p[3] = (unsigned char) (
++	(
++		dsi_bit(1, pdata) ^
++		dsi_bit(2, pdata) ^
++		dsi_bit(3, pdata) ^
++		dsi_bit(7, pdata) ^
++		dsi_bit(8, pdata) ^
++		dsi_bit(9, pdata) ^
++		dsi_bit(13, pdata) ^
++		dsi_bit(14, pdata) ^
++		dsi_bit(15, pdata) ^
++		dsi_bit(19, pdata) ^
++		dsi_bit(20, pdata) ^
++		dsi_bit(21, pdata) ^
++		dsi_bit(23, pdata)
++		)
++	);
++	p[2] = (unsigned char) (
++	(
++		dsi_bit(0, pdata) ^
++		dsi_bit(2, pdata) ^
++		dsi_bit(3, pdata) ^
++		dsi_bit(5, pdata) ^
++		dsi_bit(6, pdata) ^
++		dsi_bit(9, pdata) ^
++		dsi_bit(11, pdata) ^
++		dsi_bit(12, pdata) ^
++		dsi_bit(15, pdata) ^
++		dsi_bit(18, pdata) ^
++		dsi_bit(20, pdata) ^
++		dsi_bit(21, pdata) ^
++		dsi_bit(22, pdata)
++		)
++	);
++	p[1] = (unsigned char) (
++		(
++		dsi_bit(0, pdata) ^
++		dsi_bit(1, pdata) ^
++		dsi_bit(3, pdata) ^
++		dsi_bit(4, pdata) ^
++		dsi_bit(6, pdata) ^
++		dsi_bit(8, pdata) ^
++		dsi_bit(10, pdata) ^
++		dsi_bit(12, pdata) ^
++		dsi_bit(14, pdata) ^
++		dsi_bit(17, pdata) ^
++		dsi_bit(20, pdata) ^
++		dsi_bit(21, pdata) ^
++		dsi_bit(22, pdata) ^
++		dsi_bit(23, pdata)
++		)
++	);
++	p[0] = (unsigned char) (
++		(
++		dsi_bit(0, pdata) ^
++		dsi_bit(1, pdata) ^
++		dsi_bit(2, pdata) ^
++		dsi_bit(4, pdata) ^
++		dsi_bit(5, pdata) ^
++		dsi_bit(7, pdata) ^
++		dsi_bit(10, pdata) ^
++		dsi_bit(11, pdata) ^
++		dsi_bit(13, pdata) ^
++		dsi_bit(16, pdata) ^
++		dsi_bit(20, pdata) ^
++		dsi_bit(21, pdata) ^
++		dsi_bit(22, pdata) ^
++		dsi_bit(23, pdata)
++		)
++	);
++	ret = (unsigned char)(
++		p[0] |
++		(p[1] << 0x1) |
++		(p[2] << 0x2) |
++		(p[3] << 0x3) |
++		(p[4] << 0x4) |
++		(p[5] << 0x5)
++	);
++	return   ret;
++}
++
++static unsigned short gs_crc16_generation_code = 0x8408;
++static unsigned short calculate_crc16(unsigned char *pdata, unsigned
++		short count)
++{
++	unsigned short byte_counter;
++	unsigned char bit_counter;
++	unsigned char data;
++	unsigned short crc16_result = 0xFFFF;
++	if (count > 0) {
++		for (byte_counter = 0; byte_counter < count;
++			byte_counter++) {
++			data = *(pdata + byte_counter);
++			for (bit_counter = 0; bit_counter < 8; bit_counter++) {
++				if (((crc16_result & 0x0001) ^ ((0x0001 *
++					data) & 0x0001)) > 0)
++					crc16_result = ((crc16_result >> 1)
++					& 0x7FFF) ^ gs_crc16_generation_code;
++				else
++					crc16_result = (crc16_result >> 1)
++					& 0x7FFF;
++				data = (data >> 1) & 0x7F;
++			}
++		}
++	}
++	return crc16_result;
++}
++
++static void dsi_reset(void __iomem *base_addr)
++{
++	uint32_t reg;
++
++	reg = CFG_SOFT_RST | CFG_SOFT_RST_REG | CFG_CLR_PHY_FIFO | CFG_RST_TXLP |
++		CFG_RST_CPU | CFG_RST_CPN | CFG_RST_VPN | CFG_DSI_PHY_RST;
++
++	/* software reset DSI module */
++	dsi_write(base_addr, DSI_CTRL_0, reg);
++	/* Note: there need some delay after set CFG_SOFT_RST */
++	udelay(1000);
++	dsi_write(base_addr, DSI_CTRL_0, 0);
++
++	dsi_write(base_addr, DSI_IRQ_ST, 0xFFFFFFFF);
++}
++
++static void dsi_enable_video_mode(void __iomem *base_addr, bool enable)
++{
++	if(enable)
++		dsi_set_bits(base_addr, DSI_CTRL_0, CFG_VPN_TX_EN | CFG_VPN_SLV | CFG_VPN_EN);
++	else
++		dsi_clear_bits(base_addr, DSI_CTRL_0, CFG_VPN_TX_EN | CFG_VPN_EN);
++}
++
++static void dsi_enable_cmd_mode(void __iomem *base_addr, bool enable)
++{
++	if(enable)
++		dsi_set_bits(base_addr, DSI_CTRL_0, CFG_CPN_EN);
++	else
++		dsi_clear_bits(base_addr, DSI_CTRL_0, CFG_CPN_EN);
++}
++
++static void dsi_enable_eotp(void __iomem *base_addr, bool enable)
++{
++	if(enable)
++		dsi_set_bits(base_addr, DSI_CTRL_1, CFG_EOTP_EN);
++	else
++		dsi_clear_bits(base_addr, DSI_CTRL_1, CFG_EOTP_EN);
++}
++
++static void dsi_enable_lptx_lanes(void __iomem *base_addr, uint32_t lane_num)
++{
++	dsi_write_bits(base_addr, DSI_CPU_CMD_1,
++		CFG_TXLP_LPDT_MASK, lane_num << CFG_TXLP_LPDT_SHIFT);
++}
++
++static void dsi_enable_split_mode(void __iomem *base_addr, bool splite_mode)
++{
++	if(splite_mode){
++		dsi_set_bits(base_addr, DSI_LCD_BDG_CTRL0, CFG_SPLIT_EN);
++	} else {
++		dsi_clear_bits(base_addr, DSI_LCD_BDG_CTRL0, CFG_SPLIT_EN);
++	}
++}
++
++static void dsi_enable_irq(void __iomem *base_addr, bool enable)
++{
++	if (enable)
++		dsi_set_bits(base_addr, DSI_IRQ_MASK, DSI_IRQ_MASK_BITS);
++	else
++		dsi_clear_bits(base_addr, DSI_IRQ_MASK, DSI_IRQ_MASK_BITS);
++}
++
++static int dsi_write_cmd(void __iomem *base_addr, uint8_t *parameter, uint8_t count, bool lp)
++{
++	uint32_t send_data = 0, reg, timeout, tmp, i;
++	bool turnaround;
++	uint32_t len;
++
++	if(lp)
++		pr_debug("%s: %d packet data will be write in lp mode \n", __func__, count);
++	else
++		pr_debug("%s: %d data will be write in hs mode\n", __func__, count);
++
++	/* write all packet bytes to packet data buffer */
++	for (i = 0; i < count; i++) {
++		send_data |= parameter[i] << ((i % 4) * 8);
++		if (0 ==((i + 1) % 4)) {
++			dsi_write(base_addr, DSI_CPU_WDAT, send_data);
++			reg = CFG_CPU_DAT_REQ |	CFG_CPU_DAT_RW |((i - 3) << CFG_CPU_DAT_ADDR_SHIFT);
++			dsi_write(base_addr, DSI_CPU_CMD_3, reg);
++			/* wait write operation done */
++			timeout = 1000;
++			do {
++				timeout--;
++				tmp = dsi_read(base_addr, DSI_CPU_CMD_3);
++			} while ((tmp & CFG_CPU_DAT_REQ) && timeout);
++			if (timeout == 0)
++				pr_err("DSI write data to the packet data buffer not done.\n");
++			send_data = 0;
++		}
++	}
++
++	/* handle last none 4Byte align data */
++	if (0 != i % 4) {
++		dsi_write(base_addr, DSI_CPU_WDAT, send_data);
++		reg = CFG_CPU_DAT_REQ | CFG_CPU_DAT_RW |((4 * (i / 4)) << CFG_CPU_DAT_ADDR_SHIFT);
++		dsi_write(base_addr, DSI_CPU_CMD_3, reg);
++		/* wait write operation done */
++		timeout = 1000;
++		do {
++			timeout--;
++			tmp = dsi_read(base_addr, DSI_CPU_CMD_3);
++		} while ((tmp & CFG_CPU_DAT_REQ) && timeout);
++		if (timeout == 0)
++			pr_err("DSI write data to the packet data buffer not done.\n");
++		send_data = 0;
++	}
++
++	if (parameter[0] == SPACEMIT_DSI_DCS_READ ||
++		parameter[0] == SPACEMIT_DSI_GENERIC_READ1)
++		turnaround = true;
++	else
++		turnaround = false;
++
++	len = count;
++#if 0
++	/* The packet length should contain  CRC_bytes_length in Aquilac_DSI version */
++	if ((parameter[0] == SPACEMIT_DSI_DCS_LWRITE ||
++		parameter[0] == SPACEMIT_DSI_GENERIC_LWRITE) && !lp)
++		len = count - 6;
++#endif
++	reg = CFG_CPU_CMD_REQ |
++		((count == 4) ? CFG_CPU_SP : 0) |
++		(turnaround ? CFG_CPU_TURN : 0) |
++		(lp ? CFG_CPU_TXLP : 0) |
++		(len << CFG_CPU_WC_SHIFT);
++
++	/* send out the packet */
++	dsi_write(base_addr, DSI_CPU_CMD_0, reg);
++	/* wait packet be sent out */
++	timeout = 1000;
++	do {
++		timeout--;
++		tmp = dsi_read(base_addr, DSI_CPU_CMD_0);
++		udelay(50);
++	} while ((tmp & CFG_CPU_CMD_REQ) && timeout);
++	if (0 == timeout) {
++		pr_info("%s: DSI send out packet maybe failed.\n", __func__);
++		return -1;
++	}
++
++	return 0;
++}
++
++static void dsi_config_video_mode(struct spacemit_dsi_device *dsi_ctx, struct spacemit_mipi_info *mipi_info)
++{
++	uint32_t hsync_b, hbp_b, hact_b, hex_b, hfp_b, httl_b;
++	uint32_t hsync, hbp, hact, httl, v_total;
++	uint32_t hsa_wc, hbp_wc, hact_wc, hex_wc, hfp_wc, hlp_wc;
++	uint32_t bpp, hss_bcnt = 4, hse_bct = 4, lgp_over_head = 6, reg;
++	uint32_t slot_cnt0, slot_cnt1;
++	uint32_t dsi_ex_pixel_cnt = 0;
++	uint32_t dsi_hex_en = 0;
++	uint32_t width, lane_number;
++	void __iomem *base_addr = dsi_ctx->base_addr;
++	struct spacemit_dsi_advanced_setting *adv_setting = &dsi_ctx->adv_setting;
++
++	switch(mipi_info->rgb_mode){
++	case DSI_INPUT_DATA_RGB_MODE_565:
++		bpp = 16;
++		break;
++	case DSI_INPUT_DATA_RGB_MODE_666PACKET:
++		bpp = 18;
++		break;
++	case DSI_INPUT_DATA_RGB_MODE_666UNPACKET:
++		bpp = 18;
++		break;
++	case DSI_INPUT_DATA_RGB_MODE_888:
++		bpp = 24;
++		break;
++	default:
++		bpp = 24;
++	}
++
++	v_total = mipi_info->height + mipi_info->vfp + mipi_info->vbp + mipi_info->vsync;
++
++	if(mipi_info->split_enable) {
++		if(( 0 != (mipi_info->width & 0x1)) || (0 != (mipi_info->lane_number & 0x1))){
++			pr_err("%s: warning:Invalid split config(lane = %d, width = %d)\n",
++				__func__, mipi_info->lane_number, mipi_info->width);
++		}
++		width = mipi_info->width >> 1;
++		lane_number = mipi_info->lane_number >> 1;
++	} else {
++		width = mipi_info->width;
++		lane_number = mipi_info->lane_number;
++	}
++
++	hact_b = to_dsi_bcnt(width, bpp);
++	hfp_b = to_dsi_bcnt(mipi_info->hfp, bpp);
++	hbp_b = to_dsi_bcnt(mipi_info->hbp, bpp);
++	hsync_b = to_dsi_bcnt(mipi_info->hsync, bpp);
++	hex_b = to_dsi_bcnt(dsi_ex_pixel_cnt, bpp);
++	httl_b = hact_b + hsync_b + hfp_b + hbp_b + hex_b;
++	slot_cnt0 = (httl_b - hact_b) / lane_number + 3;
++	slot_cnt1 = slot_cnt0;
++
++	hact = hact_b / lane_number;
++	hbp = hbp_b / lane_number;
++	hsync = hsync_b / lane_number;
++	httl = (hact_b + hfp_b + hbp_b + hsync_b) / lane_number;
++
++	/* word count in the unit of byte */
++	hsa_wc = (mipi_info->burst_mode == DSI_BURST_MODE_NON_BURST_SYNC_PULSE) ?
++		(hsync_b - hss_bcnt - lgp_over_head) : 0;
++
++	/* Hse is with backporch */
++	hbp_wc = (mipi_info->burst_mode == DSI_BURST_MODE_NON_BURST_SYNC_PULSE) ?
++		(hbp_b - hse_bct - lgp_over_head)
++		: (hsync_b + hbp_b - hss_bcnt - lgp_over_head);
++
++	hfp_wc = ((mipi_info->burst_mode == DSI_BURST_MODE_BURST) && (dsi_hex_en == 0)) ?
++		(hfp_b + hex_b - lgp_over_head - lgp_over_head) :
++		(hfp_b - lgp_over_head - lgp_over_head);
++
++	hact_wc =  (width * bpp) >> 3;
++
++	/* disable Hex currently */
++	hex_wc = 0;
++
++	/*  There is no hlp with active data segment.  */
++	hlp_wc = (mipi_info->burst_mode == DSI_BURST_MODE_NON_BURST_SYNC_PULSE) ?
++		(httl_b - hsync_b - hse_bct - lgp_over_head) :
++		(httl_b - hss_bcnt - lgp_over_head);
++
++	/* FIXME - need to double check the (*3) is bytes_per_pixel
++	* from input data or output to panel
++	*/
++
++	/*Jessica: need be calculated by really case*/
++	if (mipi_info->lane_number == 1)
++		dsi_write(base_addr, DSI_VPN_CTRL_0, (0x50<<16) | 0xc12);
++	else
++		dsi_write(base_addr, DSI_VPN_CTRL_0, (0x50<<16) | 0xc08);
++
++    /* SET UP LCD1 TIMING REGISTERS FOR DSI BUS */
++	dsi_write(base_addr, DSI_VPN_TIMING_0, (hact << 16) | httl);
++	dsi_write(base_addr, DSI_VPN_TIMING_1, (hsync << 16) | hbp);
++	dsi_write(base_addr, DSI_VPN_TIMING_2, ((mipi_info->height)<<16) | (v_total));
++	dsi_write(base_addr, DSI_VPN_TIMING_3, ((mipi_info->vsync) << 16) | (mipi_info->vbp));
++
++    /* SET UP LCD1 WORD COUNT REGISTERS FOR DSI BUS */
++	dsi_write(base_addr, DSI_VPN_WC_0, (hbp_wc << 16) | hsa_wc);
++	dsi_write(base_addr, DSI_VPN_WC_1, (hfp_wc << 16) | hact_wc);
++	dsi_write(base_addr, DSI_VPN_WC_2, (hex_wc << 16) | hlp_wc);
++
++	dsi_write(base_addr, DSI_VPN_SLOT_CNT_0, (slot_cnt0 << 16) | slot_cnt0);
++	dsi_write(base_addr, DSI_VPN_SLOT_CNT_1, (slot_cnt1 << 16) | slot_cnt1);
++
++    /* Configure LCD control register 1 FOR DSI BUS */
++#ifdef DPTC_DPHY_TEST
++	adv_setting->hact_wc_en = 0;
++	adv_setting->timing_check_dis = 1;
++	adv_setting->auto_dly_dis = 1;
++#endif
++
++	reg = adv_setting->vsync_rst_en << CFG_VPN_VSYNC_RST_EN_SHIFT |
++			adv_setting->auto_wc_dis << CFG_VPN_AUTO_WC_DIS_SHIFT |
++			adv_setting->hact_wc_en << CFG_VPN_HACT_WC_EN_SHIFT |
++			adv_setting->timing_check_dis << CFG_VPN_TIMING_CHECK_DIS_SHIFT |
++			adv_setting->auto_dly_dis << CFG_VPN_AUTO_DLY_DIS_SHIFT |
++			adv_setting->hlp_pkt_en << CFG_VPN_HLP_PKT_EN_SHIFT |
++			adv_setting->hex_pkt_en << CFG_VPN_HEX_PKT_EN_SHIFT |
++			adv_setting->hfp_pkt_en << CFG_VPN_HFP_PKT_EN_SHIFT |
++			adv_setting->hbp_pkt_en << CFG_VPN_HBP_PKT_EN_SHIFT |
++			adv_setting->hse_pkt_en << CFG_VPN_HSE_PKT_EN_SHIFT |
++			adv_setting->hsa_pkt_en << CFG_VPN_HSA_PKT_EN_SHIFT |
++			adv_setting->hex_slot_en<< CFG_VPN_HEX_SLOT_EN_SHIFT |
++			adv_setting->last_line_turn << CFG_VPN_LAST_LINE_TURN_SHIFT |
++			adv_setting->lpm_frame_en << CFG_VPN_LPM_FRAME_EN_SHIFT |
++			mipi_info->burst_mode << CFG_VPN_BURST_MODE_SHIFT |
++			mipi_info->rgb_mode << CFG_VPN_RGB_TYPE_SHIFT;
++	dsi_write(base_addr, DSI_VPN_CTRL_1,reg);
++
++	dsi_write_bits(base_addr, DSI_LCD_BDG_CTRL0, CFG_VPN_FIFO_AFULL_CNT_MASK,
++		0 << CFG_VPN_FIFO_AFULL_CNT_SHIT);
++//#ifdef CONFIG_ESD_SUPPORT
++	dsi_set_bits(base_addr, DSI_LCD_BDG_CTRL0, CFG_VPN_FIFO_AFULL_BYPASS);
++//#else
++	//dsi_clear_bits(base_addr, DSI_LCD_BDG_CTRL0, CFG_VPN_FIFO_AFULL_BYPASS);
++//#endif
++	dsi_set_bits(base_addr, DSI_LCD_BDG_CTRL0, CFG_PIXEL_SWAP);
++
++	dsi_enable_cmd_mode(base_addr, false);
++	dsi_enable_video_mode(base_addr, true);
++}
++
++static void dsi_config_cmd_mode(struct spacemit_dsi_device *dsi_ctx, struct spacemit_mipi_info *mipi_info)
++{
++	int reg;
++	int rgb_mode;
++
++	switch(mipi_info -> rgb_mode){
++	case DSI_INPUT_DATA_RGB_MODE_565:
++		rgb_mode = 2;
++		break;
++	case DSI_INPUT_DATA_RGB_MODE_666UNPACKET:
++		rgb_mode = 1;
++		break;
++	case DSI_INPUT_DATA_RGB_MODE_888:
++		rgb_mode = 0;
++		break;
++	default:
++		pr_err("%s: unsupported rgb format!\n", __func__);
++		rgb_mode = 0;
++	}
++
++	reg = mipi_info->te_enable << CFG_CPN_TE_EN_SHIFT |
++			rgb_mode << CFG_CPN_RGB_TYPE_SHIFT |
++			1 << CFG_CPN_BURST_MODE_SHIFT |
++			0 << CFG_CPN_DMA_DIS_SHIFT |
++			0 << CFG_CPN_ADDR0_EN_SHIFT;
++	dsi_write(dsi_ctx->base_addr, DSI_CPN_CMD, reg);
++
++	reg = SPACEMIT_DSI_MAX_CMD_PKT_BYTES << CFG_CPN_PKT_CNT_SHIFT |
++		SPACEMIT_DSI_MAX_CMD_FIFO_BYTES << CFG_CPN_FIFO_FULL_LEVEL_SHIFT;
++	dsi_write(dsi_ctx->base_addr, DSI_CPN_CTRL_1,reg);
++
++	dsi_write_bits(dsi_ctx->base_addr, DSI_LCD_BDG_CTRL0, CFG_CPN_TE_EDGE_MASK,
++		mipi_info->te_pol << CFG_CPN_TE_EDGE_SHIFT);
++	dsi_write_bits(dsi_ctx->base_addr, DSI_LCD_BDG_CTRL0, CFG_CPN_VSYNC_EDGE_MASK,
++		mipi_info->vsync_pol << CFG_CPN_VSYNC_EDGE_SHIFT);
++	dsi_write_bits(dsi_ctx->base_addr, DSI_LCD_BDG_CTRL0, CFG_CPN_TE_MODE_MASK,
++		mipi_info->te_mode << CFG_CPN_TE_MODE_SHIFT);
++
++	reg = 0x80 << CFG_CPN_TE_DLY_CNT_SHIFT |
++			0 << CFG_CPN_TE_LINE_CNT_SHIFT;
++	dsi_write(dsi_ctx->base_addr, DSI_LCD_BDG_CTRL1, reg);
++
++	dsi_enable_video_mode(dsi_ctx->base_addr, false);
++	dsi_enable_cmd_mode(dsi_ctx->base_addr, true);
++}
++
++static int dsi_write_cmd_array(struct spacemit_dsi_device *dsi_ctx,
++									struct spacemit_dsi_cmd_desc *cmds,int count)
++{
++	struct spacemit_dsi_cmd_desc cmd_line;
++	uint8_t type, parameter[SPACEMIT_DSI_MAX_TX_FIFO_BYTES], len;
++	uint32_t crc, loop;
++	int ret = 0;
++
++	pr_debug("%s: %d cmd will be write\n", __func__, count);
++
++	if(NULL == dsi_ctx) {
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++	for (loop = 0; loop < count; loop++) {
++		cmd_line = cmds[loop];
++		type = cmd_line.cmd_type;
++		len = cmd_line.length;
++		memset(parameter, 0x00, len + 6);
++		parameter[0] = type & 0xff;
++		switch (type) {
++		case SPACEMIT_DSI_DCS_SWRITE:
++		case SPACEMIT_DSI_DCS_SWRITE1:
++		case SPACEMIT_DSI_DCS_READ:
++		case SPACEMIT_DSI_GENERIC_WRITE1:
++		case SPACEMIT_DSI_GENERIC_WRITE2:
++		case SPACEMIT_DSI_GENERIC_READ1:
++		case SPACEMIT_DSI_SET_MAX_PKT_SIZE:
++			memcpy(&parameter[1], cmd_line.data, len);
++			len = 4;
++			break;
++		case SPACEMIT_DSI_GENERIC_LWRITE:
++		case SPACEMIT_DSI_DCS_LWRITE:
++			parameter[1] = len & 0xff;
++			parameter[2] = 0;
++			memcpy(&parameter[4], cmd_line.data, len);
++			crc = calculate_crc16(&parameter[4], len);
++			parameter[len + 4] = crc & 0xff;
++			parameter[len + 5] = (crc >> 8) & 0xff;
++			len += 6;
++			break;
++		default:
++			pr_err("%s: data type not supported 0x%8x\n",__func__, type);
++			break;
++		}
++
++		parameter[3] = calculate_ecc(parameter);
++
++		/* send dsi commands */
++		ret = dsi_write_cmd(dsi_ctx->base_addr, parameter, len, cmd_line.lp);
++		if(ret)
++			return -1;
++
++	//	if (0 != cmd_line.delay)
++	//		msleep(cmd_line.delay);
++	}
++	return 0;
++}
++
++static int dsi_read_cmd_array(struct spacemit_dsi_device *dsi_ctx, struct spacemit_dsi_rx_buf *dbuf,
++					struct spacemit_dsi_cmd_desc *cmds, int count)
++{
++	uint8_t parameter[SPACEMIT_DSI_MAX_RX_FIFO_BYTES];
++	uint32_t i, rx_reg, timeout, tmp, packet,
++	    data_pointer, byte_count;
++
++	pr_debug("%s: %d cmds will be write\n", __func__, count);
++
++	if(NULL == dsi_ctx) {
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++	memset(dbuf, 0x0, sizeof(struct spacemit_dsi_rx_buf));
++	dsi_write_cmd_array(dsi_ctx, cmds, count);
++
++	timeout = 1000;
++	do {
++		timeout--;
++		tmp = dsi_read(dsi_ctx->base_addr, DSI_IRQ_ST);
++	} while (((tmp & IRQ_RX_PKT) == 0) && timeout);
++	if (0 == timeout) {
++		pr_err("%s: dsi didn't receive packet, irq status 0x%x\n", __func__, tmp);
++		return -1;
++	}
++
++	if (tmp & IRQ_RX_TRG3)
++		pr_err("%s: not defined package is received\n", __func__);
++	if (tmp & IRQ_RX_TRG2)
++		pr_err("%s: ACK package is received\n", __func__);
++	if (tmp & IRQ_RX_TRG1)
++		pr_err("%s: TE trigger is received\n", __func__);
++	if (tmp & IRQ_RX_ERR) {
++		tmp = dsi_read(dsi_ctx->base_addr, DSI_RX_PKT_HDR_0);
++		pr_err("%s: error: ACK with error report (0x%x)\n", __func__, tmp);
++	}
++
++	packet = dsi_read(dsi_ctx->base_addr, DSI_RX_PKT_ST_0);
++
++	data_pointer = (packet & CFG_RX_PKT0_PTR_MASK) >> CFG_RX_PKT0_PTR_SHIFT;
++	tmp = dsi_read(dsi_ctx->base_addr, DSI_RX_PKT_CTRL_1);
++	byte_count = tmp & CFG_RX_PKT_BCNT_MASK;
++
++	memset(parameter, 0x00, byte_count);
++	for (i = data_pointer; i < data_pointer + byte_count; i++) {
++		rx_reg = dsi_read(dsi_ctx->base_addr, DSI_RX_PKT_CTRL);
++		rx_reg &= ~CFG_RX_PKT_RD_PTR_MASK;
++		rx_reg |= CFG_RX_PKT_RD_REQ | (i << CFG_RX_PKT_RD_PTR_SHIFT);
++		dsi_write(dsi_ctx->base_addr, DSI_RX_PKT_CTRL, rx_reg);
++		count = 10000;
++		do {
++			count--;
++			rx_reg = dsi_read(dsi_ctx->base_addr, DSI_RX_PKT_CTRL);
++		} while (rx_reg & CFG_RX_PKT_RD_REQ && count);
++		if ( 0 == count)
++			pr_err("%s: error: read Rx packet FIFO error\n", __func__);
++		parameter[i - data_pointer] = rx_reg & 0xff;
++	}
++	switch (parameter[0]) {
++	case SPACEMIT_DSI_ACK_ERR_RESP:
++		pr_err("%s: error: Acknowledge with error report\n", __func__);
++		break;
++	case SPACEMIT_DSI_EOTP:
++		pr_err("%s: error: End of Transmission packet\n", __func__);
++		break;
++	case SPACEMIT_DSI_GEN_READ1_RESP:
++	case SPACEMIT_DSI_DCS_READ1_RESP:
++		dbuf->data_type = parameter[0];
++		dbuf->length = 1;
++		memcpy(dbuf->data, &parameter[1], dbuf->length);
++		break;
++	case SPACEMIT_DSI_GEN_READ2_RESP:
++	case SPACEMIT_DSI_DCS_READ2_RESP:
++		dbuf->data_type = parameter[0];
++		dbuf->length = 2;
++		memcpy(dbuf->data, &parameter[1], dbuf->length);
++		break;
++	case SPACEMIT_DSI_GEN_LREAD_RESP:
++	case SPACEMIT_DSI_DCS_LREAD_RESP:
++		dbuf->data_type = parameter[0];
++		dbuf->length = (parameter[2] << 8) | parameter[1];
++		memcpy(dbuf->data, &parameter[4], dbuf->length);
++		pr_debug("%s: read %d data: 0x%x, 0x%x, 0x%x, 0x%x, 0x%x\n", __func__, dbuf->length,
++			parameter[4], parameter[5], parameter[6], parameter[7], parameter[8]);
++		break;
++	}
++	return 0;
++}
++
++static void dsi_open_dphy(struct spacemit_dsi_device* device_ctx, bool ready)
++{
++	struct spacemit_dphy *spacemit_dphy = device_ctx->phy;
++	struct spacemit_dphy_ctx *dphy_config = &spacemit_dphy->ctx;
++	struct spacemit_mipi_info *mipi_info = &device_ctx->mipi_info;
++
++	dphy_config->base_addr = device_ctx->base_addr;
++	//dphy_config->phy_freq = device_ctx->bit_clk_rate / 1000;
++	//dphy_config->esc_clk = device_ctx->esc_clk_rate / 1000;
++	dphy_config->phy_freq = mipi_info->phy_bit_clock / 1000;
++	dphy_config->esc_clk = mipi_info->phy_esc_clock / 1000;
++
++	if(mipi_info->split_enable)
++		dphy_config->lane_num = mipi_info->lane_number >> 1;
++	else
++		dphy_config->lane_num = mipi_info->lane_number;
++	dphy_config->status = DPHY_STATUS_UNINIT;
++
++	if(ready){
++		dphy_config->status = DPHY_STATUS_INIT;
++		return;
++	}
++
++	spacemit_dphy_resume(spacemit_dphy);
++}
++
++static void dsi_close_dphy(struct spacemit_dphy* spacemit_dphy)
++{
++	spacemit_dphy_suspend(spacemit_dphy);
++}
++
++static void dsi_ready_dphy(struct spacemit_dsi_device* device_ctx)
++{
++}
++
++int spacemit_dsi_open(struct spacemit_dsi_device* device_ctx, bool ready)
++{
++	int lane_number;
++	struct spacemit_mipi_info *mipi_info = &device_ctx->mipi_info;
++
++#ifdef LCD_IS_READY
++	return 0;
++#endif
++
++	DRM_DEBUG("%s() \n", __func__);
++
++	if((NULL == device_ctx) || (NULL == mipi_info)){
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++#ifdef DPTC_DPHY_TEST
++	if(!ready) {
++		dptc_board_init();
++	}
++#endif
++
++	pr_debug("%s: dsi(%d) Enter, ready = %d\n", __func__, device_ctx->id, ready);
++
++	if(mipi_info->split_enable)
++		lane_number = mipi_info->lane_number >> 1;
++	else
++		lane_number = mipi_info->lane_number;
++
++	if(!ready)
++		dsi_reset(device_ctx->base_addr);
++
++	dsi_open_dphy(device_ctx, ready);
++	if(!ready) {
++		dsi_enable_split_mode(device_ctx->base_addr, mipi_info->split_enable);
++		dsi_enable_lptx_lanes(device_ctx->base_addr, spacemit_dsi_lane[lane_number]);
++		dsi_enable_eotp(device_ctx->base_addr, mipi_info->eotp_enable);
++	}
++
++	/* set vc channel = 0 in cmd mode */
++	if (mipi_info->work_mode == SPACEMIT_DSI_MODE_CMD)
++		dsi_clear_bits(device_ctx->base_addr, DSI_CTRL_1, CFG_CPN_VCH_NO_0 | CFG_CPN_VCH_NO_1);
++
++	dsi_enable_irq(device_ctx->base_addr, true);
++
++	device_ctx->status = DSI_STATUS_OPENED;
++	return 0;
++}
++
++int spacemit_dsi_close(struct spacemit_dsi_device* device_ctx)
++{
++#ifdef LCD_IS_READY
++	return 0;
++#endif
++
++	if(NULL == device_ctx){
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++	pr_debug("%s: dsi(%d) Enter\n", __func__, device_ctx->id);
++
++	dsi_enable_irq(device_ctx->base_addr, false);
++
++	dsi_close_dphy(device_ctx->phy);
++
++	device_ctx->status = DSI_STATUS_UNINIT;
++
++	pr_debug("%s: dsi(%d) leave\n", __func__, device_ctx->id);
++	return 0;
++}
++
++int spacemit_dsi_ready_for_datatx(struct spacemit_dsi_device* device_ctx)
++{
++	struct spacemit_mipi_info *mipi_info = &device_ctx->mipi_info;
++
++#ifdef LCD_IS_READY
++	return 0;
++#endif
++
++	if((NULL == device_ctx) || (NULL == mipi_info)){
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++	pr_debug("%s: dsi(%d) Enter\n", __func__, device_ctx->id);
++
++	if(mipi_info->work_mode == SPACEMIT_DSI_MODE_CMD){
++		dsi_config_cmd_mode(device_ctx, mipi_info);
++	} else {
++		dsi_config_video_mode(device_ctx, mipi_info);
++	}
++
++	dsi_ready_dphy(device_ctx);
++	return 0;
++}
++
++int spacemit_dsi_close_datatx(struct spacemit_dsi_device* device_ctx)
++{
++#ifdef LCD_IS_READY
++	return 0;
++#endif
++
++	if(NULL == device_ctx){
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++	pr_debug("%s: dsi(%d) Enter\n", __func__, device_ctx->id);
++
++	dsi_enable_cmd_mode(device_ctx->base_addr, false);
++	dsi_enable_video_mode(device_ctx->base_addr, false);
++
++	return 0;
++}
++
++int spacemit_dsi_write_cmds(struct spacemit_dsi_device* device_ctx,
++									struct spacemit_dsi_cmd_desc *cmds, int count)
++{
++#ifdef LCD_IS_READY
++	return 0;
++#endif
++
++	if((NULL == device_ctx) || (NULL == cmds)){
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++	pr_debug("%s: dsi(%d) Enter\n", __func__, device_ctx->id);
++
++	return dsi_write_cmd_array(device_ctx, cmds, count);
++}
++
++int spacemit_dsi_read_cmds(struct spacemit_dsi_device* device_ctx, struct spacemit_dsi_rx_buf *dbuf,
++								struct spacemit_dsi_cmd_desc *cmds, int count)
++{
++#ifdef LCD_IS_READY
++	return 0;
++#endif
++
++	if((NULL == device_ctx) || (NULL == cmds)){
++		pr_err("%s: Invalid param\n", __func__);
++		return -1;
++	}
++
++	pr_debug("%s: dsi(%d) Enter\n", __func__, device_ctx->id);
++	return dsi_read_cmd_array(device_ctx, dbuf, cmds, count);
++}
++
++int spacemit_dsi_parse_dt(struct spacemit_dsi_device* device_ctx, struct device_node *np)
++{
++	return 0;
++}
++
++int spacemit_dsi_isr(struct spacemit_dsi_device* device_ctx)
++{
++	uint32_t irq_st;
++
++	irq_st = dsi_read(device_ctx->base_addr, DSI_IRQ_ST);
++
++	/*clear interrupt*/
++	dsi_write(device_ctx->base_addr, DSI_IRQ_ST, irq_st);
++
++	// if (irq_st & DSI_IRQ_PHY_FIFO_UNDERRUN)
++	// 	pr_err("DSI: DSI_IRQ_PHY_FIFO_UNDERRUN %d\n", a);
++
++	if (irq_st & DSI_IRQ_VPN_BF_UNDERRUN_ERR)
++		pr_err("DSI: DSI_IRQ_VPN_BF_UNDERRUN_ERR\n");
++
++	if (irq_st & DSI_IRQ_VPN_BF_OVERRUN_ERR)
++		pr_err("DSI: DSI_IRQ_VPN_BF_OVERRUN_ERR\n");
++
++	return 0;
++}
++
++static struct dsi_core_ops dsi_core_ops = {
++	.parse_dt = spacemit_dsi_parse_dt,
++	.isr = spacemit_dsi_isr,
++	.dsi_open = spacemit_dsi_open,
++	.dsi_close = spacemit_dsi_close,
++	.dsi_write_cmds = spacemit_dsi_write_cmds,
++	.dsi_read_cmds = spacemit_dsi_read_cmds,
++	.dsi_ready_for_datatx = spacemit_dsi_ready_for_datatx,
++	.dsi_close_datatx = spacemit_dsi_close_datatx,
++};
++
++static struct ops_entry entry = {
++	.ver = "synopsys-dhost",
++	.ops = &dsi_core_ops,
++};
++
++static int __init dsi_core_register(void)
++{
++	return dsi_core_ops_register(&entry);
++}
++
++subsys_initcall(dsi_core_register);
++
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/gpu/drm/spacemit/dsi/spacemit_dsi_hw.h b/drivers/gpu/drm/spacemit/dsi/spacemit_dsi_hw.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..76c96c50d326c23b47d3f4a400b132271fa814e0
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/dsi/spacemit_dsi_hw.h
+@@ -0,0 +1,358 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2023 Spacemit Co., Ltd.
++ *
++ */
++
++#ifndef _SPACEMIT_DSI_HW_H_
++#define _SPACEMIT_DSI_HW_H_
++
++#include <linux/io.h>
++#include <drm/drm_print.h>
++
++#define DSI_CTRL_0 0x0
++#define DSI_CTRL_1 0x4
++#define CFG_CPN_VCH_NO_0 BIT(6)
++#define CFG_CPN_VCH_NO_1 BIT(7)
++#define DSI_IRQ_ST1  0x8
++#define DSI_IRQ_MASK1 0xC
++#define DSI_IRQ_ST 0x10
++#define DSI_IRQ_MASK 0x14
++#define DSI_IRQ_PHY_FIFO_UNDERRUN	BIT(23)
++#define DSI_IRQ_VPN_BF_UNDERRUN_ERR	BIT(19)
++#define DSI_IRQ_VPN_BF_OVERRUN_ERR	BIT(17)
++#define DSI_IRQ_MASK_BITS		( DSI_IRQ_PHY_FIFO_UNDERRUN | \
++					DSI_IRQ_VPN_BF_UNDERRUN_ERR | \
++					DSI_IRQ_VPN_BF_OVERRUN_ERR )
++
++#ifdef CONFIG_SPACEMIT_FPGA
++#define DSI_FPGA_PHY_CTRL_0 0x18
++#define DSI_FPGA_PHY_CTRL_1 0x1C
++#endif
++
++#define DSI_CPU_CMD_0 0x20
++#define DSI_CPU_CMD_1 0x24
++#define DSI_CPU_CMD_3 0x2C
++#define DSI_CPU_WDAT 0x30
++#define DSI_CPU_STATUS_0 0x34
++#define DSI_CPU_STATUS_1 0x38
++#define DSI_CPU_STATUS_2 0x3C
++#define DSI_CPU_STATUS_3 0x40
++#define DSI_CPU_STATUS_4 0x44
++
++#define DSI_CPN_STATUS_1 0x4C
++#define DSI_CPN_CMD 0x50
++#define DSI_CPN_CTRL_0 0x54
++#define DSI_CPN_CTRL_1 0x58
++#define DSI_CPN_STATUS_0 0x5C
++
++#define DSI_RX_PKT_ST_0 0x60
++#define DSI_RX_PKT_HDR_0 0x64
++#define DSI_RX_PKT_ST_1 0x68
++#define DSI_RX_PKT_HDR_1 0x6C
++#define DSI_RX_PKT_CTRL 0x70
++#define DSI_RX_PKT_CTRL_1 0x74
++#define DSI_RX_PKT_ST_2 0x78
++#define DSI_RX_PKT_HDR_2 0x7C
++
++#define DSI_LCD_BDG_CTRL0 0x84
++#define DSI_LCD_BDG_CTRL1 0x88
++
++#define DSI_TX_TIMER 0xE4
++#define DSI_RX_TIMER 0xE8
++#define DSI_TURN_TIMER 0xEC
++
++#define DSI_VPN_CTRL_0 0x100
++#define DSI_VPN_CTRL_1 0x104
++#define DSI_VPN_TIMING_0 0x110
++#define DSI_VPN_TIMING_1 0x114
++#define DSI_VPN_TIMING_2 0x118
++#define DSI_VPN_TIMING_3 0x11C
++#define DSI_VPN_WC_0 0x120
++#define DSI_VPN_WC_1 0x124
++#define DSI_VPN_WC_2 0x128
++#define DSI_VPN_SLOT_CNT_0 0x130
++#define DSI_VPN_SLOT_CNT_1 0x134
++#define DSI_VPN_SYNC_CODE 0x138
++#define DSI_VPN_STATUS_0 0x140
++#define DSI_VPN_STATUS_1 0x144
++#define DSI_VPN_STATUS_2 0x148
++#define DSI_VPN_STATUS_3 0x14C
++#define DSI_VPN_STATUS_4 0x150
++
++#define DSI_PHY_CTRL_0 0x180
++#define DSI_PHY_CTRL_1 0x184
++#define DSI_PHY_CTRL_2 0x188
++#define DSI_PHY_CTRL_3 0x18C
++#define DSI_PHY_STATUS_0 0x190
++#define DSI_PHY_STATUS_1 0x194
++#define DSI_PHY_LPRX_0 0x198
++#define DSI_PHY_LPRX_1 0x19C
++#define DSI_PHY_LPTX_0 0x1A0
++#define DSI_PHY_LPTX_1 0x1A4
++#define DSI_PHY_LPTX_2 0x1A8
++#define DSI_PHY_STATUS_2 0x1AC
++#define DSI_PHY_TIME_0 0x1C0
++#define DSI_PHY_TIME_1 0x1C4
++#define DSI_PHY_TIME_2 0x1C8
++#define DSI_PHY_TIME_3 0x1CC
++#define DSI_PHY_CODE_0 0x1D0
++#define DSI_PHY_CODE_1 0x1D4
++#define DSI_PHY_ANA_PWR_CTRL 0x1E0
++#define DSI_PHY_ANA_CTRL0 0x1E4
++#define DSI_PHY_ANA_CTRL1 0x1E8
++
++//DSI_CTRL_0 0x0
++#define CFG_SOFT_RST BIT(31)
++#define CFG_SOFT_RST_REG BIT(30)
++#define CFG_CLR_PHY_FIFO BIT(29)
++#define CFG_RST_TXLP BIT(28)
++#define CFG_RST_CPU BIT(27)
++#define CFG_RST_CPN BIT(26)
++#define CFG_RST_VPN BIT(24)
++#define CFG_DSI_PHY_RST BIT(23)
++#define CFG_VPN_TX_EN BIT(8)
++#define CFG_VPN_SLV BIT(4)
++#define CFG_CPN_EN BIT(2)
++#define CFG_VPN_EN BIT(0)
++
++//DSI_CTRL_1 0x4
++#define CFG_EOTP_EN BIT(8)
++
++//DSI_IRQ_ST 0x10
++#define IRQ_RX_ERR BIT(25)
++#define IRQ_RX_TRG3 BIT(7)
++#define IRQ_RX_TRG2 BIT(6)
++#define IRQ_RX_TRG1 BIT(5)
++#define IRQ_RX_TRG0 BIT(4)
++#define IRQ_RX_PKT BIT(2)
++
++#ifdef CONFIG_SPACEMIT_FPGA
++//DSI_FPGA_PHY_CTRL_0 0x18
++#define CFG_DPHY_RSETZ 0
++#define CFG_DPHY_SHUTDOWN 1
++#define CFG_DPHY_RSTZCAL 2
++#define CFG_DPHY_TXRXZ 3
++#define CFG_DPHY_MASSLVZ 4
++#define CFG_DPHY_ENABLE0 5
++#define CFG_DPHY_ENABLE1 6
++#define CFG_DPHY_ENABLECLK 7
++#define CFG_DPHY_HSREQ_LANECLK 8
++#define CFG_DPHY_HSREQ_LANE0 9
++#define CFG_DPHY_HSREQ_LANE1 10
++#define CFG_DPHY_HSREQ_LANE2 11
++#define CFG_DPHY_HSREQ_LANE3 12
++#define CFG_DPHY_TXRX_BYTECLK_REV 13
++#define CFG_DPHY_FCLK_REV 14
++
++//DSI_FPGA_PHY_CTRL_1 0x1C
++#define CFG_DPHY_TESTCLK 0
++#define CFG_DPHY_TESTCLR 1
++#define CFG_DPHY_TESTEN 2
++#define CFG_DPHY_TXRXZ 3
++#define CFG_DPHY_TESTDIN 8
++#define CFG_DPHY_TESTDOUT 16
++#define CFG_DPHY_LOCK 24
++#endif
++
++//DSI_CPU_CMD_0 0x20
++#define CFG_CPU_CMD_REQ BIT(31)
++#define CFG_CPU_SP BIT(30)
++#define CFG_CPU_TURN BIT(29)
++#define CFG_CPU_TXLP BIT(27)
++#define CFG_CPU_WC_SHIFT 0
++
++//DSI_CPU_CMD_1 0x24
++#define CFG_TXLP_LPDT_SHIFT 20
++
++#define CFG_TXLP_LPDT_MASK (0xF << CFG_TXLP_LPDT_SHIFT)
++
++//DSI_CPU_CMD_3 0x2C
++#define CFG_CPU_DAT_REQ BIT(31)
++#define CFG_CPU_DAT_RW BIT(30)
++#define CFG_CPU_DAT_ADDR_SHIFT 16
++
++//DSI_CPN_CMD 0x50
++#define CFG_CPN_TE_EN_SHIFT 28
++#define CFG_CPN_RGB_TYPE_SHIFT 24
++#define CFG_CPN_BURST_MODE_SHIFT 3
++#define CFG_CPN_FIRSTP_SEL_SHIFT 2
++#define CFG_CPN_DMA_DIS_SHIFT 1
++#define CFG_CPN_ADDR0_EN_SHIFT 0
++
++//DSI_CPN_CTRL_1 0X58
++#define CFG_CPN_PKT_CNT_SHIFT 	16
++#define CFG_CPN_FIFO_FULL_LEVEL_SHIFT 0
++
++//DSI_RX_PKT_ST_0 0x60
++#define CFG_RX_PKT0_PTR_SHIFT 16
++#define CFG_RX_PKT0_PTR_MASK (0x3F << CFG_RX_PKT0_PTR_SHIFT)
++
++//DSI_RX_PKT_CTRL 0x70
++#define CFG_RX_PKT_RD_REQ BIT(31)
++#define CFG_RX_PKT_RD_PTR_SHIFT 16
++#define CFG_RX_PKT_RD_PTR_MASK (0x3F << CFG_RX_PKT_RD_PTR_SHIFT)
++#define CFG_RX_PKT_RD_DATA_SHIFT 0
++#define CFG_RX_PKT_RD_DATA_MASK (0x3F << CFG_RX_PKT_RD_DATA_SHIFT)
++
++//DSI_RX_PKT_CTRL_1 0x74
++#define CFG_RX_PKT_BCNT_SHIFT 0
++#define CFG_RX_PKT_BCNT_MASK (0xff << CFG_RX_PKT_BCNT_SHIFT)
++
++//DSI_LCD_BDG_CTRL0 0x84
++#define CFG_VPN_FIFO_AFULL_CNT_SHIT 16
++#define CFG_VPN_FIFO_AFULL_CNT_MASK (0xfff << CFG_VPN_FIFO_AFULL_CNT_SHIT)
++#define CFG_VPN_FIFO_AFULL_BYPASS BIT(6)
++#define CFG_CPN_VSYNC_EDGE_SHIFT 5
++#define CFG_CPN_VSYNC_EDGE_MASK (1 << CFG_CPN_VSYNC_EDGE_SHIFT)
++#define CFG_CPN_TE_EDGE_SHIFT 4
++#define CFG_CPN_TE_EDGE_MASK (1 << CFG_CPN_TE_EDGE_SHIFT)
++#define CFG_CPN_TE_MODE_SHIFT 2
++#define CFG_CPN_TE_MODE_MASK (3 << CFG_CPN_TE_MODE_SHIFT)
++#define CFG_PIXEL_SWAP BIT(1)
++#define CFG_SPLIT_EN BIT(0)
++
++//DSI_LCD_BDG_CTRL1 0x88
++#define CFG_CPN_TE_DLY_CNT_SHIFT 16
++#define CFG_CPN_TE_LINE_CNT_SHIFT 0
++
++//DSI_VPN_CTRL_1 0x104
++#define CFG_VPN_VSYNC_RST_EN_SHIFT 31
++#define CFG_VPN_AUTO_WC_DIS_SHIFT 27
++#define CFG_VPN_HACT_WC_EN_SHIFT 26
++#define CFG_VPN_TIMING_CHECK_DIS_SHIFT 25
++#define CFG_VPN_AUTO_DLY_DIS_SHIFT 24
++#define CFG_VPN_HLP_PKT_EN_SHIFT 22
++#define CFG_VPN_HEX_PKT_EN_SHIFT 21
++#define CFG_VPN_HFP_PKT_EN_SHIFT 20
++#define CFG_VPN_HBP_PKT_EN_SHIFT 18
++#define CFG_VPN_HSE_PKT_EN_SHIFT 17
++#define CFG_VPN_HSA_PKT_EN_SHIFT 16
++#define CFG_VPN_HEX_SLOT_EN_SHIFT 14
++#define CFG_VPN_LAST_LINE_TURN_SHIFT 10
++#define CFG_VPN_LPM_FRAME_EN_SHIFT 9
++#define CFG_VPN_BURST_MODE_SHIFT 2
++#define CFG_VPN_BURST_MODE_MASK (0x3 << CFG_VPN_BURST_MODE_SHIFT)
++#define CFG_VPN_RGB_TYPE_SHIFT 0
++#define CFG_VPN_RGB_TYPE_MASK (0x3 << CFG_VPN_RGB_TYPE_SHIFT)
++
++//DSI_PHY_CTRL_1 0x184
++#define CFG_DPHY_ADD_VALID BIT(17)
++#define CFG_DPHY_VDD_VALID BIT(16)
++#define CFG_DPHY_ULPS_DATA BIT(2)
++#define CFG_DPHY_ULPS_CLK BIT(1)
++#define CFG_DPHY_CONT_CLK BIT(0)
++
++//DSI_PHY_CTRL_2 0x188
++#define CFG_DPHY_HSTX_RX BIT(14)
++#define CFG_DPHY_LANE_MAP_SHIFT 12
++#define CFG_DPHY_LANE_EN_SHIFT 4
++#define CFG_DPHY_FORCE_BTA BIT(0)
++
++#define CFG_DPHY_LANE_MAP_MASK (0x3 << CFG_DPHY_LANE_MAP_SHIFT)
++#define CFG_DPHY_LANE_EN_MASK (0xF << CFG_DPHY_LANE_EN_SHIFT)
++
++//DSI_PHY_TIME_0 0x1C0
++#define CFG_DPHY_TIME_HS_EXIT_SHIFT 24
++#define CFG_DPHY_TIME_HS_TRAIL_SHIFT 16
++#define CFG_DPHY_TIME_HS_ZERO_SHIFT 8
++#define CFG_DPHY_TIME_HS_PREP_SHIFT 0
++
++#define CFG_DPHY_TIME_HS_EXIT_MASK (0xFF << CFG_DPHY_TIME_HS_EXIT_SHIFT)
++#define CFG_DPHY_TIME_HS_TRAIL_MASK (0xFF << CFG_DPHY_TIME_HS_TRAIL_SHIFT)
++#define CFG_DPHY_TIME_HS_ZERO_MASK (0xFF << CFG_DPHY_TIME_HS_ZERO_SHIFT)
++#define CFG_DPHY_TIME_HS_PREP_MASK (0xFF << CFG_DPHY_TIME_HS_PREP_SHIFT)
++
++//DSI_PHY_TIME_1 0x1C4
++#define CFG_DPHY_TIME_TA_GET_SHIFT 24
++#define CFG_DPHY_TIME_TA_GO_SHIFT 16
++#define CFG_DPHY_TIME_WAKEUP_SHIFT 0
++
++#define CFG_DPHY_TIME_TA_GET_MASK (0xFF << CFG_DPHY_TIME_TA_GET_SHIFT)
++#define CFG_DPHY_TIME_TA_GO_MASK (0xFF << CFG_DPHY_TIME_TA_GO_SHIFT)
++#define CFG_DPHY_TIME_WAKEUP_MASK (0xFFFF << CFG_DPHY_TIME_WAKEUP_SHIFT)
++
++//DSI_PHY_TIME_2 0x1C8
++#define CFG_DPHY_TIME_CLK_EXIT_SHIFT 24
++#define CFG_DPHY_TIME_CLK_TRAIL_SHIFT 16
++#define CFG_DPHY_TIME_CLK_ZERO_SHIFT 8
++#define CFG_DPHY_TIME_CLK_LPX_SHIFT 0
++
++#define CFG_DPHY_TIME_CLK_EXIT_MASK (0xFF << CFG_DPHY_TIME_CLK_EXIT_SHIFT)
++#define CFG_DPHY_TIME_CLK_TRAIL_MASK (0xFF << CFG_DPHY_TIME_CLK_TRAIL_SHIFT)
++#define CFG_DPHY_TIME_CLK_ZERO_MASK (0xFF << CFG_DPHY_TIME_CLK_ZERO_SHIFT)
++#define CFG_DPHY_TIME_CLK_LPX_MASK (0xFF << CFG_DPHY_TIME_CLK_LPX_SHIFT)
++
++//DSI_PHY_TIME_3 0x1CC
++#define CFG_DPHY_TIME_LPX_SHIFT 8
++#define CFG_DPHY_TIME_REQRDY_SHIFT 0
++
++#define CFG_DPHY_TIME_LPX_MASK (0xFF << CFG_DPHY_TIME_LPX_SHIFT)
++#define CFG_DPHY_TIME_REQRDY_MASK (0xFF << CFG_DPHY_TIME_REQRDY_SHIFT)
++
++//DSI_PHY_ANA_PWR_CTRL 0x1E0
++#define CFG_DPHY_ANA_RESET BIT(8)
++#define CFG_DPHY_ANA_PU BIT(0)
++
++//DSI_PHY_ANA_CTRL1 0x1E8
++#ifdef CONFIG_SPACEMIT_FPGA
++#define CFG_CLK_SEL BIT(23)
++#else
++#define CFG_CLK_SEL BIT(21)
++#endif
++#define CFG_CLK_DIV2 BIT(11)
++
++
++/*dphy timming*/
++#define HS_PREP_CONSTANT_DEFAULT 40
++#define HS_PREP_UI_DEFAULT 4
++#define HS_ZERO_CONSTANT_DEFAULT 145
++#define HS_ZERO_UI_DEFAULT 10
++#define HS_TRAIL_CONSTANT_DEFAULT 60
++#define HS_TRAIL_UI_DEFAULT 4
++#define HS_EXIT_CONSTANT_DEFAULT 100
++#define HS_EXIT_UI_DEFAULT 0
++#define CK_ZERO_CONSTANT_DEFAULT 300
++#define CK_ZERO_UI_DEFAULT 0
++#define CK_TRAIL_CONSTANT_DEFAULT 60
++#define CK_TRAIL_UI_DEFAULT 0
++#define REQ_READY_DEFAULT 0x3C
++#define WAKEUP_CONSTANT_DEFAULT 1000000
++#define WAKEUP_UI_DEFAULT 0
++#define LPX_CONSTANT_DEFAULT 60
++#define LPX_UI_DEFAULT 0
++
++
++static inline uint32_t dsi_read(void __iomem *addr, uint32_t offset)
++{
++	DRM_DEBUG("DSI_READ [0x%x] = 0x%x\n", offset, __raw_readl(addr + offset));
++	return __raw_readl(addr + offset);
++}
++
++static inline void dsi_write(void __iomem *addr, uint32_t offset, uint32_t data)
++{
++	DRM_DEBUG("DSI_WRITE [0x%x] = 0x%x\n", 0xd421a800 + offset, data);
++	__raw_writel(data, (addr + offset));
++}
++
++static inline void dsi_set_bits(void __iomem *addr, uint32_t offset, uint32_t bits)
++{
++	dsi_write(addr, offset, (dsi_read(addr, offset) | bits));
++}
++
++static inline void dsi_clear_bits(void __iomem *addr, uint32_t offset, uint32_t bits)
++{
++	dsi_write(addr, offset, (dsi_read(addr, offset) & ~bits));
++}
++
++static inline void dsi_write_bits(void __iomem *addr, uint32_t offset, uint32_t mask, uint32_t value)
++{
++	uint32_t tmp = 0;
++
++	tmp = dsi_read(addr, offset);
++	tmp &= ~mask;
++	tmp |= value;
++	dsi_write(addr, offset, tmp);
++}
++
++#endif /*_SPACEMIT_DSI_HW_H_*/

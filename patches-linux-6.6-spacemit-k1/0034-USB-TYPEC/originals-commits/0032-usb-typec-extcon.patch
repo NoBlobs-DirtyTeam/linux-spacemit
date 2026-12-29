@@ -1,0 +1,3065 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] usb: typec/extcon: add fusb301, husb239 and K1 extcon
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (19):
+  ffb94c5a3d6d (Pan Junzhong) extcon: add extcon-k1xci driver for usb2.0 otg
+  b594aa5c883e (wanlong) usb: typec: husb239: support hynetek husb239
+  c0f7eab5f444 (wanlong) usb: typec: husb239: fix possible NULL pointer dereference when detecting orient
+  95183e0e82d2 (wanlong) usb: typec: husb239: support mic switch
+  f78f9675358b (wanlong) usb: typec: husb239: update pd contract
+  0d49519dddcd (xuhaodong) usb:typec:husb239:add notifier event for typec headset
+  a4d382607166 (wanlong) usb: typec: husb239: add vdd-supply and usb2 switch
+  84bf9422e427 (wanlong) usb: typec: husb239: enable Try.SNK mechanism
+  7157316fd7d9 (wanlong) usb: typec: husb239: support irq wake
+  28e6ac918e6b (wanlong) usb: typec: husb239: enable wakeup source in i2c_device_probe() instead of husb239
+  8bc405444a21 (wanlong) usb: typec: husb239: add pd debounce
+  bd014439929e (wanlong) usb: typec: husb239: enable USB Communications Capable
+  3763f56922c0 (wanlong) usb: typec: husb239: fix bug of missing interrupt
+  c5aacc67385d (wanlong) usb: typec: husb239: clear interruption during suspend
+  90236acb0225 (wanlong) usb: typec: husb239: fix bug of voltage compare, req_voltage's unit is mV
+  e3914cc9e63e (wanlong) usb: typec: husb239: add delay work for pd contract update
+  689c9a5084e3 (wanlong) usb: typec: husb239: Add request voltage after pd contract
+  552a29bca77f (wanlong) usb: typec: husb239: ignore contract status to attempt request voltage
+  374481319a05 (wanlong) usb: typec: add FUSB301 Type-C port controller driver
+---
+ drivers/extcon/Kconfig        |    7 +
+ drivers/extcon/Makefile       |    1 +
+ drivers/extcon/extcon-k1xci.c |  358 ++++++++++++++++
+ drivers/usb/typec/Kconfig     |   20 +
+ drivers/usb/typec/Makefile    |    2 +
+ drivers/usb/typec/fusb301.c   | 1200 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/usb/typec/husb239.c   | 1379 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 7 files changed, 2967 insertions(+)
+
+diff --git a/drivers/extcon/Kconfig b/drivers/extcon/Kconfig
+index cf472e44c5ff9079561e7134555c212b62c033e0..dee3d68e4ff04c3c9fd921ca4c6f18bc75bcbf1a 100644
+--- a/drivers/extcon/Kconfig
++++ b/drivers/extcon/Kconfig
+@@ -41,6 +41,13 @@ config EXTCON_FSA9480
+ 	  I2C and enables USB data, stereo and mono audio, video, microphone
+ 	  and UART data to use a common connector port.
+ 
++config EXTCON_USB_K1XCI
++	tristate "Spacemit K1-x USB extcon support"
++	depends on GPIOLIB || COMPILE_TEST
++	help
++	  say Y here to enable spacemit k1-x usb wakeup irq based USB cable detection extcon support.
++	  Used typically if wakeup irq is used for USB ID pin detection.
++
+ config EXTCON_GPIO
+ 	tristate "GPIO extcon support"
+ 	depends on GPIOLIB || COMPILE_TEST
+diff --git a/drivers/extcon/Makefile b/drivers/extcon/Makefile
+index 1b390d934ca928d5baa987d98d9b98b082d5cd28..0d75cc7c8ff32858d8751d9837cec1df8e9171f9 100644
+--- a/drivers/extcon/Makefile
++++ b/drivers/extcon/Makefile
+@@ -22,6 +22,7 @@ obj-$(CONFIG_EXTCON_PTN5150)	+= extcon-ptn5150.o
+ obj-$(CONFIG_EXTCON_QCOM_SPMI_MISC) += extcon-qcom-spmi-misc.o
+ obj-$(CONFIG_EXTCON_RT8973A)	+= extcon-rt8973a.o
+ obj-$(CONFIG_EXTCON_SM5502)	+= extcon-sm5502.o
++obj-$(CONFIG_EXTCON_USB_K1XCI)  += extcon-k1xci.o
+ obj-$(CONFIG_EXTCON_USB_GPIO)	+= extcon-usb-gpio.o
+ obj-$(CONFIG_EXTCON_USBC_CROS_EC) += extcon-usbc-cros-ec.o
+ obj-$(CONFIG_EXTCON_USBC_TUSB320) += extcon-usbc-tusb320.o
+diff --git a/drivers/extcon/extcon-k1xci.c b/drivers/extcon/extcon-k1xci.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ca0334d543b08d01dcd19e0d8e80e74abb8cdb6
+--- /dev/null
++++ b/drivers/extcon/extcon-k1xci.c
+@@ -0,0 +1,358 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * extcon-k1xci.c - Driver for usb vbus/id detect
++ *
++ * Copyright (c) 2023, Spacemit Corporation.
++ */
++
++#include <linux/extcon.h>
++#include <linux/extcon-provider.h>
++#include <linux/init.h>
++#include <linux/interrupt.h>
++#include <linux/irq.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/workqueue.h>
++#include <linux/of.h>
++#include <linux/pm_qos.h>
++#include <linux/debugfs.h>
++#include <linux/uaccess.h>
++#include <linux/pm_runtime.h>
++
++#define USB_GPIO_DEBOUNCE_MS 200 /* ms */
++
++/* PMU_SD_ROT_WAKE_CLR */
++#define USB_VBUS_WK_MASK BIT(10)
++#define USB_ID_WK_MASK BIT(11)
++
++#define USB_VBUS_WK_CLR BIT(18)
++#define USB_ID_WK_CLR BIT(19)
++
++#define USB_VBUS_WK_STATUS BIT(26)
++#define USB_ID_WK_STATUS BIT(27)
++
++/* PMUA_USB_PHY_READ */
++#define USB_ID BIT(1)
++#define USB_VBUS BIT(2)
++
++struct mv_usb_extcon_info {
++	struct device *dev;
++	struct extcon_dev *edev;
++
++	void __iomem *pmuap_reg;
++	void __iomem *pin_state_reg;
++
++	int irq;
++
++	unsigned long debounce_jiffies;
++	struct delayed_work wq_detcable;
++
++	struct freq_qos_request qos_idle;
++	u32 lpm_qos;
++
++	/* debugfs interface for user-space */
++	struct dentry *dbgfs;
++	char dbgfs_name[32];
++	uint32_t dbgfs_qos_mode;
++};
++
++static const unsigned int usb_extcon_cable[] = {
++	EXTCON_USB,
++	EXTCON_USB_HOST,
++	EXTCON_NONE,
++};
++
++static void mv_enable_wakeup_irqs(struct mv_usb_extcon_info *info)
++{
++	u32 reg;
++	reg = readl(info->pmuap_reg);
++	reg |= (USB_VBUS_WK_MASK | USB_ID_WK_MASK);
++	writel(reg, info->pmuap_reg);
++}
++
++static void mv_disable_wakeup_irqs(struct mv_usb_extcon_info *info)
++{
++	u32 reg;
++	reg = readl(info->pmuap_reg);
++	reg &= ~(USB_VBUS_WK_MASK | USB_ID_WK_MASK);
++	writel(reg, info->pmuap_reg);
++}
++
++/*
++ * "USB" = VBUS and "USB-HOST" = !ID, so we have:
++ * Both "USB" and "USB-HOST" can't be set as active at the
++ * same time so if "USB-HOST" is active (i.e. ID is 0)  we keep "USB" inactive
++ * even if VBUS is on.
++ *
++ *  State              |    ID   |   VBUS
++ * ----------------------------------------
++ *  [1] USB            |    H    |    H
++ *  [2] none           |    H    |    L
++ *  [3] USB-HOST       |    L    |    H
++ *  [4] USB-HOST       |    L    |    L
++ *
++ * In case we have only one of these signals:
++ * - VBUS only - we want to distinguish between [1] and [2], so ID is always 1.
++ * - ID only - we want to distinguish between [1] and [4], so VBUS = ID.
++*/
++
++static void usb_detect_cable(struct work_struct *work)
++{
++	int id, vbus;
++	int id_state, vbus_state;
++	u32 reg;
++	u32 state;
++
++	struct mv_usb_extcon_info *info = container_of(
++		to_delayed_work(work), struct mv_usb_extcon_info, wq_detcable);
++
++	reg = readl(info->pmuap_reg);
++	id = reg & USB_ID_WK_STATUS;
++	vbus = reg & USB_VBUS_WK_STATUS;
++
++	pr_info("info->pmuap_reg: 0x%x   id: %d  vbus: %d \n", reg, id, vbus);
++	if (id || vbus) {
++		state = readl(info->pin_state_reg);
++		id_state = state & USB_ID;
++		vbus_state = state & USB_VBUS;
++
++		if (!id_state) {
++			dev_info(info->dev, "USB we as host connected\n");
++			extcon_set_state_sync(info->edev, EXTCON_USB_HOST,
++						  true);
++		} else {
++			dev_info(info->dev, "USB we as host disconnected\n");
++			extcon_set_state_sync(info->edev, EXTCON_USB_HOST,
++						  false);
++
++			if (!vbus_state) {
++				dev_info(info->dev,
++					 "USB we as peripheral disconnected\n");
++				extcon_set_state_sync(info->edev, EXTCON_USB,
++							  false);
++			} else {
++				dev_dbg(info->dev, "dbgfs_qos_mode = %d \n",
++					info->dbgfs_qos_mode);
++				dev_info(info->dev,
++					 "USB we as peripheral connected\n");
++				extcon_set_state_sync(info->edev, EXTCON_USB,
++							  true);
++			}
++		}
++	}
++
++	reg |= (USB_VBUS_WK_CLR | USB_ID_WK_CLR);
++	writel(reg, info->pmuap_reg);
++	mv_enable_wakeup_irqs(info);
++}
++
++static irqreturn_t mv_wakeup_interrupt(int irq, void *_info)
++{
++	struct mv_usb_extcon_info *info = (struct mv_usb_extcon_info *)_info;
++
++	pr_info("extcon_mvci: mv_wakeup_interrupt... \n");
++	mv_disable_wakeup_irqs(info);
++
++	queue_delayed_work(system_power_efficient_wq, &info->wq_detcable,
++			   info->debounce_jiffies);
++
++	return IRQ_HANDLED;
++}
++
++static ssize_t extcon_mvci_dbgfs_read(struct file *filp, char __user *user_buf,
++					  size_t size, loff_t *ppos)
++{
++	struct mv_usb_extcon_info *info = filp->private_data;
++	char buf[64];
++	int ret, n, copy;
++
++	n = min(sizeof(buf) - 1, size);
++
++	if (info->dbgfs_qos_mode == 1)
++		copy = sprintf(buf, "enable mvci qos_hold\n");
++	else
++		copy = sprintf(buf, "disable mvci qos_hold\n");
++
++	copy = min(n, copy);
++	ret = simple_read_from_buffer(user_buf, size, ppos, buf, copy);
++
++	return ret;
++}
++
++static ssize_t extcon_mvci_dbgfs_write(struct file *filp,
++					   const char __user *user_buf, size_t size,
++					   loff_t *ppos)
++{
++	struct mv_usb_extcon_info *info = filp->private_data;
++	char buf[32];
++	int buf_size, i = 0;
++
++	buf_size = min(size, sizeof(buf) - 1);
++	if (copy_from_user(buf, user_buf, buf_size))
++		return -EFAULT;
++
++	*(buf + buf_size) = '\0';
++	while (*(buf + i) != '\n' && *(buf + i) != '\0')
++		i++;
++	*(buf + i) = '\0';
++
++	i = 0;
++	while (*(buf + i) == ' ')
++		i++;
++
++	if (!strncmp(buf + i, "enable", 6)) {
++		info->dbgfs_qos_mode = 1;
++	} else if (!strncmp(buf + i, "disable", 7)) {
++		info->dbgfs_qos_mode = 0;
++		dev_info(info->dev, "mvci qos release\n");
++	} else {
++		dev_err(info->dev, "only accept: enable, disable\n");
++	}
++
++	return size;
++}
++
++static const struct file_operations extcon_mvci_dbgfs_ops = {
++	.owner = THIS_MODULE,
++	.open = simple_open,
++	.read = extcon_mvci_dbgfs_read,
++	.write = extcon_mvci_dbgfs_write,
++};
++
++static int mv_usb_extcon_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	struct resource *res;
++	struct mv_usb_extcon_info *info;
++	int ret;
++	u32 property;
++#ifdef CONFIG_PM
++	//struct freq_constraints *idle_qos;
++#endif
++
++	if (!np)
++		return -EINVAL;
++
++	dev_info(dev, "mv_usb_extcon_probe\n");
++	info = devm_kzalloc(&pdev->dev, sizeof(*info), GFP_KERNEL);
++	if (!info)
++		return -ENOMEM;
++
++	info->dev = dev;
++	info->irq = platform_get_irq(pdev, 0);
++	if (info->irq < 0) {
++		dev_err(dev, "missing IRQ resource\n");
++		return -EINVAL;
++	}
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "reg_pmuap");
++	if (!res) {
++		dev_err(dev, "missing memory base resource\n");
++		return -ENODEV;
++	}
++
++	info->pmuap_reg =
++		devm_ioremap(&pdev->dev, res->start, resource_size(res));
++	if (!info->pmuap_reg) {
++		dev_err(dev, "ioremap failed\n");
++		return -ENODEV;
++	}
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "pin_state");
++	if (!res) {
++		dev_err(dev, "missing memory base resource\n");
++		return -ENODEV;
++	}
++
++	info->pin_state_reg =
++		devm_ioremap(&pdev->dev, res->start, resource_size(res));
++	if (!info->pin_state_reg) {
++		dev_err(dev, "ioremap failed\n");
++		return -ENODEV;
++	}
++
++	info->edev = devm_extcon_dev_allocate(dev, usb_extcon_cable);
++	if (IS_ERR(info->edev)) {
++		dev_err(dev, "failed to allocate extcon device\n");
++		return -ENOMEM;
++	}
++
++	ret = devm_extcon_dev_register(dev, info->edev);
++	if (ret < 0) {
++		dev_err(dev, "failed to register extcon device\n");
++		return ret;
++	}
++
++	info->dbgfs_qos_mode = 1;
++
++	ret = devm_request_irq(dev, info->irq, mv_wakeup_interrupt,
++				   IRQF_NO_SUSPEND, "mv-wakeup", info);
++	if (ret) {
++		dev_err(dev, "failed to request IRQ #%d --> %d\n", info->irq,
++			ret);
++		return ret;
++	}
++
++	if (!of_property_read_s32(pdev->dev.of_node, "lpm-qos", &property))
++		info->lpm_qos = property;
++	else
++		info->lpm_qos = 15;
++
++	platform_set_drvdata(pdev, info);
++	device_init_wakeup(dev, 1);
++
++	info->debounce_jiffies = msecs_to_jiffies(USB_GPIO_DEBOUNCE_MS);
++
++	INIT_DELAYED_WORK(&info->wq_detcable, usb_detect_cable);
++
++	mv_enable_wakeup_irqs(info);
++
++	/* Perform initial detection */
++	usb_detect_cable(&info->wq_detcable.work);
++
++	info->dbgfs = debugfs_create_file("mvci_extcon_qos", 0644, NULL, info,
++					  &extcon_mvci_dbgfs_ops);
++	if (!info->dbgfs) {
++		dev_err(info->dev, "failed to create debugfs\n");
++		return -ENOMEM;
++	}
++
++	return 0;
++}
++
++static int mv_usb_extcon_remove(struct platform_device *pdev)
++{
++	struct mv_usb_extcon_info *info = platform_get_drvdata(pdev);
++
++	cancel_delayed_work_sync(&info->wq_detcable);
++	device_init_wakeup(&pdev->dev, 0);
++
++	freq_qos_remove_request(&info->qos_idle);
++
++	return 0;
++}
++
++static const struct of_device_id mv_usb_extcon_dt_match[] = {
++	{
++		.compatible = "spacemit,vbus-id",
++	},
++	{}
++};
++
++MODULE_DEVICE_TABLE(of, mv_usb_extcon_dt_match);
++
++static struct platform_driver usb_extcon_driver = {
++	.probe          = mv_usb_extcon_probe,
++	.remove         = mv_usb_extcon_remove,
++	.driver         = {
++		.name   = "extcon-k1xci-usb",
++		.of_match_table = mv_usb_extcon_dt_match,
++	},
++};
++
++module_platform_driver(usb_extcon_driver);
++
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/usb/typec/Kconfig b/drivers/usb/typec/Kconfig
+index 2f80c2792dbdaf8bc7e161924326eb9230569a76..5edea564af2deb6998bfc968488ace01c192c717 100644
+--- a/drivers/usb/typec/Kconfig
++++ b/drivers/usb/typec/Kconfig
+@@ -110,6 +110,26 @@ config TYPEC_WUSB3801
+ 	  If you choose to build this driver as a dynamically linked module, the
+ 	  module will be called wusb3801.ko.
+ 
++config TYPEC_HUSB239
++	tristate "Hynetek HUSB239 Type-C DRP Port controller driver"
++	depends on I2C
++	depends on USB_ROLE_SWITCH || !USB_ROLE_SWITCH
++	help
++	  Say Y or M here if your system has Hynetek HUSB239 Type-C DRP Port
++	  controller driver.
++
++	  If you choose to build this driver as a dynamically linked module, the
++	  module will be called husb239.ko.
++
++config TYPEC_FUSB301
++	tristate "Fairchild FUSB301 Type-C chip driver"
++	depends on I2C
++	depends on USB_ROLE_SWITCH || !USB_ROLE_SWITCH
++	select REGMAP_I2C
++	help
++	  Say Y or M here if your system has Fairchild FUSB301 Type-C DRP Port
++	  controller driver.
++
+ source "drivers/usb/typec/mux/Kconfig"
+ 
+ source "drivers/usb/typec/altmodes/Kconfig"
+diff --git a/drivers/usb/typec/Makefile b/drivers/usb/typec/Makefile
+index 7a368fea61bc9fdf406eb41298356a57817f22ba..484656f923f9d83c1bc7c25ff253f33914795d6a 100644
+--- a/drivers/usb/typec/Makefile
++++ b/drivers/usb/typec/Makefile
+@@ -11,4 +11,6 @@ obj-$(CONFIG_TYPEC_HD3SS3220)	+= hd3ss3220.o
+ obj-$(CONFIG_TYPEC_STUSB160X) 	+= stusb160x.o
+ obj-$(CONFIG_TYPEC_RT1719)	+= rt1719.o
+ obj-$(CONFIG_TYPEC_WUSB3801)	+= wusb3801.o
++obj-$(CONFIG_TYPEC_HUSB239)	+= husb239.o
++obj-$(CONFIG_TYPEC_FUSB301)	+= fusb301.o
+ obj-$(CONFIG_TYPEC)		+= mux/
+diff --git a/drivers/usb/typec/fusb301.c b/drivers/usb/typec/fusb301.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d1b189fd4293bc4fa218f5b87cda25d647313b6
+--- /dev/null
++++ b/drivers/usb/typec/fusb301.c
+@@ -0,0 +1,1200 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Fairchild FUSB301 Type-C DRP Port Controller Driver
++ *
++ * Copyright (C) 2025 Spacemit Corp.
++ */
++
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/gpio.h>
++#include <linux/of.h>
++#include <linux/of_gpio.h>
++#include <linux/of_device.h>
++#include <linux/err.h>
++#include <linux/bitfield.h>
++#include <linux/i2c.h>
++#include <linux/regmap.h>
++#include <linux/interrupt.h>
++#include <linux/power_supply.h>
++#include <linux/irq.h>
++#include <linux/delay.h>
++#include <linux/pm_wakeup.h>
++
++#include <linux/workqueue.h>
++#include <linux/usb/typec.h>
++#include <linux/usb/role.h>
++
++/* Register Map */
++#define FUSB301_REG_DEVICEID			0x01
++#define FUSB301_REG_MODES			0x02
++#define FUSB301_REG_CONTROL			0x03
++#define FUSB301_REG_MANUAL			0x04
++#define FUSB301_REG_RESET			0x05
++#define FUSB301_REG_MASK			0x10
++#define FUSB301_REG_STATUS			0x11
++#define FUSB301_REG_TYPE			0x12
++#define FUSB301_REG_INTERRUPT			0x13
++
++/* Register Bits */
++#define FUSB301_DEVICE_ID_VERSION_ID		GENMASK(7, 4)
++#define FUSB301_DEVICE_ID_REVISON_ID		GENMASK(3, 0)
++
++#define FUSB301_MODES_MASK			GENMASK(5, 0)
++#define   FUSB301_MODES_DRP_ACC			BIT(5)
++#define   FUSB301_MODES_DRP			BIT(4)
++#define   FUSB301_MODES_SNK_ACC			BIT(3)
++#define   FUSB301_MODES_SNK			BIT(2)
++#define   FUSB301_MODES_SRC_ACC			BIT(1)
++#define   FUSB301_MODES_SRC			BIT(0)
++
++#define FUSB301_CONTROL_TGL_MASK		GENMASK(5, 4)
++#define   FUSB301_CONTROL_TGL_35MS		0
++#define   FUSB301_CONTROL_TGL_30MS		1
++#define   FUSB301_CONTROL_TGL_25MS		2
++#define   FUSB301_CONTROL_TGL_20MS		3
++#define FUSB301_CONTROL_HOST_CUR_MASK		GENMASK(2, 1)
++#define   FUSB301_HOST_CUR_0			0
++#define   FUSB301_HOST_CUR_DEFAULT		1
++#define   FUSB301_HOST_CUR_1500MA		2
++#define   FUSB301_HOST_CUR_3000MA		3
++#define FUSB301_CONTROL_INT_MASK		BIT(0)
++
++#define FUSB301_MANUAL_MASK			GENMASK(3, 0)
++#define FUSB301_MANUAL_UNATT_SNK		BIT(3)
++#define FUSB301_MANUAL_UNATT_SRC		BIT(2)
++#define FUSB301_MANUAL_DISABLED			BIT(1)
++#define FUSB301_MANUAL_ERR_RECOVERY		BIT(0)
++
++#define FUSB301_RESET_SW_RES			BIT(0)
++
++#define FUSB301_MASK_M_ACC_CH			BIT(3)
++#define FUSB301_MASK_M_BCLVL			BIT(2)
++#define FUSB301_MASK_M_DETACH			BIT(1)
++#define FUSB301_MASK_M_ATTACH			BIT(0)
++
++#define FUSB301_STATUS_ORIENT_MASK		GENMASK(5, 4)
++#define   FUSB301_STATUS_ORIENT_FAULT_CC	3
++#define   FUSB301_STATUS_ORIENT_CC2		2
++#define   FUSB301_STATUS_ORIENT_CC1		1
++#define   FUSB301_STATUS_ORIENT_NO_CONN		0
++#define FUSB301_STATUS_VBUS_OK			BIT(3)
++#define   FUSB301_STATUS_BC_LVL_MASK		GENMASK(2, 1)
++#define   FUSB301_STATUS_SNK_0MA		0
++#define   FUSB301_STATUS_SNK_DEFAULT		1
++#define   FUSB301_STATUS_SNK_1500MA		2
++#define   FUSB301_STATUS_SNK_3000MA		3
++#define FUSB301_STATUS_ATTACH			BIT(0)
++
++#define FUSB301_TYPE_SNK			BIT(4)
++#define FUSB301_TYPE_SRC			BIT(3)
++#define FUSB301_TYPE_PWR_ACC			BIT(2)
++#define FUSB301_TYPE_DBG_ACC			BIT(1)
++#define FUSB301_TYPE_AUD_ACC			BIT(0)
++#define FUSB301_TYPE_PWR_DBG_ACC		(FUSB301_TYPE_PWR_ACC | FUSB301_TYPE_DBG_ACC)
++#define FUSB301_TYPE_PWR_AUD_ACC		(FUSB301_TYPE_PWR_ACC | FUSB301_TYPE_AUD_ACC)
++#define FUSB301_TYPE_INVALID			0
++
++#define FUSB301_INT_ACC				BIT(3)
++#define FUSB301_INT_BCLVL			BIT(2)
++#define FUSB301_INT_DETACH			BIT(1)
++#define FUSB301_INT_ATTACH			BIT(0)
++
++#define FUSB301_REV10				0x10
++#define FUSB301_REV11				0x11
++#define FUSB301_REV12				0x12
++
++#define FUSB301_MAX_TRY_COUNT			10
++
++#define FUSB301_TRY_TIMEOUT			600
++#define FUSB301_CC_DEBOUNCE_TIMEOUT		200
++
++struct fusb301_chip {
++	struct device *dev;
++	struct regmap *regmap;
++	struct workqueue_struct  *cc_wq;
++	int irq;
++
++	unsigned int mode;
++	unsigned int dev_id;
++	unsigned int type;
++	unsigned int state;
++	enum typec_orientation orient;
++	unsigned int bc_lvl;
++	unsigned int pwr_mode;
++	unsigned int dttime;
++	bool try_snk_emulation;
++	bool triedsnk;
++	bool try_src_emulation;
++	bool triedsrc;
++	unsigned int try_attcnt;
++
++	struct work_struct dwork;
++	struct delayed_work twork;
++	struct mutex mlock;
++
++	struct typec_port *port;
++	struct typec_capability cap;
++	struct typec_partner *partner;
++	struct usb_role_switch *role_sw;
++
++	bool suspend_vbus_off;
++};
++
++enum fusb301_state {
++	FUSB_STATE_DISABLED,
++	FUSB_STATE_ERROR_RECOVERY,
++	FUSB_STATE_UNATTACHED_SNK,
++	FUSB_STATE_UNATTACHED_SRC,
++	FUSB_STATE_ATTACHWAIT_SNK,
++	FUSB_STATE_ATTACHWAIT_SRC,
++	FUSB_STATE_ATTACHED_SNK,
++	FUSB_STATE_ATTACHED_SRC,
++	FUSB_STATE_AUDIO_ACCESSORY,
++	FUSB_STATE_DEBUG_ACCESSORY,
++	FUSB_STATE_TRY_SNK,
++	FUSB_STATE_TRYWAIT_SRC,
++	FUSB_STATE_TRY_SRC,
++	FUSB_STATE_TRYWAIT_SNK,
++};
++
++static const char * const fusb301_pwr_mode_name[] = {
++	[FUSB301_HOST_CUR_0]		= "none",
++	[FUSB301_HOST_CUR_DEFAULT]	= "default",
++	[FUSB301_HOST_CUR_1500MA]	= "1.5A",
++	[FUSB301_HOST_CUR_3000MA]	= "3.0A",
++};
++
++static const char *const fusb301_toggle_name[] = {
++	[FUSB301_CONTROL_TGL_35MS]	= "Toggle_35ms",
++	[FUSB301_CONTROL_TGL_30MS]	= "Toggle_30ms",
++	[FUSB301_CONTROL_TGL_25MS]	= "Toggle_25ms",
++	[FUSB301_CONTROL_TGL_20MS]	= "Toggle_20ms",
++};
++
++static const char *const fusb301_state_name[] = {
++	[FUSB_STATE_DISABLED]		= "Disabled",
++	[FUSB_STATE_ERROR_RECOVERY]	= "Error_Recovery",
++	[FUSB_STATE_UNATTACHED_SNK]	= "Unattached_Snk",
++	[FUSB_STATE_UNATTACHED_SRC]	= "Unattached_Src",
++	[FUSB_STATE_ATTACHWAIT_SNK]	= "AttachWait_Snk",
++	[FUSB_STATE_ATTACHWAIT_SRC]	= "AttachWait_Src",
++	[FUSB_STATE_ATTACHED_SNK]	= "Attached_Snk",
++	[FUSB_STATE_ATTACHED_SRC]	= "Attached_Src",
++	[FUSB_STATE_AUDIO_ACCESSORY]	= "Audio_Accessory",
++	[FUSB_STATE_DEBUG_ACCESSORY]	= "Debug_Accessory",
++	[FUSB_STATE_TRY_SNK]		= "Try_Snk",
++	[FUSB_STATE_TRYWAIT_SRC]	= "TryWait_Src",
++	[FUSB_STATE_TRY_SRC]		= "Try_Src",
++	[FUSB_STATE_TRYWAIT_SNK]	= "TryWait_Snk",
++};
++
++#define fusb_update_state(chip, st) \
++	do { \
++		if (chip && (st <= FUSB_STATE_TRYWAIT_SNK)) { \
++			chip->state = st; \
++			dev_info(chip->dev, "%s: %s\n", __func__, fusb301_state_name[st]); \
++		} \
++	} while (0)
++
++static void fusb301_detach(struct fusb301_chip *chip);
++static void fusb301_set_data_role(struct fusb301_chip *chip,
++				  enum typec_data_role data_role,
++				  bool attached);
++
++static const char *fusb301_get_mode_name(unsigned int mode)
++{
++	switch (mode) {
++	case FUSB301_MODES_DRP_ACC:	return "Drp_Acc";
++	case FUSB301_MODES_DRP:		return "Drp";
++	case FUSB301_MODES_SNK_ACC:	return "Snk_Acc";
++	case FUSB301_MODES_SNK:		return "Snk";
++	case FUSB301_MODES_SRC_ACC:	return "Src_Acc";
++	case FUSB301_MODES_SRC:		return "Src";
++	default:			return "Unknown";
++	}
++}
++
++static int fusb301_check_device_id(struct fusb301_chip *chip)
++{
++	unsigned int device_id;
++	int ret = 0;
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_DEVICEID, &device_id);
++	if (ret) {
++		dev_err(chip->dev, "Failed to read device id: %d\n", ret);
++		return ret;
++	}
++	dev_info(chip->dev, "Device ID = 0x%02x\n", device_id);
++
++	if ((device_id != FUSB301_REV10) &&
++	    (device_id != FUSB301_REV11) &&
++	    (device_id != FUSB301_REV12))
++		return dev_err_probe(chip->dev, -ENODEV,
++				     "Device ID not correct 0x%02x\n", device_id);
++
++	chip->dev_id = device_id;
++	return 0;
++}
++
++static int fusb301_update_status(struct fusb301_chip *chip)
++{
++	unsigned int ctrl, mode;
++	int ret = 0;
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_MODES, &mode);
++	if (ret)
++		goto out;
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_CONTROL, &ctrl);
++	if (ret)
++		goto out;
++
++	chip->mode = FIELD_GET(FUSB301_MODES_MASK, mode);
++	chip->pwr_mode = FIELD_GET(FUSB301_CONTROL_HOST_CUR_MASK, ctrl);
++	chip->dttime = FIELD_GET(FUSB301_CONTROL_TGL_MASK, ctrl);
++
++	dev_info(chip->dev, "mode[0x%02x]=%s, host_cur[0x%02x], dttime[0x%02x]\n",
++		 chip->mode, fusb301_get_mode_name(chip->mode),
++		 chip->pwr_mode, chip->dttime);
++out:
++	return ret;
++}
++
++/*
++ * spec lets transitioning to below states from any state
++ *  FUSB_STATE_DISABLED
++ *  FUSB_STATE_ERROR_RECOVERY
++ *  FUSB_STATE_UNATTACHED_SNK
++ *  FUSB_STATE_UNATTACHED_SRC
++ */
++static int fusb301_set_chip_state(struct fusb301_chip *chip, enum fusb301_state state)
++{
++	unsigned int manual;
++	int ret;
++
++	switch (state) {
++	case FUSB_STATE_DISABLED:
++		manual = FUSB301_MANUAL_DISABLED;
++		break;
++	case FUSB_STATE_ERROR_RECOVERY:
++		manual = FUSB301_MANUAL_ERR_RECOVERY;
++		break;
++	case FUSB_STATE_UNATTACHED_SNK:
++		manual = FUSB301_MANUAL_UNATT_SNK;
++		break;
++	case FUSB_STATE_UNATTACHED_SRC:
++		manual = FUSB301_MANUAL_UNATT_SRC;
++		break;
++	default:
++		dev_err(chip->dev, "unexpected state: 0x%02x\n", state);
++		return -EINVAL;
++	}
++	ret = regmap_write_bits(chip->regmap, FUSB301_REG_MANUAL,
++				FUSB301_MANUAL_MASK,
++				manual);
++	if (ret)
++		return ret;
++
++	chip->state = state;
++	dev_info(chip->dev, "fusb301 set state: %s\n", fusb301_state_name[state]);
++
++	return 0;
++}
++
++static int fusb301_set_mode(struct fusb301_chip *chip, unsigned int mode)
++{
++	int ret;
++
++	switch (mode) {
++	case FUSB301_MODES_DRP_ACC:
++	case FUSB301_MODES_DRP:
++	case FUSB301_MODES_SNK_ACC:
++	case FUSB301_MODES_SNK:
++	case FUSB301_MODES_SRC_ACC:
++	case FUSB301_MODES_SRC:
++		break;
++	default:
++		dev_err(chip->dev, "unexpected mode: 0x%02x\n", mode);
++		return -EINVAL;
++	}
++	ret = regmap_write_bits(chip->regmap, FUSB301_REG_MODES,
++				FUSB301_MODES_MASK,
++				mode);
++	if (ret)
++		return ret;
++
++	chip->mode = mode;
++	dev_info(chip->dev, "fusb301 set mode: %s\n", fusb301_get_mode_name(mode));
++
++	return 0;
++}
++
++/* Set output current indicator */
++static int fusb301_set_pwr_mode(struct fusb301_chip *chip, unsigned int pwr_mode)
++{
++	int ret;
++
++	switch (pwr_mode) {
++	case FUSB301_HOST_CUR_0:
++	case FUSB301_HOST_CUR_DEFAULT:
++	case FUSB301_HOST_CUR_1500MA:
++	case FUSB301_HOST_CUR_3000MA:
++		break;
++	default:
++		dev_err(chip->dev, "unexpected pwr mode: 0x%02x\n", pwr_mode);
++		return -EINVAL;
++	}
++
++	ret = regmap_write_bits(chip->regmap, FUSB301_REG_CONTROL,
++				FUSB301_CONTROL_HOST_CUR_MASK,
++				FIELD_PREP(FUSB301_CONTROL_HOST_CUR_MASK,
++				pwr_mode));
++	if (ret)
++		return ret;
++
++	chip->pwr_mode = pwr_mode;
++	dev_info(chip->dev, "fusb301 set pwr_mode: %s\n", fusb301_pwr_mode_name[pwr_mode]);
++
++	return 0;
++}
++
++static int fusb301_set_toggle_time(struct fusb301_chip *chip, unsigned int toggle_time)
++{
++	int ret;
++
++	switch (toggle_time) {
++	case FUSB301_CONTROL_TGL_35MS:
++	case FUSB301_CONTROL_TGL_30MS:
++	case FUSB301_CONTROL_TGL_25MS:
++	case FUSB301_CONTROL_TGL_20MS:
++		break;
++	default:
++		dev_err(chip->dev, "unexpected toggle_time: 0x%02x\n", toggle_time);
++		return -EINVAL;
++	}
++
++	ret = regmap_write_bits(chip->regmap, FUSB301_REG_CONTROL,
++				FUSB301_CONTROL_TGL_MASK,
++				FIELD_PREP(FUSB301_CONTROL_TGL_MASK,
++				toggle_time));
++	if (ret)
++		return ret;
++
++	chip->dttime = toggle_time;
++	dev_info(chip->dev, "fusb301 set toggle time: %s\n", fusb301_toggle_name[toggle_time]);
++
++	return 0;
++}
++
++static int fusb301_init_reg(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	int ret;
++
++	ret = fusb301_set_pwr_mode(chip, FUSB301_HOST_CUR_1500MA);
++	if (ret) {
++		dev_err(cdev, "%s: failed to force dfp power\n", __func__);
++		return ret;
++	}
++
++	ret = fusb301_set_toggle_time(chip, FUSB301_CONTROL_TGL_35MS);
++	if (ret) {
++		dev_err(cdev, "%s: failed to set toggle time\n", __func__);
++		return ret;
++	}
++
++	ret = fusb301_set_mode(chip, FUSB301_MODES_DRP_ACC);
++	if (ret) {
++		dev_err(cdev, "%s: failed to set mode\n", __func__);
++		return ret;
++	}
++
++	ret = fusb301_set_chip_state(chip, FUSB_STATE_ERROR_RECOVERY);
++	if (ret)
++		dev_err(cdev, "%s: failed to set error recovery state\n", __func__);
++	return ret;
++}
++
++static int fusb301_reset_device(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	int ret;
++
++	ret = regmap_write(chip->regmap, FUSB301_REG_RESET, FUSB301_RESET_SW_RES);
++	if (ret)
++		return ret;
++
++	msleep(10);
++
++	ret = fusb301_init_reg(chip);
++	if (ret)
++		dev_err(cdev, "failed to init reg\n");
++
++	fusb301_detach(chip);
++
++	/* clear global interrupt mask */
++	ret = regmap_write_bits(chip->regmap, FUSB301_REG_CONTROL,
++				FUSB301_CONTROL_INT_MASK,
++				0);
++	if (ret) {
++		dev_err(cdev, "failed to clear int mask\n");
++		return ret;
++	}
++
++	ret = fusb301_update_status(chip);
++	if (ret)
++		dev_err(cdev, "failed to read status\n");
++
++	return ret;
++}
++
++static void fusb301_bclvl_changed(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	unsigned int status, type;
++
++	if (regmap_read(chip->regmap, FUSB301_REG_STATUS, &status) ||
++	    regmap_read(chip->regmap, FUSB301_REG_TYPE, &type)) {
++		dev_err(cdev, "%s: failed to read status and type\n", __func__);
++		if (fusb301_reset_device(chip))
++			dev_err(cdev, "%s: failed to reset\n", __func__);
++		return;
++	}
++
++	dev_dbg(cdev, "%s: sts[0x%02x], type[0x%02x], state[0x%02x]\n",
++		__func__, status, type, chip->state);
++
++	if (type == FUSB301_TYPE_INVALID &&
++	    (chip->state == FUSB_STATE_ATTACHED_SNK ||
++	     chip->state == FUSB_STATE_ATTACHED_SRC)) {
++		dev_info(cdev, "%s: missed detach, recovering\n", __func__);
++		fusb301_detach(chip);
++		return;
++	}
++
++	if (type == FUSB301_TYPE_SRC ||
++	    type == FUSB301_TYPE_PWR_AUD_ACC ||
++	    type == FUSB301_TYPE_PWR_DBG_ACC ||
++	    type == FUSB301_TYPE_PWR_ACC) {
++		chip->bc_lvl = FIELD_GET(FUSB301_STATUS_BC_LVL_MASK, status);
++	}
++}
++
++static void fusb301_acc_changed(struct fusb301_chip *chip)
++{
++}
++
++static void fusb301_src_detected(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++
++	if (chip->mode & (FUSB301_MODES_SRC | FUSB301_MODES_SRC_ACC)) {
++		dev_err(cdev, "not support in source mode\n");
++		if (fusb301_reset_device(chip))
++			dev_err(cdev, "%s: failed to reset\n", __func__);
++		return;
++	}
++
++	/* SW Try.SRC Workaround below Rev 1.2 */
++	if ((!chip->triedsrc) && (chip->mode & (FUSB301_MODES_DRP | FUSB301_MODES_DRP_ACC))) {
++		if (fusb301_set_mode(chip, FUSB301_MODES_SRC) ||
++		    fusb301_set_chip_state(chip, FUSB_STATE_UNATTACHED_SRC)) {
++			dev_err(cdev, "%s: failed to config trySrc\n", __func__);
++			if (fusb301_reset_device(chip))
++				dev_err(cdev, "%s: failed to reset\n", __func__);
++			return;
++		}
++		fusb_update_state(chip, FUSB_STATE_TRY_SRC);
++		chip->triedsrc = true;
++		queue_delayed_work(chip->cc_wq, &chip->twork,
++				   msecs_to_jiffies(FUSB301_TRY_TIMEOUT));
++	} else {
++		if (chip->state == FUSB_STATE_TRY_SNK ||
++		    chip->state == FUSB_STATE_TRYWAIT_SNK)
++			cancel_delayed_work(&chip->twork);
++		fusb_update_state(chip, FUSB_STATE_ATTACHED_SNK);
++		fusb301_set_data_role(chip, TYPEC_DEVICE, true);
++		chip->type = FUSB301_TYPE_SRC;
++		if (chip->try_snk_emulation)
++			chip->triedsnk = true;
++	}
++}
++
++static void fusb301_snk_detected(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++
++	if (chip->mode & (FUSB301_MODES_SNK | FUSB301_MODES_SNK_ACC)) {
++		dev_err(cdev, "not support in sink mode\n");
++		if (fusb301_reset_device(chip))
++			dev_err(cdev, "%s: failed to reset\n", __func__);
++		return;
++	}
++
++	/* SW Try.SNK Workaround below Rev 1.2 */
++	if ((!chip->triedsnk) && (chip->mode & (FUSB301_MODES_DRP | FUSB301_MODES_DRP_ACC))) {
++		if (fusb301_set_mode(chip, FUSB301_MODES_SNK) ||
++		    fusb301_set_chip_state(chip, FUSB_STATE_UNATTACHED_SNK)) {
++			dev_err(cdev, "%s: failed to config trySnk\n", __func__);
++			if (fusb301_reset_device(chip))
++				dev_err(cdev, "%s: failed to reset\n", __func__);
++			return;
++		}
++		fusb_update_state(chip, FUSB_STATE_TRY_SNK);
++		chip->triedsnk = true;
++		queue_delayed_work(chip->cc_wq, &chip->twork,
++				   msecs_to_jiffies(FUSB301_TRY_TIMEOUT));
++	} else {
++		/*
++		 * chip->triedsnk == true
++		 * or
++		 * mode == FUSB301_MODES_SRC/FUSB301_MODES_SRC_ACC
++		 */
++		fusb301_set_pwr_mode(chip, FUSB301_HOST_CUR_DEFAULT);
++		if (chip->state == FUSB_STATE_TRY_SRC ||
++		    chip->state == FUSB_STATE_TRYWAIT_SRC)
++			cancel_delayed_work(&chip->twork);
++		fusb_update_state(chip, FUSB_STATE_ATTACHED_SRC);
++		fusb301_set_data_role(chip, TYPEC_HOST, true);
++		chip->type = FUSB301_TYPE_SNK;
++		if (chip->try_src_emulation)
++			chip->triedsrc = true;
++	}
++}
++
++static void fusb301_dbg_acc_detected(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++
++	if (chip->mode & (FUSB301_MODES_SRC | FUSB301_MODES_SNK | FUSB301_MODES_DRP)) {
++		dev_err(cdev, "not support accessory mode\n");
++		if (fusb301_reset_device(chip))
++			dev_err(cdev, "%s: failed to reset\n", __func__);
++		return;
++	}
++
++	/*
++	 * TODO
++	 * need to implement
++	 */
++	fusb_update_state(chip, FUSB_STATE_DEBUG_ACCESSORY);
++}
++
++static void fusb301_aud_acc_detected(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++
++	if (chip->mode & (FUSB301_MODES_SRC | FUSB301_MODES_SNK | FUSB301_MODES_DRP)) {
++		dev_err(cdev, "not support accessory mode\n");
++		if (fusb301_reset_device(chip))
++			dev_err(cdev, "%s: failed to reset\n", __func__);
++		return;
++	}
++
++	/*
++	 * TODO
++	 * need to implement
++	 */
++	fusb_update_state(chip, FUSB_STATE_AUDIO_ACCESSORY);
++}
++
++static void fusb301_timer_try_expired(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++
++	if (chip->state == FUSB_STATE_TRY_SNK) {
++		if (fusb301_set_mode(chip, FUSB301_MODES_SRC) ||
++		    fusb301_set_chip_state(chip, FUSB_STATE_UNATTACHED_SRC)) {
++			dev_err(cdev, "%s: failed to config tryWaitSrc\n", __func__);
++			if (fusb301_reset_device(chip))
++				dev_err(cdev, "%s: failed to reset\n", __func__);
++			return;
++		}
++
++		fusb_update_state(chip, FUSB_STATE_TRYWAIT_SRC);
++		queue_delayed_work(chip->cc_wq, &chip->twork,
++				   msecs_to_jiffies(FUSB301_CC_DEBOUNCE_TIMEOUT));
++	} else if (chip->state == FUSB_STATE_TRY_SRC) {
++		if (fusb301_set_mode(chip, FUSB301_MODES_SNK) ||
++		    fusb301_set_chip_state(chip, FUSB_STATE_UNATTACHED_SNK)) {
++			dev_err(cdev, "%s: failed to config tryWaitSnk\n", __func__);
++			if (fusb301_reset_device(chip))
++				dev_err(cdev, "%s: failed to reset\n", __func__);
++			return;
++		}
++
++		fusb_update_state(chip, FUSB_STATE_TRYWAIT_SNK);
++		queue_delayed_work(chip->cc_wq, &chip->twork,
++				   msecs_to_jiffies(FUSB301_CC_DEBOUNCE_TIMEOUT));
++	}
++}
++
++static void fusb301_detach(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	enum fusb301_state prev_state = chip->state;
++
++	dev_dbg(cdev, "%s: type[0x%02x] chipstate[0x%02x]\n",
++		__func__, chip->type, chip->state);
++
++	switch (chip->state) {
++	case FUSB_STATE_ATTACHED_SRC:
++		fusb301_set_pwr_mode(chip, FUSB301_HOST_CUR_1500MA);
++		fusb301_set_data_role(chip, TYPEC_DEVICE, false);
++		break;
++	case FUSB_STATE_ATTACHED_SNK:
++		fusb301_set_data_role(chip, TYPEC_HOST, false);
++		break;
++	case FUSB_STATE_DEBUG_ACCESSORY:
++	case FUSB_STATE_AUDIO_ACCESSORY:
++		break;
++	case FUSB_STATE_TRY_SNK:
++	case FUSB_STATE_TRYWAIT_SRC:
++	case FUSB_STATE_TRY_SRC:
++	case FUSB_STATE_TRYWAIT_SNK:
++		cancel_delayed_work(&chip->twork);
++		break;
++	case FUSB_STATE_DISABLED:
++	case FUSB_STATE_ERROR_RECOVERY:
++		break;
++	default:
++		dev_err(cdev, "%s: Invalid chipstate[0x%02x]\n", __func__, chip->state);
++		break;
++	}
++
++	if ((chip->triedsnk && chip->try_snk_emulation) ||
++	    (chip->triedsrc && chip->try_src_emulation)) {
++		if (fusb301_set_mode(chip, FUSB301_MODES_DRP_ACC) ||
++		    fusb301_set_chip_state(chip, FUSB_STATE_ERROR_RECOVERY)) {
++			dev_err(cdev, "%s: failed to set init mode\n", __func__);
++		}
++	}
++	chip->type = FUSB301_TYPE_INVALID;
++	chip->bc_lvl = FUSB301_STATUS_SNK_0MA;
++	/*
++	 * Preserve tried flags when detaching from an attached state to avoid
++	 * re-entering the Try cycle on transient detach (e.g. hub VBUS glitch).
++	 * Only meaningful when the corresponding emulation is enabled.
++	 * prev_state is saved before fusb301_set_chip_state() above since that
++	 * call modifies chip->state internally.
++	 */
++	if (!chip->try_snk_emulation || prev_state != FUSB_STATE_ATTACHED_SNK)
++		chip->triedsnk = !chip->try_snk_emulation;
++	if (!chip->try_src_emulation || prev_state != FUSB_STATE_ATTACHED_SRC)
++		chip->triedsrc = !chip->try_src_emulation;
++	chip->try_attcnt = 0;
++	fusb_update_state(chip, FUSB_STATE_ERROR_RECOVERY);
++}
++
++static bool fusb301_is_vbus_off(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	unsigned int status;
++	int ret;
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_STATUS, &status);
++	if (ret) {
++		dev_err(cdev, "%s: failed to read status\n", __func__);
++		return false;
++	}
++
++	return !((status & FUSB301_STATUS_ATTACH) && (status & FUSB301_STATUS_VBUS_OK));
++}
++
++static bool fusb301_is_vbus_on(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	unsigned int status;
++	int ret;
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_STATUS, &status);
++	if (ret) {
++		dev_err(cdev, "%s: failed to read status\n", __func__);
++		return false;
++	}
++	return !!(status & FUSB301_STATUS_VBUS_OK);
++}
++
++static bool fusb301_is_snk_detected(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	unsigned int type;
++	int ret;
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_TYPE, &type);
++	if (ret) {
++		dev_err(cdev, "%s: failed to read type\n", __func__);
++		return false;
++	}
++	return !!(type & FUSB301_TYPE_SNK);
++}
++
++/* workaround BC Level detection plugging slowly with C ot A on Rev1.0 */
++static bool fusb301_bclvl_detect_wa(struct fusb301_chip *chip,
++				    unsigned int status, unsigned int type)
++{
++	struct device *cdev = chip->dev;
++	int ret;
++
++	if (((type == FUSB301_TYPE_SRC) ||
++		((type == FUSB301_TYPE_INVALID) && (status & FUSB301_STATUS_VBUS_OK))) &&
++		!(status & FUSB301_STATUS_BC_LVL_MASK) &&
++		(chip->try_attcnt < FUSB301_MAX_TRY_COUNT)) {
++		ret = fusb301_set_chip_state(chip, FUSB_STATE_ERROR_RECOVERY);
++		if (ret) {
++			dev_err(cdev, "%s: failed to set error recovery state\n",
++					__func__);
++			goto err;
++		}
++		chip->try_attcnt++;
++		msleep(100);
++		/*
++		 * when cable is unplug during bc level workaournd,
++		 * detach interrupt does not occur
++		 */
++		if (fusb301_is_vbus_off(chip)) {
++			chip->try_attcnt = 0;
++			dev_info(cdev, "%s: vbus is off\n", __func__);
++		}
++		return true;
++	}
++err:
++	chip->try_attcnt = 0;
++	return false;
++}
++
++static int fusb301_get_cc_orientation(struct fusb301_chip *chip)
++{
++	enum typec_orientation orientation;
++	unsigned int status;
++	int ret;
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_STATUS, &status);
++	if (ret)
++		return ret;
++	switch (FIELD_GET(FUSB301_STATUS_ORIENT_MASK, status)) {
++	case FUSB301_STATUS_ORIENT_CC1:
++		orientation = TYPEC_ORIENTATION_NORMAL;
++		break;
++	case FUSB301_STATUS_ORIENT_CC2:
++		orientation = TYPEC_ORIENTATION_REVERSE;
++		break;
++	default:
++		orientation = TYPEC_ORIENTATION_NONE;
++		break;
++	}
++
++	typec_set_orientation(chip->port, orientation);
++	chip->orient = orientation;
++	dev_info(chip->dev, "get orientation: %d\n", orientation);
++	return ret;
++}
++
++static void fusb301_attach(struct fusb301_chip *chip)
++{
++	struct device *cdev = chip->dev;
++	int ret;
++	unsigned int status, type;
++
++	/* get status and type */
++	ret = regmap_read(chip->regmap, FUSB301_REG_STATUS, &status) ||
++	      regmap_read(chip->regmap, FUSB301_REG_TYPE, &type);
++	if (ret) {
++		dev_err(cdev, "%s: failed to read status and type\n", __func__);
++		return;
++	}
++
++	dev_info(cdev, "sts[0x%02x], type[0x%02x]\n", status, type);
++
++	if ((chip->state != FUSB_STATE_ERROR_RECOVERY) &&
++	    (chip->state != FUSB_STATE_TRY_SNK) &&
++	    (chip->state != FUSB_STATE_TRYWAIT_SRC) &&
++	    (chip->state != FUSB_STATE_TRY_SRC) &&
++	    (chip->state != FUSB_STATE_TRYWAIT_SNK)) {
++		dev_err(cdev, "%s: Invalid chipstate[0x%02x]\n", __func__, chip->state);
++		ret = fusb301_set_chip_state(chip, FUSB_STATE_ERROR_RECOVERY);
++		if (ret)
++			dev_err(cdev, "%s: failed to set error recovery\n",
++					__func__);
++		fusb301_detach(chip);
++		return;
++	}
++
++	ret = fusb301_get_cc_orientation(chip);
++	if (ret) {
++		dev_err(cdev, "%s: failed to get cc orientation\n", __func__);
++		return;
++	}
++
++	if ((chip->dev_id == FUSB301_REV10) &&
++		fusb301_bclvl_detect_wa(chip, status, type)) {
++		return;
++	}
++
++	switch (type) {
++	case FUSB301_TYPE_SRC:
++		fusb301_src_detected(chip);
++		break;
++	case FUSB301_TYPE_SNK:
++		fusb301_snk_detected(chip);
++		break;
++	case FUSB301_TYPE_PWR_ACC:
++		/*
++		 * just power without functional dbg/aud determination
++		 * ideally should not happen
++		 */
++		chip->type = type;
++		break;
++	case FUSB301_TYPE_DBG_ACC:
++	case FUSB301_TYPE_PWR_DBG_ACC:
++		fusb301_dbg_acc_detected(chip);
++		chip->type = type;
++		break;
++	case FUSB301_TYPE_AUD_ACC:
++	case FUSB301_TYPE_PWR_AUD_ACC:
++		fusb301_aud_acc_detected(chip);
++		chip->type = type;
++		break;
++	case FUSB301_TYPE_INVALID:
++		fusb301_detach(chip);
++		dev_err(cdev, "%s: Invalid type[0x%02x]\n", __func__, type);
++		break;
++	default:
++		ret = fusb301_set_chip_state(chip, FUSB_STATE_ERROR_RECOVERY);
++		if (ret)
++			dev_err(cdev, "%s: failed to set error recovery\n", __func__);
++		fusb301_detach(chip);
++		dev_err(cdev, "%s: Unknwon type[0x%02x]\n", __func__, type);
++		break;
++	}
++}
++
++static void fusb301_timer_work_handler(struct work_struct *work)
++{
++	struct fusb301_chip *chip = container_of(work, struct fusb301_chip, twork.work);
++	struct device *cdev = chip->dev;
++
++	mutex_lock(&chip->mlock);
++	if (chip->state == FUSB_STATE_TRY_SNK) {
++		if (fusb301_is_vbus_on(chip)) {
++			if (fusb301_set_mode(chip, FUSB301_MODES_DRP_ACC))
++				dev_err(cdev, "%s: failed to set init mode\n", __func__);
++			mutex_unlock(&chip->mlock);
++			return;
++		}
++		fusb301_timer_try_expired(chip);
++	} else if (chip->state == FUSB_STATE_TRY_SRC) {
++		if (fusb301_is_snk_detected(chip)) {
++			if (fusb301_set_mode(chip, FUSB301_MODES_DRP_ACC))
++				dev_err(cdev, "%s: failed to set init mode\n", __func__);
++			mutex_unlock(&chip->mlock);
++			return;
++		}
++		fusb301_timer_try_expired(chip);
++	} else if (chip->state == FUSB_STATE_TRYWAIT_SRC ||
++		   chip->state == FUSB_STATE_TRYWAIT_SNK) {
++		fusb301_detach(chip);
++	}
++	mutex_unlock(&chip->mlock);
++}
++
++static void fusb301_work_handler(struct work_struct *work)
++{
++	struct fusb301_chip *chip = container_of(work, struct fusb301_chip, dwork);
++	struct device *cdev = chip->dev;
++	int ret;
++	unsigned int int_sts;
++
++	mutex_lock(&chip->mlock);
++
++	ret = regmap_read(chip->regmap, FUSB301_REG_INTERRUPT, &int_sts);
++	if (ret) {
++		dev_err(cdev, "%s: fusb301 failed to read REG_INT\n", __func__);
++		goto unlock;
++	}
++	dev_info(cdev, "%s: int_sts[0x%02x]\n", __func__, int_sts);
++	if (int_sts & FUSB301_INT_DETACH)
++		fusb301_detach(chip);
++	else {
++		if (int_sts & FUSB301_INT_ATTACH)
++			fusb301_attach(chip);
++		if (int_sts & FUSB301_INT_BCLVL)
++			fusb301_bclvl_changed(chip);
++		if (int_sts & FUSB301_INT_ACC)
++			fusb301_acc_changed(chip);
++	}
++unlock:
++	mutex_unlock(&chip->mlock);
++}
++
++static irqreturn_t fusb301_irq_handler(int irq, void *data)
++{
++	struct fusb301_chip *chip = (struct fusb301_chip *)data;
++
++	queue_work(chip->cc_wq, &chip->dwork);
++	return IRQ_HANDLED;
++}
++
++static void fusb301_set_data_role(struct fusb301_chip *chip,
++				  enum typec_data_role data_role,
++				  bool attached)
++{
++	enum usb_role usb_role = USB_ROLE_NONE;
++
++	if (attached) {
++		if (data_role == TYPEC_HOST)
++			usb_role = USB_ROLE_HOST;
++		else
++			usb_role = USB_ROLE_DEVICE;
++	}
++
++	usb_role_switch_set_role(chip->role_sw, usb_role);
++	typec_set_data_role(chip->port, data_role);
++}
++
++static int fusb301_dr_set(struct typec_port *port, enum typec_data_role role)
++{
++	struct fusb301_chip *chip = typec_get_drvdata(port);
++
++	mutex_lock(&chip->mlock);
++	fusb301_set_data_role(chip, role, true);
++	mutex_unlock(&chip->mlock);
++
++	return 0;
++}
++
++static const struct typec_operations fusb301_ops = {
++	.dr_set = fusb301_dr_set
++};
++
++static int fusb301_typec_port_probe(struct fusb301_chip *chip)
++{
++	struct typec_capability *cap = &chip->cap;
++	struct fwnode_handle *connector, *ep;
++	struct device *dev = chip->dev;
++	int ret;
++
++	connector = device_get_named_child_node(dev, "connector");
++	if (connector) {
++		chip->role_sw = fwnode_usb_role_switch_get(connector);
++	} else {
++		ep = fwnode_graph_get_next_endpoint(dev_fwnode(dev), NULL);
++		if (!ep)
++			return -ENODEV;
++		connector = fwnode_graph_get_remote_port_parent(ep);
++		fwnode_handle_put(ep);
++		if (!connector)
++			return -ENODEV;
++		chip->role_sw = fwnode_usb_role_switch_get(connector);
++	}
++
++	if (IS_ERR(chip->role_sw)) {
++		dev_err(dev, "fail to get role sw\n");
++		ret = PTR_ERR(chip->role_sw);
++		goto err_put_fwnode;
++	}
++
++	ret = typec_get_fw_cap(cap, connector);
++	if (ret)
++		goto err_put_role;
++
++	cap->revision = USB_TYPEC_REV_1_1;
++	cap->ops = &fusb301_ops;
++	cap->driver_data = chip;
++
++	chip->port = typec_register_port(dev, cap);
++	if (IS_ERR(chip->port)) {
++		dev_err(dev, "fail to register typec port\n");
++		ret = PTR_ERR(chip->port);
++		goto err_put_role;
++	}
++
++	fwnode_handle_put(connector);
++	return 0;
++
++err_put_role:
++	usb_role_switch_put(chip->role_sw);
++err_put_fwnode:
++	fwnode_handle_put(connector);
++	return ret;
++}
++
++static void fusb301_get_gpio_irq(struct fusb301_chip *chip)
++{
++	struct gpio_desc *irq_gpiod;
++
++	irq_gpiod = devm_gpiod_get(chip->dev, "irq", GPIOD_IN);
++	if (IS_ERR(irq_gpiod)) {
++		dev_err(chip->dev, "no interrupt gpio property\n");
++		return;
++	}
++
++	chip->irq = gpiod_to_irq(irq_gpiod);
++	if (chip->irq < 0)
++		dev_err(chip->dev, "failed to get GPIO IRQ\n");
++}
++
++static const struct regmap_config config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = 0xFF,
++};
++
++static int fusb301_probe(struct i2c_client *client)
++{
++	struct fusb301_chip *chip;
++	struct device *cdev = &client->dev;
++	int ret;
++
++	chip = devm_kzalloc(cdev, sizeof(struct fusb301_chip), GFP_KERNEL);
++	if (!chip) {
++		dev_err(cdev, "can't alloc fusb301_chip\n");
++		return -ENOMEM;
++	}
++
++	chip->dev = cdev;
++	i2c_set_clientdata(client, chip);
++
++	chip->regmap = devm_regmap_init_i2c(client, &config);
++	if (IS_ERR(chip->regmap)) {
++		dev_err(cdev, "fail to init i2c regmap.\n");
++		return PTR_ERR(chip->regmap);
++	}
++
++	ret = fusb301_check_device_id(chip);
++	if (ret < 0)
++		return ret;
++
++	ret = fusb301_typec_port_probe(chip);
++	if (ret) {
++		dev_err(cdev, "fail to probe typec property.\n");
++		return ret;
++	}
++	chip->suspend_vbus_off = device_property_read_bool(cdev, "suspend-vbus-off");
++
++	chip->type = FUSB301_TYPE_INVALID;
++	chip->state = FUSB_STATE_ERROR_RECOVERY;
++	chip->bc_lvl = FUSB301_STATUS_SNK_0MA;
++
++	if (chip->cap.prefer_role == TYPEC_SOURCE) {
++		chip->try_src_emulation = true;
++		chip->triedsrc = !chip->try_src_emulation;
++	} else {
++		chip->try_snk_emulation = true;
++		chip->triedsnk = !chip->try_snk_emulation;
++	}
++
++	chip->try_attcnt = 0;
++	chip->cc_wq = alloc_ordered_workqueue("fusb301-wq", WQ_HIGHPRI);
++	if (!chip->cc_wq) {
++		ret = -ENOMEM;
++		goto unregister_port;
++	}
++
++	INIT_WORK(&chip->dwork, fusb301_work_handler);
++	INIT_DELAYED_WORK(&chip->twork, fusb301_timer_work_handler);
++	mutex_init(&chip->mlock);
++
++	chip->irq = client->irq;
++	if (!chip->irq)
++		fusb301_get_gpio_irq(chip);
++
++	if (!chip->irq) {
++		dev_err(cdev, "fail to get interrupt IRQ\n");
++		ret = -ENODEV;
++		goto destroy_workqueue;
++	}
++
++	ret = devm_request_threaded_irq(chip->dev, chip->irq, NULL,
++					fusb301_irq_handler,
++					IRQF_TRIGGER_FALLING | IRQF_ONESHOT | IRQF_NO_SUSPEND,
++					"fusb301_int_irq", chip);
++	if (ret) {
++		dev_err(cdev, "fail to request IRQ %d: %d\n",
++			chip->irq, ret);
++		goto destroy_workqueue;
++	}
++
++	ret = fusb301_reset_device(chip);
++	if (ret) {
++		dev_err(cdev, "failed to initialize\n");
++		goto destroy_workqueue;
++	}
++
++	return 0;
++
++destroy_workqueue:
++	destroy_workqueue(chip->cc_wq);
++unregister_port:
++	typec_unregister_port(chip->port);
++	usb_role_switch_put(chip->role_sw);
++	return ret;
++}
++
++static void fusb301_remove(struct i2c_client *client)
++{
++	struct fusb301_chip *chip = i2c_get_clientdata(client);
++
++	cancel_delayed_work_sync(&chip->twork);
++	cancel_work_sync(&chip->dwork);
++	destroy_workqueue(chip->cc_wq);
++	typec_unregister_port(chip->port);
++	usb_role_switch_put(chip->role_sw);
++}
++
++static int __maybe_unused fusb301_pm_suspend(struct device *dev)
++{
++	struct fusb301_chip *chip = dev_get_drvdata(dev);
++
++	flush_work(&chip->dwork);
++	flush_delayed_work(&chip->twork);
++
++	if (chip->suspend_vbus_off) {
++		mutex_lock(&chip->mlock);
++		fusb301_set_chip_state(chip, FUSB_STATE_DISABLED);
++		mutex_unlock(&chip->mlock);
++	}
++
++	return 0;
++}
++
++static int __maybe_unused fusb301_pm_resume(struct device *dev)
++{
++	struct fusb301_chip *chip = dev_get_drvdata(dev);
++
++	if (chip->suspend_vbus_off) {
++		mutex_lock(&chip->mlock);
++		fusb301_set_chip_state(chip, FUSB_STATE_ERROR_RECOVERY);
++		mutex_unlock(&chip->mlock);
++	}
++
++	queue_work(chip->cc_wq, &chip->dwork);
++
++	return 0;
++}
++
++static const struct dev_pm_ops fusb301_dev_pm_ops = {
++	SET_LATE_SYSTEM_SLEEP_PM_OPS(fusb301_pm_suspend, fusb301_pm_resume)
++};
++
++static const struct of_device_id fusb301_match_table[] = {
++	{ .compatible = "onsemi,fusb301", },
++	{ },
++};
++MODULE_DEVICE_TABLE(of, fusb301_match_table);
++
++static struct i2c_driver fusb301_i2c_driver = {
++	.driver = {
++		.name = "fusb301",
++		.of_match_table = fusb301_match_table,
++		.pm = &fusb301_dev_pm_ops,
++	},
++	.probe = fusb301_probe,
++	.remove = fusb301_remove,
++};
++
++module_i2c_driver(fusb301_i2c_driver)
++
++MODULE_DESCRIPTION("I2C bus driver for fusb301 USB Type-C");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/usb/typec/husb239.c b/drivers/usb/typec/husb239.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..057e6dac824a57ba5dbbc1ce21d1ee0a4818cb67
+--- /dev/null
++++ b/drivers/usb/typec/husb239.c
+@@ -0,0 +1,1379 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Hynetek HUSB239 Type-C DRP Port Controller Driver
++ *
++ * Copyright (C) 2024 Spacemit Corp.
++ */
++
++#include <linux/module.h>
++#include <linux/bitfield.h>
++#include <linux/i2c.h>
++#include <linux/usb/role.h>
++#include <linux/irqreturn.h>
++#include <linux/interrupt.h>
++#include <linux/gpio/consumer.h>
++#include <linux/regmap.h>
++#include <linux/usb/typec.h>
++#include <linux/usb/pd.h>
++#include <linux/usb/typec_mux.h>
++#include <linux/delay.h>
++#include <linux/power_supply.h>
++#include <linux/pm_wakeirq.h>
++#include "mux.h"
++#include <soc/spacemit/spacemit_panel.h>
++
++#define HUSB239_REG_PORTROLE		0x00
++#define HUSB239_REG_CONTROL			0x01
++#define HUSB239_REG_CONTROL1		0x02
++#define HUSB239_REG_MANUAL			0x03
++#define HUSB239_REG_RESET			0x04
++#define HUSB239_REG_MASK			0x05
++#define HUSB239_REG_MASK1			0x06
++#define HUSB239_REG_MASK2			0x07
++#define HUSB239_REG_INT				0x09
++#define HUSB239_REG_INT1			0x0A
++#define HUSB239_REG_INT2			0x0B
++#define HUSB239_REG_USER_CFG0		0x0C
++#define HUSB239_REG_USER_CFG1		0x0D
++#define HUSB239_REG_USER_CFG2		0x0E
++
++#define HUSB239_REG_GO_COMMAND		0x18
++#define HUSB239_REG_SRC_PDO			0x19
++
++#define HUSB239_REG_STATUS			0x63
++#define HUSB239_REG_STATUS1			0x64
++#define HUSB239_REG_TYPE			0x65
++#define HUSB239_REG_DPDM_STATUS		0x66
++#define HUSB239_REG_CONTRACT_STATUS0	0x67
++#define HUSB239_REG_CONTRACT_STATUS1	0x68
++
++#define HUSB239_REG_SRC_PDO_5V		0x6A
++#define HUSB239_REG_SRC_PDO_9V		0x6B
++#define HUSB239_REG_SRC_PDO_12V		0x6C
++#define HUSB239_REG_SRC_PDO_15V		0x6D
++#define HUSB239_REG_SRC_PDO_20V		0x6E
++
++#define HUSB239_REG_MAX				0xFF
++
++#define HUSB239_REG_PORTROLE_ORIENTDEB			BIT(6)
++#define HUSB239_REG_PORTROLE_MASK				GENMASK(5, 4)
++#define HUSB239_REG_PORTROLE_DRP_DEFAULT		(0x0 << 4)
++#define HUSB239_REG_PORTROLE_DRP_TRY_SNK		(0x1 << 4)
++#define HUSB239_REG_PORTROLE_DRP_TRY_SRC		(0x2 << 4)
++#define HUSB239_REG_PORTROLE_AUDIOACC			BIT(3)
++#define HUSB239_REG_PORTROLE_DRP				BIT(2)
++
++#define HUSB239_REG_CONTROL_T_DRP				GENMASK(7, 6)
++#define HUSB239_REG_CONTROL_T_DRP_60			(0x0 << 6)
++#define HUSB239_REG_CONTROL_T_DRP_70			(0x1 << 6)
++#define HUSB239_REG_CONTROL_T_DRP_80			(0x2 << 6)
++#define HUSB239_REG_CONTROL_T_DRP_90			(0x3 << 6)
++#define HUSB239_REG_CONTROL_DRPTOGGLE			GENMASK(5, 4)
++#define HUSB239_REG_CONTROL_DRPTOGGLE_60_40		(0x0 << 4)
++#define HUSB239_REG_CONTROL_DRPTOGGLE_50_50		(0x1 << 4)
++#define HUSB239_REG_CONTROL_DRPTOGGLE_40_60		(0x2 << 4)
++#define HUSB239_REG_CONTROL_DRPTOGGLE_30_70		(0x3 << 4)
++#define HUSB239_REG_CONTROL_HOST_CUR			GENMASK(2, 1)
++#define HUSB239_REG_CONTROL_HOST_CUR_DEFAULT	(0x1 << 1)
++#define HUSB239_REG_CONTROL_HOST_CUR_1_5A		(0x2 << 1)
++#define HUSB239_REG_CONTROL_HOST_CUR_3A			(0x3 << 1)
++#define HUSB239_REG_CONTROL_INT_MASK			BIT(0)
++
++#define HUSB239_REG_CONTROL1_EN_DPM_HIZ			BIT(5)
++#define HUSB239_REG_CONTROL1_VDM_RESPOND		BIT(4)
++#define HUSB239_REG_CONTROL1_I2C_ENABLE			BIT(3)
++#define HUSB239_REG_CONTROL1_TCCDEB				GENMASK(2, 0)
++#define HUSB239_REG_CONTROL1_TCCDEB_150			(0x3 << 0)
++
++#define HUSB239_REG_RESET_SW_RST				BIT(0)
++
++#define HUSB239_REG_MASK_ALL					0xFF
++
++#define HUSB239_REG_MASK_FLGIN					BIT(7)
++#define HUSB239_REG_MASK_OREINT					BIT(6)
++#define HUSB239_REG_MASK_FAULT					BIT(5)
++#define HUSB239_REG_MASK_VBUS_CHG				BIT(4)
++#define HUSB239_REG_MASK_VBUS_OV				BIT(3)
++#define HUSB239_REG_MASK_BC_LVL					BIT(2)
++#define HUSB239_REG_MASK_DETACH					BIT(1)
++#define HUSB239_REG_MASK_ATTACH					BIT(0)
++
++#define HUSB239_REG_MASK1_TSD					BIT(7)
++#define HUSB239_REG_MASK1_VBUS_UV				BIT(6)
++#define HUSB239_REG_MASK1_DR_ROLE				BIT(5)
++#define HUSB239_REG_MASK1_PR_ROLE				BIT(4)
++#define HUSB239_REG_MASK1_SRC_ALERT				BIT(3)
++#define HUSB239_REG_MASK1_FRC_FAIL				BIT(2)
++#define HUSB239_REG_MASK1_FRC_SUCC				BIT(1)
++#define HUSB239_REG_MASK1_VDM_MSG				BIT(0)
++
++#define HUSB239_REG_MASK2_EXIT_EPR				BIT(3)
++#define HUSB239_REG_MASK2_GO_FAIL				BIT(2)
++#define HUSB239_REG_MASK2_EPR_MODE				BIT(1)
++#define HUSB239_REG_MASK2_PD_HV					BIT(0)
++
++#define HUSB239_REG_USER_CFG2_PD_PRIOR			BIT(2)
++
++#define HUSB239_REG_GO_COMMAND_MASK				GENMASK(4, 0)
++#define HUSB239_REG_GO_PDO_SELECT				0x1
++
++#define HUSB239_REG_SRC_PDO_SEL_MASK			GENMASK(7, 3)
++#define HUSB239_REG_SRC_PDO_SEL_5V				(0x1 << 3)
++#define HUSB239_REG_SRC_PDO_SEL_9V				(0x2 << 3)
++#define HUSB239_REG_SRC_PDO_SEL_12V				(0x3 << 3)
++
++#define HUSB239_REG_STATUS_AMS_PROCESS			BIT(7)
++#define HUSB239_REG_STATUS_PD_EPR_SNK			BIT(6)
++#define HUSB239_REG_STATUS_ORIENT_MASK			GENMASK(5, 4)
++#define HUSB239_REG_STATUS_CC1_RPRD				(0x1 << 4)
++#define HUSB239_REG_STATUS_CC2_RPRD				(0x2 << 4)
++#define HUSB239_REG_STATUS_TSD					BIT(3)
++#define HUSB239_REG_STATUS_BC_LVL				GENMASK(2, 1)
++#define HUSB239_REG_STATUS_ATTACH				BIT(0)
++
++#define HUSB239_REG_STATUS1_FLGIN				BIT(7)
++#define HUSB239_REG_STATUS1_POWER_ROLE			BIT(6)
++#define HUSB239_REG_STATUS1_PD_HV				BIT(5)
++#define HUSB239_REG_STATUS1_PD_COMM				BIT(4)
++#define HUSB239_REG_STATUS1_SRC_ALERT			BIT(3)
++#define HUSB239_REG_STATUS1_AMS_SUCC			BIT(2)
++#define HUSB239_REG_STATUS1_FAULT				BIT(1)
++#define HUSB239_REG_STATUS1_DATA_ROLE			BIT(0)
++
++#define HUSB239_REG_TYPE_CC_RX_ACTIVE			BIT(7)
++#define HUSB239_REG_TYPE_DEBUGSRC				BIT(6)
++#define HUSB239_REG_TYPE_DEBUGSNK				BIT(5)
++#define HUSB239_REG_TYPE_SINK					BIT(4)
++#define HUSB239_REG_TYPE_SOURCE					BIT(3)
++#define HUSB239_REG_TYPE_ACTIVECABLE			BIT(2)
++#define HUSB239_REG_TYPE_AUDIOVBUS				BIT(1)
++#define HUSB239_REG_TYPE_AUDIO					BIT(0)
++
++#define HUSB239_PD_CONTRACT_MASK				GENMASK(7, 4)
++#define HUSB239_PD_CONTRACT_SHIFT				4
++
++#define HUSB239_REG_SRC_DETECT					(0x1 << 7)
++
++#define HUSB239_DATA_ROLE(s)					(!!((s) & BIT(0)))
++#define HUSB239_PD_COMM(s)						(!!((s) & BIT(4)))
++#define HUSB239_POWER_ROLE(s)					(!!((s) & BIT(6)))
++
++#define PD_DEETCT_DELAY_MS	1000
++
++enum husb239_snkcap {
++	SNKCAP_5V = 1,
++	SNKCAP_9V,
++	SNKCAP_12V,
++	SNKCAP_15V,
++	SNKCAP_20V,
++	MAX_SNKCAP
++};
++
++struct typec_info {
++	struct typec_port *port;
++	struct typec_partner *partner;
++	struct typec_switch_dev *sw;
++	struct usb_role_switch *role_sw;
++
++	struct typec_capability cap;
++	bool pd_supported;
++	bool switch_supported;
++
++	u32 src_pdo[PDO_MAX_OBJECTS];
++	u32 sink_pdo[PDO_MAX_OBJECTS];
++
++	u8 src_pdo_nr;
++	u8 sink_pdo_nr;
++	u32 sink_watt;
++	u32 sink_voltage;/* uv */
++	u32 sink_current;/* ua */
++};
++
++struct husb239 {
++	struct device *dev;
++	struct regmap *regmap;
++	struct regulator *vdd_supply;
++	struct regulator *vbus_supply;
++	struct gpio_descs *vbus_gpiod;
++
++	struct gpio_desc *en_gpiod; /* chip enable gpio */
++	struct gpio_desc *chg_gpiod;/* stop charge while set vbus */
++	struct gpio_desc *aud_gpiod;/* audio switch gpio */
++	struct gpio_desc *mic_gpiod;/* mic switch gpio */
++
++	struct gpio_desc *u2sel_gpiod;/* usb2 gpio, for u2 dpdm switch */
++	struct gpio_desc *sel_gpiod;/* sel gpio, for orient switch */
++	struct gpio_desc *oe_gpiod; /* oe gpio, for orient switch */
++
++	struct gpio_desc *int_gpiod;
++	int gpio_irq;
++	struct work_struct work;
++	struct delayed_work pd_work;
++	struct workqueue_struct *workqueue;
++	struct mutex lock;
++
++	struct typec_info info;
++
++	bool vbus_online;
++	bool audio_online;
++	bool psy_online;
++
++	u32 voltage;/* uv */
++	u32 req_voltage;/* mv */
++	u32 op_current;/* ua */
++
++	enum power_supply_usb_type usb_type;
++	struct power_supply *psy;
++	struct power_supply_desc psy_desc;
++};
++
++static void husb239_set_gpios_value(struct gpio_descs *gpios,
++						int value)
++{
++	if (!IS_ERR_OR_NULL(gpios)) {
++		unsigned long *values;
++		int nvalues = gpios->ndescs;
++
++		values = bitmap_alloc(nvalues, GFP_KERNEL);
++		if (!values)
++			return;
++
++		if (value)
++			bitmap_fill(values, nvalues);
++		else
++			bitmap_zero(values, nvalues);
++
++		gpiod_set_array_value_cansleep(nvalues, gpios->desc,
++					       gpios->info, values);
++
++		bitmap_free(values);
++	}
++}
++
++static enum typec_pwr_opmode husb239_get_pwr_opmode(struct husb239 *husb239)
++{
++	unsigned int mode;
++	int ret;
++
++	ret = regmap_read(husb239->regmap, HUSB239_REG_CONTROL, &mode);
++	if (ret) {
++		dev_err(husb239->dev, "Unable to get pwr opmode: %d\n", ret);
++		return TYPEC_PWR_MODE_USB;
++	}
++
++	return (FIELD_GET(HUSB239_REG_CONTROL_HOST_CUR, mode) - 1);
++}
++
++static enum typec_accessory husb239_get_accessory(struct husb239 *husb239)
++{
++	unsigned int type;
++	int ret;
++
++	ret = regmap_read(husb239->regmap, HUSB239_REG_TYPE, &type);
++	if (ret < 0)
++		return ret;
++
++	switch (type) {
++	case HUSB239_REG_TYPE_DEBUGSRC:
++	case HUSB239_REG_TYPE_DEBUGSNK:
++		return TYPEC_ACCESSORY_DEBUG;
++	case HUSB239_REG_TYPE_AUDIOVBUS:
++	case HUSB239_REG_TYPE_AUDIO:
++		return TYPEC_ACCESSORY_AUDIO;
++	default:
++		return TYPEC_ACCESSORY_NONE;
++	}
++}
++
++#define STEP_BOUNDARY 0x7d
++static void husb239_update_operating_status(struct husb239 *husb239)
++{
++	unsigned int status, status0, status1, type, pd_contract;
++	u32 voltage, op_current;
++	int ret;
++
++	ret = regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status) ||
++		  regmap_read(husb239->regmap, HUSB239_REG_TYPE, &type);
++	if (ret < 0)
++		return;
++
++	dev_dbg(husb239->dev, "update operating status: %x type: %x\n", status, type);
++
++	if (!(status & HUSB239_REG_STATUS_ATTACH)) {
++		husb239->voltage = 0;
++		husb239->op_current = 0;
++		husb239->psy_online = false;
++		goto out;
++	}
++
++	ret = regmap_read(husb239->regmap, HUSB239_REG_CONTRACT_STATUS0, &status0);
++	if (ret < 0)
++		return;
++
++	dev_dbg(husb239->dev, "contract status0: %x\n", status0);
++	pd_contract = (status0 & HUSB239_PD_CONTRACT_MASK) >> HUSB239_PD_CONTRACT_SHIFT;
++
++	if (!(type & HUSB239_REG_TYPE_SINK))
++		return;
++
++	if (!pd_contract) {
++		husb239->voltage = 5000 * 1000;
++		husb239->op_current = 500 * 1000;
++		husb239->psy_online = true;
++		goto out;
++	}
++
++	switch (pd_contract) {
++	case SNKCAP_5V:
++		voltage = 5000;
++		break;
++	case SNKCAP_9V:
++		voltage = 9000;
++		break;
++	case SNKCAP_12V:
++		voltage = 12000;
++		break;
++	case SNKCAP_15V:
++		voltage = 15000;
++		break;
++	case SNKCAP_20V:
++		voltage = 20000;
++		break;
++	default:
++		return;
++	}
++
++	ret = regmap_read(husb239->regmap, HUSB239_REG_CONTRACT_STATUS1, &status1);
++	if (ret < 0)
++		return;
++
++	if (status1 < STEP_BOUNDARY)
++		op_current = 500 + status1 * 20;
++	else
++		op_current = 3000 + (status1 - STEP_BOUNDARY) * 40;
++
++	if ((husb239->voltage != voltage * 1000)
++		|| (husb239->op_current != op_current * 1000)) {
++		/* covert mV/mA to uV/uA */
++		husb239->voltage = voltage * 1000;
++		husb239->op_current = op_current * 1000;
++		husb239->psy_online = true;
++		goto out;
++	}
++	return;
++
++out:
++	dev_info(husb239->dev, "update sink voltage: %d current: %d\n", husb239->voltage, husb239->op_current);
++	power_supply_changed(husb239->psy);
++}
++
++static void husb239_set_data_role(struct husb239 *husb239,
++				    enum typec_data_role data_role,
++				    bool attached)
++{
++	struct typec_info *info = &husb239->info;
++	enum usb_role usb_role = USB_ROLE_NONE;
++
++	if (attached) {
++		if (data_role == TYPEC_HOST)
++			usb_role = USB_ROLE_HOST;
++		else
++			usb_role = USB_ROLE_DEVICE;
++	}
++
++	usb_role_switch_set_role(info->role_sw, usb_role);
++	typec_set_data_role(info->port, data_role);
++}
++
++static int husb239_dr_set(struct typec_port *port, enum typec_data_role role)
++{
++	struct husb239 *husb239 = typec_get_drvdata(port);
++
++	husb239_set_data_role(husb239, role, true);
++
++	return 0;
++}
++
++static const struct typec_operations husb239_ops = {
++	.dr_set = husb239_dr_set
++};
++
++static int husb239_get_cc_orientation(struct husb239 *husb239)
++{
++	struct typec_info *info = &husb239->info;
++	struct typec_switch_dev *sw_dev = info->sw;
++	enum typec_orientation orientation;
++	int ret, status;
++
++	if (IS_ERR_OR_NULL(sw_dev))
++		return 0;
++
++	ret = regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status);
++	if (ret)
++		return ret;
++
++	switch (status & HUSB239_REG_STATUS_ORIENT_MASK) {
++	case HUSB239_REG_STATUS_CC1_RPRD:
++		orientation = TYPEC_ORIENTATION_NORMAL;
++		break;
++	case HUSB239_REG_STATUS_CC2_RPRD:
++		orientation = TYPEC_ORIENTATION_REVERSE;
++		break;
++	default:
++		orientation = TYPEC_ORIENTATION_NONE;
++		break;
++	}
++
++	if (typec_get_orientation(info->port) != orientation) {
++		dev_info(husb239->dev, "set orientation %d\n", orientation);
++		typec_set_orientation(info->port, orientation);
++		sw_dev->set(sw_dev, orientation);
++	}
++
++	return 0;
++}
++
++static int husb239_register_partner(struct husb239 *husb239,
++				    int pd, int accessory)
++{
++	struct typec_info *info = &husb239->info;
++	struct typec_partner_desc desc;
++	struct typec_partner *partner;
++
++	if (info->partner)
++		return 0;
++
++	desc.usb_pd = pd;
++	desc.accessory = accessory;
++	desc.identity = NULL;
++	partner = typec_register_partner(info->port, &desc);
++	if (IS_ERR(partner))
++		return PTR_ERR(partner);
++
++	info->partner = partner;
++
++	return 0;
++}
++
++static int husb239_usbpd_detect(struct husb239 *husb239)
++{
++	int ret, status, status0;
++	int count = 10;
++
++	while(--count) {
++		ret = regmap_read(husb239->regmap, HUSB239_REG_CONTRACT_STATUS0, &status0);
++		if (ret)
++			return ret;
++
++		dev_dbg(husb239->dev, "husb239 detect pd, contract status0: %x\n", status0);
++		if (((status0 & HUSB239_PD_CONTRACT_MASK) >> HUSB239_PD_CONTRACT_SHIFT)) {
++			husb239_update_operating_status(husb239);
++			return 0;
++		}
++		/* check attach status */
++		ret = regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status);
++		if (ret)
++			return ret;
++
++		if (!(status & HUSB239_REG_STATUS_ATTACH))
++			return -ENODEV;
++
++		msleep(50);
++	}
++
++	return 0;
++}
++
++static int husb239_usbpd_request_voltage(struct husb239 *husb239)
++{
++	struct typec_info *info = &husb239->info;
++	unsigned int src_pdo, type, status;
++	int ret, snk_sel;
++	int count = 10;
++
++	if (!husb239->psy_online || !info->pd_supported)
++		return -EINVAL;
++
++	if (husb239->voltage == husb239->req_voltage * 1000)
++		return 0;
++
++	switch (husb239->req_voltage) {
++	case 5000:
++		snk_sel = SNKCAP_5V;
++		break;
++	case 9000:
++		snk_sel = SNKCAP_9V;
++		break;
++	case 12000:
++		snk_sel = SNKCAP_12V;
++		break;
++	case 15000:
++		snk_sel = SNKCAP_15V;
++		break;
++	case 20000:
++		snk_sel = SNKCAP_20V;
++		break;
++	default:
++		dev_err(husb239->dev, "voltage %d is not support, use default 9v\n", husb239->req_voltage);
++		snk_sel = SNKCAP_9V;
++		break;
++	}
++
++	for (; snk_sel >= SNKCAP_5V; snk_sel--) {
++		for (count = 10; count > 0; count--) {
++			ret = regmap_read(husb239->regmap, HUSB239_REG_SRC_PDO_5V + snk_sel - 1, &src_pdo);
++			if (ret)
++				return ret;
++
++			dev_dbg(husb239->dev, "husb239_attach src_pdo: %x\n", src_pdo);
++			if (src_pdo & HUSB239_REG_SRC_DETECT)
++				goto pd_detect;
++
++			/* check attach status */
++			ret = regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status);
++			if (ret)
++				return ret;
++
++			if (!(status & HUSB239_REG_STATUS_ATTACH))
++				return -ENODEV;
++
++			msleep(100);
++		}
++	}
++
++pd_detect:
++	dev_info(husb239->dev, "pd detect, snk_sel: %d\n", snk_sel);
++	ret = regmap_update_bits(husb239->regmap, HUSB239_REG_SRC_PDO,
++				HUSB239_REG_SRC_PDO_SEL_MASK, (snk_sel << 3));
++	if (ret)
++		return ret;
++
++	count = 20;
++	while(--count) {
++		ret = regmap_read(husb239->regmap, HUSB239_REG_TYPE, &type);
++		if (ret)
++			return ret;
++
++		dev_dbg(husb239->dev, "husb239_attach type: %x\n", type);
++		if (!(type & HUSB239_REG_TYPE_CC_RX_ACTIVE))
++			break;
++
++		/* check attach status */
++		ret = regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status);
++		if (ret)
++			return ret;
++
++		if (!(status & HUSB239_REG_STATUS_ATTACH))
++			return -ENODEV;
++
++		msleep(100);
++	}
++
++	ret = regmap_write_bits(husb239->regmap, HUSB239_REG_GO_COMMAND,
++				HUSB239_REG_GO_COMMAND_MASK, HUSB239_REG_GO_PDO_SELECT);
++	if (ret)
++		return ret;
++
++	queue_delayed_work(husb239->workqueue,
++			   &husb239->pd_work, msecs_to_jiffies(PD_DEETCT_DELAY_MS));
++	return ret;
++}
++
++static int husb239_attach(struct husb239 *husb239)
++{
++	struct typec_info *info = &husb239->info;
++	int ret, status, status1, type;
++
++	if (regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status) ||
++		regmap_read(husb239->regmap, HUSB239_REG_STATUS1, &status1) ||
++		regmap_read(husb239->regmap, HUSB239_REG_TYPE, &type))
++		return -EINVAL;
++
++	dev_info(husb239->dev, "husb239_attach status: %x status1: %x\n", status, status1);
++
++	ret = husb239_get_cc_orientation(husb239);
++	if (ret)
++		return ret;
++
++	if (husb239_get_accessory(husb239) == TYPEC_ACCESSORY_AUDIO) {
++		spacemit_headphone_notifier_call_chain(HEADSET_EVENT_CONNECTED, "typec");
++		/* sel = 0 audp/audn, sel = 1 hdp/hdn */
++		if (husb239->aud_gpiod) {
++			gpiod_set_value(husb239->aud_gpiod, 1);
++			/* sel = 0 micp = sleeve, sel = 1 micp = ring2 */
++			gpiod_set_value(husb239->mic_gpiod, 1);
++			husb239->audio_online = true;
++		}
++		dev_info(husb239->dev, "audio accessory attach\n");
++		ret = husb239_register_partner(husb239, 0, TYPEC_ACCESSORY_AUDIO);
++		if (ret)
++			dev_err(husb239->dev, "register partner failed: %d\n", ret);
++	}
++
++	if (HUSB239_POWER_ROLE(status1) == TYPEC_SOURCE) {
++		if (husb239->vbus_supply) {
++			ret = regulator_enable(husb239->vbus_supply);
++			if (ret)
++				dev_err(husb239->dev, "failed to enable vbus supply: %d\n", ret);
++		}
++		gpiod_set_value(husb239->chg_gpiod, 1);
++		husb239_set_gpios_value(husb239->vbus_gpiod, 1);
++		husb239->vbus_online = true;
++		dev_info(husb239->dev, "enable vbus supply\n");
++	}
++
++	typec_set_pwr_role(info->port, HUSB239_POWER_ROLE(status1));
++	typec_set_pwr_opmode(info->port, husb239_get_pwr_opmode(husb239));
++	husb239_set_data_role(husb239, HUSB239_DATA_ROLE(status1), true);
++
++	/* pd contract,  try max voltage */
++	if (type & HUSB239_REG_TYPE_SINK) {
++		husb239_update_operating_status(husb239);
++		if (!husb239_usbpd_detect(husb239)) {
++			husb239->req_voltage = info->sink_voltage / 1000;/* mv */
++			husb239_usbpd_request_voltage(husb239);
++		}
++	}
++
++	return ret;
++}
++
++static void husb239_detach(struct husb239 *husb239)
++{
++	struct typec_info *info = &husb239->info;
++	int status, status1;
++
++	if (regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status) ||
++		regmap_read(husb239->regmap, HUSB239_REG_STATUS1, &status1))
++		return;
++
++	dev_dbg(husb239->dev, "husb239_detach status: %x status1: %x\n", status, status1);
++
++	typec_unregister_partner(info->partner);
++	info->partner = NULL;
++
++	typec_set_pwr_role(info->port, HUSB239_POWER_ROLE(status1));
++	typec_set_pwr_opmode(info->port, TYPEC_PWR_MODE_USB);
++	husb239_set_data_role(husb239, HUSB239_DATA_ROLE(status1), false);
++
++	if (husb239->audio_online) {
++		spacemit_headphone_notifier_call_chain(HEADSET_EVENT_DISCONNECTED, "typec");
++		gpiod_set_value(husb239->aud_gpiod, 0);
++		gpiod_set_value(husb239->mic_gpiod, 0);
++		husb239->audio_online = false;
++		dev_info(husb239->dev, "audio accessory detach\n");
++	}
++
++	if (husb239->vbus_online) {
++		husb239_set_gpios_value(husb239->vbus_gpiod, 0);
++		gpiod_set_value(husb239->chg_gpiod, 0);
++		if (husb239->vbus_supply)
++			regulator_disable(husb239->vbus_supply);
++		husb239->vbus_online = false;
++		dev_info(husb239->dev, "disable vbus supply\n");
++	}
++
++	husb239_update_operating_status(husb239);
++}
++
++static void husb239_pd_contract(struct husb239 *husb239)
++{
++	struct typec_info *info = &husb239->info;
++
++	husb239_update_operating_status(husb239);
++	husb239_register_partner(husb239, 1, TYPEC_ACCESSORY_NONE);
++
++	husb239->req_voltage = info->sink_voltage/1000; /* mv */
++	husb239_usbpd_request_voltage(husb239);
++}
++
++static void husb239_get_gpio_irq(struct husb239 *husb239)
++{
++	husb239->int_gpiod = devm_gpiod_get(husb239->dev, "int", GPIOD_IN);
++	if (IS_ERR_OR_NULL(husb239->int_gpiod)) {
++		dev_err(husb239->dev, "no interrupt gpio property\n");
++		return;
++	}
++
++	husb239->gpio_irq = gpiod_to_irq(husb239->int_gpiod);
++	if (husb239->gpio_irq < 0)
++		dev_err(husb239->dev, "failed to get GPIO IRQ\n");
++}
++
++static int husb23_usb_set_orientation(struct typec_switch_dev *sw,
++				       enum typec_orientation orientation)
++{
++	struct husb239 *husb239 = typec_switch_get_drvdata(sw);
++
++	if (orientation == TYPEC_ORIENTATION_REVERSE)
++		gpiod_set_value(husb239->sel_gpiod, 1);
++	else
++		gpiod_set_value(husb239->sel_gpiod, 0);
++
++	return 0;
++}
++
++static int husb239_chip_init(struct husb239 *husb239)
++{
++	int ret, value;
++
++	husb239->vdd_supply = devm_regulator_get_optional(husb239->dev, "vdd");
++	if (IS_ERR(husb239->vdd_supply)) {
++		ret = PTR_ERR(husb239->vdd_supply);
++		if (ret != -ENODEV)
++			return ret;
++		husb239->vdd_supply = NULL;
++	}
++
++	if (!IS_ERR_OR_NULL(husb239->vdd_supply)) {
++		ret = regulator_set_voltage(husb239->vdd_supply, 3300000, 3300000);
++		if (ret)
++			dev_err(husb239->dev, "failed to set voltage: %d\n", ret);
++
++		ret = regulator_enable(husb239->vdd_supply);
++		if (ret)
++			dev_err(husb239->dev, "failed to enable pwr supply: %d\n", ret);
++		msleep(10);
++	}
++
++	husb239->en_gpiod = devm_gpiod_get_optional(husb239->dev, "en", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->en_gpiod)) {
++		dev_err(husb239->dev, "get enable gpio failed\n");
++		return PTR_ERR(husb239->en_gpiod);
++	}
++
++	if (!IS_ERR_OR_NULL(husb239->en_gpiod)) {
++		gpiod_set_value(husb239->en_gpiod, 0);
++		msleep(10);
++	}
++
++	/* Chip soft reset */
++	ret = regmap_update_bits(husb239->regmap, HUSB239_REG_RESET,
++				HUSB239_REG_RESET_SW_RST, HUSB239_REG_RESET_SW_RST);
++	if (ret)
++		return ret;
++
++	msleep(10);
++
++	/* PORTROLE init */
++	ret = regmap_write(husb239->regmap, HUSB239_REG_PORTROLE,
++				HUSB239_REG_PORTROLE_ORIENTDEB |
++				HUSB239_REG_PORTROLE_DRP_TRY_SNK |
++				HUSB239_REG_PORTROLE_AUDIOACC |
++				HUSB239_REG_PORTROLE_DRP);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(husb239->regmap, HUSB239_REG_CONTROL,
++				HUSB239_REG_CONTROL_T_DRP_70 |
++				HUSB239_REG_CONTROL_DRPTOGGLE_60_40 |
++				HUSB239_REG_CONTROL_HOST_CUR_3A);
++	if (ret)
++		return ret;
++
++	/*  enable USB Communications Capable
++	 *  0xb8 =0x25; 0xcb =0x37; 0xdf= 0x48; 0x1f=0x33;
++	 *  0x4a[3]=1b; 0x1f= 0x00;
++	 */
++	ret = regmap_write(husb239->regmap, 0xB8, 0x25)
++			| regmap_write(husb239->regmap, 0xCB, 0x37)
++			| regmap_write(husb239->regmap, 0xDF, 0x48)
++			| regmap_write(husb239->regmap, 0x1F, 0x33);
++	if (ret){
++		return ret;
++	}
++
++	ret = regmap_read(husb239->regmap, 0x4A, &value);
++	if (ret){
++		return ret;
++	}
++
++	ret = regmap_write(husb239->regmap, 0x4A, value | 0x8);
++	if (ret){
++		return ret;
++	}
++
++	ret = regmap_write(husb239->regmap, 0x1F, 0x00);
++	if (ret){
++		return ret;
++	}
++
++	ret = regmap_write(husb239->regmap, HUSB239_REG_CONTROL1,
++				HUSB239_REG_CONTROL1_VDM_RESPOND |
++				HUSB239_REG_CONTROL1_I2C_ENABLE |
++				HUSB239_REG_CONTROL1_TCCDEB_150);
++	if (ret)
++		return ret;
++
++	/* PD has high Priority */
++	ret = regmap_update_bits(husb239->regmap, HUSB239_REG_USER_CFG2,
++				HUSB239_REG_USER_CFG2_PD_PRIOR, HUSB239_REG_USER_CFG2_PD_PRIOR);
++	if (ret)
++		return ret;
++
++	/* Mask all interruption */
++	ret = (regmap_update_bits(husb239->regmap, HUSB239_REG_MASK,
++				HUSB239_REG_MASK_ALL, HUSB239_REG_MASK_ALL) ||
++			regmap_update_bits(husb239->regmap, HUSB239_REG_MASK1,
++				HUSB239_REG_MASK_ALL, HUSB239_REG_MASK_ALL) ||
++			regmap_update_bits(husb239->regmap, HUSB239_REG_MASK2,
++				HUSB239_REG_MASK_ALL, HUSB239_REG_MASK_ALL));
++	if (ret)
++		return ret;
++
++	return 0;
++}
++
++static void husb239_pd_func(struct work_struct *work)
++{
++	struct husb239 *husb239 = container_of(work, struct husb239, pd_work.work);
++
++	mutex_lock(&husb239->lock);
++	husb239_update_operating_status(husb239);
++	mutex_unlock(&husb239->lock);
++
++	return;
++}
++
++static void husb239_work_func(struct work_struct *work)
++{
++	struct husb239 *husb239 = container_of(work, struct husb239, work);
++	int int0, int1, int2;
++
++	mutex_lock(&husb239->lock);
++
++	if (regmap_read(husb239->regmap, HUSB239_REG_INT, &int0) ||
++		regmap_read(husb239->regmap, HUSB239_REG_INT1, &int1) ||
++		regmap_read(husb239->regmap, HUSB239_REG_INT2, &int2))
++		goto err;
++
++	dev_dbg(husb239->dev, "int0: 0x%x int1: 0x%x\n", int0, int1);
++	regmap_write(husb239->regmap, HUSB239_REG_INT, int0);
++	regmap_write(husb239->regmap, HUSB239_REG_INT1, int1);
++	regmap_write(husb239->regmap, HUSB239_REG_INT2, int2);
++
++	if (int1 & HUSB239_REG_MASK_ATTACH)
++		husb239_attach(husb239);
++
++	if (int1 & HUSB239_REG_MASK_DETACH)
++		husb239_detach(husb239);
++
++	if (int0 & HUSB239_REG_MASK2_PD_HV)
++		husb239_pd_contract(husb239);
++
++err:
++	mutex_unlock(&husb239->lock);
++	return;
++}
++
++static irqreturn_t husb239_irq_handler(int irq, void *data)
++{
++	struct husb239 *husb239 = (struct husb239 *)data;
++
++	pm_wakeup_event(husb239->dev, 0);
++	queue_work(husb239->workqueue, &husb239->work);
++
++	return IRQ_HANDLED;
++}
++
++static int husb239_irq_init(struct husb239 *husb239)
++{
++	int ret, status;
++
++	INIT_WORK(&husb239->work, husb239_work_func);
++	INIT_DELAYED_WORK(&husb239->pd_work, husb239_pd_func);
++	husb239->workqueue = alloc_workqueue("husb239_work",
++					  WQ_FREEZABLE |
++					  WQ_MEM_RECLAIM,
++					  1);
++	if (!husb239->workqueue) {
++		dev_err(husb239->dev, "fail to create work queue\n");
++		ret = -ENOMEM;
++		return ret;
++	}
++
++	if (regmap_read(husb239->regmap, HUSB239_REG_STATUS, &status)) {
++		goto free_wq;
++	}
++
++	if (status & HUSB239_REG_STATUS_ATTACH)
++		husb239_attach(husb239);
++
++	ret = devm_request_threaded_irq(husb239->dev, husb239->gpio_irq, NULL,
++				husb239_irq_handler,
++				IRQF_TRIGGER_FALLING | IRQF_ONESHOT | IRQF_NO_SUSPEND,
++				"husb239", husb239);
++	if (ret){
++		dev_err(husb239->dev, "failed to request threaded irq\n");
++		goto free_wq;
++	}
++
++	/* Clear all interruption */
++	regmap_write(husb239->regmap, HUSB239_REG_INT, 0xFF);
++	regmap_write(husb239->regmap, HUSB239_REG_INT1, 0xFF);
++	regmap_write(husb239->regmap, HUSB239_REG_INT2, 0xFF);
++
++	/* Unmask ATTACH and DETACH interruption */
++	ret = regmap_write_bits(husb239->regmap, HUSB239_REG_MASK,
++				HUSB239_REG_MASK_DETACH |
++				HUSB239_REG_MASK_ATTACH, 0);
++	if (ret)
++		goto free_wq;
++
++	/* Unmask PD_HV interruption */
++	ret = regmap_write_bits(husb239->regmap, HUSB239_REG_MASK2,
++				HUSB239_REG_MASK2_PD_HV, 0);
++	if (ret)
++		goto free_wq;
++
++	return 0;
++
++free_wq:
++	destroy_workqueue(husb239->workqueue);
++	return ret;
++}
++
++static int husb239_typec_port_probe(struct husb239 *husb239)
++{
++	struct typec_info *info = &husb239->info;
++	struct typec_capability *cap = &info->cap;
++	struct fwnode_handle *connector, *ep;
++	struct device *dev = husb239->dev;
++	int ret, i, vol, cur;
++
++	husb239->vbus_supply = devm_regulator_get_optional(dev, "vbus");
++	if (IS_ERR(husb239->vbus_supply)) {
++		ret = PTR_ERR(husb239->vbus_supply);
++		if (ret != -ENODEV)
++			return ret;
++		husb239->vbus_supply = NULL;
++	}
++
++	husb239->vbus_gpiod = devm_gpiod_get_array_optional(dev, "vbus", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->vbus_gpiod)) {
++		dev_err(husb239->dev, "get vbus gpio failed\n");
++		return PTR_ERR(husb239->vbus_gpiod);
++	}
++
++	husb239->chg_gpiod = devm_gpiod_get_optional(dev, "chg", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->chg_gpiod)) {
++		dev_err(husb239->dev, "get charge gpio failed\n");
++		return PTR_ERR(husb239->chg_gpiod);
++	}
++
++	husb239->aud_gpiod = devm_gpiod_get_optional(dev, "aud", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->aud_gpiod)) {
++		dev_err(husb239->dev, "get audio gpio failed\n");
++		return PTR_ERR(husb239->aud_gpiod);
++	}
++
++	husb239->mic_gpiod = devm_gpiod_get_optional(dev, "mic", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->mic_gpiod)) {
++		dev_err(husb239->dev, "get mic gpio failed\n");
++		return PTR_ERR(husb239->mic_gpiod);
++	}
++
++	connector = device_get_named_child_node(dev, "connector");
++	if (connector) {
++		info->role_sw = fwnode_usb_role_switch_get(connector);
++	} else {
++		ep = fwnode_graph_get_next_endpoint(dev_fwnode(dev), NULL);
++		if (!ep)
++			return -ENODEV;
++		connector = fwnode_graph_get_remote_port_parent(ep);
++		fwnode_handle_put(ep);
++		if (!connector)
++			return -ENODEV;
++		info->role_sw = fwnode_usb_role_switch_get(connector);
++	}
++
++	if (IS_ERR(info->role_sw)) {
++		dev_err(dev, "fail to get role sw\n");
++		ret = PTR_ERR(info->role_sw);
++		goto err_put_fwnode;
++	}
++
++	ret = typec_get_fw_cap(cap, connector);
++	if (ret)
++		goto err_put_role;
++
++	info->pd_supported = !fwnode_property_read_bool(connector, "pd-disable");
++
++	/* Get source pdos */
++	ret = fwnode_property_count_u32(connector, "source-pdos");
++	if (ret > 0) {
++		info->src_pdo_nr = min_t(u8, ret, PDO_MAX_OBJECTS);
++		ret = fwnode_property_read_u32_array(connector, "source-pdos",
++						     info->src_pdo,
++						     info->src_pdo_nr);
++		if (ret < 0) {
++			dev_err(dev, "source cap validate failed: %d\n", ret);
++			goto err_put_role;
++		}
++	}
++
++	ret = fwnode_property_count_u32(connector, "sink-pdos");
++	if (ret > 0) {
++		info->sink_pdo_nr = min_t(u8, ret, PDO_MAX_OBJECTS);
++		ret = fwnode_property_read_u32_array(connector, "sink-pdos",
++						     info->sink_pdo,
++						     info->sink_pdo_nr);
++		if (ret < 0) {
++			dev_err(dev, "sink cap validate failed: %d\n", ret);
++			goto err_put_role;
++		}
++
++		for (i = 0; i < info->sink_pdo_nr; i++) {
++			switch (pdo_type(info->sink_pdo[i])) {
++			case PDO_TYPE_FIXED:
++				vol = pdo_fixed_voltage(info->sink_pdo[i]);
++				break;
++			case PDO_TYPE_BATT:
++			case PDO_TYPE_VAR:
++				vol = pdo_max_voltage(info->sink_pdo[i]);
++				cur = pdo_max_current(info->sink_pdo[i]);
++				break;
++			case PDO_TYPE_APDO:
++			default:
++				ret = 0;
++				break;
++			}
++			/* max sink voltage/current */
++			info->sink_voltage = max(5000, vol) * 1000;/* uv */
++			info->sink_current = max(500, cur) * 1000;/* ua */
++		}
++	}
++
++	if (!fwnode_property_read_u32(connector, "op-sink-microwatt", &ret)) {
++		info->sink_watt = ret;
++	}
++
++	cap->revision = USB_TYPEC_REV_1_2;
++	cap->pd_revision = 0x300;	/* USB-PD spec release 3.0 */
++	cap->accessory[0] = TYPEC_ACCESSORY_AUDIO;
++	cap->ops = &husb239_ops;
++	cap->driver_data = husb239;
++
++	info->port = typec_register_port(dev, cap);
++	if (IS_ERR(info->port)) {
++		ret = PTR_ERR(info->port);
++		goto err_put_role;
++	}
++
++	fwnode_handle_put(connector);
++	return 0;
++
++err_put_role:
++	usb_role_switch_put(info->role_sw);
++err_put_fwnode:
++	fwnode_handle_put(connector);
++	return ret;
++}
++
++static int husb239_typec_switch_probe(struct husb239 *husb239)
++{
++	struct typec_info *info = &husb239->info;
++	struct typec_switch_desc sw_desc = { };
++	struct fwnode_handle *fwnode = husb239->dev->fwnode;
++
++	info->switch_supported = fwnode_property_read_bool(fwnode, "orientation");
++	if (!info->switch_supported)
++		return 0;
++
++	husb239->u2sel_gpiod = devm_gpiod_get_optional(husb239->dev, "usb2-sel", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->u2sel_gpiod)) {
++		dev_err(husb239->dev, "get usb2 sel gpio failed\n");
++		return PTR_ERR(husb239->u2sel_gpiod);
++	}
++
++	if (!IS_ERR_OR_NULL(husb239->u2sel_gpiod)) {
++		gpiod_set_value(husb239->u2sel_gpiod, 1);
++	}
++
++	husb239->oe_gpiod = devm_gpiod_get_optional(husb239->dev, "orient-oe", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->oe_gpiod)) {
++		dev_err(husb239->dev, "get orient-oe gpio failed\n");
++		return PTR_ERR(husb239->oe_gpiod);
++	}
++
++	husb239->sel_gpiod = devm_gpiod_get_optional(husb239->dev, "orient-sel", GPIOD_OUT_LOW);
++	if (IS_ERR(husb239->sel_gpiod)) {
++		dev_err(husb239->dev, "get orient-sel gpio failed\n");
++		return PTR_ERR(husb239->sel_gpiod);
++	}
++
++	sw_desc.fwnode = fwnode;
++	sw_desc.drvdata = husb239;
++	sw_desc.name = fwnode_get_name(fwnode);
++	sw_desc.set = husb23_usb_set_orientation;
++
++	info->sw = typec_switch_register(husb239->dev, &sw_desc);
++	if (IS_ERR(info->sw)) {
++		dev_err(husb239->dev, "switch register failed\n");
++		return PTR_ERR(info->sw);
++	}
++
++	return 0;
++}
++
++static enum power_supply_usb_type husb239_psy_usb_types[] = {
++	POWER_SUPPLY_USB_TYPE_C,
++	POWER_SUPPLY_USB_TYPE_PD,
++	POWER_SUPPLY_USB_TYPE_PD_PPS,
++};
++
++static const enum power_supply_property husb239_psy_props[] = {
++	POWER_SUPPLY_PROP_ONLINE,
++	POWER_SUPPLY_PROP_USB_TYPE,
++	POWER_SUPPLY_PROP_VOLTAGE_MAX,
++	POWER_SUPPLY_PROP_VOLTAGE_NOW,
++	POWER_SUPPLY_PROP_CURRENT_MAX,
++	POWER_SUPPLY_PROP_CURRENT_NOW
++};
++
++static int husb239_psy_set_prop(struct power_supply *psy,
++				enum power_supply_property psp,
++				const union power_supply_propval *val)
++{
++	struct husb239 *husb239 = power_supply_get_drvdata(psy);
++	int ret = 0;
++
++	mutex_lock(&husb239->lock);
++	if (psp == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
++		husb239->req_voltage = val->intval / 1000; /* mv */
++		ret =  husb239_usbpd_request_voltage(husb239);
++		if (!ret)
++			husb239_update_operating_status(husb239);
++		mutex_unlock(&husb239->lock);
++		return ret;
++	}
++	mutex_unlock(&husb239->lock);
++	return -EINVAL;
++}
++
++static int husb239_psy_get_prop(struct power_supply *psy,
++				enum power_supply_property psp,
++				union power_supply_propval *val)
++{
++	struct husb239 *husb239 = power_supply_get_drvdata(psy);
++	struct typec_info *info = &husb239->info;
++	int ret = 0;
++
++	mutex_lock(&husb239->lock);
++	switch (psp) {
++	case POWER_SUPPLY_PROP_ONLINE:
++		val->intval = husb239->psy_online;
++		break;
++	case POWER_SUPPLY_PROP_USB_TYPE:
++		val->intval = husb239->usb_type;
++		break;
++	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
++		val->intval = info->sink_voltage;
++		break;
++	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
++		val->intval = husb239->voltage;
++		break;
++	case POWER_SUPPLY_PROP_CURRENT_MAX:
++		val->intval = info->sink_current;
++		break;
++	case POWER_SUPPLY_PROP_CURRENT_NOW:
++		val->intval = husb239->op_current;
++		break;
++	default:
++		ret = -EINVAL;
++		break;
++	}
++	mutex_unlock(&husb239->lock);
++	return ret;
++}
++
++static int husb239_psy_prop_writeable(struct power_supply *psy,
++				enum power_supply_property psp)
++{
++	if (psp == POWER_SUPPLY_PROP_VOLTAGE_NOW)
++		return 1;
++	return 0;
++}
++
++static int husb239_psy_register(struct husb239 *husb239)
++{
++	struct power_supply_desc *psy_desc = &husb239->psy_desc;
++	struct power_supply_config psy_cfg = {};
++	char *psy_name;
++
++	psy_cfg.fwnode = dev_fwnode(husb239->dev);
++	psy_cfg.drv_data = husb239;
++
++	psy_name = devm_kasprintf(husb239->dev, GFP_KERNEL, "husb239-source-psy-%s",
++				  dev_name(husb239->dev));
++	if (!psy_name)
++		return -ENOMEM;
++
++	psy_desc->name = psy_name;
++	psy_desc->type = POWER_SUPPLY_TYPE_USB;
++	psy_desc->usb_types = husb239_psy_usb_types;
++	psy_desc->num_usb_types = ARRAY_SIZE(husb239_psy_usb_types);
++	psy_desc->properties = husb239_psy_props;
++	psy_desc->num_properties = ARRAY_SIZE(husb239_psy_props);
++
++	psy_desc->get_property = husb239_psy_get_prop;
++	psy_desc->set_property = husb239_psy_set_prop;
++	psy_desc->property_is_writeable = husb239_psy_prop_writeable;
++
++	husb239->usb_type = POWER_SUPPLY_USB_TYPE_C;
++	husb239->psy = devm_power_supply_register(husb239->dev, psy_desc, &psy_cfg);
++	if (IS_ERR(husb239->psy))
++		dev_warn(husb239->dev, "unable to register psy\n");
++
++	return PTR_ERR_OR_ZERO(husb239->psy);
++}
++
++static const struct regmap_config config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = HUSB239_REG_MAX,
++};
++
++static int husb239_probe(struct i2c_client *client)
++{
++	struct husb239 *husb239;
++	int ret;
++
++	husb239 = devm_kzalloc(&client->dev, sizeof(struct husb239),
++				 GFP_KERNEL);
++	if (!husb239)
++		return -ENOMEM;
++
++	husb239->dev = &client->dev;
++	i2c_set_clientdata(client, husb239);
++
++	mutex_init(&husb239->lock);
++
++	husb239->regmap = devm_regmap_init_i2c(client, &config);
++	if (IS_ERR(husb239->regmap)) {
++		dev_err(husb239->dev, "fail to init i2c regmap.\n");
++		return PTR_ERR(husb239->regmap);
++	}
++
++	/* Initialize the hardware */
++	ret = husb239_chip_init(husb239);
++	if (ret) {
++		dev_err(husb239->dev, "fail to init chip ret: %d\n", ret);
++		return ret;
++	}
++
++	ret = husb239_typec_port_probe(husb239);
++	if (ret) {
++		dev_err(husb239->dev, "fail to probe typec property.\n");
++		ret = -ENODEV;
++		return ret;
++	}
++
++	ret = husb239_typec_switch_probe(husb239);
++	if (ret) {
++		dev_err(husb239->dev, "fail to probe typec switch\n");
++		goto err_unreg_port;
++	}
++
++	ret = husb239_psy_register(husb239);
++	if (ret) {
++		dev_err(husb239->dev, "register psy\n");
++		goto err_unreg_switch;
++	}
++
++	husb239->gpio_irq = client->irq;
++	if (!husb239->gpio_irq)
++		husb239_get_gpio_irq(husb239);
++
++	if (!husb239->gpio_irq) {
++		dev_err(husb239->dev, "fail to get interrupt IRQ\n");
++		goto err_unreg_switch;
++	}
++
++	ret = husb239_irq_init(husb239);
++	if (ret) {
++		dev_err(husb239->dev, "fail to init irq ret: %d\n", ret);
++		goto err_unreg_switch;
++	}
++
++	return 0;
++
++err_unreg_switch:
++	typec_switch_unregister(husb239->info.sw);
++err_unreg_port:
++	typec_unregister_port(husb239->info.port);
++	usb_role_switch_put(husb239->info.role_sw);
++	return ret;
++}
++
++static void husb239_remove(struct i2c_client *client)
++{
++	struct husb239 *husb239 = i2c_get_clientdata(client);
++	struct typec_info *info = &husb239->info;
++
++	cancel_work_sync(&husb239->work);
++	cancel_delayed_work_sync(&husb239->pd_work);
++
++	if (husb239->workqueue)
++		destroy_workqueue(husb239->workqueue);
++
++	typec_switch_unregister(info->sw);
++	typec_unregister_port(info->port);
++	usb_role_switch_put(info->role_sw);
++
++	if (!IS_ERR_OR_NULL(husb239->en_gpiod))
++		gpiod_set_value(husb239->en_gpiod, 1);
++
++	if (!IS_ERR_OR_NULL(husb239->vdd_supply))
++		regulator_disable(husb239->vdd_supply);
++}
++
++static int __maybe_unused husb239_suspend(struct device *dev)
++{
++	struct husb239 *husb239 = dev_get_drvdata(dev);
++
++	/* Make sure any pending irq work is finished before suspends */
++	flush_work(&husb239->work);
++	flush_delayed_work(&husb239->pd_work);
++
++	/* Clear all interruption */
++	regmap_write(husb239->regmap, HUSB239_REG_INT, 0xFF);
++	regmap_write(husb239->regmap, HUSB239_REG_INT1, 0xFF);
++	regmap_write(husb239->regmap, HUSB239_REG_INT2, 0xFF);
++
++	return 0;
++}
++
++static int __maybe_unused husb239_resume(struct device *dev)
++{
++	struct husb239 *husb239 = dev_get_drvdata(dev);
++
++	queue_delayed_work(husb239->workqueue,
++			   &husb239->pd_work, msecs_to_jiffies(PD_DEETCT_DELAY_MS));
++	return 0;
++}
++
++static const struct dev_pm_ops husb239_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(husb239_suspend, husb239_resume)
++};
++
++static const struct of_device_id dev_ids[] = {
++	{ .compatible = "hynetek,husb239"},
++	{}
++};
++MODULE_DEVICE_TABLE(of, dev_ids);
++
++static struct i2c_driver husb239_driver = {
++	.driver = {
++		.name = "husb239",
++		.pm = &husb239_pm_ops,
++		.of_match_table = of_match_ptr(dev_ids),
++	},
++	.probe = husb239_probe,
++	.remove =  husb239_remove,
++};
++
++module_i2c_driver(husb239_driver);
++
++MODULE_DESCRIPTION("hynetek HUSB239 DRP Port Controller Driver");
++MODULE_LICENSE("GPL");

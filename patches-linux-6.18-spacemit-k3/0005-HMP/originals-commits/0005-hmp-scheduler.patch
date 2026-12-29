@@ -1,0 +1,925 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] soc: spacemit: heterogeneous (X100/A100) HMP support
+
+HMP driver and its hooks in the scheduler, IRQ core, CPU hotplug and the
+riscv ISA/vector code.
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (23):
+  6968f3ee0fa4 (zhangmeng) hmp: spacemit: support hmp feature
+  941f9f8f3c28 (lijuan) hmp: Fixed the issue where sched_setaffinity fails to bind to the specified core
+  e9aa29139f45 (lijuan) k3: Fix incorrect rcu release
+  ce988b85d692 (Zexi Guo) riscv: vector: modify riscv_v_setup_vsize()
+  33024f22c53d (Zexi Guo) riscv: signal: use `vstate->vlenb` instead of riscv_v_vsize
+  979f00e16af2 (lijuan) hmp: k3: add hmp_set_ai_thread()
+  f618cc705e62 (Zhang Meng) k3: hmp: Make regular_cpu_mask and ai_cpu_mask invisible externally to prevent modification.
+  915f9c9f1d04 (Zhang Meng) k3: hmp: print warning information
+  d821c0b541cb (Zhang Meng) irq: hmp: bind all irqs to regular cpus
+  5a0830961011 (Zhang Meng) k3: hmp: reset vector when migerate thread from X100 to A100
+  743b45d1bb65 (Zhang Meng) Revert "k3: hmp: reset vector when migerate thread from X100 to A100"
+  dc293459ea2b (lijuan) riscv: enable zicbom in usermode
+  7924f483f0fe (liangzhen) riscv: cpufeature: fix Sdtrig sstateen0 CSR check
+  e163f061b56b (Zhang Meng) k3: hmp: support map ai cores to regular cores
+  cfb1beb13797 (Zhang Meng) irq: hmp: bind irq to regular cores than ai cores
+  2cb5950db69d (Mark Zhuang) riscv: Fix vector register copy size for heterogeneous VLEN
+  8cbb6f98dc7f (Zhang Meng) riscv: hmp: add macro definition isolation
+  d27a288d0ac9 (Zhang Meng) k3: hmp: fix some coding style issue
+  7973dd37e069 (Jun Sun) spacemit: hmp: export hmp_get_cpumask for KVM=m
+  46769a3a1763 (lijuan) hmp: k3: Use logical CPU ID instead of hartid for cpumask
+  1ccae06f7d5e (lijuan) hmp: k3: Use logical CPU ID instead of hartid for cpumask
+  6d7bc43b880b (xiepeixin) spacemit hmp: support using 'ai_cpus' bootarg to set cpumask
+  01a1ad12f857 (Peixin Xie) spacemit hmp: add default ai cpus setting as fallback
+---
+ arch/riscv/kernel/cpufeature.c            |  58 ++++++-
+ arch/riscv/kernel/signal.c                |   8 +
+ arch/riscv/kernel/vector.c                |  10 ++
+ drivers/soc/spacemit/Kconfig              |   9 ++
+ drivers/soc/spacemit/Makefile             |   1 +
+ drivers/soc/spacemit/hmp.c                | 417 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ include/linux/sched.h                     |   5 +
+ include/linux/soc/spacemit/spacemit-hmp.h |  23 +++
+ init/main.c                               |   8 +
+ kernel/cpu.c                              |  11 ++
+ kernel/irq/irqdesc.c                      |  15 ++
+ kernel/irq/manage.c                       |  30 ++++
+ kernel/sched/core.c                       |   7 +
+ kernel/sched/syscalls.c                   |  12 ++
+ 14 files changed, 612 insertions(+), 2 deletions(-)
+
+diff --git a/arch/riscv/kernel/cpufeature.c b/arch/riscv/kernel/cpufeature.c
+index 4c367408e2603628774d73f928ae67cf6f6d41fb..72369775249c89c91c7c2722c2618f4fec8b53bf 100644
+--- a/arch/riscv/kernel/cpufeature.c
++++ b/arch/riscv/kernel/cpufeature.c
+@@ -28,6 +28,7 @@
+ #include <asm/vector.h>
+ #include <asm/vendor_extensions.h>
+ #include <asm/vendor_extensions/thead.h>
++#include <linux/soc/spacemit/spacemit-hmp.h>
+ 
+ #define NUM_ALPHA_EXTS ('z' - 'a' + 1)
+ 
+@@ -95,6 +96,16 @@ bool __riscv_isa_extension_available(const unsigned long *isa_bitmap, unsigned i
+ 	if (bit >= RISCV_ISA_EXT_MAX)
+ 		return false;
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	if ((bit == RISCV_ISA_EXT_h) && test_bit(bit, bmap)) {
++		struct cpumask	cpumask;
++		unsigned int cpu = smp_processor_id();
++
++		hmp_get_cpumask(&cpumask, HMP_REGULAR);
++		return cpumask_test_cpu(cpu, &cpumask);
++	}
++#endif
++
+ 	return test_bit(bit, bmap);
+ }
+ EXPORT_SYMBOL_GPL(__riscv_isa_extension_available);
+@@ -879,14 +890,36 @@ static void __init riscv_fill_hwcap_from_isa_string(unsigned long *isa2hwcap)
+ 		 * have.
+ 		 */
+ 		if (elf_hwcap)
++#ifndef CONFIG_SPACEMIT_HMP
+ 			elf_hwcap &= this_hwcap;
++#else
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			elf_hwcap &= (this_hwcap | isa2hwcap[RISCV_ISA_EXT_h]);
++#endif
+ 		else
+ 			elf_hwcap = this_hwcap;
+ 
+ 		if (bitmap_empty(riscv_isa, RISCV_ISA_EXT_MAX))
+ 			bitmap_copy(riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
+ 		else
++#ifndef CONFIG_SPACEMIT_HMP
+ 			bitmap_and(riscv_isa, riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
++#else
++		{
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			bitmap_copy(source_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
++			bitmap_set(source_isa, RISCV_ISA_EXT_h, 1);
++			bitmap_and(riscv_isa, riscv_isa, source_isa, RISCV_ISA_EXT_MAX);
++		}
++#endif
+ 	}
+ 
+ 	if (!acpi_disabled && rhct)
+@@ -1030,15 +1063,36 @@ static int __init riscv_fill_hwcap_from_ext_list(unsigned long *isa2hwcap)
+ 		 * common capabilities of every "okay" hart, in case they don't.
+ 		 */
+ 		if (elf_hwcap)
++#ifndef CONFIG_SPACEMIT_HMP
+ 			elf_hwcap &= this_hwcap;
++#else
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			elf_hwcap &= (this_hwcap | isa2hwcap[RISCV_ISA_EXT_h]);
++#endif
+ 		else
+ 			elf_hwcap = this_hwcap;
+ 
+ 		if (bitmap_empty(riscv_isa, RISCV_ISA_EXT_MAX))
+ 			bitmap_copy(riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
+ 		else
++#ifndef CONFIG_SPACEMIT_HMP
+ 			bitmap_and(riscv_isa, riscv_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
+-
++#else
++		{
++			/*
++			 * The hypervisor extension is supported on X100 cores,
++			 * but not A100 cores. So, make some special processing
++			 * to support hypervisor on spacemit k3 soc.
++			 */
++			bitmap_copy(source_isa, isainfo->isa, RISCV_ISA_EXT_MAX);
++			bitmap_set(source_isa, RISCV_ISA_EXT_h, 1);
++			bitmap_and(riscv_isa, riscv_isa, source_isa, RISCV_ISA_EXT_MAX);
++		}
++#endif
+ 		riscv_fill_vendor_ext_list(cpu);
+ 	}
+ 
+@@ -1287,7 +1341,7 @@ void __init riscv_user_isa_enable(void)
+ 		pr_warn("Zicboz disabled as it is unavailable on some harts\n");
+ 
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_ZICBOM))
+-		current->thread.envcfg |= ENVCFG_CBCFE;
++		current->thread.envcfg |= (ENVCFG_CBCFE | ENVCFG_CBIE);
+ 	else if (any_cpu_has_zicbom)
+ 		pr_warn("Zicbom disabled as it is unavailable on some harts\n");
+ 
+diff --git a/arch/riscv/kernel/signal.c b/arch/riscv/kernel/signal.c
+index 08378fea3a1119b3c4b6cb89d561eab2e0c5713c..0315d912f87118627faf5fe074b412f2af195a8b 100644
+--- a/arch/riscv/kernel/signal.c
++++ b/arch/riscv/kernel/signal.c
+@@ -96,7 +96,11 @@ static long save_v_state(struct pt_regs *regs, void __user **sc_vec)
+ 	/* Copy the pointer datap itself. */
+ 	err |= __put_user((__force void *)datap, &state->v_state.datap);
+ 	/* Copy the whole vector content to user space datap. */
++#ifdef CONFIG_SPACEMIT_HMP
++	err |= __copy_to_user(datap, current->thread.vstate.datap, current->thread.vstate.vlenb * 32);
++#else
+ 	err |= __copy_to_user(datap, current->thread.vstate.datap, riscv_v_vsize);
++#endif
+ 	/* Copy magic to the user space after saving  all vector conetext */
+ 	err |= __put_user(RISCV_V_MAGIC, &hdr->magic);
+ 	err |= __put_user(riscv_v_sc_size, &hdr->size);
+@@ -140,7 +144,11 @@ static long __restore_v_state(struct pt_regs *regs, void __user *sc_vec)
+ 	 * Copy the whole vector content from user space datap. Use
+ 	 * copy_from_user to prevent information leak.
+ 	 */
++#ifdef CONFIG_SPACEMIT_HMP
++	return copy_from_user(current->thread.vstate.datap, datap, current->thread.vstate.vlenb * 32);
++#else
+ 	return copy_from_user(current->thread.vstate.datap, datap, riscv_v_vsize);
++#endif
+ }
+ #else
+ #define save_v_state(task, regs) (0)
+diff --git a/arch/riscv/kernel/vector.c b/arch/riscv/kernel/vector.c
+index 901e67adf57608385e6815be1518e70216236eda..c82b3382a31a184e6a7ede5fcdcb812ef29d102b 100644
+--- a/arch/riscv/kernel/vector.c
++++ b/arch/riscv/kernel/vector.c
+@@ -31,6 +31,14 @@ EXPORT_SYMBOL_GPL(riscv_v_vsize);
+ 
+ int riscv_v_setup_vsize(void)
+ {
++#ifdef CONFIG_SPACEMIT_HMP
++	/*
++	 * The vector context size of X100 is 32*32=1024,
++	 * and the vector context size of A100 is 128*32=4096,
++	 * so, config to 4096, it'll be ok for both X100 and A100.
++	*/
++	riscv_v_vsize = 4096;
++#else
+ 	unsigned long this_vsize;
+ 
+ 	/*
+@@ -53,10 +61,12 @@ int riscv_v_setup_vsize(void)
+ 		return 0;
+ 	}
+ 
++	/* the different vsize is allowed on spacemit hmp architecture */
+ 	if (riscv_v_vsize != this_vsize) {
+ 		WARN(1, "RISCV_ISA_V only supports one vlenb on SMP systems");
+ 		return -EOPNOTSUPP;
+ 	}
++#endif
+ 
+ 	return 0;
+ }
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+index 05a56b8fd1c4b24702657876ac6bf3db24073f71..5bdbd03f3584972dd77fbe7b98a5ba8315033779 100644
+--- a/drivers/soc/spacemit/Kconfig
++++ b/drivers/soc/spacemit/Kconfig
+@@ -1,5 +1,14 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ 
++config SPACEMIT_HMP
++	bool "Spacemit HMP support"
++	depends on SMP && SOC_SPACEMIT
++	help
++	  Say y here to enable the HMP feature support.
++	  This feature categorizes the CPU cores within the
++	  SOC into two distinct types, each running different
++	  types of threads.
++
+ config SPACEMIT_REBOOT_CONTROL
+ 	bool "Spacemit k3 reboot handler"
+ 	depends on SOC_SPACEMIT_K3
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+index 15a78e362b94828bc1a0cf0d698ac70afb916abc..be3074747376987aa307bfb09bc69f75fcde03cf 100644
+--- a/drivers/soc/spacemit/Makefile
++++ b/drivers/soc/spacemit/Makefile
+@@ -2,6 +2,7 @@
+ #
+ # Makefile for the Spacemit SOC specific device drivers.
+ #
++obj-$(CONFIG_SPACEMIT_HMP) +=	hmp.o
+ obj-$(CONFIG_SPACEMIT_REBOOT_CONTROL) += spacemit_reboot.o
+ obj-$(CONFIG_SPACEMIT_SOCINFO) += spacemit-socinfo.o
+ obj-$(CONFIG_SPACEMIT_CIU_QOS) += ciu-qos.o
+diff --git a/drivers/soc/spacemit/hmp.c b/drivers/soc/spacemit/hmp.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e78457a30ac707aad119b0a49992f7293f85fd7
+--- /dev/null
++++ b/drivers/soc/spacemit/hmp.c
+@@ -0,0 +1,417 @@
++// SPDX-License-Identifier: GPL-2.0
++/* Copyright (C) 2025 Spacemit */
++
++#include <linux/kernel.h>
++#include <linux/init.h>
++#include <linux/sched.h>
++#include <linux/cpumask.h>
++#include <linux/cpu.h>
++#include <linux/notifier.h>
++#include <linux/suspend.h>
++#include <linux/rcupdate.h>
++#include <linux/proc_fs.h>
++#include <linux/uaccess.h>
++#include <linux/of.h>
++#include <linux/soc/spacemit/spacemit-hmp.h>
++
++
++static atomic_t system_suspending = ATOMIC_INIT(0);
++
++static struct cpumask	regular_cpu_mask __read_mostly;
++static struct cpumask	ai_cpu_mask __read_mostly;
++
++/*
++ * AI cpumask parsed from the "ai_cpus=" boot argument.
++ */
++static struct cpumask	ai_cpu_mask_param __initdata;
++static bool		ai_cpus_param_valid __initdata;
++
++static int __init hmp_parse_ai_cpus(char *str)
++{
++	int ret;
++
++	ai_cpus_param_valid = false;
++	cpumask_clear(&ai_cpu_mask_param);
++	if (!str)
++		return -EINVAL;
++
++	ret = cpumask_parse(str, &ai_cpu_mask_param);
++	if (!ret && cpumask_empty(&ai_cpu_mask_param))
++		ret = -EINVAL;
++	if (ret) {
++		pr_warn("hmp: invalid ai_cpus=%s (%d)\n", str, ret);
++		return ret;
++	}
++
++	ai_cpus_param_valid = true;
++	return 0;
++}
++early_param("ai_cpus", hmp_parse_ai_cpus);
++
++int hmp_get_cpumask(struct cpumask *mask, hmp_type_e type)
++{
++	int	ret = 0;
++
++	if (!mask) {
++		return -EINVAL;
++	}
++
++	switch (type) {
++	case HMP_REGULAR:
++		cpumask_copy(mask, &regular_cpu_mask);
++		break;
++
++	case HMP_AI:
++		cpumask_copy(mask, &ai_cpu_mask);
++		break;
++	default:
++		ret = -EINVAL;
++		break;
++	}
++
++	return ret;
++}
++EXPORT_SYMBOL_GPL(hmp_get_cpumask);
++
++int hmp_map_ai_to_regular(struct cpumask *mask)
++{
++	unsigned int ai_first, reg_first;
++
++	ai_first = cpumask_first(&ai_cpu_mask);
++	reg_first = cpumask_first(&regular_cpu_mask);
++
++	if (ai_first > reg_first) {
++		cpumask_shift_right(mask, mask, ai_first - reg_first);
++	} else {
++		cpumask_shift_left(mask, mask, reg_first - ai_first);
++	}
++
++	cpumask_and(mask, mask, &regular_cpu_mask);
++
++	return cpumask_weight(mask);
++}
++
++int hmp_cpu_affinity_restrict(struct task_struct *p, const struct cpumask *new_mask)
++{
++	const struct cpumask *allowed_mask;
++
++	if (atomic_read(&system_suspending)) {
++		/* should not bind thread when systemm suspending */
++		return -EINVAL;
++	}
++
++	if (cpumask_empty(new_mask))
++		return -EINVAL;
++
++	allowed_mask = (p->thread_type == HMP_REGULAR) ?
++					&regular_cpu_mask : &ai_cpu_mask;
++
++	if (!cpumask_subset(new_mask, allowed_mask))
++		return -EINVAL;
++
++	return 0;
++}
++
++/**
++ * hmp_cpu_can_offline - Check the restriction when try offline a cpu core.
++ * @cpu: cpu id which will be offline
++ *
++ * This function check the cpu offline restriction:
++ *  1. If some ai thread is exist, the last cpu of ai_cpu_mask offline should
++ *     be rejected;
++ *  2. The last cpu of regular_cpu_mask offline should be rejected, because there
++ *     should be some regulater tasks running.
++ *  3. If the offline request is under system suspend processing, user tasks
++ *     should be frozen already, so, any offline request is allowed.
++ *
++ * Returns: true if the offline request is allowed, otherwise, return false.
++ */
++bool hmp_cpu_can_offline(unsigned int cpu)
++{
++	/* reuse existing logic from cpu_hotplug_callback for CPU_DOWN_PREPARE */
++	cpumask_t online_ai_cpus, online_regular_cpu_mask;
++	struct task_struct *g, *p;
++
++	if (atomic_read(&system_suspending))
++		return true;
++
++	cpumask_and(&online_regular_cpu_mask, &regular_cpu_mask, cpu_online_mask);
++	cpumask_and(&online_ai_cpus, &ai_cpu_mask, cpu_online_mask);
++
++	if (cpumask_test_cpu(cpu, &regular_cpu_mask)) {
++		if (cpumask_weight(&online_regular_cpu_mask) <= 1) {
++			pr_err("Cannot offline the last Regular cpu\n");
++			return false;
++		}
++	} else {
++		if (cpumask_weight(&online_ai_cpus) <= 1) {
++			for_each_process_thread(g, p) {
++				if (p->thread_type == HMP_AI) {
++					pr_err("Cannot offline the last AI cpu\n");
++					return false;
++				}
++			}
++		}
++	}
++
++	return true;
++}
++
++/**
++ * hmp_cpumask_init - Try to init hybrid multi-processor cpumask
++ *
++ * The AI cpus are determined in priority order:
++ *  1. The "ai_cpus=" boot argument, if present and valid.
++ *  2. The DTS 'cpu-ai' property, when an OF device tree is present.
++ *  3. Otherwise, CPUs 8-15 as AI.
++ * All other possible CPUs are regular.
++ */
++void __init hmp_cpumask_init(void)
++{
++	struct device_node *node;
++	const char *cpu_ai;
++	int cpu;
++
++	cpumask_clear(&ai_cpu_mask);
++	cpumask_copy(&regular_cpu_mask, cpu_possible_mask);
++
++	if (ai_cpus_param_valid) {
++		cpumask_and(&ai_cpu_mask, &ai_cpu_mask_param, cpu_possible_mask);
++		if (!cpumask_empty(&ai_cpu_mask)) {
++			cpumask_andnot(&regular_cpu_mask, cpu_possible_mask,
++				       &ai_cpu_mask);
++			pr_info("hmp: ai_cpus from bootarg, ai=%*pbl regular=%*pbl\n",
++				cpumask_pr_args(&ai_cpu_mask),
++				cpumask_pr_args(&regular_cpu_mask));
++			return;
++		}
++		pr_warn("hmp: ai_cpus selects no possible CPUs, using OF/default classification\n");
++	}
++
++	for_each_of_cpu_node(node) {
++		cpu = of_cpu_node_to_id(node);
++		if (cpu < 0) {
++			pr_warn("Failed to get logical CPU ID for CPU node\n");
++			continue;
++		}
++
++		if (of_property_read_string(node, "cpu-ai", &cpu_ai))
++			continue;
++
++		if (!strcmp(cpu_ai, "true")) {
++			cpumask_set_cpu(cpu, &ai_cpu_mask);
++			cpumask_clear_cpu(cpu, &regular_cpu_mask);
++		}
++	}
++
++	/*
++	 * If neither 'ai_cpus=' nor DTB, fall back to default
++	 * cpu8-15 to ai cpus.
++	 */
++	if (!of_have_populated_dt()) {
++		cpumask_parse("ff00", &ai_cpu_mask);
++		cpumask_and(&ai_cpu_mask, &ai_cpu_mask, cpu_possible_mask);
++		cpumask_andnot(&regular_cpu_mask, cpu_possible_mask,
++			       &ai_cpu_mask);
++		pr_warn("hmp: no AI cpus described, using default ai=%*pbl\n",
++				cpumask_pr_args(&ai_cpu_mask));
++	}
++}
++
++/**
++ * is_per_cpu_kthread - Check if a kernel thread is a critical per-CPU thread
++ * @p: task_struct pointer
++ *
++ * This function checks if a kernel thread is a critical per-CPU thread that
++ * must be bound to its specific CPU core (including AI cores).
++ * Only essential per-CPU threads are allowed to bind to AI cores.
++ *
++ * Returns: true if the thread is a critical per-CPU thread, false otherwise
++ */
++static bool is_per_cpu_kthread(struct task_struct *p)
++{
++	if (!(p->flags & PF_KTHREAD))
++		return false;
++
++	/* Check if it's a per-CPU thread with bound to single CPU*/
++	if (p->nr_cpus_allowed == 1)
++		return true;
++
++	return false;
++}
++
++/**
++ * hmp_set_default_cpumask - Set the default cpumask
++ * @p: task_struct pointer
++ *
++ * This function set the default cpumask which allowed running the thread.
++ * If the thread is not a per-cpu thread:
++ * Set p->cpus_mask to ai_cpu_mask if the thread is an AI thread,
++ * otherwise, set p->cpus_mask to regular_cpu_mask
++ *
++ * Returns: true if set cpumask set to ai_cpumask
++ */
++
++ static inline void _set_cpumask(struct task_struct *p, const struct cpumask *allowed_mask)
++{
++	struct cpumask mask;
++
++	cpumask_and(&mask, allowed_mask, &p->cpus_mask);
++	if (WARN_ON(cpumask_empty(&mask)))
++		return;
++
++	cpumask_copy(&p->cpus_mask, &mask);
++	p->nr_cpus_allowed = cpumask_weight(&p->cpus_mask);
++	p->cpus_ptr = &p->cpus_mask;
++}
++
++bool hmp_set_default_cpumask(struct task_struct *p)
++{
++	/* check if called from set ai task */
++	if (p->thread_type == HMP_AI) {
++		_set_cpumask(p, &ai_cpu_mask);
++		return !cpumask_empty(&p->cpus_mask);
++	}
++
++	/* Check if this is a per-CPU kernel thread that should keep its binding */
++	if ((p->flags & PF_KTHREAD) && is_per_cpu_kthread(p))
++		return true;
++
++	/* All new threads default to regular cores unless it's a per-CPU kthread
++	 * AI thread property will be set explicitly via /proc/ai_threads
++	 */
++	p->thread_type = HMP_REGULAR;
++	_set_cpumask(p, &regular_cpu_mask);
++	return !cpumask_empty(&p->cpus_mask);
++}
++
++static int pm_callback(struct notifier_block *nb, unsigned long action, void *data)
++{
++	switch (action) {
++	case PM_SUSPEND_PREPARE:
++		/* setup system suspending flag */
++		atomic_set(&system_suspending, 1);
++		return NOTIFY_OK;
++
++	case PM_POST_SUSPEND:
++		/* clear system suspending flag */
++		atomic_set(&system_suspending, 0);
++		return NOTIFY_OK;
++
++	default:
++		return NOTIFY_DONE;
++	}
++}
++
++static struct notifier_block pm_notifier = {
++	.notifier_call = pm_callback,
++	.priority = INT_MAX,
++};
++
++int hmp_set_ai_thread(pid_t pid)
++{
++	unsigned int cpu;
++	int ret = 0;
++	cpumask_t online_ai_cpus;
++	struct task_struct *t = NULL;
++
++	if (cpumask_empty(&ai_cpu_mask)) {
++		pr_warn_ratelimited("hmp: cannot set AI thread: no AI CPUs configured\n");
++		return -ENODEV;
++	}
++
++	/* enable one ai cpu core if none ai core enabled */
++	cpumask_and(&online_ai_cpus, &ai_cpu_mask, cpu_online_mask);
++	if (!cpumask_weight(&online_ai_cpus)) {
++		cpu = cpumask_any(&ai_cpu_mask);
++		ret = cpu_device_up(get_cpu_device(cpu));
++		if (ret) {
++			/* try to online an ai cpu failed */
++			pr_err("None ai cpu is activated\n");
++			return ret;
++		}
++	}
++
++	/* lookup target task and take a ref */
++	rcu_read_lock();
++	if (pid == 0)
++		t = current;
++	else
++		t = pid_task(find_vpid(pid), PIDTYPE_PID);
++	if (!t) {
++		rcu_read_unlock();
++		return -ESRCH;
++	}
++	get_task_struct(t);
++	rcu_read_unlock();
++
++	/* mark the thread type as an ai thread under task_lock */
++	task_lock(t);
++	t->thread_type = HMP_AI;
++	task_unlock(t);
++
++	ret = set_cpus_allowed_ptr(t, &ai_cpu_mask);
++	if (ret) {
++		task_lock(t);
++		t->thread_type = HMP_REGULAR;
++		task_unlock(t);
++	} else if (t->thread.vstate.datap) {
++		/*
++		 * the vector context should not be initiated before switch
++		 * to AI cores, if it has been initiated already, just
++		 * reset the vector state!!
++		 */
++		pr_warn("%s: pid:%u(%s), vector has been enabled already!!!\n",
++			__func__, t->pid, t->comm);
++	}
++
++	put_task_struct(t);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(hmp_set_ai_thread);
++
++static ssize_t proc_set_thread_type(struct file *file, const char __user *buf,
++				    size_t count, loff_t *ppos)
++{
++	pid_t pid;
++	int ret = 0;
++
++	if (kstrtoint_from_user(buf, count, 10, &pid))
++		return -EINVAL;
++
++	if (pid < 0)
++        return -EINVAL;
++
++	ret = hmp_set_ai_thread(pid);
++	return ret == 0 ? count : ret;
++}
++
++static const struct proc_ops thread_type_proc_ops = {
++	.proc_write = proc_set_thread_type,
++};
++
++
++static int __init hmp_service_init(void)
++{
++	int ret;
++
++	/* register the platform suspend call-back for migrating
++	 * some thread from one type to the boot-core type.
++	 */
++	atomic_set(&system_suspending, 0);
++	ret = register_pm_notifier(&pm_notifier);
++	if (ret) {
++		pr_err("Failed to register PM notifier: %d\n", ret);
++		return ret;
++	}
++
++	/* create proc fs node for user set thread type */
++	if (!proc_create("set_ai_thread", 0222, NULL, &thread_type_proc_ops)) {
++		pr_err("Failed to create proc interface\n");
++		unregister_pm_notifier(&pm_notifier);
++		return -ENOMEM;
++	}
++
++	return 0;
++}
++late_initcall(hmp_service_init);
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index b469878de25c8a0a452a88431197c8328b3edfae..352cf46dda7fb3fe938ef0b412d4adc410380bc7 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -1660,6 +1660,11 @@ struct task_struct {
+ 	/* CPU-specific state of this task: */
+ 	struct thread_struct		thread;
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	/* type of the task defined on HMP system */
++	unsigned long			thread_type;
++#endif
++
+ 	/*
+ 	 * New fields for task_struct should be added above here, so that
+ 	 * they are included in the randomized portion of task_struct.
+diff --git a/include/linux/soc/spacemit/spacemit-hmp.h b/include/linux/soc/spacemit/spacemit-hmp.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..72601ab08846ac485cfbf7f0033a42b8d26bc4c6
+--- /dev/null
++++ b/include/linux/soc/spacemit/spacemit-hmp.h
+@@ -0,0 +1,23 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/* Copyright (C) 2025 Spacemit */
++
++#ifndef _SPACEMIT_HMP_H_
++#define _SPACEMIT_HMP_H_
++
++#include <linux/init.h>
++
++typedef enum {
++	/* regular thread is the default type, should be 0 */
++	HMP_REGULAR = 0,
++	HMP_AI = 1,
++} hmp_type_e;
++
++void __init hmp_cpumask_init(void);
++bool hmp_set_default_cpumask(struct task_struct *p);
++bool hmp_cpu_can_offline(unsigned int cpu);
++int hmp_cpu_affinity_restrict(struct task_struct *p, const struct cpumask *new_mask);
++int hmp_set_ai_thread(pid_t pid);
++int hmp_get_cpumask(struct cpumask *mask, hmp_type_e type);
++int hmp_map_ai_to_regular(struct cpumask *mask);
++
++#endif /* _SPACEMIT_HMP_H_ */
+diff --git a/init/main.c b/init/main.c
+index 07a3116811c5d72cbab48410493b3d0f89d1f1b2..10fae7e74e54f9009a96dd90c8e68b560522dac9 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -105,6 +105,9 @@
+ #include <linux/ptdump.h>
+ #include <linux/time_namespace.h>
+ #include <net/net_namespace.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #include <asm/io.h>
+ #include <asm/setup.h>
+@@ -973,6 +976,11 @@ void start_kernel(void)
+ 	poking_init();
+ 	ftrace_init();
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	/* init hmp cpumask information from dts */
++	hmp_cpumask_init();
++#endif
++
+ 	/* trace_printk can be enabled here */
+ 	early_trace_init();
+ 
+diff --git a/kernel/cpu.c b/kernel/cpu.c
+index 15000c7abc659977e80b41afc0456d36cbfab2ba..639e32216721504092fcf214fe049f59265354ea 100644
+--- a/kernel/cpu.c
++++ b/kernel/cpu.c
+@@ -43,6 +43,10 @@
+ #define CREATE_TRACE_POINTS
+ #include <trace/events/cpuhp.h>
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
++
+ #include "smpboot.h"
+ 
+ /**
+@@ -1410,6 +1414,13 @@ static int __ref _cpu_down(unsigned int cpu, int tasks_frozen,
+ 
+ 	cpus_write_lock();
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	if (!hmp_cpu_can_offline(cpu)) {
++		cpus_write_unlock();
++		return -EBUSY;
++	}
++#endif
++
+ 	cpuhp_tasks_frozen = tasks_frozen;
+ 
+ 	prev_state = cpuhp_set_state(cpu, st, target);
+diff --git a/kernel/irq/irqdesc.c b/kernel/irq/irqdesc.c
+index db714d3014b5f7b62403ea04b80331ec6b1dc642..4b95309acde20d3abd28fbeb47ead96c469d4a7b 100644
+--- a/kernel/irq/irqdesc.c
++++ b/kernel/irq/irqdesc.c
+@@ -16,6 +16,9 @@
+ #include <linux/irqdomain.h>
+ #include <linux/sysfs.h>
+ #include <linux/string_choices.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #include "internals.h"
+ 
+@@ -40,10 +43,22 @@ __setup("irqaffinity=", irq_affinity_setup);
+ 
+ static void __init init_irq_default_affinity(void)
+ {
++#ifdef CONFIG_SPACEMIT_HMP
++	struct cpumask cpu_mask;
++#endif
++
+ 	if (!cpumask_available(irq_default_affinity))
+ 		zalloc_cpumask_var(&irq_default_affinity, GFP_NOWAIT);
+ 	if (cpumask_empty(irq_default_affinity))
+ 		cpumask_setall(irq_default_affinity);
++
++#ifdef CONFIG_SPACEMIT_HMP
++	/* update irq_default_affinity, it should be subset of regular cpus mask */
++	if (!hmp_get_cpumask(&cpu_mask, HMP_REGULAR) &&
++		cpumask_and(&cpu_mask, irq_default_affinity, &cpu_mask)) {
++			cpumask_copy(irq_default_affinity, &cpu_mask);
++	}
++#endif
+ }
+ #else
+ static void __init init_irq_default_affinity(void)
+diff --git a/kernel/irq/manage.c b/kernel/irq/manage.c
+index 400856abf672199a42299652b182d920b457a5a1..bac5892fdd6206aef15ce5e6bd70edf731fada26 100644
+--- a/kernel/irq/manage.c
++++ b/kernel/irq/manage.c
+@@ -21,6 +21,9 @@
+ #include <linux/sched/isolation.h>
+ #include <uapi/linux/sched/types.h>
+ #include <linux/task_work.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #include "internals.h"
+ 
+@@ -347,12 +350,39 @@ static bool irq_set_affinity_deactivated(struct irq_data *data,
+ 	return true;
+ }
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++int irq_set_affinity_locked(struct irq_data *data, const struct cpumask *cpu_mask,
++			    bool force)
++{
++	struct irq_chip *chip = irq_data_get_irq_chip(data);
++	struct irq_desc *desc = irq_data_to_desc(data);
++	int ret = 0;
++
++	struct cpumask affinity_cpu_mask;
++	struct cpumask *mask = &affinity_cpu_mask;
++
++	if (!hmp_get_cpumask(mask, HMP_REGULAR) && !cpumask_and(mask, cpu_mask, mask)) {
++		/* try bind irq to regular cpus */
++		cpumask_copy(mask, cpu_mask);
++		if (hmp_map_ai_to_regular(mask) <= 0) {
++			pr_warn("irq(%u) set affinity(%*pb) failed!\n",
++				irq_desc_get_irq(desc), cpumask_pr_args(cpu_mask));
++
++			return -EINVAL;
++		}
++
++		pr_warn("irq(%u) set affinity(%*pb) remap to affinity(%*pb)!\n",
++			irq_desc_get_irq(desc), cpumask_pr_args(cpu_mask),
++			cpumask_pr_args(mask));
++	}
++#else
+ int irq_set_affinity_locked(struct irq_data *data, const struct cpumask *mask,
+ 			    bool force)
+ {
+ 	struct irq_chip *chip = irq_data_get_irq_chip(data);
+ 	struct irq_desc *desc = irq_data_to_desc(data);
+ 	int ret = 0;
++#endif
+ 
+ 	if (!chip || !chip->irq_set_affinity)
+ 		return -EINVAL;
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index f754a60de84849850b921c39048118e937c71990..7831067c4e7cae602a03784161984458f0ad83ba 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -69,6 +69,9 @@
+ #include <linux/wait_api.h>
+ #include <linux/workqueue_api.h>
+ #include <linux/livepatch_sched.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #ifdef CONFIG_PREEMPT_DYNAMIC
+ # ifdef CONFIG_GENERIC_IRQ_ENTRY
+@@ -2685,6 +2688,10 @@ void set_cpus_allowed_common(struct task_struct *p, struct affinity_context *ctx
+ 	cpumask_copy(&p->cpus_mask, ctx->new_mask);
+ 	p->nr_cpus_allowed = cpumask_weight(ctx->new_mask);
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	hmp_set_default_cpumask(p);
++#endif
++
+ 	/*
+ 	 * Swap in a new user_cpus_ptr if SCA_USER flag set
+ 	 */
+diff --git a/kernel/sched/syscalls.c b/kernel/sched/syscalls.c
+index 77ae87f36e841296c13266910c34a1d9a79659de..4e77ee1bc84281a6ad4169934d1f4720da62aff3 100644
+--- a/kernel/sched/syscalls.c
++++ b/kernel/sched/syscalls.c
+@@ -13,6 +13,10 @@
+ 
+ #include <uapi/linux/sched/types.h>
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
++
+ #include "sched.h"
+ #include "autogroup.h"
+ 
+@@ -1149,6 +1153,14 @@ int __sched_setaffinity(struct task_struct *p, struct affinity_context *ctx)
+ 	int retval;
+ 	cpumask_var_t cpus_allowed, new_mask;
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++	retval = hmp_cpu_affinity_restrict(p, ctx->new_mask);
++	if (retval) {
++		return retval;
++	}
++#endif
++
++
+ 	if (!alloc_cpumask_var(&cpus_allowed, GFP_KERNEL))
+ 		return -ENOMEM;
+ 

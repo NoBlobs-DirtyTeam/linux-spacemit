@@ -1,0 +1,31 @@
+riscv: configs: enable SPI and QSPI on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig | 1 +
+ arch/riscv/configs/k3_defconfig        | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 7c9f2204b070020c33f9444c69a220de486b61c4..02576c73ff7a55481ebe08e603f899d087b3f8fe 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -754,6 +754,7 @@ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SPACEMIT_SLAVE=y
+ CONFIG_SPI=y
+ CONFIG_SPI_FSL_QUADSPI=y
++CONFIG_SPI_SPACEMIT_K1=y
+ CONFIG_SPI_SPIDEV=y
+ CONFIG_PINCTRL=y
+ CONFIG_PINCTRL_SINGLE=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index d755a4f9e084a980b506678ba61cf5a3adae8bed..ff0c45806b172bf402ed979b00272d8964e7f3bb 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -146,6 +146,7 @@ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SPACEMIT_SLAVE=y
+ CONFIG_SPI=y
+ CONFIG_SPI_FSL_QUADSPI=y
++CONFIG_SPI_SPACEMIT_K1=y
+ CONFIG_SPI_SPIDEV=y
+ CONFIG_PINCTRL=y
+ CONFIG_GPIOLIB=y

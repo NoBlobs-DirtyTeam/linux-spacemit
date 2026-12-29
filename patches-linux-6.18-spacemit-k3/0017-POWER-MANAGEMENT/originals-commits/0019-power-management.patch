@@ -1,0 +1,1373 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] soc: spacemit: K3 power domains, suspend and cache flush
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (20):
+  ab6a781f533d (Nell) k2: add the ecall to support flush local cache
+  e2b4a86fb44b (Nell) k2: we should flush the local cache when cpu going to die
+  eeaffbb6614d (yanhaodong) k3: pm_domain: rpmi: add pm_domain driver over rpmi
+  447c69632e00 (Nell) k3:pm-domain: improve the driver of pm domain
+  ddd47261f0dc (yanhaodong) k3: pm_domain: fix compile error
+  79e2244406ad (yanhaodong) k3: pm_domain: fix some function bug
+  8e8e652f675a (Nell) k3:pm_domain: Increase the QoS value to avoid conflicts with the device's DVFS
+  bf8f300b445c (Zhang Meng) drv: soc: spacemit: change file mode to 0644
+  27c895b4b9dc (yanhaodong) k3: irq: add irq affinity handle driver for sleep
+  efcdaeb2ce30 (Nell) k3:pm_domain: Move the RPMI message to the heap space
+  0290703585e7 (Nell) k3:pm-domain: don't using rpmi for dummy power switch
+  e9472c627bad (Nell) k3: add pwrkey monitor driver which using gpio to monitor the powerkey
+  9925aa1fac11 (Nell) k3:powerkey_monitor: initialize report_event
+  1ac2d480a193 (Nell) syscore: add register_syscore_ops_first() for priority registration
+  e3d570702cde (Nell) k3: pm_domain: query firmware for initial power domain state
+  fd1442d0ea10 (Nell) k3:defconfig:open CONFIG_SPACEMIT_SUSPEN_AFFIN
+  9cb3088360a2 (Nell) k3:defconfig:open CONFIG_SPACEMIT_SUSPEN_AFFIN
+  e983ecfed126 (zengyu) soc: spacemit: preserve pending affinity target across suspend cycles
+  83db53bc62b9 (zengyu) soc: spacemit: preserve pending affinity target across suspend cycles
+  8c352f8522b1 (Peixin Xie) soc: spacemit: pwrkey_monitor: support nested GPIO IRQ and fix key reporting
+---
+ arch/riscv/include/asm/sbi.h                  |   9 +
+ arch/riscv/kernel/cpu-hotplug.c               |   7 +
+ arch/riscv/kernel/sbi.c                       |   9 +
+ arch/riscv/kernel/suspend.c                   |  10 +
+ drivers/base/syscore.c                        |  17 ++
+ drivers/soc/spacemit/Kconfig                  |  22 ++
+ drivers/soc/spacemit/Makefile                 |   3 +
+ drivers/soc/spacemit/pm_domain/Makefile       |   1 +
+ drivers/soc/spacemit/pm_domain/k3-pm_domain.c | 679 ++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/soc/spacemit/pm_domain/k3-pm_domain.h |  65 +++++
+ drivers/soc/spacemit/pwrkey_monitor.c         | 154 +++++++++++
+ drivers/soc/spacemit/suspend/Makefile         |   1 +
+ drivers/soc/spacemit/suspend/suspend_irq.c    | 167 ++++++++++++
+ include/dt-bindings/pmu/k3_pmu.h              |  13 +
+ include/linux/syscore_ops.h                   |   1 +
+ 15 files changed, 1158 insertions(+)
+
+diff --git a/arch/riscv/include/asm/sbi.h b/arch/riscv/include/asm/sbi.h
+index 5725e0ca4dda3e62c29970e00b1415cb928f3592..bfdcecf71d87729aa91ef17cd81df089acef477e 100644
+--- a/arch/riscv/include/asm/sbi.h
++++ b/arch/riscv/include/asm/sbi.h
+@@ -56,6 +56,9 @@ enum sbi_ext_base_fid {
+ 	SBI_EXT_BASE_GET_MVENDORID,
+ 	SBI_EXT_BASE_GET_MARCHID,
+ 	SBI_EXT_BASE_GET_MIMPID,
++#if defined(CONFIG_SOC_SPACEMIT)
++       SBI_EXT_BASE_FLUSH_CACHE_ALL,
++#endif
+ };
+ 
+ enum sbi_ext_time_fid {
+@@ -127,6 +130,7 @@ enum sbi_ext_susp_fid {
+ 
+ enum sbi_ext_susp_sleep_type {
+ 	SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_RAM = 0,
++	SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_DISK = 1,
+ };
+ 
+ enum sbi_ext_pmu_fid {
+@@ -610,6 +614,11 @@ long sbi_probe_extension(int ext);
+ int sbi_fwft_set(u32 feature, unsigned long value, unsigned long flags);
+ int sbi_fwft_set_cpumask(const cpumask_t *mask, u32 feature,
+ 			 unsigned long value, unsigned long flags);
++
++#if defined(CONFIG_SOC_SPACEMIT)
++void sbi_flush_local_dcache_all(void);
++#endif
++
+ /**
+  * sbi_fwft_set_online_cpus() - Set a feature on all online cpus
+  * @feature: The feature to be set
+diff --git a/arch/riscv/kernel/cpu-hotplug.c b/arch/riscv/kernel/cpu-hotplug.c
+index 3f50d3dd76c6f2e9ed04c1563f7cf34269d1ca39..2cf05d6d20ccb4de1d6ee984ccd5d392dabb8353 100644
+--- a/arch/riscv/kernel/cpu-hotplug.c
++++ b/arch/riscv/kernel/cpu-hotplug.c
+@@ -15,6 +15,7 @@
+ #include <asm/cpu_ops.h>
+ #include <asm/numa.h>
+ #include <asm/smp.h>
++#include <asm/sbi.h>
+ 
+ bool cpu_has_hotplug(unsigned int cpu)
+ {
+@@ -69,8 +70,14 @@ void __noreturn arch_cpu_idle_dead(void)
+ {
+ 	idle_task_exit();
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++	sbi_flush_local_dcache_all();
++#endif
+ 	cpuhp_ap_report_dead();
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++	sbi_flush_local_dcache_all();
++#endif
+ 	cpu_ops->cpu_stop();
+ 	/* It should never reach here */
+ 	BUG();
+diff --git a/arch/riscv/kernel/sbi.c b/arch/riscv/kernel/sbi.c
+index c443337056ab7d07b6d17febf8b7589de3349e30..5858fd24eced4bd7e1ce83992a8b1d1495a87c9e 100644
+--- a/arch/riscv/kernel/sbi.c
++++ b/arch/riscv/kernel/sbi.c
+@@ -76,6 +76,15 @@ int sbi_console_getchar(void)
+ }
+ EXPORT_SYMBOL(sbi_console_getchar);
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++void sbi_flush_local_dcache_all(void)
++{
++       sbi_ecall(SBI_EXT_BASE, SBI_EXT_BASE_FLUSH_CACHE_ALL, 0,
++                       0, 0, 0, 0, 0);
++}
++EXPORT_SYMBOL(sbi_flush_local_dcache_all);
++#endif
++
+ /**
+  * sbi_shutdown() - Remove all the harts from executing supervisor code.
+  *
+diff --git a/arch/riscv/kernel/suspend.c b/arch/riscv/kernel/suspend.c
+index 575e6cc429f43df0d24eb008f7e4668682b938be..79b41533cc0e2a71e283ef8f0d77c517f09a7501 100644
+--- a/arch/riscv/kernel/suspend.c
++++ b/arch/riscv/kernel/suspend.c
+@@ -139,6 +139,11 @@ static int sbi_system_suspend(unsigned long sleep_type,
+ {
+ 	struct sbiret ret;
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++        /* flush the local cache */
++        sbi_flush_local_dcache_all();
++#endif
++
+ 	ret = sbi_ecall(SBI_EXT_SUSP, SBI_EXT_SUSP_SYSTEM_SUSPEND,
+ 			sleep_type, resume_addr, opaque, 0, 0, 0);
+ 	if (ret.error)
+@@ -177,6 +182,11 @@ static int sbi_suspend_finisher(unsigned long suspend_type,
+ {
+ 	struct sbiret ret;
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++        /* flush the local cache */
++        sbi_flush_local_dcache_all();
++#endif
++
+ 	ret = sbi_ecall(SBI_EXT_HSM, SBI_EXT_HSM_HART_SUSPEND,
+ 			suspend_type, resume_addr, opaque, 0, 0, 0);
+ 
+diff --git a/drivers/base/syscore.c b/drivers/base/syscore.c
+index 13db1f78d2ce96a1e509c9c9075b4d09ea5eba2d..70318be5e2109e75bf0fe1fc3355b3ff2c5c3a9a 100644
+--- a/drivers/base/syscore.c
++++ b/drivers/base/syscore.c
+@@ -26,6 +26,23 @@ void register_syscore_ops(struct syscore_ops *ops)
+ }
+ EXPORT_SYMBOL_GPL(register_syscore_ops);
+ 
++/**
++ * register_syscore_ops_first - Register system core operations to run last
++ *                               on suspend and first on resume.
++ * @ops: System core operations to register.
++ *
++ * Inserts at the head of the list. syscore_suspend() iterates in reverse,
++ * so head entries run last on suspend; syscore_resume() iterates forward,
++ * so head entries run first on resume.
++ */
++void register_syscore_ops_first(struct syscore_ops *ops)
++{
++	mutex_lock(&syscore_ops_lock);
++	list_add(&ops->node, &syscore_ops_list);
++	mutex_unlock(&syscore_ops_lock);
++}
++EXPORT_SYMBOL_GPL(register_syscore_ops_first);
++
+ /**
+  * unregister_syscore_ops - Unregister a set of system core operations.
+  * @ops: System core operations to unregister.
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+index 5bdbd03f3584972dd77fbe7b98a5ba8315033779..a219d455e4c0745365ae7da5a02cd44a4029a4fd 100644
+--- a/drivers/soc/spacemit/Kconfig
++++ b/drivers/soc/spacemit/Kconfig
+@@ -9,6 +9,15 @@ config SPACEMIT_HMP
+ 	  SOC into two distinct types, each running different
+ 	  types of threads.
+ 
++config SPACEMIT_PM_DOMAINS
++	bool "Spacemit generic power domain"
++	depends on PM && MAILBOX
++	select PM_GENERIC_DOMAINS
++	help
++	  Say y here to enable power domain support.
++	  In order to meet high performance and low power requirements, a power
++	  management unit is designed or saving power.
++
+ config SPACEMIT_REBOOT_CONTROL
+ 	bool "Spacemit k3 reboot handler"
+ 	depends on SOC_SPACEMIT_K3
+@@ -24,6 +33,19 @@ config SPACEMIT_SOCINFO
+ 	  Spacemit SoCs information driver, which get information from efuse and
+ 	  report to userspace.
+ 
++config SPACEMIT_SUSPEND_AFFINITY
++	bool "Spacemit k3 handle irq affinity when standby"
++	depends on SOC_SPACEMIT_K3 && PM_SLEEP
++	help
++	  Say y here to handle irq affinity in resume process to migrate
++	  back to cpu before suspend.
++
++config SPACEMIT_POWERKEY_MONITOR
++	bool "Spacemit power key monitor config"
++	depends on SOC_SPACEMIT_K3
++	help
++	  Say y here to using gpio to monitor the power key
++
+ config SPACEMIT_DDR_BW
+ 	tristate "Spacemit DDR bandwidth monitor"
+ 	depends on SOC_SPACEMIT_K3
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+index be3074747376987aa307bfb09bc69f75fcde03cf..7c9805b0135315a429dc656ec2d0d0b8bbd883bd 100644
+--- a/drivers/soc/spacemit/Makefile
++++ b/drivers/soc/spacemit/Makefile
+@@ -3,7 +3,10 @@
+ # Makefile for the Spacemit SOC specific device drivers.
+ #
+ obj-$(CONFIG_SPACEMIT_HMP) +=	hmp.o
++obj-$(CONFIG_SPACEMIT_PM_DOMAINS) += pm_domain/
+ obj-$(CONFIG_SPACEMIT_REBOOT_CONTROL) += spacemit_reboot.o
+ obj-$(CONFIG_SPACEMIT_SOCINFO) += spacemit-socinfo.o
++obj-$(CONFIG_SPACEMIT_SUSPEND_AFFINITY) += suspend/
++obj-$(CONFIG_SPACEMIT_POWERKEY_MONITOR) += pwrkey_monitor.o
+ obj-$(CONFIG_SPACEMIT_CIU_QOS) += ciu-qos.o
+ obj-$(CONFIG_SPACEMIT_DDR_BW) += ddr_bw.o
+diff --git a/drivers/soc/spacemit/pm_domain/Makefile b/drivers/soc/spacemit/pm_domain/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..9cf73f3b05a8146c9faa0612bb52fcf1c0aecbec
+--- /dev/null
++++ b/drivers/soc/spacemit/pm_domain/Makefile
+@@ -0,0 +1 @@
++obj-$(CONFIG_SOC_SPACEMIT_K3) += k3-pm_domain.o
+diff --git a/drivers/soc/spacemit/pm_domain/k3-pm_domain.c b/drivers/soc/spacemit/pm_domain/k3-pm_domain.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b4508e7a7045da5bb0c53b527dd334909a34a0f
+--- /dev/null
++++ b/drivers/soc/spacemit/pm_domain/k3-pm_domain.c
+@@ -0,0 +1,679 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit Generic power domain support over rpmi.
++ *
++ * Copyright (c) 2025 SPACEMIT, Co. Ltd.
++ */
++
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/err.h>
++#include <linux/mutex.h>
++#include <linux/pm_clock.h>
++#include <linux/pm_domain.h>
++#include <linux/of_address.h>
++#include <linux/of_clk.h>
++#include <linux/of_platform.h>
++#include <linux/clk.h>
++#include <linux/regmap.h>
++#include <linux/platform_device.h>
++#include <linux/pm_qos.h>
++#include <linux/mfd/syscon.h>
++#include <linux/spinlock_types.h>
++#include <linux/regulator/consumer.h>
++#include <linux/syscore_ops.h>
++#include <linux/mailbox/riscv-rpmi-message.h>
++#include <linux/mailbox_client.h>
++#include <dt-bindings/pmu/k3_pmu.h>
++#include "k3-pm_domain.h"
++
++#define MAX_REGULATOR_PER_DOMAIN	5
++#define PRIFIX_OF_PM_QOS		2000000000
++
++#define DEV_PM_QOS_CLK_GATE		(PRIFIX_OF_PM_QOS | 1)
++#define DEV_PM_QOS_REGULATOR_GATE	(PRIFIX_OF_PM_QOS | 2)
++#define DEV_PM_QOS_PM_DOMAIN_GATE	(PRIFIX_OF_PM_QOS | 4)
++#define DEV_PM_QOS_DEFAULT		(PRIFIX_OF_PM_QOS | 7)
++
++#define PM_VPU_SWITCH_INDEX		(0)
++#define PM_GPU_SWITCH_INDEX		(1)
++#define PM_AUDIO_SWITCH_INDEX		(2)
++#define PM_LCD0_SWITCH_INDEX		(3)
++#define PM_LCD1_SWITCH_INDEX		(4)
++#define PM_DUMMY_SWITCH_INDEX		(5)
++
++struct per_device_qos {
++	struct notifier_block notifier;
++	struct list_head qos_node;
++	struct dev_pm_qos_request req;
++	int level;
++	struct device *dev;
++	struct regulator *rgr[MAX_REGULATOR_PER_DOMAIN];
++	int rgr_count;
++
++	bool handle_clk;
++	bool handle_regulator;
++	bool handle_pm_domain;
++};
++
++struct spacemit_pm_domain {
++	struct generic_pm_domain genpd;
++	struct rpmi_domain_context *context;
++	int pm_index;
++	struct device *gdev;
++	int rgr_count;
++	struct regulator *rgr[MAX_REGULATOR_PER_DOMAIN];
++	struct rpmi_domain_set_state_rx rx;
++	struct rpmi_domain_set_state_tx tx;
++	struct rpmi_mbox_message msg;
++
++	/**
++	 * manageing the device-drivers power qos
++	 */
++	struct list_head qos_head;
++};
++
++struct spacemit_pmu {
++	struct device *dev;
++	int number_domains;
++	struct genpd_onecell_data genpd_data;
++	struct spacemit_pm_domain **domains;
++};
++
++static int rpmi_domain_get_num(struct rpmi_domain_context *context)
++{
++	struct rpmi_mbox_message msg;
++	struct rpmi_get_num_pdomain_rx rx;
++	int ret;
++
++	rpmi_mbox_init_send_with_response(&msg, RPMI_DOMAIN_SRV_GET_NUM_DOMAINS,
++					  NULL, 0, &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	return rx.num_domains;
++}
++
++static int rpmi_domain_get_attrs(struct spacemit_pm_domain *spd)
++{
++	struct rpmi_domain_context *context = spd->context;
++	struct rpmi_mbox_message msg;
++	struct rpmi_domain_get_attr_tx tx;
++	struct rpmi_domain_get_attr_rx rx;
++	int ret;
++
++	tx.domain_id = cpu_to_le32(spd->pm_index);
++	rpmi_mbox_init_send_with_response(&msg, RPMI_DOMAIN_SRV_GET_ATTRIBUTES,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	return 0;
++}
++
++static int rpmi_domain_get_state(struct spacemit_pm_domain *spd)
++{
++	struct rpmi_domain_context *context = spd->context;
++	struct rpmi_mbox_message msg;
++	struct rpmi_domain_get_state_tx tx;
++	struct rpmi_domain_get_state_rx rx;
++	int ret;
++
++	tx.domain_id = cpu_to_le32(spd->pm_index);
++	rpmi_mbox_init_send_with_response(&msg, RPMI_DOMAIN_SRV_GET_STATE,
++					  &tx, sizeof(tx), &rx, sizeof(rx));
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret)
++		return ret;
++	if (rx.status)
++		return rpmi_to_linux_error(rx.status);
++
++	return le32_to_cpu(rx.state);
++}
++
++static int rpmi_domain_handle_state(struct spacemit_pm_domain *spd, bool enable)
++{
++	struct rpmi_domain_context *context = spd->context;
++	int ret;
++
++	if (enable)
++		spd->tx.state = cpu_to_le32(RPMI_DEVICE_POWER_STATE_ON);
++	else
++		spd->tx.state = cpu_to_le32(RPMI_DEVICE_POWER_STATE_OFF);
++	spd->tx.domain_id = cpu_to_le32(spd->pm_index);
++
++	rpmi_mbox_init_send_with_response(&spd->msg, RPMI_DOMAIN_SRV_SET_STATE,
++					  &spd->tx, sizeof(spd->tx), &spd->rx, sizeof(spd->rx));
++	ret = rpmi_mbox_send_message(context->chan, &spd->msg);
++	if (ret)
++		return ret;
++
++	if (spd->rx.status && (spd->rx.status != RPMI_ERR_ALREADY))
++		return rpmi_to_linux_error(spd->rx.status);
++
++	return 0;
++}
++
++static int spacemit_pd_power_off(struct generic_pm_domain *domain)
++{
++	int loop, ret;
++	struct per_device_qos *pos;
++	struct spacemit_pm_domain *spd = container_of(domain, struct spacemit_pm_domain, genpd);
++
++	/**
++	 * if all the devices in this power domain don't want the pm-domain driver taker over
++	 * the power-domian' on/off, return directly.
++	 */
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if (!pos->handle_pm_domain)
++			return 0;
++	}
++
++	/**
++	 * as long as there is one device don't want to on/off this power-domain, just return
++	 */
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if ((pos->level & DEV_PM_QOS_PM_DOMAIN_GATE) == 0)
++			return 0;
++	}
++
++	if (spd->pm_index == PM_DUMMY_SWITCH_INDEX)
++		goto _disable_regulator;
++
++	ret = rpmi_domain_handle_state(spd, false);
++	if (ret) {
++		pr_err("%s: index:%d, domain handle state failed\n", __func__, spd->pm_index);
++		return ret;
++	}
++
++_disable_regulator:
++	/* disable the supply */
++	for (loop = 0; loop < spd->rgr_count; ++loop) {
++		ret = regulator_disable(spd->rgr[loop]);
++		if (ret < 0) {
++			pr_err("%s: regulator disable failed\n", __func__);
++			return ret;
++		}
++	}
++
++	return 0;
++}
++
++static int spacemit_pd_power_on(struct generic_pm_domain *domain)
++{
++	int loop, ret;
++	struct per_device_qos *pos;
++	struct spacemit_pm_domain *spd = container_of(domain, struct spacemit_pm_domain, genpd);
++
++	/**
++	 * if all the devices in this power domain don't want the pm-domain driver taker over
++	 * the power-domian' on/off, return directly.
++	 * */
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if (!pos->handle_pm_domain)
++			return 0;
++	}
++
++	/**
++	 * as long as there is one device don't want to on/off this power-domain, just return
++	 */
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if ((pos->level & DEV_PM_QOS_PM_DOMAIN_GATE) == 0)
++			return 0;
++	}
++
++	/* enable the supply */
++	for (loop = 0; loop < spd->rgr_count; ++loop) {
++		ret = regulator_enable(spd->rgr[loop]);
++		if (ret < 0) {
++			pr_err("%s: regulator disable failed\n", __func__);
++			return ret;
++		}
++	}
++
++	if (spd->pm_index == PM_DUMMY_SWITCH_INDEX)
++		return 0;
++
++	/* force to disable the power-switch */
++	ret = rpmi_domain_handle_state(spd, false);
++	if (ret) {
++		pr_err("%s: index:%d, domain handle state failed\n", __func__, spd->pm_index);
++		return ret;
++	}
++
++	ret = rpmi_domain_handle_state(spd, true);
++	if (ret) {
++		pr_err("%s: index:%d, domain handle state failed\n", __func__, spd->pm_index);
++		return ret;
++	}
++
++	return 0;
++}
++
++static int spacemit_handle_level_notfier_call(struct notifier_block *nb, unsigned long action, void *data)
++{
++	struct per_device_qos *per_qos = container_of(nb, struct per_device_qos, notifier);
++
++	per_qos->level = action;
++
++	return 0;
++}
++
++static int spacemit_pd_attach_dev(struct generic_pm_domain *genpd, struct device *dev)
++{
++	int err, i = 0, count;
++	struct clk *clk;
++	struct per_device_qos *per_qos, *pos;
++	const char *strings[MAX_REGULATOR_PER_DOMAIN];
++	struct spacemit_pm_domain *spd = container_of(genpd, struct spacemit_pm_domain, genpd);
++
++	/**
++	 * per-device qos set
++	 * this feature enable the device drivers to dynamically modify the power
++	 * module taken over by PM domain driver
++	 */
++	per_qos = (struct per_device_qos *)devm_kzalloc(dev, sizeof(struct per_device_qos), GFP_KERNEL);
++	if (!per_qos) {
++		pr_err(" allocate per device qos error\n");
++		return -ENOMEM;
++	}
++
++	per_qos->dev = dev;
++	INIT_LIST_HEAD(&per_qos->qos_node);
++	list_add(&per_qos->qos_node, &spd->qos_head);
++	per_qos->notifier.notifier_call = spacemit_handle_level_notfier_call;
++
++	dev_pm_qos_add_notifier(dev, &per_qos->notifier, DEV_PM_QOS_MAX_FREQUENCY);
++
++	dev_pm_qos_add_request(dev, &per_qos->req, DEV_PM_QOS_MAX_FREQUENCY, DEV_PM_QOS_DEFAULT);
++
++	if (!of_property_read_bool(dev->of_node, "clk,pm-runtime,no-sleep")) {
++		err = pm_clk_create(dev);
++		if (err) {
++			 dev_err(dev, "pm_clk_create failed %d\n", err);
++			 return err;
++		}
++
++		while ((clk = of_clk_get(dev->of_node, i++)) && !IS_ERR(clk)) {
++			err = pm_clk_add_clk(dev, clk);
++			if (err) {
++				 dev_err(dev, "pm_clk_add_clk failed %d\n", err);
++				 clk_put(clk);
++				 pm_clk_destroy(dev);
++				 return err;
++			}
++		}
++
++		per_qos->handle_clk = true;
++	}
++
++	/* parse the regulator */
++	if (!of_property_read_bool(dev->of_node, "regulator,pm-runtime,no-sleep")) {
++		count = of_property_count_strings(dev->of_node, "vin-supply-names");
++		if (count < 0)
++			pr_debug("no vin-suppuly-names found\n");
++		else {
++			err = of_property_read_string_array(dev->of_node, "vin-supply-names",
++				strings, count);
++			if (err < 0) {
++				pr_info("read string array vin-supplu-names error\n");
++				return err;
++			}
++
++			for (i = 0; i < count; ++i) {
++				per_qos->rgr[i] = devm_regulator_get(dev, strings[i]);
++				if (IS_ERR(per_qos->rgr[i])) {
++					pr_err("regulator supply %s, get failed\n", strings[i]);
++					return PTR_ERR(per_qos->rgr[i]);
++				}
++			}
++
++			per_qos->rgr_count = count;
++		}
++
++		per_qos->handle_regulator = true;
++	}
++
++	if (!of_property_read_bool(dev->of_node, "pwr-domain,pm-runtime,no-sleep"))
++		per_qos->handle_pm_domain = true;
++
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if (per_qos->handle_pm_domain != pos->handle_pm_domain) {
++			pr_err("all the devices in this power domain must has the same 'pwr-domain,pm-runtime,no-sleep' perporty\n");
++			return -EINVAL;
++		}
++	}
++
++	return 0;
++}
++
++static void spacemit_pd_detach_dev(struct generic_pm_domain *genpd, struct device *dev)
++{
++	struct per_device_qos *pos;
++	struct spacemit_pm_domain *spd = container_of(genpd, struct spacemit_pm_domain, genpd);
++
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if (pos->dev == dev)
++			break;
++	}
++
++	if (pos->handle_clk)
++		pm_clk_destroy(dev);
++
++	if (pos->handle_regulator) {
++		while (--pos->rgr_count >= 0)
++			devm_regulator_put(pos->rgr[pos->rgr_count]);
++	}
++
++	dev_pm_qos_remove_request(&pos->req);
++	dev_pm_qos_remove_notifier(dev, &pos->notifier, DEV_PM_QOS_MAX_FREQUENCY);
++	list_del(&pos->qos_node);
++	devm_kfree(dev, pos);
++}
++
++static int spacemit_genpd_stop(struct device *dev)
++{
++	int loop, ret;
++	struct per_device_qos *pos;
++	struct generic_pm_domain *pd = pd_to_genpd(dev->pm_domain);
++	struct spacemit_pm_domain *spd = container_of(pd, struct spacemit_pm_domain, genpd);
++
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if (pos->dev == dev)
++			break;
++	}
++
++	/* disable the clk */
++	if ((pos->level & DEV_PM_QOS_CLK_GATE) && pos->handle_clk)
++		pm_clk_suspend(dev);
++
++	if (pos->handle_regulator && (pos->level & DEV_PM_QOS_REGULATOR_GATE)) {
++		for (loop = 0; loop < pos->rgr_count; ++loop) {
++			ret = regulator_disable(pos->rgr[loop]);
++			if (ret < 0) {
++				pr_err("%s: regulator disable failed\n", __func__);
++				return ret;
++			}
++		}
++	}
++
++	return 0;
++}
++
++static int spacemit_genpd_start(struct device *dev)
++{
++	int loop, ret;
++	struct per_device_qos *pos;
++	struct generic_pm_domain *pd = pd_to_genpd(dev->pm_domain);
++	struct spacemit_pm_domain *spd = container_of(pd, struct spacemit_pm_domain, genpd);
++
++	list_for_each_entry(pos, &spd->qos_head, qos_node) {
++		if (pos->dev == dev)
++			break;
++	}
++
++	if (pos->handle_regulator && (pos->level & DEV_PM_QOS_REGULATOR_GATE)) {
++		for (loop = 0; loop < pos->rgr_count; ++loop) {
++			ret = regulator_enable(pos->rgr[loop]);
++			if (ret < 0) {
++				pr_err("%s: regulator disable failed\n", __func__);
++				return ret;
++			}
++		}
++	}
++
++	if ((pos->level & DEV_PM_QOS_CLK_GATE) && pos->handle_clk)
++		pm_clk_resume(dev);
++
++	return 0;
++}
++
++static int spacemit_pm_add_one_domain(struct spacemit_pmu *pmu, struct device_node *node, int num)
++{
++	int err, count, i, state;
++	bool is_off;
++	struct spacemit_pm_domain *pd;
++	struct rpmi_domain_context *context = dev_get_drvdata(pmu->dev);
++	const char *strings[MAX_REGULATOR_PER_DOMAIN];
++
++	pd = (struct spacemit_pm_domain *)devm_kzalloc(pmu->dev, sizeof(struct spacemit_pm_domain), GFP_KERNEL);
++	if (!pd)
++		return -ENOMEM;
++
++	pd->pm_index = num;
++
++	pd->gdev = pmu->dev;
++	pd->context = context;
++
++
++	err = rpmi_domain_get_attrs(pd);
++	if (err) {
++		dev_err(pmu->dev, "Failed to get domain-%u attributes, %d\n", num, err);
++		return err;
++	}
++
++	/* get the power supply of the power-domain */
++	count = of_property_count_strings(node, "vin-supply-names");
++	if (count < 0)
++		pr_debug("no vin-suppuly-names found\n");
++	else {
++		err = of_property_read_string_array(node, "vin-supply-names",
++			strings, count);
++		if (err < 0) {
++			pr_info("read string array vin-supplu-names error\n");
++			return err;
++		}
++
++		for (i = 0; i < count; ++i) {
++			pd->rgr[i] = regulator_get(NULL, strings[i]);
++			if (IS_ERR(pd->rgr[i])) {
++				pr_err("regulator supply %s, get failed\n", strings[i]);
++				return PTR_ERR(pd->rgr[i]);
++			}
++		}
++
++		pd->rgr_count = count;
++	}
++
++	INIT_LIST_HEAD(&pd->qos_head);
++
++	pd->genpd.name = kbasename(node->full_name);
++	pd->genpd.power_off = spacemit_pd_power_off;
++	pd->genpd.power_on = spacemit_pd_power_on;
++	pd->genpd.attach_dev = spacemit_pd_attach_dev;
++	pd->genpd.detach_dev = spacemit_pd_detach_dev;
++
++	pd->genpd.dev_ops.stop = spacemit_genpd_stop;
++	pd->genpd.dev_ops.start = spacemit_genpd_start;
++
++	state = rpmi_domain_get_state(pd);
++	if (state < 0) {
++		dev_warn(pmu->dev, "domain-%d get state failed: %d, assuming off\n", num, state);
++		is_off = true;
++	} else
++		is_off = (state == RPMI_DEVICE_POWER_STATE_OFF);
++
++	pm_genpd_init(&pd->genpd, NULL, is_off);
++
++	pmu->domains[num] = pd;
++
++	return 0;
++}
++
++static void spacemit_pm_remove_one_domain(struct spacemit_pm_domain *pd)
++{
++	int ret;
++
++	ret = pm_genpd_remove(&pd->genpd);
++	if (ret < 0) {
++		pr_err("failed to remove domain '%s' : %d\n", pd->genpd.name, ret);
++	}
++}
++
++static void spacemit_pm_domain_cleanup(struct spacemit_pmu *pmu)
++{
++	struct spacemit_pm_domain *pd;
++	int i;
++
++	for (i = 0; i < pmu->number_domains; i++) {
++		pd = pmu->domains[i];
++		if (pd)
++			spacemit_pm_remove_one_domain(pd);
++	}
++
++	/* devm will free our memory */
++}
++
++static int pm_domain_rpmi_init(struct rpmi_domain_context *context)
++{
++	struct rpmi_mbox_message msg;
++	struct device *dev = context->dev;
++	int ret;
++
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_SPEC_VERSION);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err(dev, "Failed to get spec version, %d\n", ret);
++		return ret;
++	}
++	if (msg.attr.value < RPMI_MKVER(1, 0)) {
++		dev_err(dev, "msg protocol version mismatch, expected 0x%x, found 0x%x, errno: %d\n",
++				    RPMI_MKVER(1, 0), msg.attr.value, -EINVAL);
++		return -EINVAL;
++	}
++
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_SERVICEGROUP_ID);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err(dev, "Failed to get service group ID, errno: %d\n", ret);
++		return ret;
++	}
++	if (msg.attr.value != RPMI_SRVGRP_DEVICE_POWER) {
++		dev_err(dev, "service group match failed, expected 0x%x, found 0x%x, errno: %d\n",
++				    RPMI_SRVGRP_DEVICE_POWER, msg.attr.value, -EINVAL);
++		return -EINVAL;
++	}
++
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_SERVICEGROUP_VERSION);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err(dev, "Failed to get service group version, errno: %d\n", ret);
++		return ret;
++	}
++	if (msg.attr.value < RPMI_MKVER(1, 0)) {
++		dev_err(dev, "service group version failed, expected 0x%x, found 0x%x errno: %d\n",
++				    RPMI_MKVER(1, 0), msg.attr.value, -EINVAL);
++		return -EINVAL;
++	}
++
++	/* Save the maximum message data size of mailbox channel */
++	rpmi_mbox_init_get_attribute(&msg, RPMI_MBOX_ATTR_MAX_MSG_DATA_SIZE);
++	ret = rpmi_mbox_send_message(context->chan, &msg);
++	if (ret) {
++		dev_err(dev, "Failed to get max message data size, errno: %d\n", ret);
++		return ret;
++	}
++	context->max_msg_data_size = msg.attr.value;
++
++	return 0;
++}
++
++static int spacemit_pm_domain_probe(struct platform_device *pdev)
++{
++	int i = 0;
++	struct device *dev = &pdev->dev;
++	struct device_node *node;
++	struct device_node *np = dev->of_node;
++	struct rpmi_domain_context *context;
++	struct spacemit_pmu *pmu = NULL;
++	int err = -ENODEV;
++
++
++	pmu = (struct spacemit_pmu *)devm_kzalloc(dev, sizeof(struct spacemit_pmu), GFP_KERNEL);
++	if (pmu == NULL) {
++		pr_err("%s:%d, err\n", __func__, __LINE__);
++		return -ENOMEM;
++	}
++
++	pmu->dev = dev;
++	context = devm_kzalloc(dev, sizeof(*context), GFP_KERNEL);
++	if (!context)
++		return -ENOMEM;
++
++	context->dev = dev;
++	platform_set_drvdata(pdev, context);
++
++	context->client.dev		= context->dev;
++	context->client.rx_callback	= NULL;
++	context->client.tx_block	= false;
++	context->client.knows_txdone	= true;
++	context->client.tx_tout		= 0;
++	context->chan = mbox_request_channel(&context->client, 0);
++	if (IS_ERR(context->chan))
++		return PTR_ERR(context->chan);
++
++	err = pm_domain_rpmi_init(context);
++	if (err)
++		return err;
++
++	/* get number power domains */
++	pmu->number_domains = rpmi_domain_get_num(context);
++	pmu->domains = devm_kzalloc(dev, sizeof(struct spacemit_pm_domain *) * pmu->number_domains,
++			GFP_KERNEL);
++	if (!pmu->domains) {
++		pr_err("%s:%d, err\n", __func__, __LINE__);
++		return -ENOMEM;
++	}
++
++	for_each_available_child_of_node(np, node) {
++		err = spacemit_pm_add_one_domain(pmu, node, i);
++		if (err) {
++			pr_err("%s:%d, failed to handle node %pOFn: %d\n", __func__, __LINE__,
++					node, err);
++			of_node_put(node);
++			goto err_out;
++		}
++
++		++i;
++	}
++
++	pmu->genpd_data.domains = (struct generic_pm_domain **)pmu->domains;
++	pmu->genpd_data.num_domains = pmu->number_domains;
++
++	err = of_genpd_add_provider_onecell(np, &pmu->genpd_data);
++	if (err) {
++		pr_err("failed to add provider: %d\n", err);
++		goto err_out;
++	}
++
++	return 0;
++
++err_out:
++	spacemit_pm_domain_cleanup(pmu);
++	return err;
++}
++
++static const struct of_device_id spacemit_pm_domain_dt_match[] = {
++	{ .compatible = "spacemit,power-controller", },
++	{ },
++};
++
++static struct platform_driver spacemit_pm_domain_driver = {
++	.probe = spacemit_pm_domain_probe,
++	.driver = {
++		.name   = "spacemit-pm-domain",
++		.of_match_table = spacemit_pm_domain_dt_match,
++	},
++};
++
++static int __init spacemit_pm_domain_drv_register(void)
++{
++	return platform_driver_register(&spacemit_pm_domain_driver);
++}
++device_initcall(spacemit_pm_domain_drv_register);
+diff --git a/drivers/soc/spacemit/pm_domain/k3-pm_domain.h b/drivers/soc/spacemit/pm_domain/k3-pm_domain.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..5501778697b64bd07c6c9e7a9e5364b13397e3b3
+--- /dev/null
++++ b/drivers/soc/spacemit/pm_domain/k3-pm_domain.h
+@@ -0,0 +1,65 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit Generic power domain support over rpmi.
++ *
++ * Copyright (c) 2025 SPACEMIT, Co. Ltd.
++ */
++
++#ifndef __K3_PM_DOMIAN_H__
++#define __K3_PM_DOMIAN_H__
++
++#define RPMI_DOMAIN_NAME_LEN	16
++
++enum rpmi_domain_state {
++	RPMI_DEVICE_POWER_STATE_OFF = 0,
++	RPMI_DEVICE_POWER_STATE_ON,
++};
++
++struct rpmi_domain_context {
++	struct device *dev;
++	struct mbox_chan *chan;
++	struct mbox_client client;
++	u32 max_msg_data_size;
++};
++
++struct rpmi_domain {
++	struct rpmi_domain_context *context;
++	u32 id;
++	char name[RPMI_DOMAIN_NAME_LEN];
++};
++
++struct rpmi_get_num_pdomain_rx {
++	u32 status;
++	u32 num_domains;
++};
++
++struct rpmi_domain_get_attr_tx {
++	u32 domain_id;
++};
++
++struct rpmi_domain_get_attr_rx {
++	u32 status;
++	u32 flags;
++	u32 trans_latency;
++	char name[RPMI_DOMAIN_NAME_LEN];
++};
++
++struct rpmi_domain_set_state_tx {
++	u32 domain_id;
++	u32 state;
++};
++
++struct rpmi_domain_set_state_rx {
++	u32 status;
++};
++
++struct rpmi_domain_get_state_tx {
++	u32 domain_id;
++};
++
++struct rpmi_domain_get_state_rx {
++	u32 status;
++	u32 state;
++};
++
++#endif
+diff --git a/drivers/soc/spacemit/pwrkey_monitor.c b/drivers/soc/spacemit/pwrkey_monitor.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..5da15cf64368abbc8a263867505396360e0b4c6c
+--- /dev/null
++++ b/drivers/soc/spacemit/pwrkey_monitor.c
+@@ -0,0 +1,154 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Copyright (C) 2026 Spacemit */
++
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/input.h>
++#include <linux/interrupt.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/gpio/consumer.h>
++#include <linux/property.h>
++#include <linux/suspend.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/cleanup.h>
++#include <linux/of.h>
++
++#define PWRKEY_EVENT_DISABLED	0
++#define PWRKEY_EVENT_ENABLED	1
++#define PWRKEY_PRESSED		1
++#define PWRKEY_RELEASED		0
++#define PWRKEY_FALL_TRIGGERED	1
++#define PWRKEY_FALL_CLEARED	0
++
++struct pwrkey_monitor {
++	struct notifier_block pm_notify;
++	int report_event, fall_triggered, wakeup_irq;
++	struct device *dev;
++	struct input_dev *input;
++	struct gpio_desc *gpio;
++	spinlock_t pm_lock;
++};
++
++static int pwrk_pm_notify(struct notifier_block *notify_block,
++			unsigned long mode, void *unused)
++{
++	struct pwrkey_monitor *monitor = container_of(notify_block, struct pwrkey_monitor, pm_notify);
++
++	guard(spinlock_irqsave)(&monitor->pm_lock);
++
++	switch (mode) {
++	case PM_SUSPEND_PREPARE:
++		/* don't report power-key when enter suspend */
++		monitor->report_event = PWRKEY_EVENT_DISABLED;
++		break;
++
++	case PM_POST_SUSPEND:
++		/* restore report power-key */
++		monitor->report_event = PWRKEY_EVENT_ENABLED;
++		break;
++	default:
++		break;
++	}
++
++	return 0;
++}
++
++static irqreturn_t monitor_wakeup_detect(int irq, void *arg)
++{
++	unsigned char state = PWRKEY_RELEASED;
++	struct pwrkey_monitor *monitor = (struct pwrkey_monitor *)arg;
++
++	guard(spinlock_irqsave)(&monitor->pm_lock);
++
++	state = gpiod_get_value(monitor->gpio);
++
++	pm_wakeup_event(monitor->dev, 0);
++
++	if (!state && monitor->report_event) {
++		input_report_key(monitor->input, KEY_POWER, PWRKEY_PRESSED);
++	 	input_sync(monitor->input);
++		monitor->fall_triggered = PWRKEY_FALL_TRIGGERED;
++	} else if (state && monitor->fall_triggered) {
++		input_report_key(monitor->input, KEY_POWER, PWRKEY_RELEASED);
++	 	input_sync(monitor->input);
++		monitor->fall_triggered = PWRKEY_FALL_CLEARED;
++	}
++
++	return IRQ_HANDLED;
++}
++
++static int spacemit_pwrkey_monitor_probe(struct platform_device *pdev)
++{
++	struct pwrkey_monitor *monitor;
++	struct input_dev *input;
++	int error;
++
++	monitor = devm_kzalloc(&pdev->dev, sizeof(*monitor), GFP_KERNEL);
++	if (!monitor)
++		return -ENOMEM;
++
++	input = devm_input_allocate_device(&pdev->dev);
++	if (!input)
++		return -ENOMEM;
++
++	input->name = pdev->name;
++	input->id.bustype = BUS_HOST;
++	input_set_capability(input, EV_KEY, KEY_POWER);
++
++	input_set_drvdata(input, monitor);
++
++	monitor->dev = &pdev->dev;
++	monitor->input = input;
++	monitor->report_event = PWRKEY_EVENT_ENABLED;
++
++	spin_lock_init(&monitor->pm_lock);
++
++	monitor->gpio = devm_gpiod_get(&pdev->dev, "monitor", GPIOD_IN);
++	if (IS_ERR_OR_NULL(monitor->gpio))
++		return PTR_ERR(monitor->gpio);
++
++	monitor->wakeup_irq = platform_get_irq(pdev, 0);
++	if (monitor->wakeup_irq < 0)
++		return dev_err_probe(&pdev->dev, monitor->wakeup_irq, "Get irq failed\n");
++
++	error = devm_request_any_context_irq(&pdev->dev, monitor->wakeup_irq,
++					     monitor_wakeup_detect, IRQF_ONESHOT,
++					     "monitor-detect", (void *)monitor);
++	if (error < 0)
++		return dev_err_probe(&pdev->dev, error,
++				     "request monitor pinctrl dectect failed:%d\n", error);
++
++	error = input_register_device(input);
++	if (error)
++		return dev_err_probe(&pdev->dev, error, "could not register input device\n");
++
++	monitor->pm_notify.notifier_call = pwrk_pm_notify;
++	error = register_pm_notifier(&monitor->pm_notify);
++	if (error) {
++		input_unregister_device(input);
++		return dev_err_probe(&pdev->dev, error, "Register pm notifier failed\n");
++	}
++
++	dev_pm_set_wake_irq(&pdev->dev, monitor->wakeup_irq);
++ 	device_init_wakeup(&pdev->dev, true);
++
++	return 0;
++}
++
++static const struct of_device_id spacemit_pwrkey_monitor_of_match[] = {
++	{ .compatible = "spacemit,k3-pwrkey-monitor", },
++	{ },
++};
++MODULE_DEVICE_TABLE(of, spacemit_pwrkey_monitor_of_match);
++
++static struct platform_driver spacemit_pwrkey_monitor_device_driver = {
++	.probe		= spacemit_pwrkey_monitor_probe,
++	.driver		= {
++		.name	= "k3-pwrkey-monitor",
++		.of_match_table = spacemit_pwrkey_monitor_of_match,
++	}
++};
++module_platform_driver(spacemit_pwrkey_monitor_device_driver);
++
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("spacemit pwrkey-monitor driver");
+diff --git a/drivers/soc/spacemit/suspend/Makefile b/drivers/soc/spacemit/suspend/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..63247d68af5496c75604f39e6d2e52ad7c25e353
+--- /dev/null
++++ b/drivers/soc/spacemit/suspend/Makefile
+@@ -0,0 +1 @@
++obj-y += suspend_irq.o
+diff --git a/drivers/soc/spacemit/suspend/suspend_irq.c b/drivers/soc/spacemit/suspend/suspend_irq.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8d741d3484ff60a10f3cb9ce357a7bbe5518370
+--- /dev/null
++++ b/drivers/soc/spacemit/suspend/suspend_irq.c
+@@ -0,0 +1,167 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit irq set affinity when standby
++ *
++ * Copyright (c) 2026 SPACEMIT, Co. Ltd.
++ */
++
++#include <linux/module.h>
++#include <linux/msi.h>
++#include <linux/platform_device.h>
++#include <linux/interrupt.h>
++#include <linux/irqchip.h>
++#include <linux/pm.h>
++#include "../../../irqchip/irq-riscv-imsic-state.h"
++
++#define MAX_IRQ_NUM		350
++struct pm_irq_affinity {
++	unsigned int irq;
++	unsigned int cpu;
++};
++static struct pm_irq_affinity *irqaff;
++
++static int active_irq_num;
++static struct irq_domain *affi_domain = NULL;
++
++static int irq_affinity_suspend(struct device *dev)
++{
++	struct irq_data *d;
++	struct irq_desc *desc;
++	struct imsic_vector *vec;
++	int irq, i = 0;
++
++	active_irq_num = 0;
++	for_each_active_irq(irq) {
++		active_irq_num++;
++	}
++
++	irqaff = kmalloc(sizeof(struct pm_irq_affinity) * active_irq_num, GFP_KERNEL);
++	if (!irqaff) {
++		pr_err("failed to alloc mem for irq affinity\n");
++		return -ENOMEM;
++	}
++
++	for_each_active_irq(irq) {
++		d = irq_domain_get_irq_data(affi_domain, irq);
++		if (!d)
++			continue;
++
++		vec = irq_data_get_irq_chip_data(d);
++		if (!vec)
++			continue;
++
++		irqaff[i].irq = irq;
++		irqaff[i].cpu = vec->cpu;
++
++#ifdef CONFIG_GENERIC_PENDING_IRQ
++		desc = irq_to_desc(irq);
++		if (desc && irqd_is_setaffinity_pending(&desc->irq_data) &&
++		    !cpumask_empty(desc->pending_mask))
++			irqaff[i].cpu = cpumask_first(desc->pending_mask);
++#endif
++
++		i++;
++	}
++
++	active_irq_num = i;
++	return 0;
++}
++
++
++static int irq_affinity_resume(struct device *dev)
++{
++	int i, err, ret = 0;
++	int success_count = 0;
++	int failed_count = 0;
++
++	if (!irqaff)
++		return 0;
++
++	for (i = 0; i < active_irq_num; i++) {
++		err = irq_set_affinity(irqaff[i].irq, cpumask_of(irqaff[i].cpu));
++		if (err) {
++			pr_err("IRQ%u migrate to cpu%u failed: %d\n",
++			       irqaff[i].irq, irqaff[i].cpu, err);
++			failed_count++;
++			ret = err;  /* Keep last error code */
++		} else {
++			success_count++;
++		}
++	}
++
++	if (failed_count > 0) {
++		pr_err("IRQ affinity restore: %d succeeded, %d failed (total %d)\n",
++		       success_count, failed_count, active_irq_num);
++	}
++
++	kfree(irqaff);
++	irqaff = NULL;
++
++	return ret;
++}
++
++static const struct dev_pm_ops irq_affinity_pm_ops = {
++	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(irq_affinity_suspend, irq_affinity_resume)
++};
++
++static irqreturn_t affi_irq(int irq, void *devid)
++{
++	return IRQ_HANDLED;
++}
++
++static void affi_irq_write(struct msi_desc *desc, struct msi_msg *msg)
++{
++	return;
++}
++
++static int irq_affinity_probe(struct platform_device *pdev)
++{
++	struct device *dev;
++	int msi_irq, ret = 0;
++	struct irq_desc *desc;
++	struct irq_data *d;
++
++	dev = &pdev->dev;
++	if (!dev_get_msi_domain(dev)) {
++		if (is_of_node(dev->fwnode))
++			of_msi_configure(dev, to_of_node(dev->fwnode));
++	}
++	ret = platform_device_msi_init_and_alloc_irqs(dev, 1, affi_irq_write);
++	if (ret) {
++		return dev_err_probe(&pdev->dev, ret, "Failed to allocate 1 MSI\n");
++	}
++	msi_irq = msi_get_virq(&pdev->dev, 0);
++	ret = request_irq(msi_irq, affi_irq, IRQF_SHARED, dev_name(&pdev->dev), &pdev->dev);
++	if (ret) {
++		return dev_err_probe(&pdev->dev, ret, "failed to request msi irq\n");
++	}
++	desc = irq_to_desc(msi_irq);
++	d = irq_desc_get_irq_data(desc)->parent_data;
++	affi_domain = d->domain;
++
++	active_irq_num = 0;
++
++	return 0;
++}
++
++static void irq_affinity_remove(struct platform_device *pdev)
++{
++	return;
++}
++
++static const struct of_device_id irq_affinity_match[] = {
++	{ .compatible = "spacemit,irq-affinity-restore", .data = NULL },
++	{},
++};
++MODULE_DEVICE_TABLE(of, irq_affinity_match);
++
++static struct platform_driver irq_affinity_driver = {
++	.probe		= irq_affinity_probe,
++	.remove		= irq_affinity_remove,
++	.driver		= {
++		.name	= "irq-affinity-restore",
++		.pm	= &irq_affinity_pm_ops,
++		.of_match_table = of_match_ptr(irq_affinity_match),
++	},
++};
++module_platform_driver(irq_affinity_driver);
+diff --git a/include/dt-bindings/pmu/k3_pmu.h b/include/dt-bindings/pmu/k3_pmu.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba101ce648543507679e2a8907e781cc9b931674
+--- /dev/null
++++ b/include/dt-bindings/pmu/k3_pmu.h
+@@ -0,0 +1,13 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++
++#ifndef __DT_BINDINGS_PMU_K3_H__
++#define __DT_BINDINGS_PMU_K3_H__
++
++#define K3_PMU_VPU_PWR_DOMAIN	0
++#define K3_PMU_GPU_PWR_DOMAIN	1
++#define K3_PMU_AUD_PWR_DOMAIN	2
++#define K3_PMU_LCD0_PWR_DOMAIN	3
++#define K3_PMU_LCD1_PWR_DOMAIN	4
++#define K3_PMU_DUMMY_PWR_DOMAIN	5
++
++#endif
+diff --git a/include/linux/syscore_ops.h b/include/linux/syscore_ops.h
+index ae4d48e4c970a1b965b4c33ac2ffd71d007a916b..7b26a0d6b38f7d1ed0b9bbb62deb764c075b03ef 100644
+--- a/include/linux/syscore_ops.h
++++ b/include/linux/syscore_ops.h
+@@ -18,6 +18,7 @@ struct syscore_ops {
+ };
+ 
+ extern void register_syscore_ops(struct syscore_ops *ops);
++extern void register_syscore_ops_first(struct syscore_ops *ops);
+ extern void unregister_syscore_ops(struct syscore_ops *ops);
+ #ifdef CONFIG_PM_SLEEP
+ extern int syscore_suspend(void);

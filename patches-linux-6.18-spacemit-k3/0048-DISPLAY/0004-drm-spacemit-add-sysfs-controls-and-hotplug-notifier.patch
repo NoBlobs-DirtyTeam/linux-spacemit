@@ -1,0 +1,462 @@
+drm/spacemit: add sysfs controls and hotplug notifier
+
+---
+ drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.c |  32 ++++++
+ drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.h |  32 ++++++
+ drivers/gpu/drm/spacemit/sysfs/sysfs_class.c            |  37 +++++++
+ drivers/gpu/drm/spacemit/sysfs/sysfs_display.h          |  19 ++++
+ drivers/gpu/drm/spacemit/sysfs/sysfs_dphy.c             |  33 ++++++
+ drivers/gpu/drm/spacemit/sysfs/sysfs_dpu.c              | 193 ++++++++++++++++++++++++++++++++++++
+ drivers/gpu/drm/spacemit/sysfs/sysfs_dsi.c              |  27 +++++
+ drivers/gpu/drm/spacemit/sysfs/sysfs_mipi_panel.c       |  28 ++++++
+ 8 files changed, 401 insertions(+)
+
+diff --git a/drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.c b/drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..33aa15bb964111e9c2484aa154dec4376a2079f1
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.c
+@@ -0,0 +1,32 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/notifier.h>
++
++#include "spacemit_drm_notifier.h"
++
++BLOCKING_NOTIFIER_HEAD(drm_notifier_list);
++
++/*	spacemit_drm_register_client - register a client notifier  */
++int spacemit_drm_notifier_register_client(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_register(&drm_notifier_list, nb);
++}
++EXPORT_SYMBOL_GPL(spacemit_drm_notifier_register_client);
++
++/*  spacemit_drm_unregister_client - unregister a client notifier  */
++int spacemit_drm_notifier_unregister_client(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_unregister(&drm_notifier_list, nb);
++}
++EXPORT_SYMBOL_GPL(spacemit_drm_notifier_unregister_client);
++
++/*  spacemit_drm_notifier_call_chain - notify clients of drm_events  */
++int spacemit_drm_notifier_call_chain(unsigned long val, void *v)
++{
++	return blocking_notifier_call_chain(&drm_notifier_list, val, v);
++}
++EXPORT_SYMBOL_GPL(spacemit_drm_notifier_call_chain);
+diff --git a/drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.h b/drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea1f86060faca46dcc9c4bd552d1c747d1798a38
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/common/spacemit_drm_notifier.h
+@@ -0,0 +1,32 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++
++#ifndef _SPACEMIT_DRM_NOTIFIER_H_
++#define _SPACEMIT_DRM_NOTIFIER_H_
++
++#include <linux/notifier.h>
++
++enum {
++	DRM_PANEL_EARLY_EVENT_BLANK = 0,
++	DRM_PANEL_EVENT_BLANK,
++	DRM_PANEL_BLANK_UNBLANK,
++	DRM_PANEL_BLANK_POWERDOWN,
++	DRM_PANEL_TOUCH_INT,
++};
++
++struct spacemit_drm_notifier {
++	int blank;
++};
++
++int spacemit_drm_notifier_register_client(struct notifier_block *nb);
++
++int spacemit_drm_notifier_unregister_client(struct notifier_block *nb);
++
++int spacemit_drm_notifier_call_chain(unsigned long val, void *v);
++
++extern struct blocking_notifier_head drm_notifier_list;
++
++#endif
+diff --git a/drivers/gpu/drm/spacemit/sysfs/sysfs_class.c b/drivers/gpu/drm/spacemit/sysfs/sysfs_class.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..75abe345875f76fb9b4fa2acd57368f3ab519988
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/sysfs/sysfs_class.c
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/kernel.h>
++#include <linux/module.h>
++
++#include "sysfs_display.h"
++
++struct class *display_class;
++EXPORT_SYMBOL_GPL(display_class);
++
++#ifndef MODULE
++static int __init display_class_init(void)
++#else
++int display_class_init(void)
++#endif
++{
++	pr_info("display class register\n");
++
++	display_class = class_create("display");
++	if (IS_ERR(display_class)) {
++		pr_err("Unable to create display class\n");
++		return PTR_ERR(display_class);
++	}
++
++	return 0;
++}
++
++#ifndef MODULE
++postcore_initcall(display_class_init);
++#endif
++MODULE_DESCRIPTION("Provide display class for hardware driver");
++MODULE_LICENSE("GPL v2");
++
+diff --git a/drivers/gpu/drm/spacemit/sysfs/sysfs_display.h b/drivers/gpu/drm/spacemit/sysfs/sysfs_display.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f4866a60aac8c4ffc3dc8e7a2cf54ca9ccbc1fd4
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/sysfs/sysfs_display.h
+@@ -0,0 +1,19 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++
++#ifndef _SYSFS_DISPLAY_H_
++#define _SYSFS_DISPLAY_H_
++
++#include <linux/device.h>
++
++extern struct class *display_class;
++
++int spacemit_dpu_sysfs_init(struct device *dev);
++int spacemit_dsi_sysfs_init(struct device *dev);
++int spacemit_dphy_sysfs_init(struct device *dev);
++int spacemit_mipi_panel_sysfs_init(struct device *dev);
++
++#endif
+diff --git a/drivers/gpu/drm/spacemit/sysfs/sysfs_dphy.c b/drivers/gpu/drm/spacemit/sysfs/sysfs_dphy.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..dee3d82e0f7b0cd4dd6f30b2de5c297be259c1f5
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/sysfs/sysfs_dphy.c
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/pm_runtime.h>
++#include <linux/platform_device.h>
++#include <linux/sysfs.h>
++
++#include "../spacemit_lib.h"
++#include "../spacemit_dphy.h"
++#include "sysfs_display.h"
++
++
++
++int spacemit_dphy_sysfs_init(struct device *dev)
++{
++	int rc = 0;
++/*
++	rc = sysfs_create_groups(&dev->kobj, dphy_groups);
++	if (rc)
++		pr_err("create dphy attr node failed, rc=%d\n", rc);
++*/
++	return rc;
++}
++EXPORT_SYMBOL(spacemit_dphy_sysfs_init);
++
++MODULE_DESCRIPTION("Add dphy attribute nodes for userspace");
++MODULE_LICENSE("GPL v2");
++
+diff --git a/drivers/gpu/drm/spacemit/sysfs/sysfs_dpu.c b/drivers/gpu/drm/spacemit/sysfs/sysfs_dpu.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..13c3438aca5f7e958cdd2200a725f78bc14e64e7
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/sysfs/sysfs_dpu.c
+@@ -0,0 +1,193 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/sysfs.h>
++#include <linux/timer.h>
++#include <linux/timex.h>
++#include <linux/rtc.h>
++
++#include "../spacemit_lib.h"
++#include "../spacemit_crtc.h"
++#include "../spacemit_mipi_panel.h"
++#include "sysfs_display.h"
++
++#ifdef CONFIG_PM
++static ssize_t spacemit_dpu_get_lpm_period(struct device *dev,
++					   struct device_attribute *attr,
++					   char *buf)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++
++	return snprintf(buf, PAGE_SIZE, "lpm peroid = %d\n", a_crtc->lpm_period);
++}
++
++static ssize_t spacemit_dpu_set_lpm_period(struct device *dev,
++					   struct device_attribute *attr,
++					   const char *buf,
++					   size_t count)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++	int period = 0;
++	int ret = 0;
++
++	ret = sscanf(buf, "%d\n", &period);
++	if ((ret != 1) || (period < SPACEMIT_DPU_LPM_PERIOD_MIN_MS)
++		|| (period > SPACEMIT_DPU_LPM_PERIOD_MAX_MS)) {
++		pr_err("Wrong parameter! Please echo peroid in[%d, %d]\n",
++			SPACEMIT_DPU_LPM_PERIOD_MIN_MS, SPACEMIT_DPU_LPM_PERIOD_MAX_MS);
++		return -EINVAL;
++	}
++
++	a_crtc->lpm_period = period;
++
++	return count;
++}
++
++static ssize_t spacemit_dpu_get_enable_auto_fc(struct device *dev,
++					       struct device_attribute *attr,
++					       char *buf)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++
++	return snprintf(buf, PAGE_SIZE, "enable_auto_fc = %d %d\n", a_crtc->enable_auto_fc, a_crtc->dev->power.runtime_status);
++}
++
++static ssize_t spacemit_dpu_set_enable_auto_fc(struct device *dev,
++					       struct device_attribute *attr,
++					       const char *buf,
++					       size_t count)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++	int enable_auto_fc = 0;
++	int ret = 0;
++
++	if (a_crtc->dev->power.runtime_status != RPM_SUSPENDED) {
++		pr_err("set dpu_enable_auto_fc only support when screen off!\n");
++		return -EINVAL;
++	}
++
++	ret = sscanf(buf, "%d\n", &enable_auto_fc);
++	if ((ret != 1) || (enable_auto_fc < 0) || (enable_auto_fc > 1)) {
++		pr_err("Wrong parameter! Please echo 0 or 1\n");
++		return -EINVAL;
++	}
++
++	if (enable_auto_fc == 0) {
++		a_crtc->new_mclk = DPU_MCLK_DEFAULT;
++		if (a_crtc->core && a_crtc->core->update_clk)
++			a_crtc->core->update_clk(a_crtc, a_crtc->new_mclk);
++	}
++
++	a_crtc->enable_auto_fc = enable_auto_fc;
++
++	return count;
++}
++#endif
++
++static ssize_t spacemit_dpu_get_enable_dump_reg(struct device *dev,
++						struct device_attribute *attr,
++						char *buf)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++
++	return snprintf(buf, PAGE_SIZE, "enable_dump_reg = %d\n", a_crtc->enable_dump_reg);
++}
++
++static ssize_t spacemit_dpu_set_enable_dump_reg(struct device *dev,
++						struct device_attribute *attr,
++						const char *buf,
++						size_t count)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++	int enable_dump_reg = 0;
++	int ret = 0;
++
++	ret = sscanf(buf, "%d\n", &enable_dump_reg);
++	if ((ret != 1) || (enable_dump_reg < 0) || (enable_dump_reg > 1)) {
++		pr_err("Wrong parameter! Please echo 0 or 1\n");
++		return -EINVAL;
++	}
++
++	a_crtc->enable_dump_reg = enable_dump_reg;
++
++	return count;
++}
++
++static ssize_t spacemit_dpu_get_enable_dump_fps(struct device *dev,
++						struct device_attribute *attr,
++						char *buf)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++
++	return snprintf(buf, PAGE_SIZE, "enable_dump_fps = %d\n", a_crtc->enable_dump_fps);
++}
++
++static ssize_t spacemit_dpu_set_enable_dump_fps(struct device *dev,
++						struct device_attribute *attr,
++						const char *buf,
++						size_t count)
++{
++	struct spacemit_crtc *a_crtc = dev_get_drvdata(dev);
++	int enable_dump_fps = 0;
++	int ret = 0;
++
++	ret = sscanf(buf, "%d\n", &enable_dump_fps);
++	if ((ret != 1) || (enable_dump_fps < 0) || (enable_dump_fps > 1)) {
++		pr_err("Wrong parameter! Please echo 0 or 1\n");
++		return -EINVAL;
++	}
++
++	a_crtc->enable_dump_fps = enable_dump_fps;
++
++	return count;
++}
++
++static DEVICE_ATTR(dpu_enable_dump_fps, S_IRUGO | S_IWUSR, spacemit_dpu_get_enable_dump_fps, spacemit_dpu_set_enable_dump_fps);
++static DEVICE_ATTR(dpu_enable_dump_reg, S_IRUGO | S_IWUSR, spacemit_dpu_get_enable_dump_reg, spacemit_dpu_set_enable_dump_reg);
++#ifdef CONFIG_PM
++static DEVICE_ATTR(dpu_enable_auto_fc, S_IRUGO | S_IWUSR, spacemit_dpu_get_enable_auto_fc, spacemit_dpu_set_enable_auto_fc);
++static DEVICE_ATTR(dpu_set_lpm_period, S_IRUGO | S_IWUSR, spacemit_dpu_get_lpm_period, spacemit_dpu_set_lpm_period);
++#endif
++
++int spacemit_dpu_sysfs_init(struct device *dev)
++{
++
++	int ret = 0;
++
++	ret = device_create_file(dev, &dev_attr_dpu_enable_dump_reg);
++	if (ret)
++		DRM_ERROR("failed to create device file: enable_dump_reg\n");
++	else
++		DRM_INFO("create device file enable_dump_reg\n");
++
++	ret = device_create_file(dev, &dev_attr_dpu_enable_dump_fps);
++	if (ret)
++		DRM_ERROR("failed to create device file: enable_dump_fps\n");
++	else
++		DRM_INFO("create device file enable_dump_fps\n");
++#ifdef CONFIG_PM
++	ret = device_create_file(dev, &dev_attr_dpu_enable_auto_fc);
++	if (ret)
++		DRM_ERROR("failed to create device file: enable_auto_fc\n");
++	else
++		DRM_INFO("create device file enable_auto_fc\n");
++
++	ret = device_create_file(dev, &dev_attr_dpu_set_lpm_period);
++	if (ret)
++		DRM_ERROR("failed to create device file: dpu_set_lpm_period\n");
++	else
++		DRM_INFO("create device file dpu_set_lpm_period\n");
++#endif
++	return 0;
++}
++EXPORT_SYMBOL(spacemit_dpu_sysfs_init);
++
++MODULE_DESCRIPTION("Add dpu attribute nodes for userspace");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/gpu/drm/spacemit/sysfs/sysfs_dsi.c b/drivers/gpu/drm/spacemit/sysfs/sysfs_dsi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..eed870bcc04a8c7bf6bb946ee91cac2dfb38e14f
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/sysfs/sysfs_dsi.c
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/sysfs.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++
++#include "../spacemit_mipi_panel.h"
++#include "../spacemit_dsi.h"
++#include "../spacemit_crtc.h"
++#include "sysfs_display.h"
++
++
++int spacemit_dsi_sysfs_init(struct device *dev)
++{
++
++	return 0;
++}
++EXPORT_SYMBOL(spacemit_dsi_sysfs_init);
++
++MODULE_DESCRIPTION("Add dsi attribute nodes for userspace");
++MODULE_LICENSE("GPL v2");
++
+diff --git a/drivers/gpu/drm/spacemit/sysfs/sysfs_mipi_panel.c b/drivers/gpu/drm/spacemit/sysfs/sysfs_mipi_panel.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..04241d0d71e3187d12dc487acc8fdc3aa39f17a9
+--- /dev/null
++++ b/drivers/gpu/drm/spacemit/sysfs/sysfs_mipi_panel.c
+@@ -0,0 +1,28 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2025 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/sysfs.h>
++#include <linux/pm_runtime.h>
++#include <linux/platform_device.h>
++#include <video/videomode.h>
++
++#include "../spacemit_lib.h"
++#include "../spacemit_mipi_panel.h"
++#include "sysfs_display.h"
++
++
++int spacemit_mipi_panel_sysfs_init(struct device *dev)
++{
++
++	return 0;
++}
++EXPORT_SYMBOL(spacemit_mipi_panel_sysfs_init);
++
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("Add panel attribute nodes for userspace");
++

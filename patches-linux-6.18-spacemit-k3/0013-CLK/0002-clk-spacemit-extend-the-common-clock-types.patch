@@ -1,0 +1,475 @@
+clk: spacemit: extend the common clock types
+
+Inverted gates, PLLA and divider limits.
+
+---
+ drivers/clk/spacemit/ccu_common.h |   9 +++++
+ drivers/clk/spacemit/ccu_mix.c    |  36 +++++++++++++++--
+ drivers/clk/spacemit/ccu_mix.h    |  47 ++++++++++++++++++++--
+ drivers/clk/spacemit/ccu_pll.c    | 122 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/clk/spacemit/ccu_pll.h    |  42 +++++++++++++++++++-
+ 5 files changed, 248 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/clk/spacemit/ccu_common.h b/drivers/clk/spacemit/ccu_common.h
+index da72f3836e0b5c3482ffbb32d9d0f7f9185bfb54..b725fa6de0b90c5c5bb3824b9f6bc7a59e882b5a 100644
+--- a/drivers/clk/spacemit/ccu_common.h
++++ b/drivers/clk/spacemit/ccu_common.h
+@@ -9,6 +9,14 @@
+ 
+ #include <linux/regmap.h>
+ 
++/* invert en-bit value of gate clock, 1: disable, 0: enable */
++#define CCU_GATE_INVERT_FLAG		BIT(31)
++/* The maximum divisor (0xF) is invalid to the 4-bit divider in PMUAP base */
++#define CCU_DIV_4BIT_NO_0F_FLAG		BIT(30)
++/* Some dividers in PMUAP are only valid for the first four clock sources */
++#define CCU_DIV_VALID_FIRST4_SRC_FLAG	BIT(29)
++#define CCU_DIV_VALID_SRC_MAX		4
++
+ struct ccu_common {
+ 	struct regmap *regmap;
+ 	struct regmap *lock_regmap;
+@@ -24,6 +32,7 @@ struct ccu_common {
+ 		/* For PLL */
+ 		struct {
+ 			u32 reg_swcr1;
++			u32 reg_swcr2;
+ 			u32 reg_swcr3;
+ 		};
+ 	};
+diff --git a/drivers/clk/spacemit/ccu_mix.c b/drivers/clk/spacemit/ccu_mix.c
+index 9a3fc9ea1ce565bdba9c77b0041f28c74cdb3fcb..77a05d2a9712718b3a4837a75129bd98d92abba9 100644
+--- a/drivers/clk/spacemit/ccu_mix.c
++++ b/drivers/clk/spacemit/ccu_mix.c
+@@ -16,8 +16,12 @@
+ static void ccu_gate_disable(struct clk_hw *hw)
+ {
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_gate_config *gate = &mix->gate;
+ 
+-	ccu_update(&mix->common, ctrl, mix->gate.mask, 0);
++	if (gate->flags & CCU_GATE_INVERT_FLAG)
++		ccu_update(&mix->common, ctrl, gate->mask, gate->mask);
++	else
++		ccu_update(&mix->common, ctrl, mix->gate.mask, 0);
+ }
+ 
+ static int ccu_gate_enable(struct clk_hw *hw)
+@@ -25,7 +29,10 @@ static int ccu_gate_enable(struct clk_hw *hw)
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
+ 	struct ccu_gate_config *gate = &mix->gate;
+ 
+-	ccu_update(&mix->common, ctrl, gate->mask, gate->mask);
++	if (gate->flags & CCU_GATE_INVERT_FLAG)
++		ccu_update(&mix->common, ctrl, gate->mask, 0);
++	else
++		ccu_update(&mix->common, ctrl, gate->mask, gate->mask);
+ 
+ 	return 0;
+ }
+@@ -35,7 +42,10 @@ static int ccu_gate_is_enabled(struct clk_hw *hw)
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
+ 	struct ccu_gate_config *gate = &mix->gate;
+ 
+-	return (ccu_read(&mix->common, ctrl) & gate->mask) == gate->mask;
++	if (gate->flags & CCU_GATE_INVERT_FLAG)
++		return (ccu_read(&mix->common, ctrl) & gate->mask) == 0;
++	else
++		return (ccu_read(&mix->common, ctrl) & gate->mask) == gate->mask;
+ }
+ 
+ static unsigned long ccu_factor_recalc_rate(struct clk_hw *hw,
+@@ -52,10 +62,21 @@ static unsigned long ccu_div_recalc_rate(struct clk_hw *hw,
+ 	struct ccu_mix *mix = hw_to_ccu_mix(hw);
+ 	struct ccu_div_config *div = &mix->div;
+ 	unsigned long val;
++	struct ccu_mux_config *mux = &mix->mux;
++	u8 parent_id = 0;
+ 
+ 	val = ccu_read(&mix->common, ctrl) >> div->shift;
+ 	val &= (1 << div->width) - 1;
+ 
++	if (div->flags & CCU_DIV_VALID_FIRST4_SRC_FLAG) {
++		if (!mux) {
++			parent_id = ccu_read(&mix->common, ctrl) >> mux->shift;
++			parent_id &= (1 << mux->width) - 1;
++			if (parent_id >= CCU_DIV_VALID_SRC_MAX)
++				return parent_rate;
++		}
++	}
++
+ 	return divider_recalc_rate(hw, parent_rate, val, NULL, 0, div->width);
+ }
+ 
+@@ -104,7 +125,10 @@ ccu_mix_calc_best_rate(struct clk_hw *hw, unsigned long rate,
+ 	unsigned int parent_num = clk_hw_get_num_parents(hw);
+ 	struct ccu_div_config *div = &mix->div;
+ 	u32 div_max = 1 << div->width;
+-	unsigned long best_rate = 0;
++	unsigned long best_rate = clk_hw_get_rate(hw);
++
++	if (div->flags & CCU_DIV_4BIT_NO_0F_FLAG)
++		div_max -= 1;
+ 
+ 	for (int i = 0; i < parent_num; i++) {
+ 		struct clk_hw *parent = clk_hw_get_parent_by_index(hw, i);
+@@ -113,6 +137,10 @@ ccu_mix_calc_best_rate(struct clk_hw *hw, unsigned long rate,
+ 		if (!parent)
+ 			continue;
+ 
++		if ((div->flags & CCU_DIV_VALID_FIRST4_SRC_FLAG)
++		     && i >= CCU_DIV_VALID_SRC_MAX)
++			div_max = 1;
++
+ 		parent_rate = clk_hw_get_rate(parent);
+ 
+ 		for (int j = 1; j <= div_max; j++) {
+diff --git a/drivers/clk/spacemit/ccu_mix.h b/drivers/clk/spacemit/ccu_mix.h
+index 54d40cd39b2752260f57d2a96eb8d3eed8116ecd..7865ba055ca2eda8128dfda219b34aaa966c6387 100644
+--- a/drivers/clk/spacemit/ccu_mix.h
++++ b/drivers/clk/spacemit/ccu_mix.h
+@@ -19,6 +19,7 @@
+  */
+ struct ccu_gate_config {
+ 	u32 mask;
++	u32 flags;
+ };
+ 
+ struct ccu_factor_config {
+@@ -34,6 +35,7 @@ struct ccu_mux_config {
+ struct ccu_div_config {
+ 	u8 shift;
+ 	u8 width;
++	u32 flags;
+ };
+ 
+ struct ccu_mix {
+@@ -48,7 +50,11 @@ struct ccu_mix {
+ #define CCU_FACTOR_INIT(_div, _mul)	{ .div = _div, .mul = _mul }
+ #define CCU_MUX_INIT(_shift, _width)	{ .shift = _shift, .width = _width }
+ #define CCU_DIV_INIT(_shift, _width)	{ .shift = _shift, .width = _width }
++#define CCU_DIV_FLAGS_INIT(_shift, _width, _flags)	\
++	{ .shift = _shift, .width = _width, .flags = _flags }
++#define CCU_GATE_FLAGS_INIT(_mask, _flags)	{ .mask = _mask, .flags = _flags }
+ 
++#define CCU_PARENT_HW_NULL()          { .hw = NULL}
+ #define CCU_PARENT_HW(_parent)		{ .hw = &_parent.common.hw }
+ #define CCU_PARENT_NAME(_name)		{ .fw_name = #_name }
+ 
+@@ -101,6 +107,15 @@ static struct ccu_mix _name = {							\
+ 	}									\
+ }
+ 
++#define CCU_GATE_FLAGS_DEFINE(_name, _parent, _reg_ctrl, _mask_gate, _flags)		\
++static struct ccu_mix _name = {							\
++	.gate	= CCU_GATE_FLAGS_INIT(_mask_gate, _flags),					\
++	.common	= {								\
++		.reg_ctrl	= _reg_ctrl,					\
++		CCU_MIX_INITHW(_name, _parent, spacemit_ccu_gate_ops, _flags),	\
++	}									\
++}
++
+ #define CCU_FACTOR_GATE_FLAGS_DEFINE(_name, _parent, _reg_ctrl, _mask_gate, _div,	\
+ 			       _mul, _flags)					\
+ static struct ccu_mix _name = {							\
+@@ -145,7 +160,7 @@ static struct ccu_mix _name = {							\
+ 				 _muxshift, _muxwidth, _mask_gate, _flags)	\
+ static struct ccu_mix _name = {							\
+ 	.gate	= CCU_GATE_INIT(_mask_gate),					\
+-	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.div	= CCU_DIV_FLAGS_INIT(_mshift, _mwidth, _flags),			\
+ 	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
+ 	.common	= {								\
+ 		.reg_ctrl	= _reg_ctrl,					\
+@@ -159,7 +174,7 @@ static struct ccu_mix _name = {							\
+ 					 _muxwidth, _mask_gate, _flags)		\
+ static struct ccu_mix _name = {							\
+ 	.gate	= CCU_GATE_INIT(_mask_gate),					\
+-	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.div	= CCU_DIV_FLAGS_INIT(_mshift, _mwidth, _flags),			\
+ 	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
+ 	.common = {								\
+ 		.reg_ctrl	= _reg_ctrl,					\
+@@ -180,7 +195,7 @@ CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(_name, _parents, _reg_ctrl, _reg_ctrl, _mshift,
+ #define CCU_MUX_DIV_FC_DEFINE(_name, _parents, _reg_ctrl, _mshift, _mwidth,	\
+ 			      _mask_fc, _muxshift, _muxwidth, _flags)		\
+ static struct ccu_mix _name = {							\
+-	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.div	= CCU_DIV_FLAGS_INIT(_mshift, _mwidth, _flags),			\
+ 	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
+ 	.common = {								\
+ 		.reg_ctrl	= _reg_ctrl,					\
+@@ -191,6 +206,20 @@ static struct ccu_mix _name = {							\
+ 	},									\
+ }
+ 
++#define CCU_MUX_GATE_FC_DEFINE(_name, _parents, _reg_ctrl, _mask_fc, _muxshift,	\
++			  _muxwidth, _mask_gate, _flags)\
++static struct ccu_mix _name = {							\
++	.gate	= CCU_GATE_INIT(_mask_gate),					\
++	.mux	= CCU_MUX_INIT(_muxshift, _muxwidth),				\
++	.common = {								\
++		.reg_ctrl	= _reg_ctrl,					\
++		.reg_fc		= _reg_ctrl,					\
++		.mask_fc	= _mask_fc,					\
++		CCU_MIX_INITHW_PARENTS(_name, _parents, spacemit_ccu_mux_ops,	\
++				       _flags)					\
++	},									\
++}
++
+ #define CCU_MUX_FC_DEFINE(_name, _parents, _reg_ctrl, _mask_fc,	_muxshift,	\
+ 			  _muxwidth, _flags)					\
+ static struct ccu_mix _name = {							\
+@@ -204,6 +233,18 @@ static struct ccu_mix _name = {							\
+ 	},									\
+ }
+ 
++#define CCU_DIV_FC_DEFINE(_name, _parent, _reg_ctrl, _mask_fc,	_mshift,	\
++			  _mwidth, _flags)					\
++static struct ccu_mix _name = {							\
++	.div	= CCU_DIV_INIT(_mshift, _mwidth),				\
++	.common = {								\
++		.reg_ctrl	= _reg_ctrl,					\
++		.reg_fc		= _reg_ctrl,					\
++		.mask_fc	= _mask_fc,					\
++		CCU_MIX_INITHW(_name, _parent, spacemit_ccu_div_ops, _flags)		\
++	},									\
++}
++
+ static inline struct ccu_mix *hw_to_ccu_mix(struct clk_hw *hw)
+ {
+ 	struct ccu_common *common = hw_to_ccu_common(hw);
+diff --git a/drivers/clk/spacemit/ccu_pll.c b/drivers/clk/spacemit/ccu_pll.c
+index 76d0244873d87c320d5e9675c0a440a421479a76..d5975dc8140a8bed286ebfbfffb97642e7c99022 100644
+--- a/drivers/clk/spacemit/ccu_pll.c
++++ b/drivers/clk/spacemit/ccu_pll.c
+@@ -17,6 +17,9 @@
+ #define PLL_SWCR3_EN		((u32)BIT(31))
+ #define PLL_SWCR3_MASK		GENMASK(30, 0)
+ 
++#define PLLA_SWCR2_EN		((u32)BIT(16))
++#define PLLA_SWCR2_MASK 	GENMASK(15, 8)
++
+ static const struct ccu_pll_rate_tbl *ccu_pll_lookup_best_rate(struct ccu_pll *pll,
+ 							       unsigned long rate)
+ {
+@@ -148,6 +151,114 @@ static int ccu_pll_init(struct clk_hw *hw)
+ 	return 0;
+ }
+ 
++static const struct ccu_pll_rate_tbl *ccu_plla_lookup_matched_entry(struct ccu_pll *pll)
++{
++	struct ccu_pll_config *config = &pll->config;
++	u32 swcr1, swcr2, swcr3;
++	int i;
++
++	swcr1 = ccu_read(&pll->common, swcr1);
++	swcr2 = ccu_read(&pll->common, swcr2);
++	swcr3 = ccu_read(&pll->common, swcr3);
++	swcr2 &= PLLA_SWCR2_MASK;
++
++	for (i = 0; i < config->tbl_num; i++) {
++		const struct ccu_pll_rate_tbl *entry = &config->rate_tbl[i];
++
++		if (swcr1 == entry->swcr1 && swcr2 == entry->swcr2 && swcr3 == entry->swcr3)
++			return entry;
++	}
++
++	return NULL;
++}
++
++static void ccu_plla_update_param(struct ccu_pll *pll, const struct ccu_pll_rate_tbl *entry)
++{
++	struct ccu_common *common = &pll->common;
++
++	regmap_write(common->regmap, common->reg_swcr1, entry->swcr1);
++	regmap_write(common->regmap, common->reg_swcr3, entry->swcr3);
++	ccu_update(common, swcr2, PLLA_SWCR2_MASK, entry->swcr2);
++}
++
++static int ccu_plla_is_enabled(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	return ccu_read(common, swcr2) & PLLA_SWCR2_EN;
++}
++
++static int ccu_plla_enable(struct clk_hw *hw)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++	struct ccu_common *common = &pll->common;
++#ifndef CONFIG_SOC_SPACEMIT_K3_FPGA
++	unsigned int tmp;
++#endif
++
++	ccu_update(common, swcr2, PLLA_SWCR2_EN, PLLA_SWCR2_EN);
++
++#ifdef CONFIG_SOC_SPACEMIT_K3_FPGA
++	return 0;
++#else
++	/* check lock status */
++	return regmap_read_poll_timeout_atomic(common->lock_regmap,
++					       pll->config.reg_lock,
++					       tmp,
++					       tmp & pll->config.mask_lock,
++					       PLL_DELAY_US, PLL_TIMEOUT_US);
++#endif
++}
++
++static void ccu_plla_disable(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	ccu_update(common, swcr2, PLLA_SWCR2_EN, 0);
++}
++
++/*
++ * PLLAs must be gated before changing rate, which is ensured by
++ * flag CLK_SET_RATE_GATE.
++ */
++static int ccu_plla_set_rate(struct clk_hw *hw, unsigned long rate,
++			     unsigned long parent_rate)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++	const struct ccu_pll_rate_tbl *entry;
++
++	entry = ccu_pll_lookup_best_rate(pll, rate);
++	ccu_plla_update_param(pll, entry);
++
++	return 0;
++}
++
++static unsigned long ccu_plla_recalc_rate(struct clk_hw *hw,
++					  unsigned long parent_rate)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++	const struct ccu_pll_rate_tbl *entry;
++
++	entry = ccu_plla_lookup_matched_entry(pll);
++
++	WARN_ON_ONCE(!entry);
++
++	return entry ? entry->rate : -EINVAL;
++}
++
++static int ccu_plla_init(struct clk_hw *hw)
++{
++	struct ccu_pll *pll = hw_to_ccu_pll(hw);
++
++	if (ccu_plla_lookup_matched_entry(pll))
++		return 0;
++
++	ccu_plla_disable(hw);
++	ccu_plla_update_param(pll, &pll->config.rate_tbl[0]);
++
++	return 0;
++}
++
+ const struct clk_ops spacemit_ccu_pll_ops = {
+ 	.init		= ccu_pll_init,
+ 	.enable		= ccu_pll_enable,
+@@ -158,3 +269,14 @@ const struct clk_ops spacemit_ccu_pll_ops = {
+ 	.is_enabled	= ccu_pll_is_enabled,
+ };
+ EXPORT_SYMBOL_NS_GPL(spacemit_ccu_pll_ops, "CLK_SPACEMIT");
++
++const struct clk_ops spacemit_ccu_plla_ops = {
++	.init		= ccu_plla_init,
++	.enable		= ccu_plla_enable,
++	.disable	= ccu_plla_disable,
++	.set_rate	= ccu_plla_set_rate,
++	.recalc_rate	= ccu_plla_recalc_rate,
++	.determine_rate	= ccu_pll_determine_rate,
++	.is_enabled	= ccu_plla_is_enabled,
++};
++EXPORT_SYMBOL_NS_GPL(spacemit_ccu_plla_ops, "CLK_SPACEMIT");
+diff --git a/drivers/clk/spacemit/ccu_pll.h b/drivers/clk/spacemit/ccu_pll.h
+index 0592f4c3068c718f3383636aafd1a42731793ba0..8727379f6ce65875a432fe7a327ce7e65de2b04e 100644
+--- a/drivers/clk/spacemit/ccu_pll.h
++++ b/drivers/clk/spacemit/ccu_pll.h
+@@ -15,15 +15,25 @@
+  * struct ccu_pll_rate_tbl - Structure mapping between PLL rate and register
+  * configuration.
+  *
++ * Usual PLL type
+  * @rate:	PLL rate
+  * @swcr1:	Register value of PLLX_SW1_CTRL (PLLx_SWCR1).
++ * @swcr2:	Not use.
+  * @swcr3:	Register value of the PLLx_SW3_CTRL's lowest 31 bits of
+  *		PLLx_SW3_CTRL (PLLx_SWCR3). This highest bit is for enabling
+  *		the PLL and not contained in this field.
++ *
++ * Special PLL type A
++ * @rate:	PLLA rate
++ * @swcr1:	Register value of PLLAX_SW1_CTRL (PLLAx_SWCR1).
++ * @swcr2:	Register value of PLLAX_SW2_CTRL[15:8] (PLLAx_SWCR2). PLLAX_SW2_CTRL[16]
++ *		is for enabling the PLLA and not contained in this field.
++ * @swcr3:	Register value of PLLAX_SW3_CTRL (PLLAx_SWCR3).
+  */
+ struct ccu_pll_rate_tbl {
+ 	unsigned long rate;
+ 	u32 swcr1;
++	u32 swcr2;
+ 	u32 swcr3;
+ };
+ 
+@@ -36,8 +46,16 @@ struct ccu_pll_config {
+ 
+ #define CCU_PLL_RATE(_rate, _swcr1, _swcr3) \
+ 	{									\
+-		.rate	= _rate,							\
++		.rate	= _rate,						\
++		.swcr1	= _swcr1,						\
++		.swcr3	= _swcr3,						\
++	}
++
++#define CCU_PLLA_RATE(_rate, _swcr1, _swcr2, _swcr3) \
++	{									\
++		.rate	= _rate,						\
+ 		.swcr1	= _swcr1,						\
++		.swcr2	= _swcr2,						\
+ 		.swcr3	= _swcr3,						\
+ 	}
+ 
+@@ -63,6 +81,15 @@ struct ccu_pll {
+ 		.flags		= _flags,					\
+ 	})
+ 
++#define CCU_PLLA_HWINIT(_name, _flags)						\
++	(&(struct clk_init_data) {						\
++		.name		= #_name,					\
++		.ops		= &spacemit_ccu_plla_ops,			\
++		.parent_data	= &(struct clk_parent_data) { .index = 0 },	\
++		.num_parents	= 1,						\
++		.flags		= _flags,					\
++	})
++
+ #define CCU_PLL_DEFINE(_name, _table, _reg_swcr1, _reg_swcr3, _reg_lock,	\
+ 		       _mask_lock, _flags)					\
+ static struct ccu_pll _name = {							\
+@@ -74,6 +101,18 @@ static struct ccu_pll _name = {							\
+ 	}									\
+ }
+ 
++#define CCU_PLLA_DEFINE(_name, _table, _reg_swcr1, _reg_swcr2, _reg_swcr3,	\
++		       _reg_lock, _mask_lock, _flags)				\
++static struct ccu_pll _name = {							\
++	.config	= CCU_PLL_CONFIG(_table, _reg_lock, _mask_lock),		\
++	.common = {								\
++		.reg_swcr1	= _reg_swcr1,					\
++		.reg_swcr2	= _reg_swcr2,					\
++		.reg_swcr3	= _reg_swcr3,					\
++		.hw.init	= CCU_PLLA_HWINIT(_name, _flags)		\
++	}									\
++}
++
+ static inline struct ccu_pll *hw_to_ccu_pll(struct clk_hw *hw)
+ {
+ 	struct ccu_common *common = hw_to_ccu_common(hw);
+@@ -82,5 +121,6 @@ static inline struct ccu_pll *hw_to_ccu_pll(struct clk_hw *hw)
+ }
+ 
+ extern const struct clk_ops spacemit_ccu_pll_ops;
++extern const struct clk_ops spacemit_ccu_plla_ops;
+ 
+ #endif

@@ -1,0 +1,4192 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] net: stmmac: spacemit: add K3 GMAC support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (18):
+  cb82c298c54c (zengyu) kernel: net: Add k3 gmac driver
+  585f74aaab37 (zengyu) kernel: gmac: Fix K3 GMAC driver compilation issue in Linux 6.18
+  d20f146b88d9 (zengyu) kernel: net: add gmac glue driver for spacemit k3
+  5353fc8c18d3 (zengyu) kernel: net: dwmac-spacemit: enable RGMII delayline during probe
+  ab37270dbf12 (zengyu) kernel: net: fix three issues in GMAC driver
+  1e5b2b22f019 (zengyu) kernel: net: two updates in the GMAC driver
+  1ee0d6713a10 (zengyu) kernel: net: correct EEE handling
+  c7c992f7bacd (zengyu) kernel: net: update GMAC driver to correctly support RMII/MII modes
+  d520ef0e6bdf (zengyu) kernel: gmac: update driver to properly support WoL/MII mode/TBS
+  bebae03a6135 (zengyu) kernel: gmac: improve WoL support
+  276160e5f7fc (huzhen) net: stmmac: Add support for stmmac uio on Spacemit K3
+  4369d6b44b96 (zengyu) net: phy: realtek: allow link polling with a wake IRQ
+  07967940638e (Junzhong Pan) dwmac-spacemit-ethqos.c: async suspend
+  e3dbfedec2e9 (Junzhong Pan) dwmac-spacemit-ethqos.c: async suspend
+  2301ff57cef2 (zengyu) net: stmmac: dwmac-spacemit: add ACPI support for K3 GMAC
+  9d6e0bcf3dc1 (zengyu) net: stmmac: fix RX descriptor handling in stmmac framework
+  783c2e9503d2 (James Hilliard) net: stmmac: take ownership of saved RX state at poll entry
+  c7fbdbd4acea (zengyu) net: stmmac: restore RX DMA descriptors and XSK pools on resume
+---
+ drivers/net/ethernet/stmicro/stmmac/Kconfig                 |   28 +
+ drivers/net/ethernet/stmicro/stmmac/Makefile                |    2 +
+ drivers/net/ethernet/stmicro/stmmac/descs.h                 |    2 +-
+ drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.c   |  911 +++++++++++++++++++++
+ drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.h   |   38 +
+ drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c |  767 +++++++++++++++++
+ drivers/net/ethernet/stmicro/stmmac/dwmac1000_dma.c         |    1 +
+ drivers/net/ethernet/stmicro/stmmac/dwmac100_dma.c          |    1 +
+ drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.c          |   15 +-
+ drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.h          |    2 +-
+ drivers/net/ethernet/stmicro/stmmac/dwmac_dma.h             |    1 +
+ drivers/net/ethernet/stmicro/stmmac/dwmac_lib.c             |    6 +
+ drivers/net/ethernet/stmicro/stmmac/dwxgmac2.h              |    2 +-
+ drivers/net/ethernet/stmicro/stmmac/dwxgmac2_descs.c        |    6 +
+ drivers/net/ethernet/stmicro/stmmac/enh_desc.c              |    6 +
+ drivers/net/ethernet/stmicro/stmmac/hwif.h                  |    6 +
+ drivers/net/ethernet/stmicro/stmmac/norm_desc.c             |    6 +
+ drivers/net/ethernet/stmicro/stmmac/stmmac.h                |    2 +
+ drivers/net/ethernet/stmicro/stmmac/stmmac_main.c           |  369 ++++++---
+ drivers/net/ethernet/stmicro/stmmac/stmmac_uio.c            | 1355 +++++++++++++++++++++++++++++++
+ drivers/net/phy/realtek/realtek_main.c                      |   24 +
+ 21 files changed, 3442 insertions(+), 108 deletions(-)
+
+diff --git a/drivers/net/ethernet/stmicro/stmmac/Kconfig b/drivers/net/ethernet/stmicro/stmmac/Kconfig
+index 9507131875b2ca05fedcab95a3bb4c7f8e8810fc..4f0e974048a53349b09720399379e030f432fa03 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/Kconfig
++++ b/drivers/net/ethernet/stmicro/stmmac/Kconfig
+@@ -206,6 +206,17 @@ config DWMAC_SOPHGO
+ 	  for the stmmac device driver. This driver is used for the
+ 	  ethernet controllers on various Sophgo SoCs.
+ 
++config DWMAC_SPACEMIT_ETHQOS
++	tristate "Spacemit ETHQOS support"
++	depends on (OF || ACPI) && (SOC_SPACEMIT || COMPILE_TEST)
++	depends on COMMON_CLK
++	select MFD_SYSCON if OF
++	help
++	  Support for the Spacemit ETHQOS core.
++
++	  This selects the Spacemit ETHQOS glue layer support for the
++	  stmmac device driver.
++
+ config DWMAC_STARFIVE
+ 	tristate "StarFive dwmac support"
+ 	depends on OF && (ARCH_STARFIVE || COMPILE_TEST)
+@@ -370,4 +381,21 @@ config STMMAC_PCI
+ 	  If you have a controller with this interface, say Y or M here.
+ 
+ 	  If unsure, say N.
++
++config STMMAC_UIO
++	tristate "STMMAC_UIO ethernet controller"
++	default n
++	select UIO
++	help
++	  Say M here if you want to use the stmmac_uio.ko for DPDK.
++
++	  This driver exports the Ethernet controller's registers and DMA
++	  descriptor rings to userspace via the UIO framework. It does not
++	  use the kernel network stack and is intended for use with DPDK
++	  PMD drivers.
++
++	  If you want to use the Spacemit GMAC hardware with DPDK, enable this
++	  driver. If unsure, say N.
++
++	  The module will be called stmmac_uio.ko.
+ endif
+diff --git a/drivers/net/ethernet/stmicro/stmmac/Makefile b/drivers/net/ethernet/stmicro/stmmac/Makefile
+index 51e068e26ce499ee7f124a70827ebc34459a12f0..341712e21dc59c205b56457bf101f64b67e42b75 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/Makefile
++++ b/drivers/net/ethernet/stmicro/stmmac/Makefile
+@@ -26,6 +26,7 @@ obj-$(CONFIG_DWMAC_RZN1)	+= dwmac-rzn1.o
+ obj-$(CONFIG_DWMAC_S32)		+= dwmac-s32.o
+ obj-$(CONFIG_DWMAC_SOCFPGA)	+= dwmac-altr-socfpga.o
+ obj-$(CONFIG_DWMAC_SOPHGO)	+= dwmac-sophgo.o
++obj-$(CONFIG_DWMAC_SPACEMIT_ETHQOS) += dwmac-spacemit-ethqos.o dwmac-spacemit-acpi.o
+ obj-$(CONFIG_DWMAC_STARFIVE)	+= dwmac-starfive.o
+ obj-$(CONFIG_DWMAC_STI)		+= dwmac-sti.o
+ obj-$(CONFIG_DWMAC_STM32)	+= dwmac-stm32.o
+@@ -47,3 +48,4 @@ obj-$(CONFIG_STMMAC_PCI)	+= stmmac-pci.o
+ obj-$(CONFIG_DWMAC_INTEL)	+= dwmac-intel.o
+ obj-$(CONFIG_DWMAC_LOONGSON)	+= dwmac-loongson.o
+ stmmac-pci-objs:= stmmac_pci.o
++obj-$(CONFIG_STMMAC_UIO)	+= stmmac_uio.o
+diff --git a/drivers/net/ethernet/stmicro/stmmac/descs.h b/drivers/net/ethernet/stmicro/stmmac/descs.h
+index 49d6a866244f47d7d0967b4e9372955afb8ce730..ccb15d4fb6b7a3b544dda4969a02e72ba9de6859 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/descs.h
++++ b/drivers/net/ethernet/stmicro/stmmac/descs.h
+@@ -34,7 +34,7 @@
+ #define	RDES0_FRAME_LEN_MASK	GENMASK(29, 16)
+ #define RDES0_FRAME_LEN_SHIFT	16
+ #define	RDES0_DA_FILTER_FAIL	BIT(30)
+-#define	RDES0_OWN		BIT(31)
++#define	RDES0_OWN		((u32)BIT(31)) /* silence sparse */
+ 			/* RDES1 */
+ #define	RDES1_BUFFER1_SIZE_MASK		GENMASK(10, 0)
+ #define	RDES1_BUFFER2_SIZE_MASK		GENMASK(21, 11)
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff9efeeab645d8cb9394c8bd12aadda76da67faa
+--- /dev/null
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.c
+@@ -0,0 +1,911 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * This contains the functions to handle the ACPI firmware configuration for
++ * the spacemit glue driver.
++ *
++ * Copyright (c) 2026, Spacemit Corporation.
++ */
++
++#include <linux/acpi.h>
++#include <linux/bitops.h>
++#include <linux/clk-provider.h>
++#include <linux/clk.h>
++#include <linux/etherdevice.h>
++#include <linux/export.h>
++#include <linux/io.h>
++#include <linux/limits.h>
++#include <linux/platform_device.h>
++#include <linux/property.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++
++#include "stmmac.h"
++#include "dwmac-spacemit-acpi.h"
++
++#ifdef CONFIG_ACPI
++
++#define STMMAC_ACPI_AXI_NODE		"snps,axi-config"
++#define STMMAC_ACPI_MTL_RX_NODE		"snps,mtl-rx-config"
++#define STMMAC_ACPI_MTL_TX_NODE		"snps,mtl-tx-config"
++
++struct stmmac_acpi_clk {
++	struct clk *clk;
++	bool fixed_rate;
++};
++
++/**
++ * stmmac_acpi_validate_mcast_bins - validate multicast filter bins
++ * @dev: device pointer
++ * @mcast_bins: number of multicast filtering bins
++ *
++ * The Synopsys GMAC supports 64, 128 or 256 multicast filtering bins.
++ * An unsupported value disables hash filtering, matching the DT parser.
++ *
++ * Return: validated number of multicast filtering bins.
++ */
++static int stmmac_acpi_validate_mcast_bins(struct device *dev, int mcast_bins)
++{
++	int bins = mcast_bins;
++
++	switch (bins) {
++	case HASH_TABLE_SIZE:
++	case 128:
++	case 256:
++		break;
++	default:
++		bins = 0;
++		dev_info(dev, "Hash table entries set to unexpected value %d\n",
++			 mcast_bins);
++		break;
++	}
++
++	return bins;
++}
++
++/**
++ * stmmac_acpi_validate_ucast_entries - validate unicast filter entries
++ * @dev: device pointer
++ * @ucast_entries: number of unicast filter entries
++ *
++ * Return: validated number of unicast filter entries.
++ */
++static int stmmac_acpi_validate_ucast_entries(struct device *dev,
++					      int ucast_entries)
++{
++	int entries = ucast_entries;
++
++	switch (entries) {
++	case 1 ... 32:
++	case 64:
++	case 128:
++		break;
++	default:
++		entries = 1;
++		dev_info(dev,
++			 "Unicast table entries set to unexpected value %d\n",
++			 ucast_entries);
++		break;
++	}
++
++	return entries;
++}
++
++static bool stmmac_acpi_node_has_axi_properties(const struct fwnode_handle *fwnode)
++{
++	return fwnode_property_present(fwnode, "snps,lpi_en") ||
++	       fwnode_property_present(fwnode, "snps,xit_frm") ||
++	       fwnode_property_present(fwnode, "snps,kbbe") ||
++	       fwnode_property_present(fwnode, "snps,fb") ||
++	       fwnode_property_present(fwnode, "snps,mb") ||
++	       fwnode_property_present(fwnode, "snps,rb") ||
++	       fwnode_property_present(fwnode, "snps,wr_osr_lmt") ||
++	       fwnode_property_present(fwnode, "snps,rd_osr_lmt") ||
++	       fwnode_property_present(fwnode, "snps,blen");
++}
++
++/**
++ * stmmac_acpi_axi_setup - parse AXI configuration from firmware properties
++ * @pdev: platform device
++ *
++ * The preferred representation is a hierarchical _DSD data node named
++ * "snps,axi-config". For simple firmware descriptions, the same properties
++ * may be placed directly on the MAC device.
++ *
++ * Return: allocated AXI configuration, NULL when absent, or an error pointer.
++ */
++static struct stmmac_axi *
++stmmac_acpi_axi_setup(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct fwnode_handle *child;
++	const struct fwnode_handle *fwnode;
++	struct stmmac_axi *axi;
++
++	child = device_get_named_child_node(dev, STMMAC_ACPI_AXI_NODE);
++	fwnode = child ? child : dev_fwnode(dev);
++
++	if (!stmmac_acpi_node_has_axi_properties(fwnode)) {
++		fwnode_handle_put(child);
++		return NULL;
++	}
++
++	axi = devm_kzalloc(dev, sizeof(*axi), GFP_KERNEL);
++	if (!axi) {
++		fwnode_handle_put(child);
++		return ERR_PTR(-ENOMEM);
++	}
++
++	axi->axi_lpi_en = fwnode_property_read_bool(fwnode, "snps,lpi_en");
++	axi->axi_xit_frm = fwnode_property_read_bool(fwnode, "snps,xit_frm");
++	axi->axi_kbbe = fwnode_property_read_bool(fwnode, "snps,kbbe");
++	axi->axi_fb = fwnode_property_read_bool(fwnode, "snps,fb");
++	axi->axi_mb = fwnode_property_read_bool(fwnode, "snps,mb");
++	axi->axi_rb = fwnode_property_read_bool(fwnode, "snps,rb");
++
++	if (fwnode_property_read_u32(fwnode, "snps,wr_osr_lmt", &axi->axi_wr_osr_lmt))
++		axi->axi_wr_osr_lmt = 1;
++	if (fwnode_property_read_u32(fwnode, "snps,rd_osr_lmt", &axi->axi_rd_osr_lmt))
++		axi->axi_rd_osr_lmt = 1;
++	fwnode_property_read_u32_array(fwnode, "snps,blen", axi->axi_blen, AXI_BLEN);
++	fwnode_handle_put(child);
++
++	return axi;
++}
++
++static int stmmac_acpi_get_queue_index(struct fwnode_handle *q_node,
++				       unsigned int fallback,
++				       unsigned int queues,
++				       unsigned int *index)
++{
++	u32 value;
++
++	if (fwnode_property_read_u32(q_node, "reg", &value))
++		value = fallback;
++
++	if (value >= queues)
++		return -EINVAL;
++
++	*index = value;
++	return 0;
++}
++
++static void stmmac_acpi_init_default_queues(struct plat_stmmacenet_data *plat)
++{
++	unsigned int i;
++
++	plat->rx_queues_to_use = 1;
++	plat->tx_queues_to_use = 1;
++
++	plat->rx_sched_algorithm = MTL_RX_ALGORITHM_SP;
++	plat->tx_sched_algorithm = MTL_TX_ALGORITHM_SP;
++
++	for (i = 0; i < plat->rx_queues_to_use; i++) {
++		plat->rx_queues_cfg[i].mode_to_use = MTL_QUEUE_DCB;
++		plat->rx_queues_cfg[i].chan = i;
++	}
++
++	for (i = 0; i < plat->tx_queues_to_use; i++)
++		plat->tx_queues_cfg[i].mode_to_use = MTL_QUEUE_DCB;
++}
++
++static int stmmac_acpi_parse_rx_queues(struct platform_device *pdev,
++				       struct plat_stmmacenet_data *plat,
++				       struct fwnode_handle *rx_node)
++{
++	struct fwnode_handle *q_node = NULL;
++	unsigned long configured = 0;
++	unsigned int fallback = 0;
++	unsigned int queue;
++	int ret = 0;
++
++	if (fwnode_property_read_u32(rx_node, "snps,rx-queues-to-use",
++				     &plat->rx_queues_to_use))
++		plat->rx_queues_to_use = 1;
++
++	if (!plat->rx_queues_to_use ||
++	    plat->rx_queues_to_use > MTL_MAX_RX_QUEUES)
++		return dev_err_probe(&pdev->dev, -EINVAL,
++				     "invalid RX queue count %u\n",
++				     plat->rx_queues_to_use);
++
++	if (fwnode_property_read_bool(rx_node, "snps,rx-sched-sp"))
++		plat->rx_sched_algorithm = MTL_RX_ALGORITHM_SP;
++	else if (fwnode_property_read_bool(rx_node, "snps,rx-sched-wsp"))
++		plat->rx_sched_algorithm = MTL_RX_ALGORITHM_WSP;
++	else
++		plat->rx_sched_algorithm = MTL_RX_ALGORITHM_SP;
++
++	while ((q_node = fwnode_get_next_child_node(rx_node, q_node))) {
++		struct stmmac_rxq_cfg *cfg;
++
++		ret = stmmac_acpi_get_queue_index(q_node, fallback,
++						  plat->rx_queues_to_use,
++						  &queue);
++		if (ret) {
++			dev_err(&pdev->dev, "invalid RX queue index\n");
++			goto out;
++		}
++
++		if (configured & BIT(queue)) {
++			ret = -EINVAL;
++			dev_err(&pdev->dev, "duplicate RX queue %u\n", queue);
++			goto out;
++		}
++		configured |= BIT(queue);
++
++		cfg = &plat->rx_queues_cfg[queue];
++
++		if (fwnode_property_read_bool(q_node, "snps,dcb-algorithm"))
++			cfg->mode_to_use = MTL_QUEUE_DCB;
++		else if (fwnode_property_read_bool(q_node,
++						   "snps,avb-algorithm"))
++			cfg->mode_to_use = MTL_QUEUE_AVB;
++		else
++			cfg->mode_to_use = MTL_QUEUE_DCB;
++
++		if (fwnode_property_read_u32(q_node, "snps,map-to-dma-channel",
++					     &cfg->chan))
++			cfg->chan = queue;
++
++		if (fwnode_property_read_u32(q_node, "snps,priority",
++					     &cfg->prio)) {
++			cfg->prio = 0;
++			cfg->use_prio = false;
++		} else {
++			cfg->use_prio = true;
++		}
++
++		if (fwnode_property_read_bool(q_node, "snps,route-avcp"))
++			cfg->pkt_route = PACKET_AVCPQ;
++		else if (fwnode_property_read_bool(q_node, "snps,route-ptp"))
++			cfg->pkt_route = PACKET_PTPQ;
++		else if (fwnode_property_read_bool(q_node, "snps,route-dcbcp"))
++			cfg->pkt_route = PACKET_DCBCPQ;
++		else if (fwnode_property_read_bool(q_node, "snps,route-up"))
++			cfg->pkt_route = PACKET_UPQ;
++		else if (fwnode_property_read_bool(q_node,
++						   "snps,route-multi-broad"))
++			cfg->pkt_route = PACKET_MCBCQ;
++		else
++			cfg->pkt_route = 0;
++
++		fallback++;
++	}
++
++	if (hweight_long(configured) != plat->rx_queues_to_use) {
++		dev_err(&pdev->dev, "not all RX queues were configured\n");
++		ret = -EINVAL;
++	}
++
++out:
++	fwnode_handle_put(q_node);
++	return ret;
++}
++
++static int stmmac_acpi_parse_tx_queues(struct platform_device *pdev,
++				       struct plat_stmmacenet_data *plat,
++				       struct fwnode_handle *tx_node)
++{
++	struct fwnode_handle *q_node = NULL;
++	unsigned long configured = 0;
++	unsigned int fallback = 0;
++	unsigned int queue;
++	int ret = 0;
++
++	if (fwnode_property_read_u32(tx_node, "snps,tx-queues-to-use",
++				     &plat->tx_queues_to_use))
++		plat->tx_queues_to_use = 1;
++
++	if (!plat->tx_queues_to_use ||
++	    plat->tx_queues_to_use > MTL_MAX_TX_QUEUES)
++		return dev_err_probe(&pdev->dev, -EINVAL,
++				     "invalid TX queue count %u\n",
++				     plat->tx_queues_to_use);
++
++	if (fwnode_property_read_bool(tx_node, "snps,tx-sched-wrr"))
++		plat->tx_sched_algorithm = MTL_TX_ALGORITHM_WRR;
++	else if (fwnode_property_read_bool(tx_node, "snps,tx-sched-wfq"))
++		plat->tx_sched_algorithm = MTL_TX_ALGORITHM_WFQ;
++	else if (fwnode_property_read_bool(tx_node, "snps,tx-sched-dwrr"))
++		plat->tx_sched_algorithm = MTL_TX_ALGORITHM_DWRR;
++	else
++		plat->tx_sched_algorithm = MTL_TX_ALGORITHM_SP;
++
++	while ((q_node = fwnode_get_next_child_node(tx_node, q_node))) {
++		struct stmmac_txq_cfg *cfg;
++
++		ret = stmmac_acpi_get_queue_index(q_node, fallback,
++						  plat->tx_queues_to_use,
++						  &queue);
++		if (ret) {
++			dev_err(&pdev->dev, "invalid TX queue index\n");
++			goto out;
++		}
++
++		if (configured & BIT(queue)) {
++			ret = -EINVAL;
++			dev_err(&pdev->dev, "duplicate TX queue %u\n", queue);
++			goto out;
++		}
++		configured |= BIT(queue);
++
++		cfg = &plat->tx_queues_cfg[queue];
++
++		if (fwnode_property_read_u32(q_node, "snps,weight",
++					     &cfg->weight))
++			cfg->weight = 0x10 + queue;
++
++		if (fwnode_property_read_bool(q_node, "snps,dcb-algorithm")) {
++			cfg->mode_to_use = MTL_QUEUE_DCB;
++		} else if (fwnode_property_read_bool(q_node,
++						       "snps,avb-algorithm")) {
++			cfg->mode_to_use = MTL_QUEUE_AVB;
++
++			fwnode_property_read_u32(q_node, "snps,send_slope",
++						 &cfg->send_slope);
++			fwnode_property_read_u32(q_node, "snps,idle_slope",
++						 &cfg->idle_slope);
++			fwnode_property_read_u32(q_node, "snps,high_credit",
++						 &cfg->high_credit);
++			fwnode_property_read_u32(q_node, "snps,low_credit",
++						 &cfg->low_credit);
++		} else {
++			cfg->mode_to_use = MTL_QUEUE_DCB;
++		}
++
++		if (fwnode_property_read_u32(q_node, "snps,priority",
++					     &cfg->prio)) {
++			cfg->prio = 0;
++			cfg->use_prio = false;
++		} else {
++			cfg->use_prio = true;
++		}
++
++		cfg->coe_unsupported = fwnode_property_read_bool(q_node, "snps,coe-unsupported");
++
++		fallback++;
++	}
++
++	if (hweight_long(configured) != plat->tx_queues_to_use) {
++		dev_err(&pdev->dev, "not all TX queues were configured\n");
++		ret = -EINVAL;
++	}
++
++out:
++	fwnode_handle_put(q_node);
++	return ret;
++}
++
++/**
++ * stmmac_acpi_mtl_setup - parse MTL queue configuration
++ * @pdev: platform device
++ * @plat: stmmac platform data
++ *
++ * Full queue configuration is represented by hierarchical _DSD data nodes
++ * named "snps,mtl-rx-config" and "snps,mtl-tx-config". If either node is
++ * missing, one RX and one TX DCB queue are used, matching the DT parser
++ * fallback behavior.
++ *
++ * Return: 0 on success or a negative error code.
++ */
++static int stmmac_acpi_mtl_setup(struct platform_device *pdev,
++				 struct plat_stmmacenet_data *plat)
++{
++	struct device *dev = &pdev->dev;
++	struct fwnode_handle *rx_node;
++	struct fwnode_handle *tx_node;
++	int ret = 0;
++
++	stmmac_acpi_init_default_queues(plat);
++
++	rx_node = device_get_named_child_node(dev, STMMAC_ACPI_MTL_RX_NODE);
++	if (!rx_node)
++		return 0;
++
++	tx_node = device_get_named_child_node(dev, STMMAC_ACPI_MTL_TX_NODE);
++	if (!tx_node) {
++		fwnode_handle_put(rx_node);
++		return 0;
++	}
++
++	ret = stmmac_acpi_parse_rx_queues(pdev, plat, rx_node);
++	if (ret)
++		goto out;
++
++	ret = stmmac_acpi_parse_tx_queues(pdev, plat, tx_node);
++
++out:
++	fwnode_handle_put(rx_node);
++	fwnode_handle_put(tx_node);
++
++	return ret;
++}
++
++static bool stmmac_acpi_is_fixed_link(struct device *dev)
++{
++	struct fwnode_handle *fixed_node;
++
++	fixed_node = fwnode_get_named_child_node(dev_fwnode(dev),
++						 "fixed-link");
++	if (fixed_node) {
++		fwnode_handle_put(fixed_node);
++		return true;
++	}
++
++	return device_property_present(dev, "fixed-link");
++}
++
++/**
++ * stmmac_acpi_mdio_setup - populate the stmmac MDIO configuration
++ * @plat: stmmac platform data
++ * @dev: device pointer
++ *
++ * A phy-handle reference or fixed-link means no legacy internal MDIO bus
++ * scan is required. Otherwise, allocate an MDIO bus for legacy PHY
++ * discovery, optionally using snps,phy-addr.
++ *
++ * Return: 0 on success or a negative error code.
++ */
++static int stmmac_acpi_mdio_setup(struct plat_stmmacenet_data *plat,
++				  struct device *dev)
++{
++	struct fwnode_handle *phy_fwnode;
++	bool has_phy_handle = false;
++	u32 phy_addr;
++
++	plat->phy_addr = -1;
++
++	phy_fwnode = fwnode_find_reference(dev_fwnode(dev),
++					   "phy-handle", 0);
++	if (!IS_ERR(phy_fwnode)) {
++		has_phy_handle = true;
++		fwnode_handle_put(phy_fwnode);
++	} else if (PTR_ERR(phy_fwnode) == -EPROBE_DEFER ||
++		   PTR_ERR(phy_fwnode) == -ENOTCONN) {
++		return PTR_ERR(phy_fwnode);
++	}
++
++	if (stmmac_acpi_is_fixed_link(dev))
++		return 0;
++
++	plat->mdio_bus_data =
++		devm_kzalloc(dev, sizeof(*plat->mdio_bus_data), GFP_KERNEL);
++	if (!plat->mdio_bus_data)
++		return -ENOMEM;
++
++	plat->mdio_bus_data->needs_reset = false;
++
++	if (has_phy_handle)
++		return 0;
++
++	if (device_property_read_u32(dev, "snps,phy-addr", &phy_addr))
++		return 0;
++
++	if (phy_addr >= PHY_MAX_ADDR)
++		return dev_err_probe(dev, -EINVAL,
++				     "invalid snps,phy-addr %u\n",
++				     phy_addr);
++
++	plat->phy_addr = phy_addr;
++
++	return 0;
++}
++
++static int stmmac_acpi_get_bus_id(struct device *dev, int *bus_id)
++{
++	struct acpi_device *adev = ACPI_COMPANION(dev);
++	u64 uid;
++	int ret;
++
++	if (!adev)
++		return -ENODEV;
++
++	ret = acpi_dev_uid_to_integer(adev, &uid);
++	if (ret)
++		return ret;
++
++	if (uid > INT_MAX)
++		return -ERANGE;
++
++	*bus_id = uid;
++	return 0;
++}
++
++static bool stmmac_acpi_core_is(struct device *dev,
++				const char *compatible)
++{
++	const char *core;
++
++	/*
++	 * ACPI devices using a vendor _HID are not necessarily exposed through
++	 * device_is_compatible(). Keep that path for firmware using PRP0001,
++	 * then fall back to the Spacemit _DSD core-version property.
++	 */
++	if (device_is_compatible(dev, compatible))
++		return true;
++
++	if (device_property_read_string(dev, "snps,core-version", &core))
++		return false;
++
++	return !strcmp(core, compatible);
++}
++
++static bool stmmac_acpi_device_is_gmac4(struct device *dev)
++{
++	static const char * const gmac4_cores[] = {
++		"snps,dwmac-4.00",
++		"snps,dwmac-4.10a",
++		"snps,dwmac-4.20a",
++		"snps,dwmac-5.00a",
++		"snps,dwmac-5.10a",
++		"snps,dwmac-5.20",
++		"snps,dwmac-5.30a",
++	};
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(gmac4_cores); i++)
++		if (stmmac_acpi_core_is(dev, gmac4_cores[i]))
++			return true;
++
++	return false;
++}
++
++static int stmmac_acpi_core_setup(struct device *dev,
++				  struct plat_stmmacenet_data *plat)
++{
++	if (stmmac_acpi_core_is(dev, "snps,dwmac") ||
++	    stmmac_acpi_core_is(dev, "snps,dwmac-3.50a") ||
++	    stmmac_acpi_core_is(dev, "snps,dwmac-3.70a") ||
++	    stmmac_acpi_core_is(dev, "snps,dwmac-3.72a")) {
++		device_property_read_u32(dev, "max-frame-size",
++					 &plat->maxmtu);
++		device_property_read_u32(dev, "snps,multicast-filter-bins",
++					 &plat->multicast_filter_bins);
++		device_property_read_u32(dev, "snps,perfect-filter-entries",
++					 &plat->unicast_filter_entries);
++
++		plat->unicast_filter_entries =
++			stmmac_acpi_validate_ucast_entries(
++				dev, plat->unicast_filter_entries);
++		plat->multicast_filter_bins =
++			stmmac_acpi_validate_mcast_bins(
++				dev, plat->multicast_filter_bins);
++
++		plat->has_gmac = 1;
++		plat->pmt = 1;
++	} else if (stmmac_acpi_core_is(dev, "snps,dwmac-3.40a")) {
++		plat->has_gmac = 1;
++		plat->enh_desc = 1;
++		plat->tx_coe = 1;
++		plat->bugged_jumbo = 1;
++		plat->pmt = 1;
++	} else if (stmmac_acpi_device_is_gmac4(dev)) {
++		plat->has_gmac4 = 1;
++		plat->has_gmac = 0;
++		plat->pmt = 1;
++	} else if (stmmac_acpi_core_is(dev, "snps,dwmac-3.610") ||
++		   stmmac_acpi_core_is(dev, "snps,dwmac-3.710")) {
++		plat->enh_desc = 1;
++		plat->bugged_jumbo = 1;
++		plat->force_sf_dma_mode = 1;
++	} else if (stmmac_acpi_core_is(dev, "snps,dwxgmac")) {
++		plat->has_xgmac = 1;
++		plat->pmt = 1;
++
++		device_property_read_u32(dev, "snps,multicast-filter-bins",
++					 &plat->multicast_filter_bins);
++	} else {
++		return dev_err_probe(dev, -EINVAL,
++				     "missing supported Synopsys compatible string\n");
++	}
++
++	if ((plat->has_gmac4 || plat->has_xgmac) &&
++	    device_property_read_bool(dev, "snps,tso"))
++		plat->flags |= STMMAC_FLAG_TSO_EN;
++
++	return 0;
++}
++
++static void stmmac_acpi_clk_release(void *data)
++{
++	struct stmmac_acpi_clk *aclk = data;
++
++	clk_disable_unprepare(aclk->clk);
++	if (aclk->fixed_rate)
++		clk_unregister_fixed_rate(aclk->clk);
++}
++
++static int stmmac_acpi_get_enabled_clk(struct device *dev, const char *id,
++				       const char *frequency_property,
++				       bool required, struct clk **clk)
++{
++	struct stmmac_acpi_clk *aclk;
++	const char *clk_name;
++	u32 frequency;
++	int ret;
++
++	*clk = devm_clk_get_optional(dev, id);
++	if (IS_ERR(*clk))
++		return dev_err_probe(dev, PTR_ERR(*clk),
++				     "failed to get %s clock\n", id);
++
++	aclk = devm_kzalloc(dev, sizeof(*aclk), GFP_KERNEL);
++	if (!aclk)
++		return -ENOMEM;
++
++	if (!*clk) {
++		ret = device_property_read_u32(dev, frequency_property, &frequency);
++		if (ret) {
++			if (!required)
++				return 0;
++
++			return dev_err_probe(dev, ret, "missing %s property\n", frequency_property);
++		}
++
++		clk_name = devm_kasprintf(dev, GFP_KERNEL, "%s-%s", dev_name(dev), id);
++		if (!clk_name)
++			return -ENOMEM;
++
++		*clk = clk_register_fixed_rate(dev, clk_name, NULL, 0, frequency);
++		if (IS_ERR(*clk))
++			return dev_err_probe(dev, PTR_ERR(*clk),
++					     "failed to register %s clock\n", id);
++
++		aclk->fixed_rate = true;
++	}
++
++	aclk->clk = *clk;
++
++	ret = clk_prepare_enable(*clk);
++	if (ret) {
++		if (aclk->fixed_rate)
++			clk_unregister_fixed_rate(*clk);
++		*clk = NULL;
++		return dev_err_probe(dev, ret, "failed to enable %s clock\n", id);
++	}
++
++	return devm_add_action_or_reset(dev, stmmac_acpi_clk_release, aclk);
++}
++
++static int stmmac_acpi_clock_setup(struct platform_device *pdev,
++				   struct plat_stmmacenet_data *plat)
++{
++	struct device *dev = &pdev->dev;
++	u32 ptp_rate;
++	int ret;
++
++	ret = stmmac_acpi_get_enabled_clk(dev, STMMAC_RESOURCE_NAME,
++					  "clock-frequency", true,
++					  &plat->stmmac_clk);
++	if (ret)
++		return ret;
++
++	if (!clk_get_rate(plat->stmmac_clk))
++		return dev_err_probe(dev, -EINVAL, "invalid main clock rate\n");
++
++	ret = stmmac_acpi_get_enabled_clk(dev, "pclk", "pclk-frequency",
++					  false, &plat->pclk);
++	if (ret)
++		return ret;
++
++	plat->clk_ptp_ref = devm_clk_get_optional(dev, "ptp_ref");
++	if (IS_ERR(plat->clk_ptp_ref))
++		return dev_err_probe(dev, PTR_ERR(plat->clk_ptp_ref),
++				     "failed to get PTP reference clock\n");
++
++	if (plat->clk_ptp_ref) {
++		plat->clk_ptp_rate = clk_get_rate(plat->clk_ptp_ref);
++	} else if (!device_property_read_u32(dev, "ptp-clock-frequency",
++					     &ptp_rate)) {
++		plat->clk_ptp_rate = ptp_rate;
++	} else {
++		plat->clk_ptp_rate = clk_get_rate(plat->stmmac_clk);
++		dev_info(dev, "PTP uses main clock\n");
++	}
++
++	if (!plat->clk_ptp_rate)
++		return dev_err_probe(dev, -EINVAL, "invalid PTP clock rate\n");
++
++	return 0;
++}
++
++static struct plat_stmmacenet_data *
++spacemit_probe_config_acpi(struct platform_device *pdev, u8 *mac)
++{
++	static int bus_id = -ENODEV;
++	struct device *dev = &pdev->dev;
++	struct plat_stmmacenet_data *plat;
++	struct stmmac_dma_cfg *dma_cfg;
++	int phy_mode;
++	int ret;
++
++	plat = devm_kzalloc(dev, sizeof(*plat), GFP_KERNEL);
++	if (!plat)
++		return ERR_PTR(-ENOMEM);
++
++	ret = device_get_mac_address(dev, mac);
++	if (ret) {
++		if (ret == -EPROBE_DEFER)
++			return ERR_PTR(ret);
++
++		eth_zero_addr(mac);
++	}
++
++	phy_mode = device_get_phy_mode(dev);
++	if (phy_mode < 0)
++		return ERR_PTR(dev_err_probe(dev, phy_mode,
++					     "missing or invalid phy-mode\n"));
++
++	plat->phy_interface = phy_mode;
++	plat->port_node = dev_fwnode(dev);
++
++	device_property_read_u32(dev, "max-speed", &plat->max_speed);
++	device_property_read_u32(dev, "tx-fifo-depth", &plat->tx_fifo_size);
++	device_property_read_u32(dev, "rx-fifo-depth", &plat->rx_fifo_size);
++
++	ret = stmmac_acpi_get_bus_id(dev, &plat->bus_id);
++	if (ret) {
++		/* No usable _UID: follow the DT alias fallback semantics. */
++		if (bus_id < 0)
++			bus_id = -1;
++		plat->bus_id = ++bus_id;
++	} else if (plat->bus_id > bus_id) {
++		bus_id = plat->bus_id;
++	}
++
++	plat->clk_csr = -1;
++	if (device_property_read_u32(dev, "snps,clk-csr", &plat->clk_csr))
++		device_property_read_u32(dev, "clk_csr", &plat->clk_csr);
++
++	ret = stmmac_acpi_mdio_setup(plat, dev);
++	if (ret)
++		return ERR_PTR(ret);
++
++	plat->force_sf_dma_mode =
++		device_property_read_bool(dev, "snps,force_sf_dma_mode");
++
++	if (device_property_read_bool(dev, "snps,en-tx-lpi-clockgating")) {
++		dev_warn(dev,
++			 "property snps,en-tx-lpi-clockgating is deprecated\n");
++		plat->flags |= STMMAC_FLAG_EN_TX_LPI_CLOCKGATING;
++	}
++
++	plat->maxmtu = JUMBO_LEN;
++	plat->multicast_filter_bins = HASH_TABLE_SIZE;
++	plat->unicast_filter_entries = 1;
++
++	ret = stmmac_acpi_core_setup(dev, plat);
++	if (ret)
++		return ERR_PTR(ret);
++
++	dma_cfg = devm_kzalloc(dev, sizeof(*dma_cfg), GFP_KERNEL);
++	if (!dma_cfg)
++		return ERR_PTR(-ENOMEM);
++
++	plat->dma_cfg = dma_cfg;
++
++	device_property_read_u32(dev, "snps,pbl", &dma_cfg->pbl);
++	if (!dma_cfg->pbl)
++		dma_cfg->pbl = DEFAULT_DMA_PBL;
++
++	device_property_read_u32(dev, "snps,txpbl", &dma_cfg->txpbl);
++	device_property_read_u32(dev, "snps,rxpbl", &dma_cfg->rxpbl);
++
++	dma_cfg->pblx8 =
++		!device_property_read_bool(dev, "snps,no-pbl-x8");
++	dma_cfg->aal =
++		device_property_read_bool(dev, "snps,aal");
++	dma_cfg->fixed_burst =
++		device_property_read_bool(dev, "snps,fixed-burst");
++	dma_cfg->mixed_burst =
++		device_property_read_bool(dev, "snps,mixed-burst");
++
++	plat->force_thresh_dma_mode =
++		device_property_read_bool(dev, "snps,force_thresh_dma_mode");
++
++	if (plat->force_thresh_dma_mode && plat->force_sf_dma_mode) {
++		plat->force_sf_dma_mode = 0;
++		dev_warn(dev,
++			 "force_sf_dma_mode is ignored if force_thresh_dma_mode is set\n");
++	}
++
++	device_property_read_u32(dev, "snps,ps-speed",
++				 &plat->mac_port_sel_speed);
++
++	plat->axi = stmmac_acpi_axi_setup(pdev);
++	if (IS_ERR(plat->axi))
++		return ERR_CAST(plat->axi);
++
++	ret = stmmac_acpi_mtl_setup(pdev, plat);
++	if (ret)
++		return ERR_PTR(ret);
++
++	ret = stmmac_acpi_clock_setup(pdev, plat);
++	if (ret)
++		return ERR_PTR(ret);
++
++	return plat;
++}
++
++/**
++ * devm_spacemit_probe_config_acpi - parse ACPI stmmac configuration
++ * @pdev: platform device
++ * @mac: MAC address to use
++ *
++ * This is the ACPI counterpart of devm_stmmac_probe_config_dt(). Platform
++ * wrapper registers, resets and private clocks are expected to have been
++ * configured by platform firmware before this function is called.
++ *
++ * Return: stmmac platform data or an error pointer.
++ */
++struct plat_stmmacenet_data *
++devm_spacemit_probe_config_acpi(struct platform_device *pdev, u8 *mac)
++{
++	if (!has_acpi_companion(&pdev->dev))
++		return ERR_PTR(-ENODEV);
++
++	return spacemit_probe_config_acpi(pdev, mac);
++}
++
++static int stmmac_acpi_get_irq(struct platform_device *pdev,
++			       const char *name, unsigned int index,
++			       bool required)
++{
++	int irq;
++
++	irq = fwnode_irq_get_byname(dev_fwnode(&pdev->dev), name);
++	if (irq >= 0 || irq == -EPROBE_DEFER)
++		return irq;
++
++	if (required)
++		return platform_get_irq(pdev, index);
++
++	return platform_get_irq_optional(pdev, index);
++}
++
++/**
++ * spacemit_get_platform_resources_acpi - get ACPI platform resources
++ * @pdev: platform device
++ * @stmmac_res: stmmac resource structure
++ *
++ * ACPI _CRS resources are interpreted by index:
++ *
++ *   0: MAC interrupt
++ *   1: wake interrupt (optional)
++ *   2: LPI interrupt (optional)
++ *   3: safety interrupt (optional)
++ *   memory 0: MAC register window
++ *
++ * Return: 0 on success or a negative error code.
++ */
++int spacemit_get_platform_resources_acpi(struct platform_device *pdev,
++				       struct stmmac_resources *stmmac_res)
++{
++	memset(stmmac_res, 0, sizeof(*stmmac_res));
++
++	stmmac_res->irq = stmmac_acpi_get_irq(pdev, "macirq", 0, true);
++	if (stmmac_res->irq < 0)
++		return stmmac_res->irq;
++
++	stmmac_res->wol_irq = stmmac_acpi_get_irq(pdev, "eth_wake_irq", 1, false);
++	if (stmmac_res->wol_irq < 0) {
++		if (stmmac_res->wol_irq == -EPROBE_DEFER)
++			return -EPROBE_DEFER;
++
++		stmmac_res->wol_irq = stmmac_res->irq;
++	}
++
++	stmmac_res->lpi_irq = stmmac_acpi_get_irq(pdev, "eth_lpi", 2, false);
++	if (stmmac_res->lpi_irq == -EPROBE_DEFER)
++		return -EPROBE_DEFER;
++
++	stmmac_res->sfty_irq = stmmac_acpi_get_irq(pdev, "sfty", 3, false);
++	if (stmmac_res->sfty_irq == -EPROBE_DEFER)
++		return -EPROBE_DEFER;
++
++	stmmac_res->addr = devm_platform_ioremap_resource(pdev, 0);
++
++	return PTR_ERR_OR_ZERO(stmmac_res->addr);
++}
++
++#endif /* CONFIG_ACPI */
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.h b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c30f4c5cf629fb28f25aa87cd55d3aa4c367dfaa
+--- /dev/null
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-acpi.h
+@@ -0,0 +1,38 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * ACPI firmware configuration helpers for the SpacemiT DWMAC glue driver.
++ *
++ * Copyright (c) 2026, Spacemit Corporation.
++ */
++
++#ifndef __DWMAC_SPACEMIT_ACPI_H__
++#define __DWMAC_SPACEMIT_ACPI_H__
++
++#include "stmmac.h"
++
++#ifdef CONFIG_ACPI
++
++struct plat_stmmacenet_data *
++devm_spacemit_probe_config_acpi(struct platform_device *pdev, u8 *mac);
++
++int spacemit_get_platform_resources_acpi(struct platform_device *pdev,
++					 struct stmmac_resources *stmmac_res);
++
++#else
++
++static inline struct plat_stmmacenet_data *
++devm_spacemit_probe_config_acpi(struct platform_device *pdev, u8 *mac)
++{
++	return ERR_PTR(-EINVAL);
++}
++
++static inline int
++spacemit_get_platform_resources_acpi(struct platform_device *pdev,
++				     struct stmmac_resources *stmmac_res)
++{
++	return -EINVAL;
++}
++
++#endif /* CONFIG_ACPI */
++
++#endif /* __DWMAC_SPACEMIT_ACPI_H__ */
+\ No newline at end of file
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..bdad55eef03347f0c71a2ed9753a4ed008ade013
+--- /dev/null
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c
+@@ -0,0 +1,767 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Spacemit Ethernet QoS glue driver
++ *
++ * Copyright (c) 2025, Spacemit Corporation.
++ *
++ */
++
++#include <linux/acpi.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_net.h>
++#include <linux/platform_device.h>
++#include <linux/phy.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/regmap.h>
++#include <linux/bitfield.h>
++#include <linux/mfd/syscon.h>
++#ifdef CONFIG_DEBUG_FS
++#include <linux/debugfs.h>
++#include <linux/seq_file.h>
++#endif
++#include "stmmac.h"
++#include "stmmac_platform.h"
++#include "dwmac-spacemit-acpi.h"
++
++#define DRIVER_NAME			"dwmac-spacemit-ethqos"
++
++#define TUNING_CMD_LEN			50
++#define CLK_PHASE_CNT			256
++#define CLK_PHASE_REVERT		180
++
++#define TXCLK_PHASE_DEFAULT		0
++#define RXCLK_PHASE_DEFAULT		0
++
++struct spacemit_ethqos {
++	struct platform_device *pdev;
++	struct plat_stmmacenet_data *plat;
++	struct regmap *apmu;
++	u32 ctrl_off;
++	u32 dline_off;
++	phy_interface_t phy_iface;
++	u8 tx_clk_phase;
++	u8 rx_clk_phase;
++	u8 clk_tuning_way;
++	struct clk *tx_clk;
++	struct clk *phy_clk;
++	int speed;
++	bool clk_tuning_enable;
++	bool tx_clk_from_soc;
++	bool phy_clk_from_soc;
++	bool wol_irq_enable;
++#ifdef CONFIG_DEBUG_FS
++	struct dentry *dbg_dir;
++	struct dentry *dbg_clk_tuning;
++#endif
++};
++
++/**
++ * struct spacemit_ethqos_ops - Spacemit platform glue ops
++ * @devm_glue_parse_fw:        Parse platform data from firmware (devm-managed)
++ * @devm_glue_bind_ops:        Install platform callbacks (devm-rollback)
++ * @devm_glue_config_plat:     Program platform registers (devm-managed)
++ */
++struct spacemit_ethqos_ops {
++	int (*devm_glue_parse_fw)(struct platform_device *pdev,
++				  struct spacemit_ethqos *eqos);
++	int (*devm_glue_bind_ops)(struct spacemit_ethqos *eqos);
++	int (*devm_glue_config_plat)(struct spacemit_ethqos *eqos);
++};
++
++static int devm_spacemit_glue_init(struct platform_device *pdev,
++				   struct plat_stmmacenet_data *plat_dat,
++				   const struct spacemit_ethqos_ops *ops)
++{
++	struct device *dev = &pdev->dev;
++	struct spacemit_ethqos *eqos;
++	int ret;
++
++	eqos = devm_kzalloc(dev, sizeof(*eqos), GFP_KERNEL);
++	if (!eqos)
++		return -ENOMEM;
++
++	eqos->pdev = pdev;
++	eqos->plat = plat_dat;
++	plat_dat->bsp_priv = eqos;
++
++	if (ops->devm_glue_parse_fw) {
++		ret = ops->devm_glue_parse_fw(pdev, eqos);
++		if (ret)
++			return dev_err_probe(dev, ret, "glue layer: firmware parse failed\n");
++	}
++
++	if (ops->devm_glue_bind_ops) {
++		ret = ops->devm_glue_bind_ops(eqos);
++		if (ret)
++			return dev_err_probe(dev, ret, "glue layer: bind ops failed\n");
++	}
++
++	if (ops->devm_glue_config_plat) {
++		ret = ops->devm_glue_config_plat(eqos);
++		if (ret)
++			return dev_err_probe(dev, ret, "glue layer: config failed\n");
++	}
++
++	return 0;
++}
++
++/* -----------------------------------------------------------------------------
++ * K3 SoC-specific macros
++ * -----------------------------------------------------------------------------
++ */
++#define TX_PHASE			1
++#define RX_PHASE			0
++
++#define PHY_INTF_MODE_MASK		GENMASK(4, 3)
++
++#define PHY_INTF_RMII			FIELD_PREP(PHY_INTF_MODE_MASK, 0x0)
++#define PHY_INTF_RGMII			FIELD_PREP(PHY_INTF_MODE_MASK, 0x1)
++#define PHY_INTF_MII			FIELD_PREP(PHY_INTF_MODE_MASK, 0x3)
++
++/* only valid for rmii, invert tx clk */
++#define RMII_TX_CLK_SEL			BIT(6)
++/* only valid for rmii, invert rx clk */
++#define RMII_RX_CLK_SEL			BIT(7)
++
++#define LPI_IRQ_EN			BIT(9)
++#define WAKE_IRQ_EN			BIT(12)
++#define AXI_SINGLE_ID			BIT(13)
++
++/* dline register bits */
++#define EMAC_RX_DLINE_EN		BIT(0)
++#define EMAC_TX_DLINE_EN		BIT(16)
++
++#define RMII_TX_PHASE_MASK		GENMASK(18, 16)
++#define RMII_RX_PHASE_MASK		GENMASK(22, 20)
++
++#define RGMII_RX_PHASE_MASK		GENMASK(22, 20)
++#define RGMII_TX_PHASE_MASK		GENMASK(26, 24)
++
++#define EMAC_RX_DLINE_CODE_MASK		GENMASK(15, 8)
++#define EMAC_TX_DLINE_CODE_MASK		GENMASK(31, 24)
++
++enum clk_tuning_way {
++	/* fpga clk tuning register */
++	CLK_TUNING_BY_REG,
++	/* zebu/evb rgmii delayline register */
++	CLK_TUNING_BY_DLINE,
++	/* evb rmii only revert tx/rx clock for clk tuning */
++	CLK_TUNING_BY_CLK_REVERT,
++	CLK_TUNING_MAX,
++};
++
++static int clk_phase_rmii_set(struct spacemit_ethqos *eqos, bool is_tx)
++{
++	struct device *dev = &eqos->pdev->dev;
++	u32 mask, val, phase;
++	int ret;
++
++	switch (eqos->clk_tuning_way) {
++	case CLK_TUNING_BY_REG:
++		if (is_tx) {
++			mask = RMII_TX_PHASE_MASK;
++			val  = FIELD_PREP(RMII_TX_PHASE_MASK, eqos->tx_clk_phase);
++		} else {
++			mask = RMII_RX_PHASE_MASK;
++			val  = FIELD_PREP(RMII_RX_PHASE_MASK, eqos->rx_clk_phase);
++		}
++		ret = regmap_update_bits(eqos->apmu, eqos->ctrl_off, mask, val);
++		break;
++
++	case CLK_TUNING_BY_CLK_REVERT: {
++		mask = is_tx ? RMII_TX_CLK_SEL : RMII_RX_CLK_SEL;
++		phase = is_tx ? eqos->tx_clk_phase : eqos->rx_clk_phase;
++		val = (phase == CLK_PHASE_REVERT) ? mask : 0;
++		ret = regmap_update_bits(eqos->apmu, eqos->ctrl_off, mask, val);
++		break;
++	}
++
++	default:
++		dev_err(dev, "invalid clk tuning way: %d\n", eqos->clk_tuning_way);
++		return -EINVAL;
++	}
++
++	if (ret < 0)
++		dev_err(dev, "failed to update RMII %s phase (ret=%d)\n",
++			is_tx ? "tx" : "rx", ret);
++
++	return ret;
++}
++
++static int clk_phase_rgmii_set(struct spacemit_ethqos *eqos, bool is_tx)
++{
++	struct device *dev = &eqos->pdev->dev;
++	u32 mask, val;
++	int ret;
++
++	switch (eqos->clk_tuning_way) {
++	case CLK_TUNING_BY_REG:
++		if (is_tx) {
++			mask = RGMII_TX_PHASE_MASK;
++			val  = FIELD_PREP(RGMII_TX_PHASE_MASK, eqos->tx_clk_phase);
++		} else {
++			mask = RGMII_RX_PHASE_MASK;
++			val  = FIELD_PREP(RGMII_RX_PHASE_MASK, eqos->rx_clk_phase);
++		}
++		ret = regmap_update_bits(eqos->apmu, eqos->ctrl_off, mask, val);
++		break;
++
++	case CLK_TUNING_BY_DLINE:
++		if (is_tx) {
++			mask = EMAC_TX_DLINE_CODE_MASK;
++			val  = FIELD_PREP(EMAC_TX_DLINE_CODE_MASK, eqos->tx_clk_phase);
++		} else {
++			mask = EMAC_RX_DLINE_CODE_MASK;
++			val  = FIELD_PREP(EMAC_RX_DLINE_CODE_MASK, eqos->rx_clk_phase);
++		}
++		ret = regmap_update_bits(eqos->apmu, eqos->dline_off, mask, val);
++		break;
++
++	default:
++		dev_err(dev, "invalid clk tuning way: %d\n", eqos->clk_tuning_way);
++		return -EINVAL;
++	}
++
++	if (ret < 0)
++		dev_err(dev, "failed to update RGMII %s phase (ret=%d)\n",
++			is_tx ? "tx" : "rx", ret);
++
++	return ret;
++}
++
++static int clk_phase_set(struct spacemit_ethqos *eqos, bool is_tx)
++{
++	if (!eqos->clk_tuning_enable)
++		return 0;
++
++	if (eqos->phy_iface == PHY_INTERFACE_MODE_MII)
++		return 0;
++
++	if (phy_interface_mode_is_rgmii(eqos->phy_iface))
++		return clk_phase_rgmii_set(eqos, is_tx);
++	else
++		return clk_phase_rmii_set(eqos, is_tx);
++}
++
++static int k3_delayline_init(struct spacemit_ethqos *eqos)
++{
++	u32 mask, val;
++	int ret;
++
++	/*
++	 * On K3, TX/RX delayline must be enabled for reliable DMA init.
++	 * This is required for all phy-modes (rgmii/rmii/mii).
++	 * Also clear delay codes to remove any prior configuration residue.
++	 */
++	mask = EMAC_TX_DLINE_EN | EMAC_RX_DLINE_EN |
++	       EMAC_TX_DLINE_CODE_MASK | EMAC_RX_DLINE_CODE_MASK;
++
++	val = EMAC_TX_DLINE_EN | EMAC_RX_DLINE_EN;
++
++	ret = regmap_update_bits(eqos->apmu, eqos->dline_off,
++				 mask, val);
++	if (ret)
++		dev_err(&eqos->pdev->dev, "failed to init delayline\n");
++
++	return ret;
++}
++
++static int k3_eqos_iface_config(struct spacemit_ethqos *eqos)
++{
++	struct device *dev = &eqos->pdev->dev;
++	phy_interface_t iface = eqos->phy_iface;
++	u32 val;
++	int ret;
++
++	switch (iface) {
++	case PHY_INTERFACE_MODE_MII:
++		val = PHY_INTF_MII;
++		break;
++
++	case PHY_INTERFACE_MODE_RMII:
++		val = PHY_INTF_RMII;
++		break;
++
++	case PHY_INTERFACE_MODE_RGMII:
++	case PHY_INTERFACE_MODE_RGMII_ID:
++	case PHY_INTERFACE_MODE_RGMII_RXID:
++	case PHY_INTERFACE_MODE_RGMII_TXID:
++		val = PHY_INTF_RGMII;
++		break;
++
++	default:
++		dev_warn(dev, "unsupported phy-mode: %s\n", phy_modes(iface));
++		return -EINVAL; /* don't write unexpected bits */
++	}
++	ret = regmap_update_bits(eqos->apmu, eqos->ctrl_off,
++				 PHY_INTF_MODE_MASK, val);
++	if (!ret)
++		dev_info(dev, "phy-mode=%s val=0x%08x\n", phy_modes(iface), val);
++
++	return ret;
++}
++
++static int k3_eqos_wol_config(struct spacemit_ethqos *eqos)
++{
++	u32 val = eqos->wol_irq_enable ? WAKE_IRQ_EN : 0;
++
++	return regmap_update_bits(eqos->apmu, eqos->ctrl_off, WAKE_IRQ_EN, val);
++}
++
++#ifdef CONFIG_DEBUG_FS
++static int clk_phase_show(struct seq_file *s, void *data)
++{
++	struct spacemit_ethqos *eqos = s->private;
++
++	seq_printf(s, "phy-mode : %s\n", phy_modes(eqos->phy_iface));
++	seq_printf(s, "rx phase : %d\n", eqos->rx_clk_phase);
++	seq_printf(s, "tx phase : %d\n", eqos->tx_clk_phase);
++
++	return 0;
++}
++
++static ssize_t clk_tuning_write(struct file *file,
++				const char __user *user_buf,
++				size_t count, loff_t *ppos)
++{
++	struct spacemit_ethqos *eqos =
++				((struct seq_file *)(file->private_data))->private;
++	char buff[TUNING_CMD_LEN];
++	char mode_str[20];
++	size_t len = min_t(size_t, count, TUNING_CMD_LEN - 1);
++	int err, clk_phase;
++
++	if (copy_from_user(buff, user_buf, len))
++		return -EFAULT;
++	buff[len] = '\0';
++
++	err = sscanf(buff, "%19s %d", mode_str, &clk_phase);
++	if (err != 2)
++		return -EINVAL;
++	if (clk_phase < 0 || clk_phase >= CLK_PHASE_CNT)
++		return -EINVAL;
++
++	if (!strcmp(mode_str, "tx")) {
++		eqos->tx_clk_phase = clk_phase;
++		clk_phase_set(eqos, TX_PHASE);
++	} else if (!strcmp(mode_str, "rx")) {
++		eqos->rx_clk_phase = clk_phase;
++		clk_phase_set(eqos, RX_PHASE);
++	} else {
++		return -EINVAL;
++	}
++
++	return count;
++}
++
++static int clk_tuning_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, clk_phase_show, inode->i_private);
++}
++
++static const struct file_operations clk_tuning_fops = {
++	.open		= clk_tuning_open,
++	.write		= clk_tuning_write,
++	.read		= seq_read,
++	.llseek		= seq_lseek,
++	.release	= single_release,
++};
++
++#endif
++
++static int k3_parse_dt(struct platform_device *pdev, struct spacemit_ethqos *eqos)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	u32 tx_phase, rx_phase;
++	int ret;
++
++	eqos->phy_iface = eqos->plat->phy_interface;
++
++	eqos->tx_clk = NULL;
++	if (phy_interface_mode_is_rgmii(eqos->phy_iface)) {
++		eqos->tx_clk = devm_clk_get_optional(dev, "tx_clk");
++		if (IS_ERR(eqos->tx_clk))
++			return dev_err_probe(dev, PTR_ERR(eqos->tx_clk), "tx clock");
++		if (!eqos->tx_clk)
++			dev_info(dev, "rgmii tx clk is derived from the rx clk\n");
++	}
++
++	eqos->tx_clk_from_soc = !!eqos->tx_clk;
++
++	eqos->phy_clk = devm_clk_get_optional(dev, "phy_clk");
++	if (IS_ERR(eqos->phy_clk))
++		return dev_err_probe(dev, PTR_ERR(eqos->phy_clk), "phy clock");
++
++	eqos->phy_clk_from_soc = !!eqos->phy_clk;
++	if (!eqos->phy_clk_from_soc)
++		dev_info(dev, "phy clk is provided by a external crystal oscillator\n");
++
++	eqos->apmu = syscon_regmap_lookup_by_phandle(np, "spacemit,apmu");
++	if (IS_ERR(eqos->apmu))
++		return dev_err_probe(dev, PTR_ERR(eqos->apmu), "spacemit,apmu lookup failed");
++
++	ret = of_property_read_u32(np, "spacemit,ctrl-offset", &eqos->ctrl_off);
++	if (ret)
++		return dev_err_probe(dev, ret, "missing spacemit,ctrl-offset");
++
++	ret = of_property_read_u32(np, "spacemit,dline-offset", &eqos->dline_off);
++	if (ret)
++		return dev_err_probe(dev, ret, "missing spacemit,dline-offset");
++
++	eqos->wol_irq_enable = of_property_read_bool(np, "spacemit,wake-irq-enable");
++
++	eqos->clk_tuning_enable = of_property_read_bool(np, "spacemit,clk-tuning-enable");
++	if (!eqos->clk_tuning_enable)
++		return 0;
++
++	if (of_property_read_bool(np, "spacemit,clk-tuning-by-reg")) {
++		eqos->clk_tuning_way = CLK_TUNING_BY_REG;
++	} else if (of_property_read_bool(np, "spacemit,clk-tuning-by-clk-revert")) {
++		eqos->clk_tuning_way = CLK_TUNING_BY_CLK_REVERT;
++	} else if (of_property_read_bool(np, "spacemit,clk-tuning-by-delayline")) {
++		eqos->clk_tuning_way = CLK_TUNING_BY_DLINE;
++	} else {
++		eqos->clk_tuning_way = CLK_TUNING_BY_REG;
++	}
++
++	if (of_property_read_u32(np, "spacemit,tx-phase", &tx_phase))
++		eqos->tx_clk_phase = TXCLK_PHASE_DEFAULT;
++	else
++		eqos->tx_clk_phase = tx_phase;
++
++	if (of_property_read_u32(np, "spacemit,rx-phase", &rx_phase))
++		eqos->rx_clk_phase = RXCLK_PHASE_DEFAULT;
++	else
++		eqos->rx_clk_phase = rx_phase;
++
++#ifdef CONFIG_DEBUG_FS
++	if (!eqos->dbg_dir) {
++		eqos->dbg_dir = debugfs_create_dir(dev_name(dev), NULL);
++
++		if (IS_ERR_OR_NULL(eqos->dbg_dir)) {
++			dev_err(dev, "debugfs: failed to create dir\n");
++		} else {
++			eqos->dbg_clk_tuning = debugfs_create_file("clk_tuning", 0644,
++								   eqos->dbg_dir, eqos,
++								   &clk_tuning_fops);
++			if (IS_ERR_OR_NULL(eqos->dbg_clk_tuning))
++				dev_err(dev, "debugfs: failed to create file\n");
++		}
++	}
++#endif
++
++	return 0;
++}
++
++static void devm_k3_release_dt(void *arg)
++{
++	struct spacemit_ethqos *eqos = arg;
++
++#ifdef CONFIG_DEBUG_FS
++	debugfs_remove_recursive(eqos->dbg_dir);
++	eqos->dbg_dir = NULL;
++	eqos->dbg_clk_tuning = NULL;
++#endif
++}
++
++static int devm_k3_parse_dt(struct platform_device *pdev,
++			    struct spacemit_ethqos *eqos)
++{
++	int ret;
++
++	ret = k3_parse_dt(pdev, eqos);
++	if (ret)
++		return ret;
++
++	return devm_add_action_or_reset(&pdev->dev,
++					devm_k3_release_dt, eqos);
++}
++
++static void k3_fix_mac_speed(void *bsp_priv, int speed, unsigned int mode)
++{
++	struct spacemit_ethqos *eqos = bsp_priv;
++	struct device *dev = &eqos->pdev->dev;
++	phy_interface_t iface = eqos->phy_iface;
++
++	eqos->speed = speed;
++
++	if (!eqos->clk_tuning_enable)
++		return;
++
++	switch (iface) {
++	case PHY_INTERFACE_MODE_RGMII_ID:
++		/* PHY already provides TX+RX delay */
++		return;
++	case PHY_INTERFACE_MODE_RGMII_TXID:
++		/* PHY provides TX delay; only adjust RX */
++		clk_phase_set(eqos, RX_PHASE);
++		return;
++	case PHY_INTERFACE_MODE_RGMII_RXID:
++		/* PHY provides RX delay; only adjust TX */
++		clk_phase_set(eqos, TX_PHASE);
++		return;
++	case PHY_INTERFACE_MODE_RMII:
++	case PHY_INTERFACE_MODE_RGMII:
++		/* rgmii/rmii: adjust both TX and RX phases */
++		clk_phase_set(eqos, TX_PHASE);
++		clk_phase_set(eqos, RX_PHASE);
++		return;
++	default:
++		dev_warn(dev, "clk tuning skipped for phy-mode: %s\n", phy_modes(iface));
++		return;
++	}
++}
++
++static int k3_clks_config(void *bsp_priv, bool enabled)
++{
++	struct spacemit_ethqos *eqos = bsp_priv;
++	int ret = 0;
++
++	if (enabled) {
++		if (eqos->tx_clk_from_soc) {
++			ret = clk_prepare_enable(eqos->tx_clk);
++			if (ret)
++				return ret;
++		}
++
++		if (eqos->phy_clk_from_soc) {
++			ret = clk_prepare_enable(eqos->phy_clk);
++			if (ret) {
++				if (eqos->tx_clk_from_soc)
++					clk_disable_unprepare(eqos->tx_clk);
++				return ret;
++			}
++		}
++	} else {
++		if (eqos->phy_clk_from_soc)
++			clk_disable_unprepare(eqos->phy_clk);
++		if (eqos->tx_clk_from_soc)
++			clk_disable_unprepare(eqos->tx_clk);
++	}
++
++	return ret;
++}
++
++static int devm_k3_bind_plat_ops(struct spacemit_ethqos *eqos)
++{
++	struct plat_stmmacenet_data *plat_dat = eqos->plat;
++
++	plat_dat->fix_mac_speed = k3_fix_mac_speed;
++	plat_dat->clks_config = k3_clks_config;
++
++	return 0;
++}
++
++static void k3_eqos_config_caps(struct spacemit_ethqos *eqos)
++{
++	struct plat_stmmacenet_data *plat_dat = eqos->plat;
++	int i;
++
++	/*
++	 * If GMAC TX clock is derived from PHY RXC, stopping RXC in EEE/LPI
++	 * will remove the TX clock and cause TX timeouts. Require RXC to run
++	 * in LPI.
++	 */
++	if (phy_interface_mode_is_rgmii(eqos->phy_iface) && !eqos->tx_clk_from_soc)
++		plat_dat->flags |= STMMAC_FLAG_RX_CLK_RUNS_IN_LPI;
++
++	/* Fall back to PHY WOL when GMAC WOL IRQ is not enabled */
++	if (!eqos->wol_irq_enable)
++		plat_dat->flags |= STMMAC_FLAG_USE_PHY_WOL;
++
++	/* Enable TSO on queue0 and enable TBS on rest of the queues */
++	for (i = 1; i < plat_dat->tx_queues_to_use; i++)
++		plat_dat->tx_queues_cfg[i].tbs_en = 1;
++}
++
++static int k3_setup_plat(struct spacemit_ethqos *eqos)
++{
++	struct device *dev = &eqos->pdev->dev;
++	int ret;
++
++	if (eqos->phy_clk_from_soc) {
++		ret = clk_prepare_enable(eqos->phy_clk);
++		if (ret)
++			return dev_err_probe(dev, ret, "failed to enable phy_clk\n");
++	}
++
++	if (eqos->tx_clk_from_soc) {
++		ret = clk_prepare_enable(eqos->tx_clk);
++		if (ret) {
++			ret = dev_err_probe(dev, ret, "failed to enable tx_clk\n");
++			goto err_disable_phy_clk;
++		}
++	}
++
++	ret = k3_eqos_iface_config(eqos);
++	if (ret)
++		goto err_disable_tx_clk;
++
++	ret = k3_eqos_wol_config(eqos);
++	if (ret)
++		goto err_disable_tx_clk;
++
++	ret = k3_delayline_init(eqos);
++	if (ret)
++		goto err_disable_tx_clk;
++
++	k3_eqos_config_caps(eqos);
++
++	return 0;
++
++err_disable_tx_clk:
++	if (eqos->tx_clk_from_soc)
++		clk_disable_unprepare(eqos->tx_clk);
++
++err_disable_phy_clk:
++	if (eqos->phy_clk_from_soc)
++		clk_disable_unprepare(eqos->phy_clk);
++
++	return ret;
++}
++
++static void devm_k3_cleanup_plat(void *arg)
++{
++	struct spacemit_ethqos *eqos = arg;
++
++	if (eqos->tx_clk_from_soc)
++		clk_disable_unprepare(eqos->tx_clk);
++
++	if (eqos->phy_clk_from_soc)
++		clk_disable_unprepare(eqos->phy_clk);
++}
++
++static int devm_k3_setup_plat(struct spacemit_ethqos *eqos)
++{
++	struct device *dev = &eqos->pdev->dev;
++	int ret;
++
++	ret = k3_setup_plat(eqos);
++	if (ret)
++		return ret;
++
++	return devm_add_action_or_reset(dev, devm_k3_cleanup_plat, eqos);
++}
++
++static const struct spacemit_ethqos_ops k3_gmac_ops = {
++	.devm_glue_parse_fw = devm_k3_parse_dt,
++	.devm_glue_bind_ops = devm_k3_bind_plat_ops,
++	.devm_glue_config_plat = devm_k3_setup_plat,
++};
++
++static int k3_parse_acpi(struct platform_device *pdev,
++			 struct spacemit_ethqos *eqos)
++{
++	struct device *dev = &pdev->dev;
++
++	eqos->phy_iface = eqos->plat->phy_interface;
++
++	eqos->tx_clk_from_soc =
++		device_property_read_bool(dev, "spacemit,tx-clk-from-soc");
++	eqos->wol_irq_enable =
++		device_property_read_bool(dev, "spacemit,wake-irq-enable");
++
++	return 0;
++}
++
++static int k3_setup_plat_acpi(struct spacemit_ethqos *eqos)
++{
++	/*
++	 * K3 CTRL/DLINE registers and private clocks are configured by ACPI
++	 * firmware. Only apply the platform capabilities required by stmmac.
++	 */
++	k3_eqos_config_caps(eqos);
++
++	return 0;
++}
++
++static const struct spacemit_ethqos_ops k3_gmac_acpi_ops = {
++	.devm_glue_parse_fw = k3_parse_acpi,
++	.devm_glue_config_plat = k3_setup_plat_acpi,
++};
++
++/* TODO: add K4/K5/K6 SoC-specific GMAC macros/ops here in future */
++
++static struct plat_stmmacenet_data *
++devm_spacemit_probe_config(struct platform_device *pdev,
++			    struct stmmac_resources *stmmac_res)
++{
++	int ret;
++
++#if IS_ENABLED(CONFIG_ACPI)
++	if (has_acpi_companion(&pdev->dev)) {
++		ret = spacemit_get_platform_resources_acpi(pdev, stmmac_res);
++		if (ret)
++			return ERR_PTR(ret);
++
++		return devm_spacemit_probe_config_acpi(pdev, stmmac_res->mac);
++	}
++#endif
++
++	ret = stmmac_get_platform_resources(pdev, stmmac_res);
++	if (ret)
++		return ERR_PTR(ret);
++
++	return devm_stmmac_probe_config_dt(pdev, stmmac_res->mac);
++}
++
++static int spacemit_ethqos_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct stmmac_resources stmmac_res;
++	struct plat_stmmacenet_data *plat_dat;
++	const struct spacemit_ethqos_ops *ops;
++	int ret;
++
++	ops = device_get_match_data(dev);
++	if (!ops)
++		return dev_err_probe(dev, -EINVAL, "no match data");
++
++	plat_dat = devm_spacemit_probe_config(pdev, &stmmac_res);
++	if (IS_ERR(plat_dat))
++		return PTR_ERR(plat_dat);
++
++	ret = devm_spacemit_glue_init(pdev, plat_dat, ops);
++	if (ret)
++		return ret;
++
++	ret = devm_stmmac_pltfr_probe(pdev, plat_dat, &stmmac_res);
++	if (ret)
++		return ret;
++
++	device_enable_async_suspend(&pdev->dev);
++
++	return 0;
++}
++
++static const struct of_device_id spacemit_ethqos_match[] = {
++	{ .compatible = "spacemit,k3-gmac", .data = &k3_gmac_ops },
++	{}
++};
++MODULE_DEVICE_TABLE(of, spacemit_ethqos_match);
++
++#ifdef CONFIG_ACPI
++static const struct acpi_device_id spacemit_ethqos_acpi_match[] = {
++	{ "SPMT0008", (kernel_ulong_t)&k3_gmac_acpi_ops },
++	{}
++};
++MODULE_DEVICE_TABLE(acpi, spacemit_ethqos_acpi_match);
++#endif
++
++static struct platform_driver spacemit_ethqos_driver = {
++	.probe  = spacemit_ethqos_probe,
++	.driver = {
++		.name           = DRIVER_NAME,
++		.pm             = &stmmac_pltfr_pm_ops,
++		.of_match_table = spacemit_ethqos_match,
++		.acpi_match_table = ACPI_PTR(spacemit_ethqos_acpi_match),
++	},
++};
++module_platform_driver(spacemit_ethqos_driver);
++
++MODULE_DESCRIPTION("Spacemit dwmac ethqos specific glue layer");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac1000_dma.c b/drivers/net/ethernet/stmicro/stmmac/dwmac1000_dma.c
+index 118a22406a2e939dfb6053ffb1d7fb774e6e218c..b1dd070c7816af71a4096eb1b34b69377b77649a 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac1000_dma.c
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac1000_dma.c
+@@ -286,6 +286,7 @@ const struct stmmac_dma_ops dwmac1000_dma_ops = {
+ 	.dma_rx_mode = dwmac1000_dma_operation_mode_rx,
+ 	.dma_tx_mode = dwmac1000_dma_operation_mode_tx,
+ 	.enable_dma_transmission = dwmac_enable_dma_transmission,
++	.enable_dma_reception = dwmac_enable_dma_reception,
+ 	.enable_dma_irq = dwmac_enable_dma_irq,
+ 	.disable_dma_irq = dwmac_disable_dma_irq,
+ 	.start_tx = dwmac_dma_start_tx,
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac100_dma.c b/drivers/net/ethernet/stmicro/stmmac/dwmac100_dma.c
+index 82957db47c991187238da009816251ff371e0b66..2e753ecb971c32a0ca225a18938bd948d1198422 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac100_dma.c
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac100_dma.c
+@@ -114,6 +114,7 @@ const struct stmmac_dma_ops dwmac100_dma_ops = {
+ 	.dma_tx_mode = dwmac100_dma_operation_mode_tx,
+ 	.dma_diagnostic_fr = dwmac100_dma_diagnostic_fr,
+ 	.enable_dma_transmission = dwmac_enable_dma_transmission,
++	.enable_dma_reception = dwmac_enable_dma_reception,
+ 	.enable_dma_irq = dwmac_enable_dma_irq,
+ 	.disable_dma_irq = dwmac_disable_dma_irq,
+ 	.start_tx = dwmac_dma_start_tx,
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.c b/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.c
+index aac68dc28dc1973429fa96aaa709b02ee39cd01a..24b38a8f4c6d5bcb5613ae1ad01a4feb09330ef2 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.c
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.c
+@@ -73,15 +73,18 @@ static int dwmac4_wrback_get_tx_status(struct stmmac_extra_stats *x,
+ static int dwmac4_wrback_get_rx_status(struct stmmac_extra_stats *x,
+ 				       struct dma_desc *p)
+ {
+-	unsigned int rdes1 = le32_to_cpu(p->des1);
+-	unsigned int rdes2 = le32_to_cpu(p->des2);
+-	unsigned int rdes3 = le32_to_cpu(p->des3);
++	unsigned int rdes1, rdes2, rdes3;
+ 	int message_type;
+ 	int ret = good_frame;
+ 
++	rdes3 = le32_to_cpu(p->des3);
+ 	if (unlikely(rdes3 & RDES3_OWN))
+ 		return dma_own;
+ 
++	dma_rmb();
++	rdes1 = le32_to_cpu(p->des1);
++	rdes2 = le32_to_cpu(p->des2);
++
+ 	if (unlikely(rdes3 & RDES3_CONTEXT_DESCRIPTOR))
+ 		return discard_frame;
+ 	if (likely(!(rdes3 & RDES3_LAST_DESCRIPTOR)))
+@@ -190,6 +193,11 @@ static void dwmac4_set_tx_owner(struct dma_desc *p)
+ 	p->des3 |= cpu_to_le32(TDES3_OWN);
+ }
+ 
++static void dwmac4_clear_rx_owner(struct dma_desc *p)
++{
++	p->des3 &= cpu_to_le32(~RDES3_OWN);
++}
++
+ static void dwmac4_set_rx_owner(struct dma_desc *p, int disable_rx_ic)
+ {
+ 	u32 flags = (RDES3_OWN | RDES3_BUFFER1_VALID_ADDR);
+@@ -569,6 +577,7 @@ const struct stmmac_desc_ops dwmac4_desc_ops = {
+ 	.get_tx_owner = dwmac4_get_tx_owner,
+ 	.set_tx_owner = dwmac4_set_tx_owner,
+ 	.set_rx_owner = dwmac4_set_rx_owner,
++	.clear_rx_owner = dwmac4_clear_rx_owner,
+ 	.get_tx_ls = dwmac4_get_tx_ls,
+ 	.get_rx_vlan_tci = dwmac4_wrback_get_rx_vlan_tci,
+ 	.get_rx_vlan_valid = dwmac4_wrback_get_rx_vlan_valid,
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.h b/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.h
+index 806555976496ed575edbe21c4f8da073430cbe3e..69b7905b506115a6533001304070a3402a894f4e 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.h
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac4_descs.h
+@@ -142,7 +142,7 @@
+ #define RDES3_INT_ON_COMPLETION_EN	BIT(30)
+ 
+ /* TDS3 use for both format (read and write back) */
+-#define RDES3_OWN			BIT(31)
++#define RDES3_OWN			((u32)BIT(31)) /* silence sparse */
+ 
+ extern const struct stmmac_mode_ops dwmac4_ring_mode_ops;
+ extern const struct stmmac_desc_ops dwmac4_desc_ops;
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac_dma.h b/drivers/net/ethernet/stmicro/stmmac/dwmac_dma.h
+index 5d9c18f5bbf58729907a1c208c3079007d6570f5..98cc7c68fecb2e2f8a49c6b9ce52804c8ed64849 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac_dma.h
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac_dma.h
+@@ -178,6 +178,7 @@ static inline u32 dma_chan_base_addr(u32 base, u32 chan)
+ #define NUM_DWMAC4_DMA_REGS	27
+ 
+ void dwmac_enable_dma_transmission(void __iomem *ioaddr, u32 chan);
++void dwmac_enable_dma_reception(void __iomem *ioaddr, u32 chan);
+ void dwmac_enable_dma_irq(struct stmmac_priv *priv, void __iomem *ioaddr,
+ 			  u32 chan, bool rx, bool tx);
+ void dwmac_disable_dma_irq(struct stmmac_priv *priv, void __iomem *ioaddr,
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac_lib.c b/drivers/net/ethernet/stmicro/stmmac/dwmac_lib.c
+index 467f1a05747ecf0be5b9f3392cd3d2049d676c21..ca696cc130a3d9414a1c7c00c77d126c0e041708 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac_lib.c
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac_lib.c
+@@ -33,6 +33,12 @@ void dwmac_enable_dma_transmission(void __iomem *ioaddr, u32 chan)
+ 	writel(1, ioaddr + DMA_CHAN_XMT_POLL_DEMAND(chan));
+ }
+ 
++/* CSR2 resumes RX DMA after descriptor starvation. */
++void dwmac_enable_dma_reception(void __iomem *ioaddr, u32 chan)
++{
++	writel(1, ioaddr + DMA_CHAN_RCV_POLL_DEMAND(chan));
++}
++
+ void dwmac_enable_dma_irq(struct stmmac_priv *priv, void __iomem *ioaddr,
+ 			  u32 chan, bool rx, bool tx)
+ {
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwxgmac2.h b/drivers/net/ethernet/stmicro/stmmac/dwxgmac2.h
+index 0d408ee17f337851502cbcba8e82d2b839b9db02..ef163b02fdac42a1f8860ddf242288ca07c91c34 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwxgmac2.h
++++ b/drivers/net/ethernet/stmicro/stmmac/dwxgmac2.h
+@@ -456,7 +456,7 @@
+ #define XGMAC_TDES3_VT			GENMASK(15, 0)
+ #define XGMAC_TDES3_FL			GENMASK(14, 0)
+ #define XGMAC_RDES2_HL			GENMASK(9, 0)
+-#define XGMAC_RDES3_OWN			BIT(31)
++#define XGMAC_RDES3_OWN			((u32)BIT(31)) /* silence sparse */
+ #define XGMAC_RDES3_CTXT		BIT(30)
+ #define XGMAC_RDES3_IOC			BIT(30)
+ #define XGMAC_RDES3_LD			BIT(28)
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwxgmac2_descs.c b/drivers/net/ethernet/stmicro/stmmac/dwxgmac2_descs.c
+index a2980482fccea99f955f476e23d31a083c67dde7..66381686406e11e7e39173de514c597897b13260 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwxgmac2_descs.c
++++ b/drivers/net/ethernet/stmicro/stmmac/dwxgmac2_descs.c
+@@ -55,6 +55,11 @@ static void dwxgmac2_set_tx_owner(struct dma_desc *p)
+ 	p->des3 |= cpu_to_le32(XGMAC_TDES3_OWN);
+ }
+ 
++static void dwxgmac2_clear_rx_owner(struct dma_desc *p)
++{
++	p->des3 &= cpu_to_le32(~XGMAC_RDES3_OWN);
++}
++
+ static void dwxgmac2_set_rx_owner(struct dma_desc *p, int disable_rx_ic)
+ {
+ 	u32 flags = XGMAC_RDES3_OWN;
+@@ -366,6 +371,7 @@ const struct stmmac_desc_ops dwxgmac210_desc_ops = {
+ 	.get_tx_owner = dwxgmac2_get_tx_owner,
+ 	.set_tx_owner = dwxgmac2_set_tx_owner,
+ 	.set_rx_owner = dwxgmac2_set_rx_owner,
++	.clear_rx_owner = dwxgmac2_clear_rx_owner,
+ 	.get_tx_ls = dwxgmac2_get_tx_ls,
+ 	.get_rx_vlan_tci = dwxgmac2_wrback_get_rx_vlan_tci,
+ 	.get_rx_vlan_valid = dwxgmac2_wrback_get_rx_vlan_valid,
+diff --git a/drivers/net/ethernet/stmicro/stmmac/enh_desc.c b/drivers/net/ethernet/stmicro/stmmac/enh_desc.c
+index 937b7a0466fcad8b935de534e9cd2d5763a0c98e..4eb624323a24baee9c8b1425ba6f7192f131ae1f 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/enh_desc.c
++++ b/drivers/net/ethernet/stmicro/stmmac/enh_desc.c
+@@ -287,6 +287,11 @@ static void enh_desc_set_tx_owner(struct dma_desc *p)
+ 	p->des0 |= cpu_to_le32(ETDES0_OWN);
+ }
+ 
++static void enh_desc_clear_rx_owner(struct dma_desc *p)
++{
++	p->des0 &= cpu_to_le32(~RDES0_OWN);
++}
++
+ static void enh_desc_set_rx_owner(struct dma_desc *p, int disable_rx_ic)
+ {
+ 	p->des0 |= cpu_to_le32(RDES0_OWN);
+@@ -458,6 +463,7 @@ const struct stmmac_desc_ops enh_desc_ops = {
+ 	.get_tx_ls = enh_desc_get_tx_ls,
+ 	.set_tx_owner = enh_desc_set_tx_owner,
+ 	.set_rx_owner = enh_desc_set_rx_owner,
++	.clear_rx_owner = enh_desc_clear_rx_owner,
+ 	.get_rx_frame_len = enh_desc_get_rx_frame_len,
+ 	.rx_extended_status = enh_desc_get_ext_status,
+ 	.enable_tx_timestamp = enh_desc_enable_tx_timestamp,
+diff --git a/drivers/net/ethernet/stmicro/stmmac/hwif.h b/drivers/net/ethernet/stmicro/stmmac/hwif.h
+index 14dbe0685997db5f0432445c1bb3c45ace16ce26..8fa487073e37123afcf0480dd580897cafee0208 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/hwif.h
++++ b/drivers/net/ethernet/stmicro/stmmac/hwif.h
+@@ -70,6 +70,7 @@ struct stmmac_desc_ops {
+ 	int (*get_tx_len)(struct dma_desc *p);
+ 	/* Handle extra events on specific interrupts hw dependent */
+ 	void (*set_rx_owner)(struct dma_desc *p, int disable_rx_ic);
++	void (*clear_rx_owner)(struct dma_desc *p);
+ 	/* Get the receive frame size */
+ 	int (*get_rx_frame_len)(struct dma_desc *p, int rx_coe_type);
+ 	/* Return the reception status looking at the RDES1 */
+@@ -134,6 +135,8 @@ struct stmmac_desc_ops {
+ 	stmmac_do_callback(__priv, desc, get_tx_len, __args)
+ #define stmmac_set_rx_owner(__priv, __args...) \
+ 	stmmac_do_void_callback(__priv, desc, set_rx_owner, __args)
++#define stmmac_clear_rx_owner(__priv, __args...) \
++	stmmac_do_void_callback(__priv, desc, clear_rx_owner, __args)
+ #define stmmac_get_rx_frame_len(__priv, __args...) \
+ 	stmmac_do_callback(__priv, desc, get_rx_frame_len, __args)
+ #define stmmac_rx_status(__priv, __args...) \
+@@ -201,6 +204,7 @@ struct stmmac_dma_ops {
+ 	void (*dma_diagnostic_fr)(struct stmmac_extra_stats *x,
+ 				  void __iomem *ioaddr);
+ 	void (*enable_dma_transmission)(void __iomem *ioaddr, u32 chan);
++	void (*enable_dma_reception)(void __iomem *ioaddr, u32 chan);
+ 	void (*enable_dma_irq)(struct stmmac_priv *priv, void __iomem *ioaddr,
+ 			       u32 chan, bool rx, bool tx);
+ 	void (*disable_dma_irq)(struct stmmac_priv *priv, void __iomem *ioaddr,
+@@ -261,6 +265,8 @@ struct stmmac_dma_ops {
+ 	stmmac_do_void_callback(__priv, dma, dma_diagnostic_fr, __args)
+ #define stmmac_enable_dma_transmission(__priv, __args...) \
+ 	stmmac_do_void_callback(__priv, dma, enable_dma_transmission, __args)
++#define stmmac_enable_dma_reception(__priv, __args...) \
++	stmmac_do_void_callback(__priv, dma, enable_dma_reception, __args)
+ #define stmmac_enable_dma_irq(__priv, __args...) \
+ 	stmmac_do_void_callback(__priv, dma, enable_dma_irq, __priv, __args)
+ #define stmmac_disable_dma_irq(__priv, __args...) \
+diff --git a/drivers/net/ethernet/stmicro/stmmac/norm_desc.c b/drivers/net/ethernet/stmicro/stmmac/norm_desc.c
+index 68a7cfcb1d8f3fd5628bb2c77084d11c24d1fb96..8d63ade2afe3575b39abbe8a3a5b57dcfbf28192 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/norm_desc.c
++++ b/drivers/net/ethernet/stmicro/stmmac/norm_desc.c
+@@ -153,6 +153,11 @@ static void ndesc_set_tx_owner(struct dma_desc *p)
+ 	p->des0 |= cpu_to_le32(TDES0_OWN);
+ }
+ 
++static void ndesc_clear_rx_owner(struct dma_desc *p)
++{
++	p->des0 &= cpu_to_le32(~RDES0_OWN);
++}
++
+ static void ndesc_set_rx_owner(struct dma_desc *p, int disable_rx_ic)
+ {
+ 	p->des0 |= cpu_to_le32(RDES0_OWN);
+@@ -308,6 +313,7 @@ const struct stmmac_desc_ops ndesc_ops = {
+ 	.get_tx_ls = ndesc_get_tx_ls,
+ 	.set_tx_owner = ndesc_set_tx_owner,
+ 	.set_rx_owner = ndesc_set_rx_owner,
++	.clear_rx_owner = ndesc_clear_rx_owner,
+ 	.get_rx_frame_len = ndesc_get_rx_frame_len,
+ 	.enable_tx_timestamp = ndesc_enable_tx_timestamp,
+ 	.get_tx_timestamp_status = ndesc_get_tx_timestamp_status,
+diff --git a/drivers/net/ethernet/stmicro/stmmac/stmmac.h b/drivers/net/ethernet/stmicro/stmmac/stmmac.h
+index 7ca5477be390b9b7495b734318adb58eeca5884c..78c7eb2e9aa7453f2673fc04a3d639d386b225ed 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/stmmac.h
++++ b/drivers/net/ethernet/stmicro/stmmac/stmmac.h
+@@ -128,6 +128,8 @@ struct stmmac_rx_queue {
+ 	unsigned int cur_rx;
+ 	unsigned int dirty_rx;
+ 	unsigned int buf_alloc_num;
++	/* XSK descriptors waiting for refill, including an empty ring. */
++	unsigned int xsk_rx_pending;
+ 	unsigned int napi_skb_frag_size;
+ 	dma_addr_t dma_rx_phy;
+ 	u32 rx_tail_addr;
+diff --git a/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c b/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
+index 86e912471dead2d6aa7426f964e2f900fbe65e94..b49f1326d1018eb228518ce94037c2b66aa69e2d 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
++++ b/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
+@@ -310,6 +310,9 @@ static inline u32 stmmac_rx_dirty(struct stmmac_priv *priv, u32 queue)
+ 	struct stmmac_rx_queue *rx_q = &priv->dma_conf.rx_queue[queue];
+ 	u32 dirty;
+ 
++	if (rx_q->xsk_pool)
++		return rx_q->xsk_rx_pending;
++
+ 	if (rx_q->dirty_rx <= rx_q->cur_rx)
+ 		dirty = rx_q->cur_rx - rx_q->dirty_rx;
+ 	else
+@@ -1370,20 +1373,29 @@ static void stmmac_clear_rx_descriptors(struct stmmac_priv *priv,
+ 					u32 queue)
+ {
+ 	struct stmmac_rx_queue *rx_q = &dma_conf->rx_queue[queue];
++	unsigned int buf_sz = dma_conf->dma_buf_sz;
+ 	int i;
+ 
++	if (rx_q->xsk_pool)
++		buf_sz = min_t(unsigned int, buf_sz,
++			       xsk_pool_get_rx_frame_size(rx_q->xsk_pool));
++
+ 	/* Clear the RX descriptors */
+-	for (i = 0; i < dma_conf->dma_rx_size; i++)
+-		if (priv->extend_desc)
+-			stmmac_init_rx_desc(priv, &rx_q->dma_erx[i].basic,
+-					priv->use_riwt, priv->mode,
+-					(i == dma_conf->dma_rx_size - 1),
+-					dma_conf->dma_buf_sz);
+-		else
+-			stmmac_init_rx_desc(priv, &rx_q->dma_rx[i],
+-					priv->use_riwt, priv->mode,
+-					(i == dma_conf->dma_rx_size - 1),
+-					dma_conf->dma_buf_sz);
++	for (i = 0; i < dma_conf->dma_rx_size; i++) {
++		struct dma_desc *p;
++
++		if (priv->extend_desc) {
++			p = &rx_q->dma_erx[i].basic;
++		} else {
++			p = &rx_q->dma_rx[i];
++		}
++		stmmac_init_rx_desc(priv, p, priv->use_riwt, priv->mode,
++				    (i == dma_conf->dma_rx_size - 1), buf_sz);
++
++		/* Only the allocated prefix may be handed to RX DMA. */
++		if (rx_q->xsk_pool && i >= rx_q->buf_alloc_num)
++			stmmac_clear_rx_owner(priv, p);
++	}
+ }
+ 
+ /**
+@@ -1458,7 +1470,7 @@ static int stmmac_init_rx_buffers(struct stmmac_priv *priv,
+ {
+ 	struct stmmac_rx_queue *rx_q = &dma_conf->rx_queue[queue];
+ 	struct stmmac_rx_buffer *buf = &rx_q->buf_pool[i];
+-	gfp_t gfp = (GFP_ATOMIC | __GFP_NOWARN);
++	gfp_t gfp = flags;
+ 
+ 	if (priv->dma_cap.host_dma_width <= 32)
+ 		gfp |= GFP_DMA32;
+@@ -1476,12 +1488,11 @@ static int stmmac_init_rx_buffers(struct stmmac_priv *priv,
+ 			return -ENOMEM;
+ 
+ 		buf->sec_addr = page_pool_get_dma_addr(buf->sec_page);
+-		stmmac_set_desc_sec_addr(priv, p, buf->sec_addr, true);
+-	} else {
+-		buf->sec_page = NULL;
+-		stmmac_set_desc_sec_addr(priv, p, buf->sec_addr, false);
+ 	}
+ 
++	stmmac_set_desc_sec_addr(priv, p, priv->sph ? buf->sec_addr : 0,
++				 priv->sph);
++
+ 	buf->addr = page_pool_get_dma_addr(buf->page) + buf->page_offset;
+ 
+ 	stmmac_set_desc_addr(priv, p, buf->addr);
+@@ -1557,6 +1568,7 @@ static void stmmac_free_tx_buffer(struct stmmac_priv *priv,
+ 
+ 	tx_q->tx_skbuff_dma[i].buf = 0;
+ 	tx_q->tx_skbuff_dma[i].map_as_page = false;
++	tx_q->tx_skbuff_dma[i].buf_type = STMMAC_TXBUF_T_SKB;
+ }
+ 
+ /**
+@@ -1908,16 +1920,137 @@ static void dma_free_tx_skbufs(struct stmmac_priv *priv,
+ }
+ 
+ /**
+- * stmmac_free_tx_skbufs - free TX skb buffers
++ * stmmac_prepare_rx_buffer_zc - restore an XSK RX buffer
+  * @priv: private structure
++ * @rx_q: RX queue
++ * @buf: software buffer slot
++ * @p: descriptor
++ *
++ * Return: 0 if a buffer is available, or -ENOMEM.
+  */
+-static void stmmac_free_tx_skbufs(struct stmmac_priv *priv)
++static int stmmac_prepare_rx_buffer_zc(struct stmmac_priv *priv,
++				       struct stmmac_rx_queue *rx_q,
++				       struct stmmac_rx_buffer *buf,
++				       struct dma_desc *p)
+ {
+-	u32 tx_queue_cnt = priv->plat->tx_queues_to_use;
++	if (!buf->xdp) {
++		buf->xdp = xsk_buff_alloc(rx_q->xsk_pool);
++		if (!buf->xdp)
++			return -ENOMEM;
++	}
++
++	stmmac_set_desc_addr(priv, p, xsk_buff_xdp_get_dma(buf->xdp));
++	stmmac_set_desc_sec_addr(priv, p, 0, false);
++
++	return 0;
++}
++
++/**
++ * stmmac_reinit_rx_descriptors - restore RX descriptors before restarting DMA
++ * @priv: driver private structure
++ * @dma_conf: DMA configuration
++ * @queue: RX queue index
++ *
++ * Restore addresses overwritten by hardware writeback, retaining attached
++ * buffers and allocating missing page_pool buffers with GFP_KERNEL. Keep
++ * descriptors CPU-owned until addresses and chain pointers are restored.
++ *
++ * For XSK, publish only the contiguous populated prefix. The remainder is
++ * left in the refill region, including any buffers already attached there.
++ *
++ * Return: 0 on success, or -ENOMEM if a required page cannot be allocated.
++ */
++static int stmmac_reinit_rx_descriptors(struct stmmac_priv *priv,
++					struct stmmac_dma_conf *dma_conf,
++					u32 queue)
++{
++	struct stmmac_rx_queue *rx_q = &dma_conf->rx_queue[queue];
++	struct dma_desc *p;
++	int i, ret;
++
++	for (i = 0; i < dma_conf->dma_rx_size; i++) {
++		if (priv->extend_desc)
++			memset(&rx_q->dma_erx[i], 0, sizeof(rx_q->dma_erx[i]));
++		else
++			memset(&rx_q->dma_rx[i], 0, sizeof(rx_q->dma_rx[i]));
++	}
++
++	rx_q->buf_alloc_num = 0;
++	for (i = 0; i < dma_conf->dma_rx_size; i++) {
++		struct stmmac_rx_buffer *buf = &rx_q->buf_pool[i];
++
++		p = priv->extend_desc ? &rx_q->dma_erx[i].basic :
++			rx_q->dma_rx + i;
++		if (rx_q->xsk_pool) {
++			ret = stmmac_prepare_rx_buffer_zc(priv, rx_q, buf, p);
++			if (ret)
++				break;
++		} else {
++			ret = stmmac_init_rx_buffers(priv, dma_conf, p, i,
++						     GFP_KERNEL, queue);
++			if (ret)
++				return ret;
++
++		}
++		rx_q->buf_alloc_num++;
++	}
++
++	/* Hardware timestamp writeback may have overwritten chain pointers. */
++	if (priv->mode == STMMAC_CHAIN_MODE) {
++		void *des = priv->extend_desc ? (void *)rx_q->dma_erx :
++			(void *)rx_q->dma_rx;
++
++		stmmac_mode_init(priv, des, rx_q->dma_rx_phy,
++				dma_conf->dma_rx_size, priv->extend_desc);
++	}
++
++	return 0;
++}
++
++/**
++ * stmmac_resume_descriptors - prepare TX and RX rings before restarting DMA
++ * @priv: driver private structure
++ *
++ * Release outstanding TX buffers before initializing each TX ring. Restore
++ * RX buffer addresses before initializing RX descriptors and ownership.
++ *
++ * Return: 0 on success, or a negative errno if RX restoration fails.
++ */
++static int stmmac_resume_descriptors(struct stmmac_priv *priv)
++{
++	struct stmmac_dma_conf *dma_conf = &priv->dma_conf;
+ 	u32 queue;
++	int ret;
+ 
+-	for (queue = 0; queue < tx_queue_cnt; queue++)
+-		dma_free_tx_skbufs(priv, &priv->dma_conf, queue);
++	for (queue = 0; queue < priv->plat->rx_queues_to_use; queue++) {
++		ret = stmmac_reinit_rx_descriptors(priv, dma_conf, queue);
++		if (ret) {
++			netdev_err(priv->dev,
++				   "Failed to restore RX queue %u: %d\\n",
++				   queue, ret);
++			return ret;
++		}
++	}
++
++	for (queue = 0; queue < priv->plat->tx_queues_to_use; queue++) {
++		struct stmmac_tx_queue *tx_q = &dma_conf->tx_queue[queue];
++
++		stmmac_reset_tx_queue(priv, queue);
++		dma_free_tx_skbufs(priv, dma_conf, queue);
++		/* Buffer cleanup may clear the pool; the socket remains bound. */
++		tx_q->xsk_pool = stmmac_get_xsk_pool(priv, queue);
++		stmmac_clear_tx_descriptors(priv, dma_conf, queue);
++	}
++
++	/* Publish RX rings only after all required buffers are ready. */
++	dma_wmb();
++	for (queue = 0; queue < priv->plat->rx_queues_to_use; queue++) {
++		dma_conf->rx_queue[queue].rx_count_frames = 0;
++		stmmac_reset_rx_queue(priv, queue);
++		stmmac_clear_rx_descriptors(priv, dma_conf, queue);
++	}
++
++	return 0;
+ }
+ 
+ /**
+@@ -1938,6 +2071,9 @@ static void __free_dma_rx_desc_resources(struct stmmac_priv *priv,
+ 	else
+ 		dma_free_rx_skbufs(priv, dma_conf, queue);
+ 
++	dev_kfree_skb_any(rx_q->state.skb);
++	rx_q->state.skb = NULL;
++	rx_q->state_saved = false;
+ 	rx_q->buf_alloc_num = 0;
+ 	rx_q->xsk_pool = NULL;
+ 
+@@ -2772,6 +2908,8 @@ static int stmmac_tx_clean(struct stmmac_priv *priv, int budget, u32 queue,
+ 			}
+ 		}
+ 
++		if (tx_q->tx_skbuff_dma[entry].buf_type == STMMAC_TXBUF_T_XSK_TX)
++			tx_q->tx_skbuff_dma[entry].buf_type = STMMAC_TXBUF_T_SKB;
+ 		stmmac_release_tx_desc(priv, p, priv->mode);
+ 
+ 		entry = STMMAC_GET_ENTRY(entry, priv->dma_conf.dma_tx_size);
+@@ -5153,27 +5291,22 @@ static bool stmmac_rx_refill_zc(struct stmmac_priv *priv, u32 queue, u32 budget)
+ 
+ 	budget = min(budget, stmmac_rx_dirty(priv, queue));
+ 
+-	while (budget-- > 0 && entry != rx_q->cur_rx) {
++	while (budget-- > 0) {
+ 		struct stmmac_rx_buffer *buf = &rx_q->buf_pool[entry];
+-		dma_addr_t dma_addr;
++		struct dma_desc *p;
+ 		bool use_rx_wd;
+ 
+-		if (!buf->xdp) {
+-			buf->xdp = xsk_buff_alloc(rx_q->xsk_pool);
+-			if (!buf->xdp) {
+-				ret = false;
+-				break;
+-			}
+-		}
+-
+ 		if (priv->extend_desc)
+-			rx_desc = (struct dma_desc *)(rx_q->dma_erx + entry);
++			p = &rx_q->dma_erx[entry].basic;
+ 		else
+-			rx_desc = rx_q->dma_rx + entry;
++			p = rx_q->dma_rx + entry;
+ 
+-		dma_addr = xsk_buff_xdp_get_dma(buf->xdp);
+-		stmmac_set_desc_addr(priv, rx_desc, dma_addr);
+-		stmmac_set_desc_sec_addr(priv, rx_desc, 0, false);
++		if (stmmac_prepare_rx_buffer_zc(priv, rx_q, buf, p)) {
++			ret = false;
++			break;
++		}
++		rx_desc = p;
++		rx_q->dirty_rx = entry;
+ 		stmmac_refill_desc3(priv, rx_q, rx_desc);
+ 
+ 		rx_q->rx_count_frames++;
+@@ -5189,14 +5322,19 @@ static bool stmmac_rx_refill_zc(struct stmmac_priv *priv, u32 queue, u32 budget)
+ 		dma_wmb();
+ 		stmmac_set_rx_owner(priv, rx_desc, use_rx_wd);
+ 
++		rx_q->xsk_rx_pending--;
+ 		entry = STMMAC_GET_ENTRY(entry, priv->dma_conf.dma_rx_size);
+ 	}
+ 
+ 	if (rx_desc) {
+ 		rx_q->dirty_rx = entry;
+ 		rx_q->rx_tail_addr = rx_q->dma_rx_phy +
+-				     (rx_q->dirty_rx * sizeof(struct dma_desc));
+-		stmmac_set_rx_tail_ptr(priv, priv->ioaddr, rx_q->rx_tail_addr, queue);
++			(entry ? entry : priv->dma_conf.dma_rx_size) *
++			(priv->extend_desc ? sizeof(struct dma_extended_desc) :
++			 sizeof(struct dma_desc));
++		stmmac_set_rx_tail_ptr(priv, priv->ioaddr,
++				       rx_q->rx_tail_addr, queue);
++		stmmac_enable_dma_reception(priv, priv->ioaddr, queue);
+ 	}
+ 
+ 	return ret;
+@@ -5217,14 +5355,20 @@ static int stmmac_rx_zc(struct stmmac_priv *priv, int limit, u32 queue)
+ 	struct stmmac_rxq_stats *rxq_stats = &priv->xstats.rxq_stats[queue];
+ 	struct stmmac_rx_queue *rx_q = &priv->dma_conf.rx_queue[queue];
+ 	unsigned int count = 0, error = 0, len = 0;
+-	int dirty = stmmac_rx_dirty(priv, queue);
+ 	unsigned int next_entry = rx_q->cur_rx;
++	bool in_progress = rx_q->state_saved;
+ 	u32 rx_errors = 0, rx_dropped = 0;
+ 	unsigned int desc_size;
+ 	struct bpf_prog *prog;
+ 	bool failure = false;
+ 	int xdp_status = 0;
+-	int status = 0;
++
++	if (!limit)
++		return 0;
++
++	if (rx_q->xsk_rx_pending)
++		failure = !stmmac_rx_refill_zc(priv, queue,
++					       rx_q->xsk_rx_pending);
+ 
+ 	if (netif_msg_rx_status(priv)) {
+ 		void *rx_head;
+@@ -5241,36 +5385,37 @@ static int stmmac_rx_zc(struct stmmac_priv *priv, int limit, u32 queue)
+ 		stmmac_display_ring(priv, rx_head, priv->dma_conf.dma_rx_size, true,
+ 				    rx_q->dma_rx_phy, desc_size);
+ 	}
++
++	if (rx_q->state_saved) {
++		error = rx_q->state.error;
++		len = rx_q->state.len;
++		rx_q->state_saved = false;
++	}
++
+ 	while (count < limit) {
+ 		struct stmmac_rx_buffer *buf;
+ 		struct stmmac_xdp_buff *ctx;
+ 		unsigned int buf1_len = 0;
+ 		struct dma_desc *np, *p;
+-		int entry;
++		int entry, status;
+ 		int res;
+ 
+-		if (!count && rx_q->state_saved) {
+-			error = rx_q->state.error;
+-			len = rx_q->state.len;
+-		} else {
+-			rx_q->state_saved = false;
++		if (!in_progress) {
+ 			error = 0;
+ 			len = 0;
+ 		}
+-
+-read_again:
+-		if (count >= limit)
+-			break;
+-
+ 		buf1_len = 0;
+ 		entry = next_entry;
+ 		buf = &rx_q->buf_pool[entry];
+ 
+-		if (dirty >= STMMAC_RX_FILL_BATCH) {
+-			failure = failure ||
+-				  !stmmac_rx_refill_zc(priv, queue, dirty);
+-			dirty = 0;
+-		}
++		if (!failure &&
++		    rx_q->xsk_rx_pending >= STMMAC_RX_FILL_BATCH)
++			failure = !stmmac_rx_refill_zc(priv, queue,
++					       rx_q->xsk_rx_pending);
++
++		/* A CPU-owned slot in the refill region is not a packet. */
++		if (rx_q->xsk_rx_pending == priv->dma_conf.dma_rx_size)
++			break;
+ 
+ 		if (priv->extend_desc)
+ 			p = (struct dma_desc *)(rx_q->dma_erx + entry);
+@@ -5283,10 +5428,15 @@ read_again:
+ 		if (unlikely(status & dma_own))
+ 			break;
+ 
++		/* An unfilled slot is never a received packet. */
++		if (unlikely(!buf->xdp))
++			break;
++
+ 		/* Prefetch the next RX descriptor */
+ 		rx_q->cur_rx = STMMAC_GET_ENTRY(rx_q->cur_rx,
+ 						priv->dma_conf.dma_rx_size);
+ 		next_entry = rx_q->cur_rx;
++		rx_q->xsk_rx_pending++;
+ 
+ 		if (priv->extend_desc)
+ 			np = (struct dma_desc *)(rx_q->dma_erx + next_entry);
+@@ -5295,36 +5445,26 @@ read_again:
+ 
+ 		prefetch(np);
+ 
+-		/* Ensure a valid XSK buffer before proceed */
+-		if (!buf->xdp)
+-			break;
++		in_progress = status & rx_not_ls;
+ 
+ 		if (priv->extend_desc)
+ 			stmmac_rx_extended_status(priv, &priv->xstats,
+ 						  rx_q->dma_erx + entry);
+ 		if (unlikely(status == discard_frame)) {
+-			xsk_buff_free(buf->xdp);
+-			buf->xdp = NULL;
+-			dirty++;
+ 			error = 1;
+ 			if (!priv->hwts_rx_en)
+ 				rx_errors++;
+ 		}
+ 
+-		if (unlikely(error && (status & rx_not_ls)))
+-			goto read_again;
+-		if (unlikely(error)) {
+-			count++;
+-			continue;
+-		}
+-
+-		/* XSK pool expects RX frame 1:1 mapped to XSK buffer */
+-		if (likely(status & rx_not_ls)) {
++		/* XSK supports one buffer per frame. Discard every fragment
++		 * of a split frame, including across NAPI polls.
++		 */
++		if (unlikely(error || in_progress)) {
+ 			xsk_buff_free(buf->xdp);
+ 			buf->xdp = NULL;
+-			dirty++;
++			error = in_progress;
+ 			count++;
+-			goto read_again;
++			continue;
+ 		}
+ 
+ 		ctx = xsk_buff_to_stmmac_ctx(buf->xdp);
+@@ -5365,11 +5505,10 @@ read_again:
+ 		}
+ 
+ 		buf->xdp = NULL;
+-		dirty++;
+ 		count++;
+ 	}
+ 
+-	if (status & rx_not_ls) {
++	if (in_progress) {
+ 		rx_q->state_saved = true;
+ 		rx_q->state.error = error;
+ 		rx_q->state.len = len;
+@@ -5377,6 +5516,10 @@ read_again:
+ 
+ 	stmmac_finalize_xdp_rx(priv, xdp_status);
+ 
++	if (!failure && rx_q->xsk_rx_pending)
++		failure = !stmmac_rx_refill_zc(priv, queue,
++					       rx_q->xsk_rx_pending);
++
+ 	u64_stats_update_begin(&rxq_stats->napi_syncp);
+ 	u64_stats_add(&rxq_stats->napi.rx_pkt_n, count);
+ 	u64_stats_update_end(&rxq_stats->napi_syncp);
+@@ -5411,9 +5554,10 @@ static int stmmac_rx(struct stmmac_priv *priv, int limit, u32 queue)
+ 	struct stmmac_rx_queue *rx_q = &priv->dma_conf.rx_queue[queue];
+ 	struct stmmac_channel *ch = &priv->channel[queue];
+ 	unsigned int count = 0, error = 0, len = 0;
+-	int status = 0, coe = priv->hw->rx_csum;
+ 	unsigned int next_entry = rx_q->cur_rx;
++	bool in_progress = rx_q->state_saved;
+ 	enum dma_data_direction dma_dir;
++	int coe = priv->hw->rx_csum;
+ 	unsigned int desc_size;
+ 	struct sk_buff *skb = NULL;
+ 	struct stmmac_xdp_buff ctx;
+@@ -5439,25 +5583,28 @@ static int stmmac_rx(struct stmmac_priv *priv, int limit, u32 queue)
+ 		stmmac_display_ring(priv, rx_head, priv->dma_conf.dma_rx_size, true,
+ 				    rx_q->dma_rx_phy, desc_size);
+ 	}
++
++	if (rx_q->state_saved) {
++		skb = rx_q->state.skb;
++		error = rx_q->state.error;
++		len = rx_q->state.len;
++		rx_q->state.skb = NULL;
++		rx_q->state_saved = false;
++	}
++
+ 	while (count < limit) {
+ 		unsigned int buf1_len = 0, buf2_len = 0;
+ 		enum pkt_hash_types hash_type;
+ 		struct stmmac_rx_buffer *buf;
+ 		struct dma_desc *np, *p;
+-		int entry;
++		int entry, status;
+ 		u32 hash;
+ 
+-		if (!count && rx_q->state_saved) {
+-			skb = rx_q->state.skb;
+-			error = rx_q->state.error;
+-			len = rx_q->state.len;
+-		} else {
+-			rx_q->state_saved = false;
++		if (!in_progress) {
+ 			skb = NULL;
+ 			error = 0;
+ 			len = 0;
+ 		}
+-
+ read_again:
+ 		if (count >= limit)
+ 			break;
+@@ -5489,6 +5636,8 @@ read_again:
+ 
+ 		prefetch(np);
+ 
++		in_progress = status & rx_not_ls;
++
+ 		if (priv->extend_desc)
+ 			stmmac_rx_extended_status(priv, &priv->xstats, rx_q->dma_erx + entry);
+ 		if (unlikely(status == discard_frame)) {
+@@ -5501,11 +5650,10 @@ read_again:
+ 
+ 		if (unlikely(error && (status & rx_not_ls)))
+ 			goto read_again;
++
+ 		if (unlikely(error)) {
+ 			dev_kfree_skb(skb);
+-			skb = NULL;
+-			count++;
+-			continue;
++			goto next;
+ 		}
+ 
+ 		/* Buffer is good. Go on. */
+@@ -5578,9 +5726,7 @@ read_again:
+ 						      STMMAC_XDP_REDIRECT)) {
+ 					xdp_status |= xdp_res;
+ 					buf->page = NULL;
+-					skb = NULL;
+-					count++;
+-					continue;
++					goto next;
+ 				}
+ 			}
+ 		}
+@@ -5596,6 +5742,7 @@ read_again:
+ 			if (!skb) {
+ 				page_pool_recycle_direct(rx_q->page_pool,
+ 							 buf->page);
++				buf->page = NULL;
+ 				rx_dropped++;
+ 				count++;
+ 				goto drain_data;
+@@ -5655,14 +5802,15 @@ drain_data:
+ 
+ 		skb_record_rx_queue(skb, queue);
+ 		napi_gro_receive(&ch->rx_napi, skb);
+-		skb = NULL;
+-
+ 		rx_packets++;
+ 		rx_bytes += len;
++next:
++		in_progress = false;
++		skb = NULL;
+ 		count++;
+ 	}
+ 
+-	if (status & rx_not_ls || skb) {
++	if (in_progress || skb) {
+ 		rx_q->state_saved = true;
+ 		rx_q->state.skb = skb;
+ 		rx_q->state.error = error;
+@@ -6762,7 +6910,7 @@ void stmmac_enable_rx_queue(struct stmmac_priv *priv, u32 queue)
+ 	stmmac_set_rx_tail_ptr(priv, priv->ioaddr,
+ 			       rx_q->rx_tail_addr, rx_q->queue_index);
+ 
+-	if (rx_q->xsk_pool && rx_q->buf_alloc_num) {
++	if (rx_q->xsk_pool) {
+ 		buf_size = xsk_pool_get_rx_frame_size(rx_q->xsk_pool);
+ 		stmmac_set_dma_bfsize(priv, priv->ioaddr,
+ 				      buf_size,
+@@ -6917,7 +7065,7 @@ int stmmac_xdp_open(struct net_device *dev)
+ 		stmmac_set_rx_tail_ptr(priv, priv->ioaddr,
+ 				       rx_q->rx_tail_addr, chan);
+ 
+-		if (rx_q->xsk_pool && rx_q->buf_alloc_num) {
++		if (rx_q->xsk_pool) {
+ 			buf_size = xsk_pool_get_rx_frame_size(rx_q->xsk_pool);
+ 			stmmac_set_dma_bfsize(priv, priv->ioaddr,
+ 					      buf_size,
+@@ -7786,8 +7934,19 @@ static void stmmac_reset_rx_queue(struct stmmac_priv *priv, u32 queue)
+ {
+ 	struct stmmac_rx_queue *rx_q = &priv->dma_conf.rx_queue[queue];
+ 
++	dev_kfree_skb_any(rx_q->state.skb);
++	rx_q->state.skb = NULL;
++	rx_q->state_saved = false;
+ 	rx_q->cur_rx = 0;
+ 	rx_q->dirty_rx = 0;
++	rx_q->xsk_rx_pending = 0;
++
++	if (rx_q->xsk_pool) {
++		rx_q->dirty_rx = rx_q->buf_alloc_num %
++			priv->dma_conf.dma_rx_size;
++		rx_q->xsk_rx_pending = priv->dma_conf.dma_rx_size -
++			rx_q->buf_alloc_num;
++	}
+ }
+ 
+ static void stmmac_reset_tx_queue(struct stmmac_priv *priv, u32 queue)
+@@ -7828,6 +7987,7 @@ int stmmac_resume(struct device *dev)
+ {
+ 	struct net_device *ndev = dev_get_drvdata(dev);
+ 	struct stmmac_priv *priv = netdev_priv(ndev);
++	bool serdes_powered_up = false;
+ 	int ret;
+ 
+ 	if (priv->plat->resume) {
+@@ -7864,6 +8024,7 @@ int stmmac_resume(struct device *dev)
+ 
+ 		if (ret < 0)
+ 			return ret;
++		serdes_powered_up = true;
+ 	}
+ 
+ 	rtnl_lock();
+@@ -7875,17 +8036,14 @@ int stmmac_resume(struct device *dev)
+ 
+ 	mutex_lock(&priv->lock);
+ 
+-	stmmac_reset_queues_param(priv);
+-
+-	stmmac_free_tx_skbufs(priv);
+-	stmmac_clear_descriptors(priv, &priv->dma_conf);
++	ret = stmmac_resume_descriptors(priv);
++	if (ret)
++		goto error_unlock;
+ 
+ 	ret = stmmac_hw_setup(ndev);
+ 	if (ret < 0) {
+ 		netdev_err(priv->dev, "%s: Hw setup failed\n", __func__);
+-		mutex_unlock(&priv->lock);
+-		rtnl_unlock();
+-		return ret;
++		goto error_unlock;
+ 	}
+ 
+ 	stmmac_init_timestamping(priv);
+@@ -7915,6 +8073,13 @@ int stmmac_resume(struct device *dev)
+ 	netif_device_attach(ndev);
+ 
+ 	return 0;
++
++error_unlock:
++	mutex_unlock(&priv->lock);
++	rtnl_unlock();
++	if (serdes_powered_up && priv->plat->serdes_powerdown)
++		priv->plat->serdes_powerdown(ndev, priv->plat->bsp_priv);
++	return ret;
+ }
+ EXPORT_SYMBOL_GPL(stmmac_resume);
+ 
+diff --git a/drivers/net/ethernet/stmicro/stmmac/stmmac_uio.c b/drivers/net/ethernet/stmicro/stmmac/stmmac_uio.c
+new file mode 100755
+index 0000000000000000000000000000000000000000..c6772340c82e042a2545876a93c2dec50c0c5a9d
+--- /dev/null
++++ b/drivers/net/ethernet/stmicro/stmmac/stmmac_uio.c
+@@ -0,0 +1,1355 @@
++// SPDX-License-Identifier: GPL-2.0
++/**
++ * Copyright (c) 2026, Spacemit Corporation.
++ */
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/of_address.h>
++#include <linux/of_platform.h>
++#include <linux/of_net.h>
++#include <linux/uio_driver.h>
++#include <linux/list.h>
++#include <linux/pm_runtime.h>
++#include <linux/clk.h>
++#include <linux/kernel.h>
++#include <linux/interrupt.h>
++#include <linux/ip.h>
++#include <linux/tcp.h>
++#include <linux/ethtool.h>
++#include <linux/if_ether.h>
++#include <linux/crc32.h>
++#include <linux/mii.h>
++#include <linux/if.h>
++#include <linux/if_vlan.h>
++#include <linux/dma-mapping.h>
++#include <linux/slab.h>
++#include <linux/prefetch.h>
++#include <linux/pinctrl/consumer.h>
++#ifdef CONFIG_DEBUG_FS
++#include <linux/debugfs.h>
++#include <linux/seq_file.h>
++#endif /* CONFIG_DEBUG_FS */
++#include <linux/net_tstamp.h>
++#include <linux/udp.h>
++#include <net/pkt_cls.h>
++#include <net/xdp_sock_drv.h>
++#include "stmmac_ptp.h"
++#include "stmmac.h"
++#include <linux/reset.h>
++#include <linux/of_mdio.h>
++#include "dwmac1000.h"
++#include "dwxgmac2.h"
++#include "hwif.h"
++#include "mmc.h"
++
++#define DRIVER_NAME	"spacemit_gmac_uio"
++#define DRIVER_VERSION	"0.1"
++
++#define STMMAC_UIO_DEVICE_NAME     "stmmac-uio"
++
++#define TC_DEFAULT 64
++static int tc = TC_DEFAULT;
++
++#define	DEFAULT_BUFSIZE	1536
++
++enum uio_lifecycle_bits {
++	UIO_FLAGS_REMOVED = 0,
++};
++
++/* Private data structure */
++struct spacemit_gmac_uio_priv {
++	struct device *dev;
++	struct net_device *ndev;
++	char name[32];
++	struct uio_info uio;
++	int map_num;
++	struct stmmac_dma_conf orig_dma_conf;
++	atomic_t refcnt;
++	unsigned long flags;
++};
++
++static int spacemit_uio_takeover_hardware(struct spacemit_gmac_uio_priv *uio_priv);
++static void spacemit_uio_restore_hardware(struct spacemit_gmac_uio_priv *uio_priv);
++
++/**
++ * spacemit_gmac_uio_open() - UIO file open callback
++ * Called by UIO core when userspace executes open("/dev/uioX", ...)
++ */
++static int spacemit_gmac_uio_open(struct uio_info *info, struct inode *inode)
++{
++	struct spacemit_gmac_uio_priv *uio_priv = info->priv;
++
++	if (test_bit(UIO_FLAGS_REMOVED, &uio_priv->flags))
++		return -ENODEV;
++
++	atomic_inc(&uio_priv->refcnt);
++	return 0;
++}
++
++/**
++ * spacemit_gmac_uio_release() - UIO file close callback
++ * Called by UIO core when userspace closes the last fd reference or crashes
++ */
++static int spacemit_gmac_uio_release(struct uio_info *info,
++                		     struct inode *inode)
++{
++	struct spacemit_gmac_uio_priv *uio_priv = info->priv;
++	struct net_device *netdev;
++
++	if (!uio_priv)
++		return 0;
++
++	netdev = uio_priv->ndev;
++
++	if (atomic_dec_and_test(&uio_priv->refcnt)) {
++		pr_info(DRIVER_NAME ": Final closure from release(): Restoring hardware back to native netdev.\n");
++		spacemit_uio_restore_hardware(uio_priv);
++
++		if (netdev)
++			dev_put(netdev);
++
++		kfree(uio_priv);
++		return 0;
++	}
++
++	return 0;
++}
++
++static int stmmac_uio_find_mem_index(struct uio_info *info, struct vm_area_struct *vma)
++{
++	if (vma->vm_pgoff < MAX_UIO_MAPS) {
++		if (info->mem[vma->vm_pgoff].size == 0)
++			return -1;
++		return (int)vma->vm_pgoff;
++	}
++	return -1;
++}
++
++static int spacemit_gmac_uio_mmap(struct uio_info *info,
++				  struct vm_area_struct *vma)
++{
++	int mi;
++	struct uio_mem *mem;
++	unsigned long requested_pages;
++	unsigned long actual_pages;
++
++	if (!info)
++		return -EINVAL;
++
++	mi = stmmac_uio_find_mem_index(info, vma);
++	if (mi < 0)
++		return -EINVAL;
++
++	requested_pages = vma_pages(vma);
++	actual_pages = ((info->mem[mi].addr & ~PAGE_MASK)
++			+ info->mem[mi].size + PAGE_SIZE -1) >> PAGE_SHIFT;
++	if (requested_pages > actual_pages) {
++		return -EINVAL;
++	}
++
++	mem = info->mem + mi;
++
++	if (mem->addr & ~PAGE_MASK)
++		return -ENODEV;
++	if (vma->vm_end - vma->vm_start > mem->size)
++		return -EINVAL;
++
++	if (mi)
++		vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
++	else
++		vma->vm_page_prot = pgprot_device(vma->vm_page_prot);
++
++	return remap_pfn_range(vma,
++			       vma->vm_start,
++			       mem->addr >> PAGE_SHIFT,
++			       vma->vm_end - vma->vm_start,
++			       vma->vm_page_prot);
++}
++
++/**
++ * stmmac_uio_init_phy - PHY initialization
++ * @dev: net device structure
++ * Description: it initializes the driver's PHY state, and attaches the PHY
++ * to the mac driver.
++ *  Return value:
++ *  0 on success
++ */
++static int stmmac_uio_init_phy(struct net_device *dev)
++{
++	struct stmmac_priv *priv = netdev_priv(dev);
++	struct fwnode_handle *phy_fwnode;
++	struct fwnode_handle *fwnode;
++	int ret;
++
++	if (!phylink_expects_phy(priv->phylink))
++		return 0;
++
++	fwnode = priv->plat->port_node;
++	if (!fwnode)
++		fwnode = dev_fwnode(priv->device);
++
++	if (fwnode)
++		phy_fwnode = fwnode_get_phy_node(fwnode);
++	else
++		phy_fwnode = NULL;
++
++	/* Some DT bindings do not set-up the PHY handle. Let's try to
++	 * manually parse it
++	 */
++	if (!phy_fwnode || IS_ERR(phy_fwnode)) {
++		int addr = priv->plat->phy_addr;
++		struct phy_device *phydev;
++
++		if (addr < 0) {
++			netdev_err(priv->dev, "no phy found\n");
++			return -ENODEV;
++		}
++
++		phydev = mdiobus_get_phy(priv->mii, addr);
++		if (!phydev) {
++			netdev_err(priv->dev, "no phy at addr %d\n", addr);
++			return -ENODEV;
++		}
++
++		ret = phylink_connect_phy(priv->phylink, phydev);
++	} else {
++		fwnode_handle_put(phy_fwnode);
++		ret = phylink_fwnode_phy_connect(priv->phylink, fwnode, 0);
++	}
++
++	if (ret) {
++		netdev_err(priv->dev, "cannot attach to PHY (error: %pe)\n",
++			   ERR_PTR(ret));
++		return ret;
++	}
++
++	if (!priv->plat->pmt) {
++		struct ethtool_wolinfo wol = { .cmd = ETHTOOL_GWOL };
++
++		phylink_ethtool_get_wol(priv->phylink, &wol);
++		device_set_wakeup_capable(priv->device, !!wol.supported);
++		device_set_wakeup_enable(priv->device, !!wol.wolopts);
++	}
++
++	return 0;
++}
++
++static int stmmac_uio_set_bfsize(int mtu, int bufsize)
++{
++	int ret = bufsize;
++
++	if (mtu >= BUF_SIZE_8KiB)
++		ret = BUF_SIZE_16KiB;
++	else if (mtu >= BUF_SIZE_4KiB)
++		ret = BUF_SIZE_8KiB;
++	else if (mtu >= BUF_SIZE_2KiB)
++		ret = BUF_SIZE_4KiB;
++	else if (mtu > DEFAULT_BUFSIZE)
++		ret = BUF_SIZE_2KiB;
++	else
++		ret = DEFAULT_BUFSIZE;
++
++	return ret;
++}
++
++/**
++ * __uio_free_dma_rx_desc_resources - free RX dma desc resources (per queue)
++ * @priv: private structure
++ * @dma_conf: structure to take the dma data
++ * @queue: RX queue index
++ */
++static void __uio_free_dma_rx_desc_resources(struct stmmac_priv *priv,
++					     struct stmmac_dma_conf *dma_conf,
++					     u32 queue)
++{
++	struct stmmac_rx_queue *rx_q = &dma_conf->rx_queue[queue];
++
++	/* Free DMA regions of consistent memory previously allocated */
++	if (!priv->extend_desc)
++		dma_free_coherent(priv->device, dma_conf->dma_rx_size *
++				  sizeof(struct dma_desc),
++				  rx_q->dma_rx, rx_q->dma_rx_phy);
++	else
++		dma_free_coherent(priv->device, dma_conf->dma_rx_size *
++				  sizeof(struct dma_extended_desc),
++				  rx_q->dma_erx, rx_q->dma_rx_phy);
++}
++
++static void uio_free_dma_rx_desc_resources(struct stmmac_priv *priv,
++					   struct stmmac_dma_conf *dma_conf)
++{
++	u32 rx_count = priv->plat->rx_queues_to_use;
++	u32 queue;
++
++	/* Free RX queue resources */
++	for (queue = 0; queue < rx_count; queue++)
++		__uio_free_dma_rx_desc_resources(priv, dma_conf, queue);
++}
++
++/**
++ * __uio_free_dma_tx_desc_resources - free TX dma desc resources (per queue)
++ * @priv: private structure
++ * @dma_conf: structure to take the dma data
++ * @queue: TX queue index
++ */
++static void __uio_free_dma_tx_desc_resources(struct stmmac_priv *priv,
++					     struct stmmac_dma_conf *dma_conf,
++					     u32 queue)
++{
++	struct stmmac_tx_queue *tx_q = &dma_conf->tx_queue[queue];
++	size_t size;
++	void *addr;
++
++	if (priv->extend_desc) {
++		size = sizeof(struct dma_extended_desc);
++		addr = tx_q->dma_etx;
++	} else if (tx_q->tbs & STMMAC_TBS_AVAIL) {
++		size = sizeof(struct dma_edesc);
++		addr = tx_q->dma_entx;
++	} else {
++		size = sizeof(struct dma_desc);
++		addr = tx_q->dma_tx;
++	}
++
++	size *= dma_conf->dma_tx_size;
++
++	dma_free_coherent(priv->device, size, addr, tx_q->dma_tx_phy);
++}
++
++static void uio_free_dma_tx_desc_resources(struct stmmac_priv *priv,
++					   struct stmmac_dma_conf *dma_conf)
++{
++	u32 tx_count = priv->plat->tx_queues_to_use;
++	u32 queue;
++
++	/* Free TX queue resources */
++	for (queue = 0; queue < tx_count; queue++)
++		__uio_free_dma_tx_desc_resources(priv, dma_conf, queue);
++}
++
++/**
++ * __uio_alloc_dma_rx_desc_resources - alloc RX resources (per queue).
++ * @priv: private structure
++ * @dma_conf: structure to take the dma data
++ * @queue: RX queue index
++ * Description: according to which descriptor can be used (extend or basic)
++ * this function allocates the resources for TX and RX paths. In case of
++ * reception, for example, it pre-allocated the RX socket buffer in order to
++ * allow zero-copy mechanism.
++ */
++static int __uio_alloc_dma_rx_desc_resources(struct stmmac_priv *priv,
++					     struct stmmac_dma_conf *dma_conf,
++					     u32 queue)
++{
++	struct stmmac_rx_queue *rx_q = &dma_conf->rx_queue[queue];
++
++	rx_q->queue_index = queue;
++	rx_q->priv_data = priv;
++
++	if (priv->extend_desc) {
++		rx_q->dma_erx = dma_alloc_coherent(priv->device,
++						   dma_conf->dma_rx_size *
++						   sizeof(struct dma_extended_desc),
++						   &rx_q->dma_rx_phy,
++						   GFP_KERNEL);
++		if (!rx_q->dma_erx)
++			return -ENOMEM;
++
++	} else {
++		rx_q->dma_rx = dma_alloc_coherent(priv->device,
++						  dma_conf->dma_rx_size *
++						  sizeof(struct dma_desc),
++						  &rx_q->dma_rx_phy,
++						  GFP_KERNEL);
++		if (!rx_q->dma_rx)
++			return -ENOMEM;
++	}
++
++	return 0;
++}
++
++static int uio_alloc_dma_rx_desc_resources(struct stmmac_priv *priv,
++				       struct stmmac_dma_conf *dma_conf)
++{
++	u32 rx_count = priv->plat->rx_queues_to_use;
++	u32 queue;
++	int ret;
++
++	/* RX queues buffers and DMA */
++	for (queue = 0; queue < rx_count; queue++) {
++		ret = __uio_alloc_dma_rx_desc_resources(priv, dma_conf, queue);
++		if (ret)
++			goto err_dma;
++	}
++
++	return 0;
++
++err_dma:
++	uio_free_dma_rx_desc_resources(priv, dma_conf);
++
++	return ret;
++}
++
++/**
++ * __uio_alloc_dma_tx_desc_resources - alloc TX resources (per queue).
++ * @priv: private structure
++ * @dma_conf: structure to take the dma data
++ * @queue: TX queue index
++ * Description: according to which descriptor can be used (extend or basic)
++ * this function allocates the resources for TX and RX paths. In case of
++ * reception, for example, it pre-allocated the RX socket buffer in order to
++ * allow zero-copy mechanism.
++ */
++static int __uio_alloc_dma_tx_desc_resources(struct stmmac_priv *priv,
++					     struct stmmac_dma_conf *dma_conf,
++					     u32 queue)
++{
++	struct stmmac_tx_queue *tx_q = &dma_conf->tx_queue[queue];
++	size_t size;
++	void *addr;
++
++	tx_q->queue_index = queue;
++	tx_q->priv_data = priv;
++
++	if (priv->extend_desc)
++		size = sizeof(struct dma_extended_desc);
++	else if (tx_q->tbs & STMMAC_TBS_AVAIL)
++		size = sizeof(struct dma_edesc);
++	else
++		size = sizeof(struct dma_desc);
++
++	size *= dma_conf->dma_tx_size;
++
++	addr = dma_alloc_coherent(priv->device, size,
++				  &tx_q->dma_tx_phy, GFP_KERNEL);
++	if (!addr)
++		return -ENOMEM;
++
++	if (priv->extend_desc)
++		tx_q->dma_etx = addr;
++	else if (tx_q->tbs & STMMAC_TBS_AVAIL)
++		tx_q->dma_entx = addr;
++	else
++		tx_q->dma_tx = addr;
++
++	return 0;
++}
++
++static int uio_alloc_dma_tx_desc_resources(struct stmmac_priv *priv,
++					   struct stmmac_dma_conf *dma_conf)
++{
++	u32 tx_count = priv->plat->tx_queues_to_use;
++	u32 queue;
++	int ret;
++
++	/* TX queues buffers and DMA */
++	for (queue = 0; queue < tx_count; queue++) {
++		ret = __uio_alloc_dma_tx_desc_resources(priv, dma_conf, queue);
++		if (ret)
++			goto err_dma;
++	}
++
++	return 0;
++
++err_dma:
++	uio_free_dma_tx_desc_resources(priv, dma_conf);
++	return ret;
++}
++
++/**
++ * uio_alloc_dma_desc_resources - alloc TX/RX resources.
++ * @priv: private structure
++ * @dma_conf: structure to take the dma data
++ * Description: according to which descriptor can be used (extend or basic)
++ * this function allocates the resources for TX and RX paths. In case of
++ * reception, for example, it pre-allocated the RX socket buffer in order to
++ * allow zero-copy mechanism.
++ */
++static int uio_alloc_dma_desc_resources(struct stmmac_priv *priv,
++					struct stmmac_dma_conf *dma_conf)
++{
++	/* RX Allocation */
++	int ret = uio_alloc_dma_rx_desc_resources(priv, dma_conf);
++
++	if (ret)
++		return ret;
++
++	ret = uio_alloc_dma_tx_desc_resources(priv, dma_conf);
++
++	return ret;
++}
++
++/**
++ * uio_free_dma_desc_resources - free dma desc resources
++ * @priv: private structure
++ * @dma_conf: structure to take the dma data
++ */
++static void uio_free_dma_desc_resources(struct stmmac_priv *priv,
++					struct stmmac_dma_conf *dma_conf)
++{
++	/* Release the DMA TX socket buffers */
++	uio_free_dma_tx_desc_resources(priv, dma_conf);
++
++	/* Release the DMA RX socket buffers later
++	 * to ensure all pending XDP_TX buffers are returned.
++	 */
++	uio_free_dma_rx_desc_resources(priv, dma_conf);
++}
++
++/**
++ *  stmmac_uio_mac_enable_rx_queues - Enable MAC rx queues
++ *  @priv: driver private structure
++ *  Description: It is used for enabling the rx queues in the MAC
++ */
++static void stmmac_uio_mac_enable_rx_queues(struct stmmac_priv *priv)
++{
++	u32 rx_queues_count = priv->plat->rx_queues_to_use;
++	int queue;
++	u8 mode;
++
++	for (queue = 0; queue < rx_queues_count; queue++) {
++		mode = priv->plat->rx_queues_cfg[queue].mode_to_use;
++		stmmac_rx_queue_enable(priv, priv->hw, mode, queue);
++	}
++}
++
++/**
++ *  stmmac_uio_dma_operation_mode - HW DMA operation mode
++ *  @priv: driver private structure
++ *  Description: it is used for configuring the DMA operation mode register in
++ *  order to program the tx/rx DMA thresholds or Store-And-Forward mode.
++ */
++static void stmmac_uio_dma_operation_mode(struct stmmac_priv *priv)
++{
++	u32 rx_channels_count = priv->plat->rx_queues_to_use;
++	u32 tx_channels_count = priv->plat->tx_queues_to_use;
++	int rxfifosz = priv->plat->rx_fifo_size;
++	int txfifosz = priv->plat->tx_fifo_size;
++	u32 txmode = 0;
++	u32 rxmode = 0;
++	u32 chan = 0;
++	u8 qmode = 0;
++
++	if (rxfifosz == 0)
++		rxfifosz = priv->dma_cap.rx_fifo_size;
++	if (txfifosz == 0)
++		txfifosz = priv->dma_cap.tx_fifo_size;
++
++	/* Split up the shared Tx/Rx FIFO memory on DW QoS Eth and DW XGMAC */
++	if (priv->plat->has_gmac4 || priv->plat->has_xgmac) {
++		rxfifosz /= rx_channels_count;
++		txfifosz /= tx_channels_count;
++	}
++
++	if (priv->plat->force_thresh_dma_mode) {
++		txmode = tc;
++		rxmode = tc;
++	} else if (priv->plat->force_sf_dma_mode || priv->plat->tx_coe) {
++		/*
++		 * In case of GMAC, SF mode can be enabled
++		 * to perform the TX COE in HW. This depends on:
++		 * 1) TX COE if actually supported
++		 * 2) There is no bugged Jumbo frame support
++		 *    that needs to not insert csum in the TDES.
++		 */
++		txmode = SF_DMA_MODE;
++		rxmode = SF_DMA_MODE;
++		priv->xstats.threshold = SF_DMA_MODE;
++	} else {
++		txmode = tc;
++		rxmode = SF_DMA_MODE;
++	}
++
++	/* configure all channels */
++	for (chan = 0; chan < rx_channels_count; chan++) {
++		struct stmmac_rx_queue *rx_q = &priv->dma_conf.rx_queue[chan];
++		u32 buf_size;
++
++		qmode = priv->plat->rx_queues_cfg[chan].mode_to_use;
++
++		stmmac_dma_rx_mode(priv, priv->ioaddr, rxmode, chan,
++				   rxfifosz, qmode);
++
++		if (rx_q->xsk_pool) {
++			buf_size = xsk_pool_get_rx_frame_size(rx_q->xsk_pool);
++			stmmac_set_dma_bfsize(priv, priv->ioaddr,
++					      buf_size,
++					      chan);
++		} else {
++			stmmac_set_dma_bfsize(priv, priv->ioaddr,
++					      priv->dma_conf.dma_buf_sz,
++					      chan);
++		}
++	}
++
++	for (chan = 0; chan < tx_channels_count; chan++) {
++		qmode = priv->plat->tx_queues_cfg[chan].mode_to_use;
++
++		stmmac_dma_tx_mode(priv, priv->ioaddr, txmode, chan,
++				   txfifosz, qmode);
++	}
++}
++
++static int stmmac_uio_reset(struct stmmac_priv *priv, void __iomem *ioaddr)
++{
++	struct plat_stmmacenet_data *plat = priv ? priv->plat : NULL;
++
++	if (!priv)
++		return -EINVAL;
++
++	if (plat && plat->fix_soc_reset)
++		return plat->fix_soc_reset(priv, ioaddr);
++
++	return stmmac_do_callback(priv, dma, reset, ioaddr);
++}
++
++/**
++ * stmmac_uio_init_dma_engine - DMA init.
++ * @priv: driver private structure
++ * Description:
++ * It inits the DMA invoking the specific MAC/GMAC callback.
++ * Some DMA parameters can be passed from the platform;
++ * in case of these are not passed a default is kept for the MAC or GMAC.
++ */
++static int stmmac_uio_init_dma_engine(struct stmmac_priv *priv)
++{
++	u32 rx_channels_count = priv->plat->rx_queues_to_use;
++	u32 tx_channels_count = priv->plat->tx_queues_to_use;
++	u32 dma_csr_ch = max(rx_channels_count, tx_channels_count);
++	struct stmmac_rx_queue *rx_q;
++	struct stmmac_tx_queue *tx_q;
++	u32 chan = 0;
++	int ret = 0;
++
++	if (!priv->plat->dma_cfg || !priv->plat->dma_cfg->pbl) {
++		netdev_err(priv->dev, "Invalid DMA configuration\n");
++		return -EINVAL;
++	}
++
++	if (priv->extend_desc && (priv->mode == STMMAC_RING_MODE))
++		priv->plat->dma_cfg->atds = 1;
++
++	ret = stmmac_uio_reset(priv, priv->ioaddr);
++	if (ret) {
++		netdev_err(priv->dev, "Failed to reset the dma\n");
++		return ret;
++	}
++
++	/* DMA Configuration */
++	stmmac_dma_init(priv, priv->ioaddr, priv->plat->dma_cfg);
++
++	if (priv->plat->axi)
++		stmmac_axi(priv, priv->ioaddr, priv->plat->axi);
++
++	/* DMA CSR Channel configuration */
++	for (chan = 0; chan < dma_csr_ch; chan++) {
++		stmmac_init_chan(priv, priv->ioaddr, priv->plat->dma_cfg, chan);
++		stmmac_disable_dma_irq(priv, priv->ioaddr, chan, 1, 1);
++	}
++
++	/* DMA RX Channel Configuration */
++	for (chan = 0; chan < rx_channels_count; chan++) {
++		rx_q = &priv->dma_conf.rx_queue[chan];
++
++		stmmac_init_rx_chan(priv, priv->ioaddr, priv->plat->dma_cfg,
++				    rx_q->dma_rx_phy, chan);
++
++		rx_q->rx_tail_addr = rx_q->dma_rx_phy +
++				     (rx_q->buf_alloc_num *
++				     sizeof(struct dma_desc));
++		stmmac_set_rx_tail_ptr(priv, priv->ioaddr,
++				       rx_q->rx_tail_addr, chan);
++	}
++
++	/* DMA TX Channel Configuration */
++	for (chan = 0; chan < tx_channels_count; chan++) {
++		tx_q = &priv->dma_conf.tx_queue[chan];
++
++		stmmac_init_tx_chan(priv, priv->ioaddr, priv->plat->dma_cfg,
++				    tx_q->dma_tx_phy, chan);
++
++		tx_q->tx_tail_addr = tx_q->dma_tx_phy;
++		stmmac_set_tx_tail_ptr(priv, priv->ioaddr,
++				       tx_q->tx_tail_addr, chan);
++	}
++
++	return ret;
++}
++
++static void stmmac_uio_set_rings_length(struct stmmac_priv *priv)
++{
++	u32 rx_channels_count = priv->plat->rx_queues_to_use;
++	u32 tx_channels_count = priv->plat->tx_queues_to_use;
++	u32 chan;
++
++	/* set TX ring length */
++	for (chan = 0; chan < tx_channels_count; chan++)
++		stmmac_set_tx_ring_len(priv, priv->ioaddr,
++				       (priv->dma_conf.dma_tx_size - 1), chan);
++
++	/* set RX ring length */
++	for (chan = 0; chan < rx_channels_count; chan++)
++		stmmac_set_rx_ring_len(priv, priv->ioaddr,
++				       (priv->dma_conf.dma_rx_size - 1), chan);
++}
++
++/**
++ *  stmmac_uio_set_tx_queue_weight - Set TX queue weight
++ *  @priv: driver private structure
++ *  Description: It is used for setting TX queues weight
++ */
++static void stmmac_uio_set_tx_queue_weight(struct stmmac_priv *priv)
++{
++	u32 tx_queues_count = priv->plat->tx_queues_to_use;
++	u32 weight;
++	u32 queue;
++
++	for (queue = 0; queue < tx_queues_count; queue++) {
++		weight = priv->plat->tx_queues_cfg[queue].weight;
++		stmmac_set_mtl_tx_queue_weight(priv, priv->hw, weight, queue);
++	}
++}
++
++/**
++ *  stmmac_uio_configure_cbs - Configure CBS in TX queue
++ *  @priv: driver private structure
++ *  Description: It is used for configuring CBS in AVB TX queues
++ */
++static void stmmac_uio_configure_cbs(struct stmmac_priv *priv)
++{
++	u32 tx_queues_count = priv->plat->tx_queues_to_use;
++	u32 mode_to_use;
++	u32 queue;
++
++	/* queue 0 is reserved for legacy traffic */
++	for (queue = 1; queue < tx_queues_count; queue++) {
++		mode_to_use = priv->plat->tx_queues_cfg[queue].mode_to_use;
++		if (mode_to_use == MTL_QUEUE_DCB)
++			continue;
++
++		stmmac_config_cbs(priv, priv->hw,
++				  priv->plat->tx_queues_cfg[queue].send_slope,
++				  priv->plat->tx_queues_cfg[queue].idle_slope,
++				  priv->plat->tx_queues_cfg[queue].high_credit,
++				  priv->plat->tx_queues_cfg[queue].low_credit,
++				  queue);
++	}
++}
++
++/**
++ *  stmmac_uio_rx_queue_dma_chan_map - Map RX queue to RX dma channel
++ *  @priv: driver private structure
++ *  Description: It is used for mapping RX queues to RX dma channels
++ */
++static void stmmac_uio_rx_queue_dma_chan_map(struct stmmac_priv *priv)
++{
++	u32 rx_queues_count = priv->plat->rx_queues_to_use;
++	u32 queue;
++	u32 chan;
++
++	for (queue = 0; queue < rx_queues_count; queue++) {
++		chan = priv->plat->rx_queues_cfg[queue].chan;
++		stmmac_map_mtl_to_dma(priv, priv->hw, queue, chan);
++	}
++}
++
++/**
++ *  stmmac_mac_uio_config_rx_queues_prio - Configure RX Queue priority
++ *  @priv: driver private structure
++ *  Description: It is used for configuring the RX Queue Priority
++ */
++static void stmmac_uio_mac_config_rx_queues_prio(struct stmmac_priv *priv)
++{
++	u32 rx_queues_count = priv->plat->rx_queues_to_use;
++	u32 queue;
++	u32 prio;
++
++	for (queue = 0; queue < rx_queues_count; queue++) {
++		if (!priv->plat->rx_queues_cfg[queue].use_prio)
++			continue;
++
++		prio = priv->plat->rx_queues_cfg[queue].prio;
++		stmmac_rx_queue_prio(priv, priv->hw, prio, queue);
++	}
++}
++
++/**
++ *  stmmac_uio_mac_config_tx_queues_prio - Configure TX Queue priority
++ *  @priv: driver private structure
++ *  Description: It is used for configuring the TX Queue Priority
++ */
++static void stmmac_uio_mac_config_tx_queues_prio(struct stmmac_priv *priv)
++{
++	u32 tx_queues_count = priv->plat->tx_queues_to_use;
++	u32 queue;
++	u32 prio;
++
++	for (queue = 0; queue < tx_queues_count; queue++) {
++		if (!priv->plat->tx_queues_cfg[queue].use_prio)
++			continue;
++
++		prio = priv->plat->tx_queues_cfg[queue].prio;
++		stmmac_tx_queue_prio(priv, priv->hw, prio, queue);
++	}
++}
++
++/**
++ *  stmmac_uio_mac_config_rx_queues_routing - Configure RX Queue Routing
++ *  @priv: driver private structure
++ *  Description: It is used for configuring the RX queue routing
++ */
++static void stmmac_uio_mac_config_rx_queues_routing(struct stmmac_priv *priv)
++{
++	u32 rx_queues_count = priv->plat->rx_queues_to_use;
++	u32 queue;
++	u8 packet;
++
++	for (queue = 0; queue < rx_queues_count; queue++) {
++		/* no specific packet type routing specified for the queue */
++		if (priv->plat->rx_queues_cfg[queue].pkt_route == 0x0)
++			continue;
++
++		packet = priv->plat->rx_queues_cfg[queue].pkt_route;
++		stmmac_rx_queue_routing(priv, priv->hw, packet, queue);
++	}
++}
++
++static void stmmac_uio_mac_config_rss(struct stmmac_priv *priv)
++{
++	if (!priv->dma_cap.rssen || !priv->plat->rss_en) {
++		priv->rss.enable = false;
++		return;
++	}
++
++	if (priv->dev->features & NETIF_F_RXHASH)
++		priv->rss.enable = true;
++	else
++		priv->rss.enable = false;
++
++	stmmac_rss_configure(priv, priv->hw, &priv->rss,
++			     priv->plat->rx_queues_to_use);
++}
++
++/**
++ *  stmmac_uio_mtl_configuration - Configure MTL
++ *  @priv: driver private structure
++ *  Description: It is used for configurring MTL
++ */
++static void stmmac_uio_mtl_configuration(struct stmmac_priv *priv)
++{
++	u32 rx_queues_count = priv->plat->rx_queues_to_use;
++	u32 tx_queues_count = priv->plat->tx_queues_to_use;
++
++	if (tx_queues_count > 1)
++		stmmac_uio_set_tx_queue_weight(priv);
++
++	/* Configure MTL RX algorithms */
++	if (rx_queues_count > 1)
++		stmmac_prog_mtl_rx_algorithms(priv, priv->hw,
++				priv->plat->rx_sched_algorithm);
++
++	/* Configure MTL TX algorithms */
++	if (tx_queues_count > 1)
++		stmmac_prog_mtl_tx_algorithms(priv, priv->hw,
++				priv->plat->tx_sched_algorithm);
++
++	/* Configure CBS in AVB TX queues */
++	if (tx_queues_count > 1)
++		stmmac_uio_configure_cbs(priv);
++
++	/* Map RX MTL to DMA channels */
++	stmmac_uio_rx_queue_dma_chan_map(priv);
++
++	/* Enable MAC RX Queues */
++	stmmac_uio_mac_enable_rx_queues(priv);
++
++	/* Set RX priorities */
++	if (rx_queues_count > 1)
++		stmmac_uio_mac_config_rx_queues_prio(priv);
++
++	/* Set TX priorities */
++	if (tx_queues_count > 1)
++		stmmac_uio_mac_config_tx_queues_prio(priv);
++
++	/* Set RX routing */
++	if (rx_queues_count > 1)
++		stmmac_uio_mac_config_rx_queues_routing(priv);
++
++	/* Receive Side Scaling */
++	if (rx_queues_count > 1)
++		stmmac_uio_mac_config_rss(priv);
++}
++
++static void stmmac_uio_safety_feat_configuration(struct stmmac_priv *priv)
++{
++	if (priv->dma_cap.asp) {
++		netdev_info(priv->dev, "Enabling Safety Features\n");
++		stmmac_safety_feat_config(priv, priv->ioaddr, priv->dma_cap.asp,
++					  priv->plat->safety_feat_cfg);
++	} else {
++		netdev_info(priv->dev, "No Safety Features support found\n");
++	}
++}
++
++/**
++ * stmmac_uio_hw_setup - setup mac in a usable state.
++ *  @dev : pointer to the device structure.
++ *  Description:
++ *  this is the main function to setup the HW in a usable state because the
++ *  dma engine is reset, the core registers are configured (e.g. AXI,
++ *  Checksum features, timers). The DMA is ready to start receiving and
++ *  transmitting.
++ *  Return value:
++ *  0 on success and an appropriate (-)ve integer as defined in errno.h
++ *  file on failure.
++ */
++static int stmmac_uio_hw_setup(struct net_device *dev)
++{
++	struct stmmac_priv *priv = netdev_priv(dev);
++	int ret;
++
++	/* Make sure RX clock is enabled */
++	if (priv->hw->phylink_pcs)
++		phylink_pcs_pre_init(priv->phylink, priv->hw->phylink_pcs);
++
++	/* Note that clk_rx_i must be running for reset to complete. This
++	 * clock may also be required when setting the MAC address.
++	 *
++	 * Block the receive clock stop for LPI mode at the PHY in case
++	 * the link is established with EEE mode active.
++	 */
++	phylink_rx_clk_stop_block(priv->phylink);
++
++	/* DMA initialization and SW reset */
++	ret = stmmac_uio_init_dma_engine(priv);
++	if (ret < 0) {
++		phylink_rx_clk_stop_unblock(priv->phylink);
++		netdev_err(priv->dev, "%s: DMA engine initialization failed\n",
++			   __func__);
++		return ret;
++	}
++
++	/* Copy the MAC addr into the HW  */
++	stmmac_set_umac_addr(priv, priv->hw, dev->dev_addr, 0);
++	phylink_rx_clk_stop_unblock(priv->phylink);
++
++	/* PS and related bits will be programmed according to the speed */
++	if (priv->hw->pcs) {
++		int speed = priv->plat->mac_port_sel_speed;
++
++		if ((speed == SPEED_10) || (speed == SPEED_100) ||
++		    (speed == SPEED_1000)) {
++			priv->hw->ps = speed;
++		} else {
++			dev_warn(priv->device, "invalid port speed\n");
++			priv->hw->ps = 0;
++		}
++	}
++
++	/* Initialize the MAC Core */
++	stmmac_core_init(priv, priv->hw, dev);
++
++	/* Initialize MTL*/
++	stmmac_uio_mtl_configuration(priv);
++
++	/* Initialize Safety Features */
++	stmmac_uio_safety_feat_configuration(priv);
++
++	ret = stmmac_rx_ipc(priv, priv->hw);
++	if (!ret) {
++		netdev_warn(priv->dev, "RX IPC Checksum Offload disabled\n");
++		priv->plat->rx_coe = STMMAC_RX_COE_NONE;
++		priv->hw->rx_csum = 0;
++	}
++
++	/* Enable the MAC Rx/Tx */
++	stmmac_mac_set(priv, priv->ioaddr, true);
++
++	/* Set the HW DMA mode and the COE */
++	stmmac_uio_dma_operation_mode(priv);
++
++	if (priv->hw->pcs)
++		stmmac_pcs_ctrl_ane(priv, 1, priv->hw->ps, 0);
++
++	/* set TX and RX rings length */
++	stmmac_uio_set_rings_length(priv);
++
++	return 0;
++}
++
++/**
++ *  stmmac_uio_setup_dma_desc - Generate a dma_conf and allocate DMA queue
++ *  @priv: driver private structure
++ *  @mtu: MTU to setup the dma queue and buf with
++ *  Description: Allocate and generate a dma_conf based on the provided MTU.
++ *  Allocate the Tx/Rx DMA queue and init them.
++ *  Return value:
++ *  the dma_conf allocated struct on success and an appropriate ERR_PTR on failure.
++ */
++static struct stmmac_dma_conf *
++stmmac_uio_setup_dma_desc(struct stmmac_priv *priv, unsigned int mtu)
++{
++	struct stmmac_dma_conf *dma_conf;
++	int chan, bfsize, ret;
++
++	dma_conf = kzalloc(sizeof(*dma_conf), GFP_KERNEL);
++	if (!dma_conf) {
++		netdev_err(priv->dev, "%s: DMA conf allocation failed\n",
++			   __func__);
++		return ERR_PTR(-ENOMEM);
++	}
++
++	bfsize = stmmac_set_16kib_bfsize(priv, mtu);
++	if (bfsize < 0)
++		bfsize = 0;
++
++	if (bfsize < BUF_SIZE_16KiB)
++		bfsize = stmmac_uio_set_bfsize(mtu, 0);
++
++	dma_conf->dma_buf_sz = bfsize;
++	dma_conf->dma_tx_size = DMA_MAX_TX_SIZE;
++	dma_conf->dma_rx_size = DMA_MAX_RX_SIZE;
++
++	/* Earlier check for TBS */
++	for (chan = 0; chan < priv->plat->tx_queues_to_use; chan++) {
++		struct stmmac_tx_queue *tx_q = &dma_conf->tx_queue[chan];
++		int tbs_en = priv->plat->tx_queues_cfg[chan].tbs_en;
++
++		/* Setup per-TXQ tbs flag before TX descriptor alloc */
++		tx_q->tbs |= tbs_en ? STMMAC_TBS_AVAIL : 0;
++	}
++
++	ret = uio_alloc_dma_desc_resources(priv, dma_conf);
++	if (ret < 0) {
++		netdev_err(priv->dev, "%s: DMA descriptors allocation failed\n",
++			   __func__);
++		goto alloc_error;
++	}
++
++	return dma_conf;
++
++alloc_error:
++	kfree(dma_conf);
++	return ERR_PTR(ret);
++}
++
++/**
++ *  __uio_stmmac_open - open entry point of the driver
++ *  @dev : pointer to the device structure.
++ *  @dma_conf :  structure to take the dma data
++ *  Description:
++ *  This function is the open entry point of the driver.
++ *  Return value:
++ *  0 on success and an appropriate (-)ve integer as defined in errno.h
++ *  file on failure.
++ */
++static int __stmmac_uio_open(struct net_device *dev,
++			 struct stmmac_dma_conf *dma_conf)
++{
++	struct stmmac_priv *priv = netdev_priv(dev);
++	int ret;
++
++	memcpy(&priv->dma_conf, dma_conf, sizeof(*dma_conf));
++
++	ret = stmmac_uio_hw_setup(dev);
++	if (ret < 0) {
++		netdev_err(priv->dev, "%s: Hw setup failed\n", __func__);
++		goto init_error;
++	}
++
++	phylink_start(priv->phylink);
++	/* We may have called phylink_speed_down before */
++	phylink_speed_up(priv->phylink);
++
++	return 0;
++
++init_error:
++	return ret;
++}
++
++/**
++ *  stmmac_uio_open - open entry point of the driver
++ *  @dev : pointer to the device structure.
++ *  Description:
++ *  This function is the open entry point of the driver.
++ *  Return value:
++ *  0 on success and an appropriate (-)ve integer as defined in errno.h
++ *  file on failure.
++ */
++static int stmmac_uio_open(struct spacemit_gmac_uio_priv *uio_priv)
++{
++	struct net_device *dev = uio_priv->ndev;
++	struct stmmac_priv *priv = netdev_priv(dev);
++	struct stmmac_dma_conf *dma_conf;
++	int ret;
++
++	memcpy(&uio_priv->orig_dma_conf, &priv->dma_conf, sizeof(priv->dma_conf));
++	dma_conf = stmmac_uio_setup_dma_desc(priv, dev->mtu);
++	if (IS_ERR(dma_conf))
++		return PTR_ERR(dma_conf);
++
++	ret = pm_runtime_resume_and_get(priv->device);
++	if (ret < 0)
++		goto err_dma_resources;
++
++	ret = stmmac_uio_init_phy(dev);
++	if (ret)
++		goto err_runtime_pm;
++
++	ret = __stmmac_uio_open(dev, dma_conf);
++	if (ret)
++		goto err_disconnect_phy;
++
++	kfree(dma_conf);
++
++	return ret;
++
++err_disconnect_phy:
++	memcpy(&priv->dma_conf, &uio_priv->orig_dma_conf, sizeof(priv->dma_conf));
++	phylink_disconnect_phy(priv->phylink);
++err_runtime_pm:
++	pm_runtime_put(priv->device);
++err_dma_resources:
++	uio_free_dma_desc_resources(priv, dma_conf);
++	kfree(dma_conf);
++	return ret;
++}
++
++/**
++ *  stmmac_uio_release - close entry point of the driver
++ *  @dev : device pointer.
++ *  Description:
++ *  This is the stop entry point of the driver.
++ */
++static int stmmac_uio_release(struct spacemit_gmac_uio_priv *uio_priv)
++{
++	struct net_device *dev = uio_priv->ndev;
++	struct stmmac_priv *priv = netdev_priv(dev);
++
++	/* Stop and disconnect the PHY */
++	phylink_stop(priv->phylink);
++	phylink_disconnect_phy(priv->phylink);
++
++	/* Release and free the Rx/Tx resources */
++	uio_free_dma_desc_resources(priv, &priv->dma_conf);
++	memcpy(&priv->dma_conf, &uio_priv->orig_dma_conf, sizeof(priv->dma_conf));
++
++	pm_runtime_put(priv->device);
++
++	return 0;
++}
++
++/**
++ * spacemit_uio_takeover_hardware() - Take over control of the MAC hardware
++ * @uio_priv: Pointer to the private UIO driver data structure
++ *
++ * This function shuts down the kernel's native network operations on the
++ * device and switches the hardware to the dedicated DMA configuration
++ * reserved for the userspace UIO/DPDK application.
++ *
++ * Context: Must be called with RTNL lock omitted inside, as it internally
++ *          acquires and releases rtnl_lock() for dev_close().
++ * Return: 0 on success, negative error code on failure.
++ */
++static int spacemit_uio_takeover_hardware(struct spacemit_gmac_uio_priv *uio_priv)
++{
++	int err;
++
++	rtnl_lock();
++	dev_close(uio_priv->ndev);
++	err = stmmac_uio_open(uio_priv);
++	rtnl_unlock();
++
++	return err;
++}
++
++/**
++ * spacemit_uio_restore_hardware() - Restore hardware control back to the kernel
++ * @uio_priv: Pointer to the private UIO driver data structure
++ *
++ * This function performs the reverse operations of hardware takeover. It frees
++ * the UIO-specific DMA descriptor rings, re-opens the net_device to reactivate
++ * the native kernel network stack.
++ *
++ * Context: This function can be called either immediately during an error path
++ *          in probe(), synchronously during remove() if no active userspace
++ *          mappings exist, or deferred to uio_release() when the last userspace
++ *          application closes the file descriptor.
++ */
++static void spacemit_uio_restore_hardware(struct spacemit_gmac_uio_priv *uio_priv)
++{
++	if (!uio_priv->ndev)
++		return;
++
++	rtnl_lock();
++	stmmac_uio_release(uio_priv);
++	dev_open(uio_priv->ndev, NULL);
++	rtnl_unlock();
++}
++
++/**
++ * spacemit_gmac_uio_probe() platform driver probe routine
++ * - register uio devices filled with memory maps retrieved
++ * from device tree
++ */
++static int spacemit_gmac_uio_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node, *mac_node;
++	struct spacemit_gmac_uio_priv *uio_priv;
++	struct net_device *netdev;
++	struct stmmac_priv *priv;
++	struct uio_info *uio;
++	struct resource res;
++	int err = 0;
++
++	uio_priv = kzalloc(sizeof(struct spacemit_gmac_uio_priv), GFP_KERNEL);
++	if (!uio_priv)
++		return -ENOMEM;
++
++	uio = &uio_priv->uio;
++	uio_priv->dev = dev;
++
++	atomic_set(&uio_priv->refcnt, 1);
++	uio_priv->flags = 0;
++
++	mac_node = of_parse_phandle(np, "spacemit,ethernet", 0);
++	if (!mac_node) {
++		dev_err(dev, "Failed to get spacemit,ethernet node\n");
++		kfree(uio_priv);
++		return -ENODEV;
++	}
++
++	err = of_address_to_resource(mac_node, 0, &res);
++	if (err) {
++		dev_err(dev, "Failed to parse mem resource from eth0 netdev node: %d\n", err);
++		of_node_put(mac_node);
++		kfree(uio_priv);
++		return err;
++	}
++
++	if (of_device_is_available(mac_node)) {
++		netdev = of_find_net_device_by_node(mac_node);
++		err = netdev ? 0: -ENODEV;
++	} else {
++		err = -EINVAL;
++	}
++
++	of_node_put(mac_node);
++
++	if (err) {
++		dev_err(dev, "Failed to get net_device from spacemit,ethernet node: %d\n", err);
++		kfree(uio_priv);
++		return err;
++	}
++
++	uio_priv->ndev = netdev;
++
++	/* Smoothly take over control of the MAC hardware */
++	err = spacemit_uio_takeover_hardware(uio_priv);
++	if (err)
++		goto err_put_netdev;
++
++	priv = netdev_priv(netdev);
++	snprintf(uio_priv->name, sizeof(uio_priv->name), "%s",
++		 STMMAC_UIO_DEVICE_NAME);
++	uio->name = uio_priv->name;
++	uio->version = DRIVER_VERSION;
++
++	uio->mem[0].name = "eth_regs";
++	uio->mem[0].addr = res.start & PAGE_MASK;
++	uio->mem[0].size = PAGE_ALIGN(resource_size(&res));
++	uio->mem[0].memtype = UIO_MEM_PHYS;
++
++	uio->mem[1].name = "eth_rx_bd";
++	uio->mem[1].addr = priv->dma_conf.rx_queue[0].dma_rx_phy;
++	uio->mem[1].size = priv->dma_conf.dma_rx_size * sizeof(struct dma_desc);
++	uio->mem[1].memtype = UIO_MEM_PHYS;
++
++	uio->mem[2].name = "eth_tx_bd";
++	uio->mem[2].addr = priv->dma_conf.tx_queue[0].dma_tx_phy;
++	uio->mem[2].size = priv->dma_conf.dma_tx_size * sizeof(struct dma_desc);
++	uio->mem[2].memtype = UIO_MEM_PHYS;
++
++	dev_info(dev, "UIO memory maps: %s at 0x%016llx, %s at 0x%016llx, %s at 0x%016llx\n",
++		 uio->mem[0].name, uio->mem[0].addr,
++		 uio->mem[1].name, uio->mem[1].addr,
++		 uio->mem[2].name, uio->mem[2].addr);
++
++	uio->open = spacemit_gmac_uio_open;
++	uio->release = spacemit_gmac_uio_release;
++	/* mmap function. */
++	uio->mmap = spacemit_gmac_uio_mmap;
++	uio->priv = uio_priv;
++
++	err = uio_register_device(dev, uio);
++	if (err) {
++		dev_err(dev, "Failed to register uio device: %d\n", err);
++		goto err_restore_hw;
++	}
++
++	uio_priv->map_num = 3;
++
++	platform_set_drvdata(pdev, uio_priv);
++
++	return 0;
++
++err_restore_hw:
++	spacemit_uio_restore_hardware(uio_priv);
++err_put_netdev:
++	dev_put(netdev);
++	kfree(uio_priv);
++	return err;
++}
++
++/**
++ * spacemit_gmac_uio_remove() - Spacemit gmac uio platform driver release
++ * routine - unregister uio devices
++ */
++static void spacemit_gmac_uio_remove(struct platform_device *pdev)
++{
++	struct spacemit_gmac_uio_priv *uio_priv = platform_get_drvdata(pdev);
++	struct net_device *netdev;
++
++	if (!uio_priv)
++		return ;
++
++	platform_set_drvdata(pdev, NULL);
++	netdev = uio_priv->ndev;
++
++	set_bit(UIO_FLAGS_REMOVED, &uio_priv->flags);
++
++	uio_unregister_device(&uio_priv->uio);
++
++	if (atomic_dec_and_test(&uio_priv->refcnt)) {
++		pr_info(DRIVER_NAME ": Final closure from remove(): Restoring hardware back to native netdev.\n");
++		spacemit_uio_restore_hardware(uio_priv);
++		if (netdev)
++			dev_put(netdev);
++		kfree(uio_priv);
++		return;
++	}
++
++	pr_info(DRIVER_NAME ": Userspace active. Hardware restoration deferred.\n");
++}
++
++static const struct of_device_id spacemit_gmac_uio_of_match[] = {
++	{ .compatible	= "k3,stmmac-uio", },
++	{ }
++};
++
++static struct platform_driver spacemit_gmac_uio_driver = {
++	.driver = {
++		.owner		= THIS_MODULE,
++		.name		= DRIVER_NAME,
++		.of_match_table	= spacemit_gmac_uio_of_match,
++	},
++	.probe	= spacemit_gmac_uio_probe,
++	.remove	= spacemit_gmac_uio_remove,
++};
++
++module_platform_driver(spacemit_gmac_uio_driver);
++
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("Spacemit gmac uio driver");
++MODULE_AUTHOR("Spacemit");
+\ No newline at end of file
+diff --git a/drivers/net/phy/realtek/realtek_main.c b/drivers/net/phy/realtek/realtek_main.c
+index 7c3d277efaf07af905ce8ac13d6912983ed36013..b961021ebdb5ee055b8bdef8053cc0ce5433a905 100644
+--- a/drivers/net/phy/realtek/realtek_main.c
++++ b/drivers/net/phy/realtek/realtek_main.c
+@@ -245,15 +245,25 @@ static int rtl821x_probe(struct phy_device *phydev)
+ 	return 0;
+ }
+ 
++static void rtl8211f_clear_wake_irq(void *data)
++{
++	dev_pm_clear_wake_irq(data);
++}
++
+ static int rtl8211f_probe(struct phy_device *phydev)
+ {
+ 	struct device *dev = &phydev->mdio.dev;
++	bool force_link_poll;
+ 	int ret;
+ 
+ 	ret = rtl821x_probe(phydev);
+ 	if (ret < 0)
+ 		return ret;
+ 
++	force_link_poll = device_property_read_bool(dev, "realtek,link-poll");
++	if (force_link_poll)
++		phydev->dev_flags |= PHY_F_NO_IRQ;
++
+ 	/* Disable all PME events */
+ 	ret = phy_write_paged(phydev, RTL8211F_WOL_PAGE,
+ 			      RTL8211F_WOL_SETTINGS_EVENTS, 0);
+@@ -267,6 +277,20 @@ static int rtl8211f_probe(struct phy_device *phydev)
+ 	if (device_property_read_bool(dev, "wakeup-source") &&
+ 	    phy_interrupt_is_valid(phydev)) {
+ 		device_set_wakeup_capable(dev, true);
++		if (force_link_poll) {
++			/*
++			 * Link status is polled, so phylib won't use this
++			 * interrupt. Keep it as a wake-only IRQ instead.
++			 */
++			ret = dev_pm_set_dedicated_wake_irq(dev, phydev->irq);
++			if (ret)
++				return dev_err_probe(dev, ret,
++						     "failed to request wake IRQ %d\n",
++						     phydev->irq);
++
++			return devm_add_action_or_reset(dev, rtl8211f_clear_wake_irq, dev);
++		}
++
+ 		devm_pm_set_wake_irq(dev, phydev->irq);
+ 	}
+ 

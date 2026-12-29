@@ -1,0 +1,319 @@
+riscv: dts: spacemit: describe UART on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 18 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts            | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts         | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts               |  4 ++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              |  6 ++++++
+ 14 files changed, 134 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index d1fae862a9e30a380c5809bfe61aa2413692a045..4c991ab453bca595058b2ef673f3c57c025bb687 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -298,6 +298,12 @@ ec-int-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 41503778c733c85d13dc8dc82f4b8c567ba77064..e445101e9da166adb98a15c04c887ca6c47fff6d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -297,6 +297,12 @@ mmc1-cd-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index 171b34d23f64994b6e69c2a8fc79f70aef5302d2..793314f33e38504f1e677d11e75877288e4b4a34 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -203,7 +203,13 @@ &rpmi_rtc {
+ #endif
+ 
+ #ifdef FF_UART0
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
+ #endif
++
+ #ifdef FF_SPI_NOR
+ &qspi {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 48278a16303c09805b50f1f2f165be425cfcc72d..703175b12713627b793807503cc8365332d26fcb 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -373,6 +373,12 @@ rcan4-0-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+@@ -1161,6 +1167,12 @@ link1_codec: codec {
+ 
+ /* Extend IO - schematic sheet 48 */
+ 
++&uart10 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart10_0_cfg>;
++	status = "okay";
++};
++
+ /* SPI0 (J2) - no slave is described, enable CS_HIGH for generic use */
+ &spi0 {
+ 	pinctrl-names = "default";
+@@ -1176,3 +1188,9 @@ &r_i2c1 {
+ 	status = "okay";
+ };
+ 
++&r_uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&ruart0_2_cfg>;
++	status = "okay";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 4cb99a0096986a53168899f6346a2616ba51ab6e..1f011ba8ffcc3fcf9f6b26bc3c57918707ca8bba 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -186,6 +186,19 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart2_0_cfg>;
++	status = "disabled";
++
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 4dc9df381c17b1958110cd11f4446bf48032e901..38b00947540f536e2cc9fd8b5df4e1e5c6b5cb15 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -273,6 +273,12 @@ mmc1-cd-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index 2196309229efe6a18f26a590b51ce01172593240..3cc53c737a1fb8c43d4ff2c42370a71a3f6c6cde 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -67,6 +67,18 @@ bt-reset-pins {
+ 	};
+ };
+ 
++&uart4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart4_0_cfg>;
++	status = "okay";
++};
++
++&uart5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart5_2_cfg>;
++	status = "okay";
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 1a63734953fc7e30fd9849fe30a7f4226e210657..9326dfc2b4205f530233d42d724ac7e931432bc9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -73,6 +73,18 @@ edcdc1: edcdc1 {
+ 	};
+ };
+ 
++&uart4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart4_0_cfg>;
++	status = "okay";
++};
++
++&uart5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart5_2_cfg>;
++	status = "okay";
++};
++
+ &qspi {
+ 	spacemit,qspi-tx-dma = <0>;
+ 	spacemit,qspi-rx-dma = <0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index aaa53907dba923751db8003c23f49f9f6eec6e2a..cea963ba48d6f4a59beab060386f85de4daeb629 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -376,6 +376,19 @@ bt-enable-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart2_0_cfg>;
++	status = "disabled";
++
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 1d32b431b1492507542791a4741835611d1acbe7..a2f543315e113fd9305fc5b4dd0dae1b51f45ad7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -346,6 +346,19 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart2_0_cfg>;
++	status = "disabled";
++
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 4c4e93736450e08f10972df7420e8fd78b135881..9767c30d0eb0d695db5cb2ad60292680949e741c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -346,6 +346,19 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart2_0_cfg>;
++	status = "disabled";
++
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index fa33b72ecd671625c2572ed19fee571c8e435ffb..3c4b174653f344a90cb90c1a59d2ee945903045d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -95,6 +95,10 @@ optee {
+ 	};
+ };
+ 
++&uart0 {
++	status = "okay";
++};
++
+ &qspi {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index bed0633ebc72a5e6baf398243f881cf17089123f..cda42654d266a0aa2ba5da5fd1eade33baf49e84 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -241,6 +241,12 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index 1421b60d74073a966a8d0ea5947a007a273a56e3..29d14aa7ee2037b9c4816b71ca63db096a398c06 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -139,6 +139,12 @@ qspi-cs0-pins {
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_0_cfg>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;

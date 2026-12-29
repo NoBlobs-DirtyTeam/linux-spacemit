@@ -1,0 +1,2139 @@
+riscv: dts: spacemit: describe USB on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi                 | 15 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts         |  4 ++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts         |  4 ++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts           |  4 ++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 56 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 64 ++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 71 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 75 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 58 ++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 67 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 63 ++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 54 ++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 44 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 67 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 65 +++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 64 ++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 70 +++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 68 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 66 +++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 43 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 50 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 67 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 67 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts                | 55 ++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga.dts               | 14 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 66 +++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 68 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 67 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 67 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 68 ++++++++++++++++++++++++++++++++
+ 30 files changed, 1611 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index e226de6578019766ef983d95b6bd725559542ee9..a687218ba64b8bf98272faa1112e756bd0e3df4d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -435,6 +435,21 @@ pinctrl: pinctrl@2f02c000 {
+ 			status = "okay";
+ 		};
+ 
++		usbotg: usb2@2cb40000 {
++			compatible = "spacemit,k1-pro-usb", "snps,dwc2";
++			reg = <0x0 0x2cb40000 0x0 0x40000>;
++			interrupt-parent = <&intc>;
++			interrupts = <91>;
++			resets = <&reset RESET_USB20_OTG_HRESETN>,
++					 <&reset RESET_USB20_OTG_PRSTN>;
++			reset-names = "dwc2", "dwc2-ecc";
++			dr_mode = "otg";
++			g-np-tx-fifo-size = <32>;
++			g-rx-fifo-size = <544>;
++			g-tx-fifo-size = <768 256 256 64 64>;
++			status = "disabled";
++		};
++
+ 		usbdrd3: usb3@0 {
+ 			compatible = "spacemit,k1-pro-dwc3";
+ 			#address-cells = <2>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+index 433e0ffb5cc065d05e2ecbe2eef7843384d1ccd8..8f27da1a2538ecbc94c41a2a635571356bcaea16 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -76,6 +76,10 @@ &sdhci {
+ 	status = "okay";
+ };
+ 
++&usbdrd3 {
++	status = "okay";
++};
++
+ &qspi0 {
+        pinctrl-names = "default";
+        pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+index d0f036515fb668a1c077226b8e74e9a305c8b1e0..c38a6ed08d711ba7c5582ea01757bb81d8b4ba34 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -77,6 +77,10 @@ &sdhci {
+ 	status = "okay";
+ };
+ 
++&usbdrd3 {
++	status = "okay";
++};
++
+ &qspi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+index dfe0d71ba4407484f4869b3d1e6f9a77a5b2e4c4..b98f1abb546114b08e370bd311473aaf70a1b906 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -48,6 +48,10 @@ &sdhci {
+ 	status = "okay";
+ };
+ 
++&usbdrd3 {
++	status = "okay";
++};
++
+ &qspi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index b175b3690031f1f5965ceccc5695ab9fa86a4a4b..24680bf0b87160c9a30fbff8587cd9deffe200a6 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -631,11 +631,67 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
++&otg {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 127 0>;
++	status = "okay";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	rx-always-on;
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 127 0>;	/* gpio_127 for usb1 vbus on */
++	status = "disabled";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "otg";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++		monitor-vbus;
++		usb-role-switch;
++		role-switch-default-mode = "peripheral";
++
++		connector {
++			/* Report vbus connection state from MCU */
++			compatible = "gpio-usb-b-connector", "usb-b-connector";
++			type = "micro";
++			label = "Type-C";
++			vbus-gpios = <&gpio 78 GPIO_ACTIVE_HIGH>;
++		};
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index daa2ee361baf5d3ffa456942d515d315daa78b33..e45ef9163574154b9d5f070ee4fcf810fb428ce3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -684,11 +684,75 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 126 0>;
++	status = "okay";
++};
++
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,udc-mode = <MV_USB_MODE_HOST>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
+ 
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 123 0>;	/* gpio_123 for usb3 hub pwr and output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "otg";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++		usb-role-switch;
++		role-switch-default-mode = "host";
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index b8484551190badc714c6b7655fe5466c82a1596c..5487d0010183466b749d5ce4d810bf651fe72fb6 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -158,6 +158,11 @@ fan: pwm-fan {
+ 		status = "okay";
+ 	};
+ 
++	usb2port: usb2port {
++		compatible = "spacemit,usb3-hub";
++		vbus-gpios = <&gpio 123 0>;	/* for usbp1 typeA vbus */
++		status = "okay";
++	};
+ };
+ 
+ &uart0 {
+@@ -664,10 +669,76 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 79 0>;
++	status = "okay";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "disabled";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 113 0>;	/* for usbdrd3 HS only hub J14, J19 output vbus*/
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	/* Do not init PIPE3 phy, it's for PCIE0 */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		maximum-speed = "high-speed";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie0_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie0_2>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 23c89efc58e5d667b9a71d76cfad676d8247f385..3f8806d265ed2e7a03c6b49d54aedef944a06363 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -138,6 +138,15 @@ vcc4v0_baseboard: vcc4v0-baseboard {
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	usb2hub: usb2hub {
++		compatible = "spacemit,usb3-hub";
++		hub-gpios = <&gpio 74 0>;	/* usb2 hub en */
++		vbus-gpios = <
++			&gpio 91 0
++			&gpio 92 0>;	/* for usb2 hub output vbus */
++		status = "okay";
++	};
++
+ 	vcc_pcie2_0: vcc-pcie2-0 {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vcc_pcie2_0";
+@@ -550,10 +559,76 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,udc-mode = <MV_USB_MODE_HOST>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <&gpio 97 0>;	/* gpio_97 for usb3 hub output vbus */
++	vbus_delay_ms = <200>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 7d2fe4589e6e402b6860f47a3c86391fffd254d7..49186e7945cfd8b857b31d8d8bc1938898a58071 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -603,10 +603,68 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	role-switch-default-mode = "host";
++	status = "okay";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <&gpio 123 0>;	/* usb3 hub en */
++	suspend_power_on;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index ed052b24f7111442ea0b5c20d6217653bd43cf1f..5b158512a025c83fbc0edc726965506cf9d7c6ac 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -150,6 +150,11 @@ led1 {
+ 		};
+ 	};
+ 
++	usb2hub: usb2hub {
++		compatible = "spacemit,usb3-hub";
++		vbus-gpios = <&gpio 123 0>;	/* for usb2 hub output vbus */
++		status = "okay";
++	};
+ };
+ 
+ &uart0 {
+@@ -570,10 +575,72 @@ SDHCI_QUIRK2_SET_AIB_MMC
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 79 0>;	/* gpio_79 for usb3 hub output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index e64fd735a520952b8016d62d2bbdb3877b435826..9f2b57c3fada8ced6a1316409aded8b62fd91036 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -527,10 +527,73 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 127 0>;	/* gpio_127 for usb1 vbus on */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "otg";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		usb-role-switch;
++		role-switch-default-mode = "host";
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index b2071483ee367e63af4aa7337bd5cd286cc2ad37..0a40ae83ca038e3163021ea6c15648d0461270e0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -172,6 +172,12 @@ otg_ep: endpoint {
+ 		};
+ 	};
+ 
++	usb2hub: usb2hub {
++		compatible = "spacemit,usb3-hub";
++		vbus-gpios = <&gpio 91 0>;	/* for usb2 hub output vbus */
++		status = "disabled";
++	};
++
+ 	/*gpio_keys: gpio_keys {
+ 		compatible = "gpio-keys";
+ 
+@@ -747,6 +753,16 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+@@ -768,10 +784,48 @@ otg_role_switch: endpoint {
+ 	};
+ };
+ 
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "disabled";
++};
++
+ &combphy {
+ 	status = "disabled";
+ };
+ 
++&usbdrd3 {
++	status = "disabled";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 8c0b03116b261dc27e0cd22d392f245a1e11dcbd..d11eccf4bdb54b100d2523afe1733b1ba6b04232 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -203,6 +203,12 @@ dwc3_ep: endpoint {
+ 		};
+ 	};
+ 
++	usb2hub: usb2hub {
++		compatible = "spacemit,usb3-hub";
++		vbus-gpios = <&gpio 91 0>;	/* for usb2 hub output vbus */
++		status = "okay";
++	};
++
+ };
+ 
+ &uart0 {
+@@ -853,6 +859,16 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+@@ -874,10 +890,38 @@ otg_role_switch: endpoint {
+ 	};
+ };
+ 
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 89 0>,
++		     <&gpio 124 0>;
++	status = "disabled";
++};
++
+ &usbdrd3 {
+ 	status = "okay";
+ 	reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index d0b1290720dafe3b61f04c8ae51a876fca0f9249..708409d52327f6d31602ec9b3330ec1e3c62df06 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -690,10 +690,77 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,udc-mode = <MV_USB_MODE_HOST>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 127 0	/* usb3 hub en */
++		&gpio 123 0>;	/* usb3 hub rst*/
++	vbus-gpios = <&gpio 79 0>;	/* usb3 hub output vbus */
++	vbus_delay_ms = <200>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 23303bb431569ece6a27c1afe6f9267e698aa1e2..59475d922b0c510b0e4dae5d84eb5b80ee1f9b14 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -664,10 +664,75 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "okay";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 79 0>;	/* gpio_79 for usb3 hub output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "otg";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++		usb-role-switch;
++		role-switch-default-mode = "host";
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index b1baff11afe5bad250230dba52f7ff7939e0202f..e5096ebd52962820c717cb680cadfc53eb21a290 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -495,11 +495,75 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 126 0>;
++	status = "okay";
++};
++
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,udc-mode = <MV_USB_MODE_HOST>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
+ 
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 123 0>;	/* gpio_123 for usb3 hub pwr and output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "otg";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++		usb-role-switch;
++		role-switch-default-mode = "host";
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 3f2999a145d24b85ca4a62495bbe72e482df9d82..8f3d122868b4ae8bd54f70419b7a9dd8d5d930a2 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -674,10 +674,80 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	/* spacemit,udc-mode = <MV_USB_MODE_OTG>; */
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 60 0	/* usb3 hub en */
++		&gpio 59 0>;	/* usb3 hub rst*/
++	vbus-gpios = <
++		&gpio 40 0 
++		&gpio 41 0  
++		&gpio 42 0  
++		&gpio 43 0>;	/* gpio for usb3 hub output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index fd8d93a603812b549d1d49c91385913b3406a340..26054814acc66a11065cfb039b3f601d0137f9af 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -632,10 +632,78 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	status = "disabled";
++
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	/* vbus-gpios = <&gpio 123 0>; */
++	status = "okay";
++};
++
++&usb2phy {
++	status = "disabled";
++};
++
+ &combphy {
+ 	status = "disabled";
+ };
+ 
++&usb3hub {
++	/* gpio_124 for ehci1 dcdc-boost, gpio_89 for vbus */
++	vbus-gpios = <&gpio 124 0 &gpio 89 0>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "disabled";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "otg";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++		usb-role-switch;
++		role-switch-default-mode = "host";
++	};
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index fb022ade8ed78f4df1a6b0b71f985e3b58ad5f77..2f096c101ccf8be1e660d8ab3fcb9bf24c49ee52 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -681,6 +681,16 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+@@ -701,10 +711,66 @@ otg_role_switch: endpoint {
+ 	};
+ };
+ 
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "disabled";
+ };
+ 
++&usb3hub {
++	/*
++	 * GPIO91(EAR_ENN) for J14 HUB1_DM/DP VBUS (DOCK5V), GPIO2 as DOCKDET
++	 * GPIO74 for J41 HUB2_DM/DP VBUS (USB_5V1) 
++	 * GPIO45 for J13 HUB3_DM/DP VBUS (USB_5V2)
++	 */
++	vbus-gpios = <&gpio 91 0
++	              &gpio 74 0
++		      &gpio 45 0>;
++	//hub-gpios = <&gpio >;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	/* Do not init PIPE3 phy, it's for PCIE0 */
++	/* enable USB2 Host for 5G module */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		maximum-speed = "high-speed";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 433d2e4b77ce1a2e14917f7cc268ea8baf5652fd..5d57d99498a08922e737887aee852c74de859c2b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -150,6 +150,11 @@ led1 {
+ 		};
+ 	};
+ 
++	usb2hub: usb2hub {
++		compatible = "spacemit,usb3-hub";
++		vbus-gpios = <&gpio 123 0>;	/* for usb2 hub output vbus */
++		status = "okay";
++	};
+ };
+ 
+ &uart0 {
+@@ -599,10 +604,48 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ };
+ 
+ 
++&usbphy {
++	status = "okay";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 79 0>;	/* gpio_79 for usb3 hub output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 24119ea36e93199d86cd090236fca3be0559264c..9b971ea88ff1ce6b8939b788e49d8847fbc8d3a4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -650,11 +650,61 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	//vbus-gpios = <&gpio 127 0>;
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	vbus-gpios = <&gpio 79 0>,<&gpio 127 0>;	/* gpio_97 for usb3 hub output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "otg";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++		usb-role-switch;
++		role-switch-default-mode = "host";
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 41e81812936becf82d5650c353bdbbd10a9bc4e1..97c88ef2b8b4b159461fb554b1b72be61cc61af1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -649,10 +649,77 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <&gpio 97 0>;	/* gpio_97 for usb3 hub output vbus */
++	vbus_delay_ms = <200>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 80ad19ce424805ffd324d9234d8d2b8f5d08d72e..724dacf29beb3ac07656a7de1e980354a25e09b1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -591,10 +591,77 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <&gpio 97 0>;	/* gpio_97 for usb3 hub output vbus */
++	vbus_delay_ms = <200>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index 5d4ac86af04a8eff087eb3a9ba6b49f8a970175c..ce57975ab3189813a82e3892404e89d4e3794af1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -555,6 +555,61 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&otg {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,extern-attr = <MV_USB_HAS_VBUS_IDPIN_DETECTION>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_usb0_1>;
++	vbus-gpios = <&gpio 63 0>;
++	status = "disabled";
++};
++
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	spacemit,reset-on-resume;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usbp1_vbus>;
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbdrd3 {
++	status = "disabled";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie0_rc {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+index 851b19cf981f0c0efce06baa9ee0cc2a62ea6446..2c6662d53866be0962c552628f5dbf8e8368a1ab 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+@@ -143,6 +143,20 @@ SDHCI_QUIRK2_SUPPORT_PHY_BYPASS
+ 	status = "disabled";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "disabled";
++	dwc3@c0a00000 {
++		maximum-speed = "high-speed";
++		dr_mode = "peripheral";
++		phy_type = "utmi_wide";
++		snps,dis_enblslpm_quirk;
++	};
++};
++
+ &pcie0_rc {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 2b1f9ddad5f5f3619eb91bc66d3906177707c36b..001c2432201779e56abd41b11db7bed2d93ae7e1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -724,10 +724,76 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		/*&gpio 92 0*/
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <&gpio 97 0>;	/* gpio_97 for usb3 hub output vbus */
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index bc1b175106680efa78db7e6ad8ff6692532f1bfe..a53fc5f180ea3620f1f5b835214f890335cf707a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -671,10 +671,78 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <
++		&gpio 97 0	/* gpio_97 for usb3 hub output vbus */
++		&gpio 127 0>;   /* gpio_127 for usb2_hub output vbus*/
++	vbus_delay_ms = <200>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index 0ed7df23734d8a334823a4ce784df7f85abe9ae4..bfeb1c692c17d6f6116244502e1b8c7a98a7b38a 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -494,10 +494,77 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <&gpio 97 0>;	/* gpio_97 for usb3 hub output vbus */
++	vbus_delay_ms = <200>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index b4a6c2bab2069916040c131daafea053efe6b701..2f9c35d51170117a504328b8766304b195fc4617 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -724,10 +724,77 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	/*spacemit,udc-mode = <MV_USB_MODE_OTG>;*/
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		/*&gpio 92 0*/
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <&gpio 97 0>;	/* gpio_97 for usb3 hub output vbus */
++	status = "disabled";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index 91c23a2f39ce6ba14e9ad2385d5885f056ec023e..f58dc6ce0466aae0d57c6a6c296bd223f4b0e04a 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -668,10 +668,78 @@ SDHCI_QUIRK2_PRESET_VALUE_BROKEN
+ 	status = "okay";
+ };
+ 
++&usbphy {
++	status = "okay";
++};
++
++&ehci {
++	spacemit,reset-on-resume;
++	spacemit,udc-mode = <MV_USB_MODE_OTG>;
++	status = "disabled";
++};
++
++&otg {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "peripheral";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usbphy1 {
++	status = "okay";
++};
++
++&ehci1 {
++	spacemit,reset-on-resume;
++	status = "okay";
++};
++
++&otg1 {
++	usb-role-switch;
++	role-switch-user-control;
++	spacemit,reset-on-resume;
++	role-switch-default-mode = "host";
++	vbus-gpios = <&gpio 123 0>;
++	status = "disabled";
++};
++
++&usb2phy {
++	status = "okay";
++};
++
+ &combphy {
+ 	status = "okay";
+ };
+ 
++&usb3hub {
++	hub-gpios = <
++		&gpio 123 0	/* usb3 hub en */
++		&gpio 124 0>;	/* usb3 hub rst*/
++	vbus-gpios = <
++		&gpio 97 0	/* gpio_97 for usb3 hub output vbus */
++		&gpio 127 0>;   /* gpio_127 for usb2_hub output vbus*/
++	vbus_delay_ms = <200>;
++	status = "okay";
++};
++
++&usbdrd3 {
++	status = "okay";
++	reset-on-resume;
++	dwc3@c0a00000 {
++		dr_mode = "host";
++		phy_type = "utmi";
++		snps,hsphy_interface = "utmi";
++		snps,dis_enblslpm_quirk;
++		snps,dis_u2_susphy_quirk;
++		snps,dis_u3_susphy_quirk;
++		snps,dis-del-phy-power-chg-quirk;
++		snps,dis-tx-ipgap-linecheck-quirk;
++		snps,parkmode-disable-ss-quirk;
++	};
++};
++
+ &pcie1_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pcie1_3>;

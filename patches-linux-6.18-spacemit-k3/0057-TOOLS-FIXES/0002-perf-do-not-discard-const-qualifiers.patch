@@ -1,0 +1,392 @@
+perf: do not discard const qualifiers
+
+---
+ tools/perf/arch/riscv/util/header.c |  2 +-
+ tools/perf/builtin-bench.c          | 42 +++++++++++++++++++++---------------------
+ tools/perf/perf.c                   | 12 ++++++------
+ tools/perf/util/disasm.c            |  2 +-
+ tools/perf/util/evsel.c             | 20 ++++++++++----------
+ tools/perf/util/evsel.h             |  8 ++++----
+ tools/perf/util/target.h            | 12 ++++++------
+ 7 files changed, 49 insertions(+), 49 deletions(-)
+
+diff --git a/tools/perf/arch/riscv/util/header.c b/tools/perf/arch/riscv/util/header.c
+index 4b839203d4a54d78fbdc56474c95d21388c127cf..891984e909bd8f9e3f76c3a44ded2068c38e2603 100644
+--- a/tools/perf/arch/riscv/util/header.c
++++ b/tools/perf/arch/riscv/util/header.c
+@@ -19,7 +19,7 @@
+ 
+ static char *_get_field(const char *line)
+ {
+-	char *line2, *nl;
++	const char *line2, *nl;
+ 
+ 	line2 = strrchr(line, ' ');
+ 	if (!line2)
+diff --git a/tools/perf/builtin-bench.c b/tools/perf/builtin-bench.c
+index 02dea1b8822864e8be47edf962025325004c00b0..02d47913cc6a3fae67064b42749c07a1dcf28efc 100644
+--- a/tools/perf/builtin-bench.c
++++ b/tools/perf/builtin-bench.c
+@@ -37,14 +37,14 @@ struct bench {
+ };
+ 
+ #ifdef HAVE_LIBNUMA_SUPPORT
+-static struct bench numa_benchmarks[] = {
++static const struct bench numa_benchmarks[] = {
+ 	{ "mem",	"Benchmark for NUMA workloads",			bench_numa		},
+ 	{ "all",	"Run all NUMA benchmarks",			NULL			},
+ 	{ NULL,		NULL,						NULL			}
+ };
+ #endif
+ 
+-static struct bench sched_benchmarks[] = {
++static const struct bench sched_benchmarks[] = {
+ 	{ "messaging",	"Benchmark for scheduling and IPC",		bench_sched_messaging	},
+ 	{ "pipe",	"Benchmark for pipe() between two processes",	bench_sched_pipe	},
+ 	{ "seccomp-notify",	"Benchmark for seccomp user notify",	bench_sched_seccomp_notify},
+@@ -52,7 +52,7 @@ static struct bench sched_benchmarks[] = {
+ 	{ NULL,		NULL,						NULL			}
+ };
+ 
+-static struct bench syscall_benchmarks[] = {
++static const struct bench syscall_benchmarks[] = {
+ 	{ "basic",	"Benchmark for basic getppid(2) calls",		bench_syscall_basic	},
+ 	{ "getpgid",	"Benchmark for getpgid(2) calls",		bench_syscall_getpgid	},
+ 	{ "fork",	"Benchmark for fork(2) calls",			bench_syscall_fork	},
+@@ -61,7 +61,7 @@ static struct bench syscall_benchmarks[] = {
+ 	{ NULL,		NULL,						NULL			},
+ };
+ 
+-static struct bench mem_benchmarks[] = {
++static const struct bench mem_benchmarks[] = {
+ 	{ "memcpy",	"Benchmark for memcpy() functions",		bench_mem_memcpy	},
+ 	{ "memset",	"Benchmark for memset() functions",		bench_mem_memset	},
+ 	{ "find_bit",	"Benchmark for find_bit() functions",		bench_mem_find_bit	},
+@@ -70,7 +70,7 @@ static struct bench mem_benchmarks[] = {
+ 	{ NULL,		NULL,						NULL			}
+ };
+ 
+-static struct bench futex_benchmarks[] = {
++static const struct bench futex_benchmarks[] = {
+ 	{ "hash",	"Benchmark for futex hash table",               bench_futex_hash	},
+ 	{ "wake",	"Benchmark for futex wake calls",               bench_futex_wake	},
+ 	{ "wake-parallel", "Benchmark for parallel futex wake calls",   bench_futex_wake_parallel },
+@@ -82,7 +82,7 @@ static struct bench futex_benchmarks[] = {
+ };
+ 
+ #ifdef HAVE_EVENTFD_SUPPORT
+-static struct bench epoll_benchmarks[] = {
++static const struct bench epoll_benchmarks[] = {
+ 	{ "wait",	"Benchmark epoll concurrent epoll_waits",       bench_epoll_wait	},
+ 	{ "ctl",	"Benchmark epoll concurrent epoll_ctls",        bench_epoll_ctl		},
+ 	{ "all",	"Run all futex benchmarks",			NULL			},
+@@ -90,7 +90,7 @@ static struct bench epoll_benchmarks[] = {
+ };
+ #endif // HAVE_EVENTFD_SUPPORT
+ 
+-static struct bench internals_benchmarks[] = {
++static const struct bench internals_benchmarks[] = {
+ 	{ "synthesize", "Benchmark perf event synthesis",	bench_synthesize	},
+ 	{ "kallsyms-parse", "Benchmark kallsyms parsing",	bench_kallsyms_parse	},
+ 	{ "inject-build-id", "Benchmark build-id injection",	bench_inject_build_id	},
+@@ -99,14 +99,14 @@ static struct bench internals_benchmarks[] = {
+ 	{ NULL,		NULL,					NULL			}
+ };
+ 
+-static struct bench breakpoint_benchmarks[] = {
++static const struct bench breakpoint_benchmarks[] = {
+ 	{ "thread", "Benchmark thread start/finish with breakpoints", bench_breakpoint_thread},
+ 	{ "enable", "Benchmark breakpoint enable/disable", bench_breakpoint_enable},
+ 	{ "all", "Run all breakpoint benchmarks", NULL},
+ 	{ NULL,	NULL, NULL },
+ };
+ 
+-static struct bench uprobe_benchmarks[] = {
++static const struct bench uprobe_benchmarks[] = {
+ 	{ "baseline",	"Baseline libc usleep(1000) call",				bench_uprobe_baseline,	},
+ 	{ "empty",	"Attach empty BPF prog to uprobe on usleep, system wide",	bench_uprobe_empty,	},
+ 	{ "trace_printk", "Attach trace_printk BPF prog to uprobe on usleep syswide",	bench_uprobe_trace_printk,	},
+@@ -116,12 +116,12 @@ static struct bench uprobe_benchmarks[] = {
+ };
+ 
+ struct collection {
+-	const char	*name;
+-	const char	*summary;
+-	struct bench	*benchmarks;
++	const char		*name;
++	const char		*summary;
++	const struct bench	*benchmarks;
+ };
+ 
+-static struct collection collections[] = {
++static const struct collection collections[] = {
+ 	{ "sched",	"Scheduler and IPC benchmarks",			sched_benchmarks	},
+ 	{ "syscall",	"System call benchmarks",			syscall_benchmarks	},
+ 	{ "mem",	"Memory access benchmarks",			mem_benchmarks		},
+@@ -147,9 +147,9 @@ static struct collection collections[] = {
+ #define for_each_bench(coll, bench) \
+ 	for (bench = coll->benchmarks; bench && bench->name; bench++)
+ 
+-static void dump_benchmarks(struct collection *coll)
++static void dump_benchmarks(const struct collection *coll)
+ {
+-	struct bench *bench;
++	const struct bench *bench;
+ 
+ 	printf("\n        # List of available benchmarks for collection '%s':\n\n", coll->name);
+ 
+@@ -178,7 +178,7 @@ static const char * const bench_usage[] = {
+ 
+ static void print_usage(void)
+ {
+-	struct collection *coll;
++	const struct collection *coll;
+ 	int i;
+ 
+ 	printf("Usage: \n");
+@@ -234,9 +234,9 @@ static int run_bench(const char *coll_name, const char *bench_name, bench_fn_t f
+ 	return ret;
+ }
+ 
+-static void run_collection(struct collection *coll)
++static void run_collection(const struct collection *coll)
+ {
+-	struct bench *bench;
++	const struct bench *bench;
+ 	const char *argv[2];
+ 
+ 	argv[1] = NULL;
+@@ -260,7 +260,7 @@ static void run_collection(struct collection *coll)
+ 
+ static void run_all_collections(void)
+ {
+-	struct collection *coll;
++	const struct collection *coll;
+ 
+ 	for_each_collection(coll)
+ 		run_collection(coll);
+@@ -268,7 +268,7 @@ static void run_all_collections(void)
+ 
+ int cmd_bench(int argc, const char **argv)
+ {
+-	struct collection *coll;
++	const struct collection *coll;
+ 	int ret = 0;
+ 
+ 	/* Unbuffered output */
+@@ -306,7 +306,7 @@ int cmd_bench(int argc, const char **argv)
+ 	}
+ 
+ 	for_each_collection(coll) {
+-		struct bench *bench;
++		const struct bench *bench;
+ 
+ 		if (strcmp(coll->name, argv[0]))
+ 			continue;
+diff --git a/tools/perf/perf.c b/tools/perf/perf.c
+index f475a8664ffce8c66f20c66fdfc7e85438c188db..1f51e8de6b1bb92ee019841b521440c2c07bf499 100644
+--- a/tools/perf/perf.c
++++ b/tools/perf/perf.c
+@@ -48,7 +48,7 @@ struct cmd_struct {
+ 	int option;
+ };
+ 
+-static struct cmd_struct commands[] = {
++static const struct cmd_struct commands[] = {
+ 	{ "archive",	NULL,	0 },
+ 	{ "buildid-cache", cmd_buildid_cache, 0 },
+ 	{ "buildid-list", cmd_buildid_list, 0 },
+@@ -178,7 +178,7 @@ static int set_debug_file(const char *path)
+ 	return 0;
+ }
+ 
+-struct option options[] = {
++static const struct option options[] = {
+ 	OPT_ARGUMENT("help", "help"),
+ 	OPT_ARGUMENT("version", "version"),
+ 	OPT_ARGUMENT("exec-path", "exec-path"),
+@@ -280,7 +280,7 @@ static int handle_options(const char ***argv, int *argc, int *envchanged)
+ 			unsigned int i;
+ 
+ 			for (i = 0; i < ARRAY_SIZE(commands); i++) {
+-				struct cmd_struct *p = commands+i;
++				const struct cmd_struct *p = commands + i;
+ 				printf("%s ", p->cmd);
+ 			}
+ 			putchar('\n');
+@@ -289,7 +289,7 @@ static int handle_options(const char ***argv, int *argc, int *envchanged)
+ 			unsigned int i;
+ 
+ 			for (i = 0; i < ARRAY_SIZE(options)-1; i++) {
+-				struct option *p = options+i;
++				const struct option *p = options + i;
+ 				printf("--%s ", p->long_name);
+ 			}
+ 			putchar('\n');
+@@ -331,7 +331,7 @@ static int handle_options(const char ***argv, int *argc, int *envchanged)
+ #define RUN_SETUP	(1<<0)
+ #define USE_PAGER	(1<<1)
+ 
+-static int run_builtin(struct cmd_struct *p, int argc, const char **argv)
++static int run_builtin(const struct cmd_struct *p, int argc, const char **argv)
+ {
+ 	int status;
+ 	struct stat st;
+@@ -390,7 +390,7 @@ static void handle_internal_command(int argc, const char **argv)
+ 	}
+ 
+ 	for (i = 0; i < ARRAY_SIZE(commands); i++) {
+-		struct cmd_struct *p = commands+i;
++		const struct cmd_struct *p = commands+i;
+ 		if (p->fn == NULL)
+ 			continue;
+ 		if (strcmp(p->cmd, cmd))
+diff --git a/tools/perf/util/disasm.c b/tools/perf/util/disasm.c
+index 61a1863990354253aa256ab806702c800b1dc939..c383e1636e9e99550b8f822fe78d0afb9204a6f9 100644
+--- a/tools/perf/util/disasm.c
++++ b/tools/perf/util/disasm.c
+@@ -870,7 +870,7 @@ static void ins__sort(struct arch *arch)
+ 
+ static struct ins_ops *__ins__find(struct arch *arch, const char *name, struct disasm_line *dl)
+ {
+-	struct ins *ins;
++	const struct ins *ins;
+ 	const int nmemb = arch->nr_instructions;
+ 
+ 	if (arch__is(arch, "powerpc")) {
+diff --git a/tools/perf/util/evsel.c b/tools/perf/util/evsel.c
+index a6d91af538dc432e5031c46faf208d5e634374e8..21610deef216dd4e27fc8ff1f2c3e6b6ae20ff9f 100644
+--- a/tools/perf/util/evsel.c
++++ b/tools/perf/util/evsel.c
+@@ -1008,8 +1008,8 @@ int evsel__group_desc(struct evsel *evsel, char *buf, size_t size)
+ 	return ret;
+ }
+ 
+-static void __evsel__config_callchain(struct evsel *evsel, struct record_opts *opts,
+-				      struct callchain_param *param)
++static void __evsel__config_callchain(struct evsel *evsel, const struct record_opts *opts,
++				      const struct callchain_param *param)
+ {
+ 	bool function = evsel__is_function_event(evsel);
+ 	struct perf_event_attr *attr = &evsel->core.attr;
+@@ -1070,14 +1070,14 @@ static void __evsel__config_callchain(struct evsel *evsel, struct record_opts *o
+ 	}
+ }
+ 
+-void evsel__config_callchain(struct evsel *evsel, struct record_opts *opts,
+-			     struct callchain_param *param)
++void evsel__config_callchain(struct evsel *evsel, const struct record_opts *opts,
++			     const struct callchain_param *param)
+ {
+ 	if (param->enabled)
+ 		return __evsel__config_callchain(evsel, opts, param);
+ }
+ 
+-static void evsel__reset_callgraph(struct evsel *evsel, struct callchain_param *param)
++static void evsel__reset_callgraph(struct evsel *evsel, const struct callchain_param *param)
+ {
+ 	struct perf_event_attr *attr = &evsel->core.attr;
+ 
+@@ -1096,7 +1096,7 @@ static void evsel__reset_callgraph(struct evsel *evsel, struct callchain_param *
+ 
+ static void evsel__apply_ratio_to_prev(struct evsel *evsel,
+ 				       struct perf_event_attr *attr,
+-				       struct record_opts *opts,
++				       const struct record_opts *opts,
+ 				       const char *buf)
+ {
+ 	struct perf_event_attr *prev_attr = NULL;
+@@ -1160,7 +1160,7 @@ static void evsel__apply_ratio_to_prev(struct evsel *evsel,
+ }
+ 
+ static void evsel__apply_config_terms(struct evsel *evsel,
+-				      struct record_opts *opts, bool track)
++				      const struct record_opts *opts, bool track)
+ {
+ 	struct evsel_config_term *term;
+ 	struct list_head *config_terms = &evsel->config_terms;
+@@ -1328,7 +1328,7 @@ void __weak arch_evsel__apply_ratio_to_prev(struct evsel *evsel __maybe_unused,
+ {
+ }
+ 
+-static void evsel__set_default_freq_period(struct record_opts *opts,
++static void evsel__set_default_freq_period(const struct record_opts *opts,
+ 					   struct perf_event_attr *attr)
+ {
+ 	if (opts->freq) {
+@@ -1373,8 +1373,8 @@ bool evsel__is_offcpu_event(struct evsel *evsel)
+  *     enable/disable events specifically, as there's no
+  *     initial traced exec call.
+  */
+-void evsel__config(struct evsel *evsel, struct record_opts *opts,
+-		   struct callchain_param *callchain)
++void evsel__config(struct evsel *evsel, const struct record_opts *opts,
++		   const struct callchain_param *callchain)
+ {
+ 	struct evsel *leader = evsel__leader(evsel);
+ 	struct perf_event_attr *attr = &evsel->core.attr;
+diff --git a/tools/perf/util/evsel.h b/tools/perf/util/evsel.h
+index 664bcc8712c2fdbbdf40b82e8d1fe1c1591b4aba..7867d9f6d58f5753442df0f361d922f42664d87d 100644
+--- a/tools/perf/util/evsel.h
++++ b/tools/perf/util/evsel.h
+@@ -284,10 +284,10 @@ void evsel__set_priv_destructor(void (*destructor)(void *priv));
+ 
+ struct callchain_param;
+ 
+-void evsel__config(struct evsel *evsel, struct record_opts *opts,
+-		   struct callchain_param *callchain);
+-void evsel__config_callchain(struct evsel *evsel, struct record_opts *opts,
+-			     struct callchain_param *callchain);
++void evsel__config(struct evsel *evsel, const struct record_opts *opts,
++		   const struct callchain_param *callchain);
++void evsel__config_callchain(struct evsel *evsel, const struct record_opts *opts,
++			     const  struct callchain_param *callchain);
+ 
+ int __evsel__sample_size(u64 sample_type);
+ void evsel__calc_id_pos(struct evsel *evsel);
+diff --git a/tools/perf/util/target.h b/tools/perf/util/target.h
+index 84ebb9c940c6c6cfaa1734d02a90b2768f904482..bc2bff9c6842aecb02f5757c96f53110f8c86901 100644
+--- a/tools/perf/util/target.h
++++ b/tools/perf/util/target.h
+@@ -49,22 +49,22 @@ uid_t parse_uid(const char *str);
+ 
+ int target__strerror(struct target *target, int errnum, char *buf, size_t buflen);
+ 
+-static inline bool target__has_task(struct target *target)
++static inline bool target__has_task(const struct target *target)
+ {
+ 	return target->tid || target->pid;
+ }
+ 
+-static inline bool target__has_cpu(struct target *target)
++static inline bool target__has_cpu(const struct target *target)
+ {
+ 	return target->system_wide || target->cpu_list;
+ }
+ 
+-static inline bool target__none(struct target *target)
++static inline bool target__none(const struct target *target)
+ {
+ 	return !target__has_task(target) && !target__has_cpu(target);
+ }
+ 
+-static inline bool target__enable_on_exec(struct target *target)
++static inline bool target__enable_on_exec(const struct target *target)
+ {
+ 	/*
+ 	 * Normally enable_on_exec should be set if:
+@@ -75,12 +75,12 @@ static inline bool target__enable_on_exec(struct target *target)
+ 	return target__none(target) && !target->initial_delay;
+ }
+ 
+-static inline bool target__has_per_thread(struct target *target)
++static inline bool target__has_per_thread(const struct target *target)
+ {
+ 	return target->system_wide && target->per_thread;
+ }
+ 
+-static inline bool target__uses_dummy_map(struct target *target)
++static inline bool target__uses_dummy_map(const struct target *target)
+ {
+ 	bool use_dummy = false;
+ 

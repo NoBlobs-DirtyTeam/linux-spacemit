@@ -1,0 +1,37 @@
+scsi: target: allocate scatterlists below 4 GB on K1
+
+---
+ drivers/target/target_core_transport.c | 3 +++
+ lib/scatterlist.c                      | 4 ++++
+ 2 files changed, 7 insertions(+)
+
+diff --git a/drivers/target/target_core_transport.c b/drivers/target/target_core_transport.c
+index 38201d4df4f33a5a5b7dc8a0f3f42cbde2a16882..dbaf36815848c6f5c079e0d73b7d2dd26440dde3 100644
+--- a/drivers/target/target_core_transport.c
++++ b/drivers/target/target_core_transport.c
+@@ -2773,6 +2773,9 @@ target_alloc_sgl(struct scatterlist **sgl, unsigned int *nents, u32 length,
+ {
+ 	gfp_t gfp = GFP_KERNEL | (zero_page ? __GFP_ZERO : 0);
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++	gfp |= GFP_DMA32;
++#endif
+ 	*sgl = sgl_alloc_order(length, 0, chainable, gfp, nents);
+ 	return *sgl ? 0 : -ENOMEM;
+ }
+diff --git a/lib/scatterlist.c b/lib/scatterlist.c
+index 398014d6626c5448745bba45e17fc36036412ecc..f9acdc24c029b8274ded2e45ca13426242937f71 100644
+--- a/lib/scatterlist.c
++++ b/lib/scatterlist.c
+@@ -629,7 +629,11 @@ struct scatterlist *sgl_alloc_order(unsigned long long length,
+ 		nalloc++;
+ 	}
+ 	sgl = kmalloc_array(nalloc, sizeof(struct scatterlist),
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++			    gfp & ~(GFP_DMA | GFP_DMA32));
++#else
+ 			    gfp & ~GFP_DMA);
++#endif
+ 	if (!sgl)
+ 		return NULL;
+ 

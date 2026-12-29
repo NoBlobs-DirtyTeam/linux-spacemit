@@ -1,0 +1,140 @@
+riscv: dts: spacemit: add SPI and QSPI nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 116 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 116 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 02db79a8df2d34ac623a845b0577f2639409c49c..eddbcbbda3b17fe4ae5d69dbbbcae12df6b4c78a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -860,6 +860,88 @@ hdmi_adma: adma@C0883800 {
+ 			status = "ok";
+ 		};
+ 
++		spi0: spi@d4026000 {
++			compatible = "spacemit,k1x-spi";
++			reg = <0x0 0xd4026000 0x0 0x30>;
++			k1x,ssp-id = <0>;
++			k1x,ssp-clock-rate = <26000000>;
++			dmas = <&pdma0 DMA_SSPA0_RX 1
++				&pdma0 DMA_SSPA0_TX 1>;
++			dma-names = "rx", "tx";
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interrupt-parent = <&intc>;
++			interrupts = <56>;
++			clocks = <&ccu CLK_SSPA0>;
++			resets = <&reset RESET_SSPA0>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		spi1: spi@d4026800 {
++			compatible = "spacemit,k1x-spi";
++			reg = <0x0 0xd4026800 0x0 0x30>;
++			k1x,ssp-id = <1>;
++			k1x,ssp-clock-rate = <26000000>;
++			dmas = <&pdma0 DMA_SSPA1_RX 1
++				&pdma0 DMA_SSPA1_TX 1>;
++			dma-names = "rx", "tx";
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interrupt-parent = <&intc>;
++			interrupts = <57>;
++			clocks = <&ccu CLK_SSPA1>;
++			resets = <&reset RESET_SSPA1>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		spi2: spi@f0613000 {
++			compatible = "spacemit,k1x-spi";
++			reg = <0x0 0xf0613000 0x0 0x34>;
++			k1x,ssp-id = <2>;
++			k1x,ssp-clock-rate = <51200000>;
++			k1x,ssp-disable-dma;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interrupt-parent = <&intc>;
++			interrupts = <54>;
++			clocks = <&ccu CLK_SEC_SSP2>;
++			resets = <&reset RESET_SEC_SSP2>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		spi3: spi@d401c000 {
++			compatible = "spacemit,k1x-spi";
++			reg = <0x0 0xd401c000 0x0 0x34>;
++			k1x,ssp-id = <3>;
++			k1x,ssp-clock-rate = <51200000>;
++			dmas = <&pdma0 DMA_SSP3_RX 1
++				&pdma0 DMA_SSP3_TX 1>;
++			dma-names = "rx", "tx";
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interrupt-parent = <&intc>;
++			interrupts = <55>;
++			clocks = <&ccu CLK_SSP3>;
++			resets = <&reset RESET_SSP3>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
+ 		i2c0: i2c@d4010800 {
+ 			compatible = "spacemit,k1x-i2c";
+ 			spacemit,adapter-id = <0>;
+@@ -1364,6 +1446,40 @@ dwc3@c0a00000 {
+ 			};
+ 		};
+ 
++		qspi: spi@d420c000 {
++			compatible = "spacemit,k1x-qspi";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			reg = <0x0 0xd420c000 0x0 0x1000>,
++			      <0x0 0xb8000000 0x0 0xc00000>;
++			reg-names = "qspi-base", "qspi-mmap";
++			k1x,qspi-sfa1ad = <0x4000000>;
++			k1x,qspi-sfa2ad = <0x100000>;
++			k1x,qspi-sfb1ad = <0x100000>;
++			k1x,qspi-sfb2ad = <0x100000>;
++			clocks = <&ccu CLK_QSPI>,
++				 <&ccu CLK_QSPI_BUS>;
++			clock-names = "qspi_clk", "qspi_bus_clk";
++			resets = <&reset RESET_QSPI>,
++				 <&reset RESET_QSPI_BUS>;
++			reset-names = "qspi_reset", "qspi_bus_reset";
++			k1x,qspi-pmuap-reg = <0xd4282860>;
++			k1x,qspi-mpmu-acgr-reg = <0xd4051024>;
++			k1x,qspi-freq = <26500000>;
++			k1x,qspi-id = <4>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			cpuidle,pm-runtime,sleep;
++			interrupts = <117>;
++			interrupt-parent = <&intc>;
++			k1x,qspi-tx-dma = <1>;
++			k1x,qspi-rx-dma = <1>;
++			dmas = <&pdma0 45 1>;
++			dma-names = "tx-dma";
++			interconnects = <&dram_range4>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
+ 		thermal: thermal@d4018000 {
+ 			compatible = "spacemit,k1x-tsensor";
+ 			reg = <0x0 0xd4018000 0x0 0x100>;

@@ -1,0 +1,1583 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] reset: spacemit: add K1 reset drivers
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (20):
+  16052f7d3703 (weijinmei) add k1pro reset-controller driver and config
+  eb84ca6c7d41 (“weijinmei”) reset: add reset controller driver for k1x
+  29c7ade37505 (“weijinmei”) reset: modify reset driver file name of k1pro
+  fc15ea1bafce (Chen Linfei) k1matrix: add reset driver
+  f0242688d4ca (“weijinmei”) clock/reset: fix pwm clk/reset reg bit
+  c06cbd198310 (“weijinmei”) clock: twsi8 clk/reset reg is write-only, don't read it
+  0211774803f1 (“weijinmei”) reset: add apb2 reg base resets
+  a162423aacd9 (zhangmeng) fix dead-lock bug between reset and clk
+  fbc4626fa225 (zhangmeng) clean reset driver debug info
+  37f5ff446c95 (“weijinmei”) reset: fix reset bit of aes
+  79ff722e98f8 (“weijinmei”) clock/reset: fix pwm0 clk/reset reg bit
+  4cafc7aebb9a (“weijinmei”) reset: add audio resets
+  c46567ffd600 (“weijinmei”) reset: add rcpu can reset
+  9609c7b8322b (“weijinmei”) reset: add rcpu2 pwm reset
+  8a33a1d37dff (zhangmeng) reset: change file mode from 0755 to 0644
+  2f3af91ba189 (weijinmei) reset: add rcpu i2c reset
+  c31497c1d8e2 (weijinmei) reset: add rcpu ir/uart0/uart1/ssp resets
+  aefaf9746670 (Mark Zhuang) reset: fix compile warning
+  e8628f0e6345 (weijinmei) clock&reset: add rcpu pwm clocks and resets
+  defacd6ae175 (Junzhong Pan) reset: spacemit-k1x: add RESET_COMBO_PHY reset signal
+---
+ drivers/reset/Kconfig                            |  18 ++
+ drivers/reset/Makefile                           |   3 +
+ drivers/reset/reset-spacemit-k1matrix.c          | 250 +++++++++++++++++++
+ drivers/reset/reset-spacemit-k1pro.c             | 376 ++++++++++++++++++++++++++++
+ drivers/reset/reset-spacemit-k1x.c               | 573 +++++++++++++++++++++++++++++++++++++++++++
+ include/dt-bindings/reset/spacemit-k1pro-reset.h | 134 ++++++++++
+ include/dt-bindings/reset/spacemit-k1x-reset.h   | 138 +++++++++++
+ 7 files changed, 1492 insertions(+)
+
+diff --git a/drivers/reset/Kconfig b/drivers/reset/Kconfig
+index ccd59ddd76100a51d56beec797d00bfa8156440b..7689c8bec217ac9dbab4f1f5b7d522406842bf05 100644
+--- a/drivers/reset/Kconfig
++++ b/drivers/reset/Kconfig
+@@ -318,6 +318,24 @@ config RESET_ZYNQ
+ 	help
+ 	  This enables the reset controller driver for Xilinx Zynq SoCs.
+ 
++config RESET_K1PRO_SPACEMIT
++	tristate "Reset controller driver for Spacemit K1PRO SoCs"
++	depends on SOC_SPACEMIT_K1PRO
++	help
++	  Support for reset controllers on Spacemit K1PRO SoCs.
++
++config RESET_K1X_SPACEMIT
++	tristate "Reset controller driver for Spacemit K1X SoCs"
++	depends on SOC_SPACEMIT_K1X
++	help
++	  Support for reset controllers on Spacemit K1X SoCs.
++
++config RESET_K1MATRIX_SPACEMIT
++	tristate "Reset controller driver for Spacemit K1MATRIX SoCs"
++	default y
++	help
++	  Support for reset controllers on Spacemit K1MATRIX SoCs.
++
+ source "drivers/reset/starfive/Kconfig"
+ source "drivers/reset/sti/Kconfig"
+ source "drivers/reset/hisilicon/Kconfig"
+diff --git a/drivers/reset/Makefile b/drivers/reset/Makefile
+index 8270da8a4baa62a3677eaf50cbd32ffa4c9450f2..50b1d3398babafbc2e1747919f326455bef211d1 100644
+--- a/drivers/reset/Makefile
++++ b/drivers/reset/Makefile
+@@ -41,3 +41,6 @@ obj-$(CONFIG_RESET_UNIPHIER) += reset-uniphier.o
+ obj-$(CONFIG_RESET_UNIPHIER_GLUE) += reset-uniphier-glue.o
+ obj-$(CONFIG_RESET_ZYNQ) += reset-zynq.o
+ obj-$(CONFIG_ARCH_ZYNQMP) += reset-zynqmp.o
++obj-$(CONFIG_RESET_K1PRO_SPACEMIT) += reset-spacemit-k1pro.o
++obj-$(CONFIG_RESET_K1X_SPACEMIT) += reset-spacemit-k1x.o
++obj-$(CONFIG_RESET_K1_MATRIX_SPACEMIT) += reset-spacemit-k1matrix.o
+diff --git a/drivers/reset/reset-spacemit-k1matrix.c b/drivers/reset/reset-spacemit-k1matrix.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..8260f517b0ac955212ce45ae5f6d005bcc06d863
+--- /dev/null
++++ b/drivers/reset/reset-spacemit-k1matrix.c
+@@ -0,0 +1,250 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Device Tree support for Spacemit SoCs
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ */
++#include <linux/mfd/syscon.h>
++#include <linux/mod_devicetable.h>
++#include <linux/of_device.h>
++#include <linux/of_address.h>
++#include <linux/platform_device.h>
++#include <linux/reset-controller.h>
++#include <linux/io.h>
++#include <linux/clk-provider.h>
++#include <linux/atomic.h>
++#include <linux/spinlock.h>
++
++#define LOG_INFO(fmt, arg...)    pr_info("[K1-RESET][%s][%d]:" fmt "\n", __func__, __LINE__, ##arg)
++
++#define PCIE_SW_RESET300   0x300
++
++//FIXME
++enum k1matrix_reset_gsr_id{
++    RESET_CPU_SUB_GSR       = 0,
++    RESET_SYS_SUB_GSR       = 1,
++    RESET_MEM_SUB_GSR       = 2,
++    RESET_SERDES_SUB_GSR    = 3,
++    RESET_VPU_SUB_GSR       = 4,
++    RESET_SEC_SUB_GSR       = 5,
++    RESET_USB_GMAC_SUB_GSR  = 6,
++    RESET_DDR_SUB_GSR       = 7,
++    RESET_MCU_SUB_GSR       = 8,
++    RESET_GSR_NUMBER        = 9,
++};
++
++struct k1matrix_reset_signal {
++    u32 offset;
++    u32 bit;
++    int gsr_id;
++};
++
++struct k1matrix_reset_gsr_signal {
++    u32    offset;
++    u32    bit_gsr;
++    u32    bit_bus;
++    atomic_t deassert_count;
++};
++
++struct k1matrix_reset_variant {
++    const struct k1matrix_reset_signal *signals;
++    struct k1matrix_reset_gsr_signal *gsr_signals;
++    u32 signals_num;
++    struct reset_control_ops ops;
++};
++
++struct k1matrix_reset {
++    spinlock_t    lock;
++    struct reset_controller_dev rcdev;
++    void __iomem *reg_base;
++    void __iomem *mcu_reg_base;
++    const struct k1matrix_reset_signal *signals;
++    struct k1matrix_reset_gsr_signal *gsr_signals;
++};
++
++struct k1matrix_reset k1matrix_reset_controller;
++
++static struct k1matrix_reset_gsr_signal
++    k1matrix_reset_gsr_signals[RESET_GSR_NUMBER] = {
++};
++
++//FIXME
++static const struct k1matrix_reset_signal
++    k1matrix_reset_signals[64] = {
++    [0]   = { PCIE_SW_RESET300, BIT(1), RESET_SERDES_SUB_GSR },
++    [1]   = { PCIE_SW_RESET300, BIT(2), RESET_SERDES_SUB_GSR },
++    [2]   = { PCIE_SW_RESET300, BIT(3), RESET_SERDES_SUB_GSR },
++};
++
++static struct k1matrix_reset *to_k1matrix_reset(
++    struct reset_controller_dev *rcdev)
++{
++    return container_of(rcdev, struct k1matrix_reset, rcdev);
++}
++static u32 k1matrix_reset_read(struct k1matrix_reset *reset,
++    u32 id, bool is_gsr)
++{
++    u32 value = 0;
++    u32 offset = 0;
++    if(is_gsr)
++        offset = reset->gsr_signals[id].offset;
++    else
++        offset = reset->signals[id].offset;
++    if(id >= /*RESET_MCU_CORE*/92 || (is_gsr && id == RESET_MCU_SUB_GSR)){ //FIXME
++        value = readl(reset->mcu_reg_base + offset);
++    } else {
++        value = readl(reset->reg_base + offset);
++    }
++    return value;
++}
++
++static void k1matrix_reset_write(struct k1matrix_reset *reset, u32 value,
++    u32 id, bool is_gsr)
++{
++    u32 offset = 0;
++    if(is_gsr)
++        offset = reset->gsr_signals[id].offset;
++    else
++        offset = reset->signals[id].offset;
++    if(id >= /*RESET_MCU_CORE*/92 || (is_gsr && id == RESET_MCU_SUB_GSR)){ //FIXME
++        writel(value, reset->mcu_reg_base + offset);
++    } else {
++        writel(value, reset->reg_base + offset);
++    }
++}
++
++
++static void k1matrix_reset_set(struct reset_controller_dev *rcdev,
++    u32 id, bool assert, bool is_gsr)
++{
++    u32 value;
++    struct k1matrix_reset *reset = to_k1matrix_reset(rcdev);
++    struct k1matrix_reset_gsr_signal *gsr_signal;
++    LOG_INFO("assert = %d, id = %d ", assert, id);
++
++    if(is_gsr)
++    {
++        value = k1matrix_reset_read(reset, id, is_gsr);
++        gsr_signal = &reset->gsr_signals[id];
++
++        if(assert == true) {
++            if(gsr_signal->bit_bus != 0)
++                value &= ~gsr_signal->bit_bus;
++        } else {
++            value |= gsr_signal->bit_gsr;
++        }
++        k1matrix_reset_write(reset, value, id, is_gsr);
++
++        value = k1matrix_reset_read(reset, id, is_gsr);
++
++        if(assert == true) {
++            value &= ~gsr_signal->bit_gsr;
++
++        } else {
++            if(gsr_signal->bit_bus != 0)
++                value |= gsr_signal->bit_bus;
++        }
++        k1matrix_reset_write(reset, value, id, is_gsr);
++
++    }
++    else
++    {
++        value = k1matrix_reset_read(reset, id, is_gsr);
++        if(assert == true) {
++            value &= ~reset->signals[id].bit;
++
++        } else {
++            value |= reset->signals[id].bit;
++        }
++        k1matrix_reset_write(reset, value, id, is_gsr);
++    }
++}
++static int k1matrix_reset_subsys(struct reset_controller_dev *rcdev,
++	unsigned long id, bool assert)
++{
++    int gsr_id;
++    atomic_t * deassert_count;
++    struct k1matrix_reset *reset = to_k1matrix_reset(rcdev);
++    gsr_id = reset->signals[id].gsr_id;
++
++    if(gsr_id < 0 || gsr_id >= RESET_GSR_NUMBER)
++        return 0;
++    deassert_count = &reset->gsr_signals[gsr_id].deassert_count;
++    if(assert == true) {
++        if (WARN_ON(atomic_read(deassert_count) == 0))
++            return -EINVAL;
++        if (atomic_dec_return(deassert_count) != 0)
++            return 0;
++    } else {
++        if (atomic_inc_return(deassert_count) != 1)
++            return 0;
++    }
++    k1matrix_reset_set(rcdev, gsr_id, assert, true);
++    return 0;
++}
++static int k1matrix_reset_update(struct reset_controller_dev *rcdev,
++    unsigned long id, bool assert)
++{
++    unsigned long flags;
++    struct k1matrix_reset *reset = to_k1matrix_reset(rcdev);
++
++    if(id < 0 || id >= /*RESET_DUMMY*/96)
++        return 0;
++
++    spin_lock_irqsave(&reset->lock, flags);
++    if(assert == true){
++        k1matrix_reset_set(rcdev, id, assert, false);
++        k1matrix_reset_subsys(rcdev, id, true);
++    }
++    else{
++        k1matrix_reset_subsys(rcdev, id, false);
++        k1matrix_reset_set(rcdev, id, assert, false);
++    }
++    spin_unlock_irqrestore(&reset->lock, flags);
++    return 0;
++}
++
++static int k1matrix_reset_assert(struct reset_controller_dev *rcdev,
++    unsigned long id)
++{
++    return k1matrix_reset_update(rcdev, id, true);
++}
++
++static int k1matrix_reset_deassert(struct reset_controller_dev *rcdev, unsigned long id)
++{
++    return k1matrix_reset_update(rcdev, id, false);
++}
++
++static const struct k1matrix_reset_variant k1matrix_reset_data = {
++    .signals = k1matrix_reset_signals,
++    .signals_num = ARRAY_SIZE(k1matrix_reset_signals),
++    .gsr_signals = k1matrix_reset_gsr_signals,
++    .ops = {
++        .assert   = k1matrix_reset_assert,
++        .deassert = k1matrix_reset_deassert,
++    },
++};
++
++static void k1matrix_reset_init(struct device_node *np)
++{
++    struct k1matrix_reset *reset = &k1matrix_reset_controller;
++    LOG_INFO("init reset");
++    reset->reg_base = of_iomap(np, 0);
++    reset->mcu_reg_base = of_iomap(np, 1);
++    if (!(reset->reg_base &&  reset->mcu_reg_base)) {
++        pr_err("%s: could not map reset region\n", __func__);
++        return;
++    }
++    spin_lock_init(&reset->lock);
++    reset->signals = k1matrix_reset_data.signals;
++    reset->gsr_signals = k1matrix_reset_data.gsr_signals;
++    reset->rcdev.owner     = THIS_MODULE;
++    reset->rcdev.nr_resets = k1matrix_reset_data.signals_num;
++    reset->rcdev.ops       = &k1matrix_reset_data.ops;
++    reset->rcdev.of_node   = np;
++    LOG_INFO("register");
++    reset_controller_register(&reset->rcdev);
++}
++
++CLK_OF_DECLARE(k1_reset, "spacemit,k1matrix-reset", k1matrix_reset_init);
++
+diff --git a/drivers/reset/reset-spacemit-k1pro.c b/drivers/reset/reset-spacemit-k1pro.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..71f10dc754200ba61a31ea0e8fb4954842ac3767
+--- /dev/null
++++ b/drivers/reset/reset-spacemit-k1pro.c
+@@ -0,0 +1,376 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Device Tree support for Spacemit SoCs
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ */
++#include <linux/mfd/syscon.h>
++#include <linux/mod_devicetable.h>
++#include <linux/of_device.h>
++#include <linux/of_address.h>
++#include <linux/platform_device.h>
++#include <linux/reset-controller.h>
++#include <linux/io.h>
++#include <dt-bindings/reset/spacemit-k1pro-reset.h>
++#include <linux/clk-provider.h>
++#include <linux/atomic.h>
++#include <linux/spinlock.h>
++
++#define LOG_INFO(fmt, arg...)    pr_info("[K1-RESET][%s][%d]:" fmt "\n", __func__, __LINE__, ##arg)
++
++#define CPU0_SW_RESET000   0x000
++#define CPU1_SW_RESET004   0x004
++#define CPUSUB_SW_RESET008 0x008
++#define SYS_SW_RESET100    0x100
++#define QSPI_SW_RESET104   0x104
++#define UART_SW_RESET108   0x108
++#define I2C_SW_RESET10C    0x10C
++#define TIMER_SW_RESET110  0x110
++#define CAN_SW_RESET114    0x114
++#define I2S_SW_RESET118    0x118
++#define MEM_SW_RESET200    0x200
++#define SERDES_SW_RESET300 0x300
++#define PCIE_SW_RESET304   0x304
++#define SATA_SW_RESET308   0x308
++#define USB_SW_RESET30C    0x30C
++#define XGMII_SW_RESET310  0x310
++#define PHY_SW_RESET314    0x314
++#define VPU_SW_RESET400    0x400
++#define SEC_SW_RESET500    0x500
++#define USB_GMAC_SW_RESET600  0x600
++#define DDR_MBUS_SW_RESET700  0x700
++//mcu regs
++#define MCU_SW_RESET008  0x008
++
++enum k1pro_reset_gsr_id{
++    RESET_CPU_SUB_GSR       = 0,
++    RESET_SYS_SUB_GSR       = 1,
++    RESET_MEM_SUB_GSR       = 2,
++    RESET_SERDES_SUB_GSR    = 3,
++    RESET_VPU_SUB_GSR       = 4,
++    RESET_SEC_SUB_GSR       = 5,
++    RESET_USB_GMAC_SUB_GSR  = 6,
++    RESET_DDR_SUB_GSR       = 7,
++    RESET_MCU_SUB_GSR       = 8,
++    RESET_GSR_NUMBER        = 9,
++};
++
++struct k1pro_reset_signal {
++    u32 offset;
++    u32 bit;
++    int gsr_id;
++};
++
++struct k1pro_reset_gsr_signal {
++    u32    offset;
++    u32    bit_gsr;
++    u32    bit_bus;
++    atomic_t deassert_count;
++};
++
++struct k1pro_reset_variant {
++    const struct k1pro_reset_signal *signals;
++    struct k1pro_reset_gsr_signal *gsr_signals;
++    u32 signals_num;
++    struct reset_control_ops ops;
++};
++
++struct k1pro_reset {
++    spinlock_t    lock;
++    struct reset_controller_dev rcdev;
++    void __iomem *reg_base;
++    void __iomem *mcu_reg_base;
++    const struct k1pro_reset_signal *signals;
++    struct k1pro_reset_gsr_signal *gsr_signals;
++};
++
++struct k1pro_reset k1pro_reset_controller;
++
++static struct k1pro_reset_gsr_signal
++    k1pro_reset_gsr_signals[RESET_GSR_NUMBER] = {
++    [RESET_CPU_SUB_GSR]      = { CPUSUB_SW_RESET008, BIT(0), BIT(2) },
++    [RESET_SYS_SUB_GSR]      = { SYS_SW_RESET100, BIT(0) },
++    [RESET_MEM_SUB_GSR]      = { MEM_SW_RESET200, BIT(0), BIT(5) },
++    [RESET_SERDES_SUB_GSR]   = { SERDES_SW_RESET300, BIT(0) },
++    [RESET_VPU_SUB_GSR]      = { VPU_SW_RESET400, BIT(0), BIT(2) },
++    [RESET_SEC_SUB_GSR]      = { SEC_SW_RESET500, BIT(0) },
++    [RESET_USB_GMAC_SUB_GSR] = { USB_GMAC_SW_RESET600, BIT(0), BIT(13) },
++    [RESET_DDR_SUB_GSR]      = { DDR_MBUS_SW_RESET700, BIT(0) },
++    [RESET_MCU_SUB_GSR]      = { MCU_SW_RESET008, BIT(0), BIT(12) },
++};
++
++
++static const struct k1pro_reset_signal
++    k1pro_reset_signals[RESET_NUMBER] = {
++    [RESET_CPUC0C1]     = { CPU0_SW_RESET000, BIT(5), RESET_CPU_SUB_GSR },
++    [RESET_CPUC0C2]     = { CPU0_SW_RESET000, BIT(6), RESET_CPU_SUB_GSR },
++    [RESET_CPUC0C3]     = { CPU0_SW_RESET000, BIT(7), RESET_CPU_SUB_GSR },
++    [RESET_CPUC0TCM]    = { CPU0_SW_RESET000, BIT(8), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1APB]    = { CPU1_SW_RESET004, BIT(0), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1L2C]    = { CPU1_SW_RESET004, BIT(1), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1PIC]    = { CPU1_SW_RESET004, BIT(2), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1ACEM]   = { CPU1_SW_RESET004, BIT(3), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1C0]     = { CPU1_SW_RESET004, BIT(4), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1C1]     = { CPU1_SW_RESET004, BIT(5), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1C2]     = { CPU1_SW_RESET004, BIT(6), RESET_CPU_SUB_GSR },
++    [RESET_CPUC1C3]     = { CPU1_SW_RESET004, BIT(7), RESET_CPU_SUB_GSR },
++    [RESET_CPU_CCI]     = { CPUSUB_SW_RESET008, BIT(1), RESET_CPU_SUB_GSR },
++    [RESET_DMAC]        = { SYS_SW_RESET100, BIT(3), RESET_SYS_SUB_GSR },
++    [RESET_GPIO]        = { SYS_SW_RESET100, BIT(4), RESET_SYS_SUB_GSR },
++    [RESET_WDT]         = { SYS_SW_RESET100, BIT(5), RESET_SYS_SUB_GSR },
++    [RESET_PWM]         = { SYS_SW_RESET100, BIT(6), RESET_SYS_SUB_GSR },
++    [RESET_PVTC]        = { SYS_SW_RESET100, BIT(7), RESET_SYS_SUB_GSR },
++    [RESET_BMU]         = { SYS_SW_RESET100, BIT(8), RESET_SYS_SUB_GSR },
++    [RESET_SYSREG]      = { SYS_SW_RESET100, BIT(9), RESET_SYS_SUB_GSR },
++    [RESET_QSPI0]       = { QSPI_SW_RESET104, BIT(0), RESET_SYS_SUB_GSR },
++    [RESET_QSPI1]       = { QSPI_SW_RESET104, BIT(1), RESET_SYS_SUB_GSR },
++    [RESET_QSPI2]       = { QSPI_SW_RESET104, BIT(2), RESET_SYS_SUB_GSR },
++    [RESET_UART0]       = { UART_SW_RESET108, BIT(0), RESET_SYS_SUB_GSR },
++    [RESET_UART1]       = { UART_SW_RESET108, BIT(1), RESET_SYS_SUB_GSR },
++    [RESET_UART2]       = { UART_SW_RESET108, BIT(2), RESET_SYS_SUB_GSR },
++    [RESET_UART3]       = { UART_SW_RESET108, BIT(3), RESET_SYS_SUB_GSR },
++    [RESET_UART4]       = { UART_SW_RESET108, BIT(4), RESET_SYS_SUB_GSR },
++    [RESET_I2C0]        = { I2C_SW_RESET10C, BIT(0), RESET_SYS_SUB_GSR },
++    [RESET_I2C1]        = { I2C_SW_RESET10C, BIT(1), RESET_SYS_SUB_GSR },
++    [RESET_I2C2]        = { I2C_SW_RESET10C, BIT(2), RESET_SYS_SUB_GSR },
++    [RESET_I2C3]        = { I2C_SW_RESET10C, BIT(3), RESET_SYS_SUB_GSR },
++    [RESET_I2C4]        = { I2C_SW_RESET10C, BIT(4), RESET_SYS_SUB_GSR },
++    [RESET_TIMER]       = { TIMER_SW_RESET110, BIT(0), RESET_SYS_SUB_GSR },
++    [RESET_CAN]         = { CAN_SW_RESET114, BIT(0), RESET_SYS_SUB_GSR },
++    [RESET_I2S0]        = { I2S_SW_RESET118, BIT(0), RESET_SYS_SUB_GSR },
++    [RESET_I2S1]        = { I2S_SW_RESET118, BIT(1), RESET_SYS_SUB_GSR },
++    [RESET_SDIO0]       = { MEM_SW_RESET200, BIT(1), RESET_MEM_SUB_GSR },
++    [RESET_EMMC0]       = { MEM_SW_RESET200, BIT(3), RESET_MEM_SUB_GSR },
++    [RESET_PCIE0_POWERUP]   = { PCIE_SW_RESET304, BIT(0), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE0_PERST]     = { PCIE_SW_RESET304, BIT(1), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE1_POWERUP]   = { PCIE_SW_RESET304, BIT(2), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE1_PERST]     = { PCIE_SW_RESET304, BIT(3), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE2_POWERUP]   = { PCIE_SW_RESET304, BIT(4), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE2_PERST]     = { PCIE_SW_RESET304, BIT(5), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE3_POWERUP]   = { PCIE_SW_RESET304, BIT(6), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE3_PERST]     = { PCIE_SW_RESET304, BIT(7), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE4_POWERUP]   = { PCIE_SW_RESET304, BIT(8), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE4_PERST]     = { PCIE_SW_RESET304, BIT(9), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE5_POWERUP]   = { PCIE_SW_RESET304, BIT(10), RESET_SERDES_SUB_GSR },
++    [RESET_PCIE5_PERST]     = { PCIE_SW_RESET304, BIT(11), RESET_SERDES_SUB_GSR },
++    [RESET_SATA]        = { SATA_SW_RESET308, BIT(0), RESET_SERDES_SUB_GSR },
++    [RESET_SATA_PORT0]  = { SATA_SW_RESET308, BIT(1), RESET_SERDES_SUB_GSR },
++    [RESET_SATA_PORT1]  = { SATA_SW_RESET308, BIT(2), RESET_SERDES_SUB_GSR },
++    [RESET_SATA_PORT2]  = { SATA_SW_RESET308, BIT(3), RESET_SERDES_SUB_GSR },
++    [RESET_SATA_PORT3]  = { SATA_SW_RESET308, BIT(4), RESET_SERDES_SUB_GSR },
++    [RESET_USB30_VCC]   = { USB_SW_RESET30C, BIT(0), RESET_SERDES_SUB_GSR },
++    [RESET_USB31_VCC]   = { USB_SW_RESET30C, BIT(1), RESET_SERDES_SUB_GSR },
++    [RESET_XGMII0]      = { XGMII_SW_RESET310, BIT(0), RESET_SERDES_SUB_GSR },
++    [RESET_XGMII1]      = { XGMII_SW_RESET310, BIT(1), RESET_SERDES_SUB_GSR },
++    [RESET_COMBO_PHY0]  = { PHY_SW_RESET314, BIT(0), RESET_SERDES_SUB_GSR },
++    [RESET_COMBO_PHY1]  = { PHY_SW_RESET314, BIT(1), RESET_SERDES_SUB_GSR },
++    [RESET_VPU]         = { VPU_SW_RESET400, BIT(1), RESET_VPU_SUB_GSR },
++    [RESET_TRNG]        = { SEC_SW_RESET500, BIT(1), RESET_SEC_SUB_GSR },
++    [RESET_PKE]         = { SEC_SW_RESET500, BIT(2), RESET_SEC_SUB_GSR },
++    [RESET_HASH]        = { SEC_SW_RESET500, BIT(3), RESET_SEC_SUB_GSR },
++    [RESET_SKE_CONFIG]  = { SEC_SW_RESET500, BIT(4), RESET_SEC_SUB_GSR },
++    [RESET_SKE_DMA]     = { SEC_SW_RESET500, BIT(5), RESET_SEC_SUB_GSR },
++    [RESET_SKE_CORE]    = { SEC_SW_RESET500, BIT(6), RESET_SEC_SUB_GSR },
++    [RESET_EFUSE]       = { SEC_SW_RESET500, BIT(7), RESET_SEC_SUB_GSR },
++    [RESET_USB20_OTG_HRESETN]     = { USB_GMAC_SW_RESET600, BIT(1), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB20_OTG_PRSTN]       = { USB_GMAC_SW_RESET600, BIT(2), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB20_OTG_POR]         = { USB_GMAC_SW_RESET600, BIT(3), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB20_OTG_PORTRST]     = { USB_GMAC_SW_RESET600, BIT(4), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB20_HOST_HRESETN]    = { USB_GMAC_SW_RESET600, BIT(5), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB20_HOST_PRSTN]      = { USB_GMAC_SW_RESET600, BIT(6), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB20_HOST_POR]        = { USB_GMAC_SW_RESET600, BIT(7), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB20_HOST_PORTRST]    = { USB_GMAC_SW_RESET600, BIT(8), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB31CTL_RSTN]         = { USB_GMAC_SW_RESET600, BIT(9), RESET_USB_GMAC_SUB_GSR },
++    [RESET_USB31_PORTRST]         = { USB_GMAC_SW_RESET600, BIT(10), RESET_USB_GMAC_SUB_GSR },
++    [RESET_GMAC_CSR]              = { USB_GMAC_SW_RESET600, BIT(11), RESET_USB_GMAC_SUB_GSR },
++    [RESET_GMAC_DMA]              = { USB_GMAC_SW_RESET600, BIT(12), RESET_USB_GMAC_SUB_GSR },
++    [RESET_DDR0]          = { DDR_MBUS_SW_RESET700, BIT(1), RESET_DDR_SUB_GSR },
++    [RESET_DDR1]          = { DDR_MBUS_SW_RESET700, BIT(2), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PHY0]      = { DDR_MBUS_SW_RESET700, BIT(3), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PHY1]      = { DDR_MBUS_SW_RESET700, BIT(4), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PORT0]     = { DDR_MBUS_SW_RESET700, BIT(5), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PORT1]     = { DDR_MBUS_SW_RESET700, BIT(6), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PORT2]     = { DDR_MBUS_SW_RESET700, BIT(7), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PORT3]     = { DDR_MBUS_SW_RESET700, BIT(8), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PORT4]     = { DDR_MBUS_SW_RESET700, BIT(9), RESET_DDR_SUB_GSR },
++    [RESET_DDR_PORT5]     = { DDR_MBUS_SW_RESET700, BIT(10), RESET_DDR_SUB_GSR },
++    //mcu
++    [RESET_MCU_CORE]      = { MCU_SW_RESET008, BIT(1), RESET_MCU_SUB_GSR },
++    [RESET_MCU_BUS]       = { MCU_SW_RESET008, BIT(2), RESET_MCU_SUB_GSR },
++    [RESET_MCU_MAILBOX]   = { MCU_SW_RESET008, BIT(13), RESET_MCU_SUB_GSR },
++    [RESET_MCU_SPINLOCK]  = { MCU_SW_RESET008, BIT(14), RESET_MCU_SUB_GSR },
++    [RESET_DUMMY]         = {},
++};
++
++static struct k1pro_reset *to_k1pro_reset(
++    struct reset_controller_dev *rcdev)
++{
++    return container_of(rcdev, struct k1pro_reset, rcdev);
++}
++static u32 k1pro_reset_read(struct k1pro_reset *reset,
++    u32 id, bool is_gsr)
++{
++    u32 value = 0;
++    u32 offset = 0;
++    if(is_gsr)
++        offset = reset->gsr_signals[id].offset;
++    else
++        offset = reset->signals[id].offset;
++    if(id >= RESET_MCU_CORE || (is_gsr && id == RESET_MCU_SUB_GSR)){
++        value = readl(reset->mcu_reg_base + offset);
++    } else {
++        value = readl(reset->reg_base + offset);
++    }
++    return value;
++}
++
++static void k1pro_reset_write(struct k1pro_reset *reset, u32 value,
++    u32 id, bool is_gsr)
++{
++    u32 offset = 0;
++    if(is_gsr)
++        offset = reset->gsr_signals[id].offset;
++    else
++        offset = reset->signals[id].offset;
++    if(id >= RESET_MCU_CORE || (is_gsr && id == RESET_MCU_SUB_GSR)){
++        writel(value, reset->mcu_reg_base + offset);
++    } else {
++        writel(value, reset->reg_base + offset);
++    }
++}
++
++
++static void k1pro_reset_set(struct reset_controller_dev *rcdev,
++    u32 id, bool assert, bool is_gsr)
++{
++    u32 value;
++    struct k1pro_reset *reset = to_k1pro_reset(rcdev);
++    struct k1pro_reset_gsr_signal *gsr_signal;
++    LOG_INFO("assert = %d, id = %d ", assert, id);
++
++    if(is_gsr)
++    {
++        value = k1pro_reset_read(reset, id, is_gsr);
++        gsr_signal = &reset->gsr_signals[id];
++
++        if(assert == true) {
++            if(gsr_signal->bit_bus != 0)
++                value &= ~gsr_signal->bit_bus;
++        } else {
++            value |= gsr_signal->bit_gsr;
++        }
++        k1pro_reset_write(reset, value, id, is_gsr);
++
++        value = k1pro_reset_read(reset, id, is_gsr);
++
++        if(assert == true) {
++            value &= ~gsr_signal->bit_gsr;
++
++        } else {
++            if(gsr_signal->bit_bus != 0)
++                value |= gsr_signal->bit_bus;
++        }
++        k1pro_reset_write(reset, value, id, is_gsr);
++
++    }
++    else
++    {
++        value = k1pro_reset_read(reset, id, is_gsr);
++        if(assert == true) {
++            value &= ~reset->signals[id].bit;
++
++        } else {
++            value |= reset->signals[id].bit;
++        }
++        k1pro_reset_write(reset, value, id, is_gsr);
++    }
++}
++static int k1pro_reset_subsys(struct reset_controller_dev *rcdev,
++	unsigned long id, bool assert)
++{
++    int gsr_id;
++    atomic_t * deassert_count;
++    struct k1pro_reset *reset = to_k1pro_reset(rcdev);
++    gsr_id = reset->signals[id].gsr_id;
++
++    if(gsr_id < 0 || gsr_id >= RESET_GSR_NUMBER)
++        return 0;
++    deassert_count = &reset->gsr_signals[gsr_id].deassert_count;
++    if(assert == true) {
++        if (WARN_ON(atomic_read(deassert_count) == 0))
++            return -EINVAL;
++        if (atomic_dec_return(deassert_count) != 0)
++            return 0;
++    } else {
++        if (atomic_inc_return(deassert_count) != 1)
++            return 0;
++    }
++    k1pro_reset_set(rcdev, gsr_id, assert, true);
++    return 0;
++}
++static int k1pro_reset_update(struct reset_controller_dev *rcdev,
++    unsigned long id, bool assert)
++{
++    unsigned long flags;
++    struct k1pro_reset *reset = to_k1pro_reset(rcdev);
++
++    if(id < 0 || id >= RESET_DUMMY)
++        return 0;
++
++    spin_lock_irqsave(&reset->lock, flags);
++    if(assert == true){
++        k1pro_reset_set(rcdev, id, assert, false);
++        k1pro_reset_subsys(rcdev, id, true);
++    }
++    else{
++        k1pro_reset_subsys(rcdev, id, false);
++        k1pro_reset_set(rcdev, id, assert, false);
++    }
++    spin_unlock_irqrestore(&reset->lock, flags);
++    return 0;
++}
++
++static int k1pro_reset_assert(struct reset_controller_dev *rcdev,
++    unsigned long id)
++{
++    return k1pro_reset_update(rcdev, id, true);
++}
++
++static int k1pro_reset_deassert(struct reset_controller_dev *rcdev, unsigned long id)
++{
++    return k1pro_reset_update(rcdev, id, false);
++}
++
++static const struct k1pro_reset_variant k1pro_reset_data = {
++    .signals = k1pro_reset_signals,
++    .signals_num = ARRAY_SIZE(k1pro_reset_signals),
++    .gsr_signals = k1pro_reset_gsr_signals,
++    .ops = {
++        .assert   = k1pro_reset_assert,
++        .deassert = k1pro_reset_deassert,
++    },
++};
++
++static void k1pro_reset_init(struct device_node *np)
++{
++    struct k1pro_reset *reset = &k1pro_reset_controller;
++    LOG_INFO("init reset");
++    reset->reg_base = of_iomap(np, 0);
++    reset->mcu_reg_base = of_iomap(np, 1);
++    if (!(reset->reg_base &&  reset->mcu_reg_base)) {
++        pr_err("%s: could not map reset region\n", __func__);
++        return;
++    }
++    spin_lock_init(&reset->lock);
++    reset->signals = k1pro_reset_data.signals;
++    reset->gsr_signals = k1pro_reset_data.gsr_signals;
++    reset->rcdev.owner     = THIS_MODULE;
++    reset->rcdev.nr_resets = k1pro_reset_data.signals_num;
++    reset->rcdev.ops       = &k1pro_reset_data.ops;
++    reset->rcdev.of_node   = np;
++    LOG_INFO("register");
++    reset_controller_register(&reset->rcdev);
++}
++
++CLK_OF_DECLARE(k1_reset, "spacemit,k1pro-reset", k1pro_reset_init);
++
+diff --git a/drivers/reset/reset-spacemit-k1x.c b/drivers/reset/reset-spacemit-k1x.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..eccb193cf7ef9258d9c865994f610a6e4195835d
+--- /dev/null
++++ b/drivers/reset/reset-spacemit-k1x.c
+@@ -0,0 +1,573 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit k1x reset controller driver
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#include <linux/mfd/syscon.h>
++#include <linux/mod_devicetable.h>
++#include <linux/of_device.h>
++#include <linux/of_address.h>
++#include <linux/platform_device.h>
++#include <linux/reset-controller.h>
++#include <linux/io.h>
++#include <dt-bindings/reset/spacemit-k1x-reset.h>
++#include <linux/clk-provider.h>
++#include <linux/atomic.h>
++#include <linux/spinlock.h>
++
++#include "../clk/spacemit/ccu-spacemit-k1x.h"
++
++#define LOG_INFO(fmt, arg...)    pr_info("[RESET][%s][%d]:" fmt "\n", __func__, __LINE__, ##arg)
++
++/* APBC register offset */
++#define APBC_UART1_CLK_RST      0x0
++#define APBC_UART2_CLK_RST      0x4
++#define APBC_GPIO_CLK_RST       0x8
++#define APBC_PWM0_CLK_RST       0xc
++#define APBC_PWM1_CLK_RST       0x10
++#define APBC_PWM2_CLK_RST       0x14
++#define APBC_PWM3_CLK_RST       0x18
++#define APBC_TWSI8_CLK_RST      0x20
++#define APBC_UART3_CLK_RST      0x24
++#define APBC_RTC_CLK_RST        0x28
++#define APBC_TWSI0_CLK_RST      0x2c
++#define APBC_TWSI1_CLK_RST      0x30
++#define APBC_TIMERS1_CLK_RST    0x34
++#define APBC_TWSI2_CLK_RST      0x38
++#define APBC_AIB_CLK_RST        0x3c
++#define APBC_TWSI4_CLK_RST      0x40
++#define APBC_TIMERS2_CLK_RST    0x44
++#define APBC_ONEWIRE_CLK_RST    0x48
++#define APBC_TWSI5_CLK_RST      0x4c
++#define APBC_DRO_CLK_RST        0x58
++#define APBC_IR_CLK_RST         0x5c
++#define APBC_TWSI6_CLK_RST      0x60
++#define APBC_TWSI7_CLK_RST      0x68
++#define APBC_TSEN_CLK_RST       0x6c
++
++#define APBC_UART4_CLK_RST      0x70
++#define APBC_UART5_CLK_RST      0x74
++#define APBC_UART6_CLK_RST      0x78
++#define APBC_SSP3_CLK_RST       0x7c
++
++#define APBC_SSPA0_CLK_RST      0x80
++#define APBC_SSPA1_CLK_RST      0x84
++
++#define APBC_IPC_AP2AUD_CLK_RST 0x90
++#define APBC_UART7_CLK_RST      0x94
++#define APBC_UART8_CLK_RST      0x98
++#define APBC_UART9_CLK_RST      0x9c
++
++#define APBC_CAN0_CLK_RST       0xa0
++#define APBC_PWM4_CLK_RST       0xa8
++#define APBC_PWM5_CLK_RST       0xac
++#define APBC_PWM6_CLK_RST       0xb0
++#define APBC_PWM7_CLK_RST       0xb4
++#define APBC_PWM8_CLK_RST       0xb8
++#define APBC_PWM9_CLK_RST       0xbc
++#define APBC_PWM10_CLK_RST      0xc0
++#define APBC_PWM11_CLK_RST      0xc4
++#define APBC_PWM12_CLK_RST      0xc8
++#define APBC_PWM13_CLK_RST      0xcc
++#define APBC_PWM14_CLK_RST      0xd0
++#define APBC_PWM15_CLK_RST      0xd4
++#define APBC_PWM16_CLK_RST      0xd8
++#define APBC_PWM17_CLK_RST      0xdc
++#define APBC_PWM18_CLK_RST      0xe0
++#define APBC_PWM19_CLK_RST      0xe4
++/* end of APBC register offset */
++
++/* MPMU register offset */
++#define MPMU_WDTPCR     0x200
++/* end of MPMU register offset */
++
++/* APMU register offset */
++#define APMU_JPG_CLK_RES_CTRL       0x20
++#define APMU_CSI_CCIC2_CLK_RES_CTRL 0x24
++#define APMU_ISP_CLK_RES_CTRL       0x38
++#define APMU_LCD_CLK_RES_CTRL1      0x44
++#define APMU_LCD_SPI_CLK_RES_CTRL   0x48
++#define APMU_LCD_CLK_RES_CTRL2      0x4c
++#define APMU_CCIC_CLK_RES_CTRL      0x50
++#define APMU_SDH0_CLK_RES_CTRL      0x54
++#define APMU_SDH1_CLK_RES_CTRL      0x58
++#define APMU_USB_CLK_RES_CTRL       0x5c
++#define APMU_QSPI_CLK_RES_CTRL      0x60
++#define APMU_USB_CLK_RES_CTRL       0x5c
++#define APMU_DMA_CLK_RES_CTRL       0x64
++#define APMU_AES_CLK_RES_CTRL       0x68
++#define APMU_VPU_CLK_RES_CTRL       0xa4
++#define APMU_GPU_CLK_RES_CTRL       0xcc
++#define APMU_SDH2_CLK_RES_CTRL      0xe0
++#define APMU_PMUA_MC_CTRL           0xe8
++#define APMU_PMU_CC2_AP             0x100
++#define APMU_PMUA_EM_CLK_RES_CTRL   0x104
++
++#define APMU_AUDIO_CLK_RES_CTRL     0x14c
++#define APMU_HDMI_CLK_RES_CTRL      0x1B8
++
++#define APMU_PCIE_CLK_RES_CTRL_0    0x3cc
++#define APMU_PCIE_CLK_RES_CTRL_1    0x3d4
++#define APMU_PCIE_CLK_RES_CTRL_2    0x3dc
++
++#define APMU_EMAC0_CLK_RES_CTRL     0x3e4
++#define APMU_EMAC1_CLK_RES_CTRL     0x3ec
++/* end of APMU register offset */
++
++/* APBC2 register offset */
++#define APBC2_UART1_CLK_RST		0x00
++#define APBC2_SSP2_CLK_RST		0x04
++#define APBC2_TWSI3_CLK_RST		0x08
++#define APBC2_RTC_CLK_RST		0x0c
++#define APBC2_TIMERS0_CLK_RST		0x10
++#define APBC2_KPC_CLK_RST		0x14
++#define APBC2_GPIO_CLK_RST		0x1c
++/* end of APBC2 register offset */
++
++/* RCPU register offset */
++#define RCPU_HDMI_CLK_RST		0x2044
++#define RCPU_CAN_CLK_RST		0x4c
++#define RCPU_I2C0_CLK_RST		0x30
++
++#define RCPU_SSP0_CLK_RST		0x28
++#define RCPU_IR_CLK_RST 		0x48
++#define RCPU_UART0_CLK_RST		0xd8
++#define RCPU_UART1_CLK_RST		0x3c
++/* end of RCPU register offset */
++
++/* RCPU2 register offset */
++#define RCPU2_PWM0_CLK_RST		0x00
++#define RCPU2_PWM1_CLK_RST		0x04
++#define RCPU2_PWM2_CLK_RST		0x08
++#define RCPU2_PWM3_CLK_RST		0x0c
++#define RCPU2_PWM4_CLK_RST		0x10
++#define RCPU2_PWM5_CLK_RST		0x14
++#define RCPU2_PWM6_CLK_RST		0x18
++#define RCPU2_PWM7_CLK_RST		0x1c
++#define RCPU2_PWM8_CLK_RST		0x20
++#define RCPU2_PWM9_CLK_RST		0x24
++/* end of RCPU2 register offset */
++
++enum spacemit_reset_base_type{
++	RST_BASE_TYPE_MPMU       = 0,
++	RST_BASE_TYPE_APMU       = 1,
++	RST_BASE_TYPE_APBC       = 2,
++	RST_BASE_TYPE_APBS       = 3,
++	RST_BASE_TYPE_CIU        = 4,
++	RST_BASE_TYPE_DCIU       = 5,
++	RST_BASE_TYPE_DDRC       = 6,
++	RST_BASE_TYPE_AUDC       = 7,
++	RST_BASE_TYPE_APBC2      = 8,
++	RST_BASE_TYPE_RCPU       = 9,
++	RST_BASE_TYPE_RCPU2      = 10,
++};
++
++struct spacemit_reset_signal {
++	u32 offset;
++	u32 mask;
++	u32 deassert_val;
++	u32 assert_val;
++	enum spacemit_reset_base_type type;
++};
++
++struct spacemit_reset_variant {
++	const struct spacemit_reset_signal *signals;
++	u32 signals_num;
++	struct reset_control_ops ops;
++};
++
++struct spacemit_reset {
++	spinlock_t    *lock;
++	struct reset_controller_dev rcdev;
++	void __iomem *mpmu_base;
++	void __iomem *apmu_base;
++	void __iomem *apbc_base;
++	void __iomem *apbs_base;
++	void __iomem *ciu_base;
++	void __iomem *dciu_base;
++	void __iomem *ddrc_base;
++	void __iomem *audio_ctrl_base;
++	void __iomem *apbc2_base;
++	void __iomem *rcpu_base;
++	void __iomem *rcpu2_base;
++	const struct spacemit_reset_signal *signals;
++};
++
++struct spacemit_reset k1x_reset_controller;
++
++static const struct spacemit_reset_signal
++	k1x_reset_signals[RESET_NUMBER] = {
++	[RESET_UART1]   = { APBC_UART1_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART2]   = { APBC_UART2_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_GPIO]    = { APBC_GPIO_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM0]    = { APBC_PWM0_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM1]    = { APBC_PWM1_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM2]    = { APBC_PWM2_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM3]    = { APBC_PWM3_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM4]    = { APBC_PWM4_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM5]    = { APBC_PWM5_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM6]    = { APBC_PWM6_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM7]    = { APBC_PWM7_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM8]    = { APBC_PWM8_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM9]    = { APBC_PWM9_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM10]   = { APBC_PWM10_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM11]   = { APBC_PWM11_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM12]   = { APBC_PWM12_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM13]   = { APBC_PWM13_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM14]   = { APBC_PWM14_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM15]   = { APBC_PWM15_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM16]   = { APBC_PWM16_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM17]   = { APBC_PWM17_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM18]   = { APBC_PWM18_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_PWM19]   = { APBC_PWM19_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_SSP3]    = { APBC_SSP3_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART3]   = { APBC_UART3_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_RTC]     = { APBC_RTC_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI0]   = { APBC_TWSI0_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TIMERS1] = { APBC_TIMERS1_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_AIB]     = { APBC_AIB_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TIMERS2] = { APBC_TIMERS2_CLK_RST,BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_ONEWIRE] = { APBC_ONEWIRE_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_SSPA0]   = { APBC_SSPA0_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_SSPA1]   = { APBC_SSPA1_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_DRO]     = { APBC_DRO_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_IR]      = { APBC_IR_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI1]   = { APBC_TWSI1_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TSEN]    = { APBC_TSEN_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI2]   = { APBC_TWSI2_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI4]   = { APBC_TWSI4_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI5]   = { APBC_TWSI5_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI6]   = { APBC_TWSI6_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI7]   = { APBC_TWSI7_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_TWSI8]   = { APBC_TWSI8_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_IPC_AP2AUD]   = { APBC_IPC_AP2AUD_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART4]   = { APBC_UART4_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART5]   = { APBC_UART5_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART6]   = { APBC_UART6_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART7]   = { APBC_UART7_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART8]   = { APBC_UART8_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_UART9]   = { APBC_UART9_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	[RESET_CAN0]    = { APBC_CAN0_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC },
++	//MPMU
++	[RESET_WDT]     = { MPMU_WDTPCR, BIT(2), 0, BIT(2), RST_BASE_TYPE_MPMU },
++	//APMU
++	[RESET_JPG]     = { APMU_JPG_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_CSI]     = { APMU_CSI_CCIC2_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_CCIC2_PHY]   = { APMU_CSI_CCIC2_CLK_RES_CTRL, BIT(2), BIT(2), 0, RST_BASE_TYPE_APMU },
++	[RESET_CCIC3_PHY]   = { APMU_CSI_CCIC2_CLK_RES_CTRL, BIT(29), BIT(29), 0, RST_BASE_TYPE_APMU },
++	[RESET_ISP]     = { APMU_ISP_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_ISP_AHB] = { APMU_ISP_CLK_RES_CTRL, BIT(3), BIT(3), 0, RST_BASE_TYPE_APMU },
++	[RESET_ISP_CI]  = { APMU_ISP_CLK_RES_CTRL, BIT(16), BIT(16), 0, RST_BASE_TYPE_APMU },
++	[RESET_ISP_CPP] = { APMU_ISP_CLK_RES_CTRL, BIT(27), BIT(27), 0, RST_BASE_TYPE_APMU },
++	[RESET_LCD]     = { APMU_LCD_CLK_RES_CTRL1, BIT(4), BIT(4), 0, RST_BASE_TYPE_APMU },
++	[RESET_DSI_ESC] = { APMU_LCD_CLK_RES_CTRL1, BIT(3), BIT(3), 0, RST_BASE_TYPE_APMU },
++	[RESET_V2D]     = { APMU_LCD_CLK_RES_CTRL1, BIT(27), BIT(27), 0, RST_BASE_TYPE_APMU },
++	[RESET_MIPI]    = { APMU_LCD_CLK_RES_CTRL1, BIT(15), BIT(15), 0, RST_BASE_TYPE_APMU },
++	[RESET_LCD_SPI] = { APMU_LCD_SPI_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_LCD_SPI_BUS]     = { APMU_LCD_SPI_CLK_RES_CTRL, BIT(4), BIT(4), 0, RST_BASE_TYPE_APMU },
++	[RESET_LCD_SPI_HBUS]    = { APMU_LCD_SPI_CLK_RES_CTRL, BIT(2), BIT(2), 0, RST_BASE_TYPE_APMU },
++	[RESET_LCD_MCLK]    = { APMU_LCD_CLK_RES_CTRL2, BIT(9), BIT(9), 0, RST_BASE_TYPE_APMU },
++	[RESET_CCIC_4X]     = { APMU_CCIC_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_CCIC1_PHY]   = { APMU_CCIC_CLK_RES_CTRL, BIT(2), BIT(2), 0, RST_BASE_TYPE_APMU },
++	[RESET_SDH_AXI]     = { APMU_SDH0_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_SDH0]      = { APMU_SDH0_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_SDH1]	  = { APMU_SDH1_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_USB_AXI]	  = { APMU_USB_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_USBP1_AXI] = { APMU_USB_CLK_RES_CTRL, BIT(4), BIT(4), 0, RST_BASE_TYPE_APMU },
++	[RESET_COMBO_PHY] = { APMU_PCIE_CLK_RES_CTRL_0, BIT(8), 0, BIT(8), RST_BASE_TYPE_APMU },
++	[RESET_USB3_0]	  = { APMU_USB_CLK_RES_CTRL, BIT(9)|BIT(10)|BIT(11), BIT(9)|BIT(10)|BIT(11), 0, RST_BASE_TYPE_APMU },
++	[RESET_QSPI]  = { APMU_QSPI_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_QSPI_BUS]  = { APMU_QSPI_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_DMA]	 = { APMU_DMA_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_AES]	 = { APMU_AES_CLK_RES_CTRL, BIT(4), BIT(4), 0, RST_BASE_TYPE_APMU },
++	[RESET_VPU]	 = { APMU_VPU_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_GPU]	 = { APMU_GPU_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_SDH2] = { APMU_SDH2_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_MC]	 = { APMU_PMUA_MC_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },//?
++	[RESET_EM_AXI] = { APMU_PMUA_EM_CLK_RES_CTRL, BIT(0), BIT(0), 0, RST_BASE_TYPE_APMU },
++	[RESET_EM]	   = { APMU_PMUA_EM_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_AUDIO_SYS]	 = { APMU_AUDIO_CLK_RES_CTRL, BIT(0)|BIT(2)|BIT(3), BIT(0)|BIT(2)|BIT(3), 0, RST_BASE_TYPE_APMU },
++	[RESET_HDMI]	 = { APMU_HDMI_CLK_RES_CTRL, BIT(9), BIT(9), 0, RST_BASE_TYPE_APMU },
++	[RESET_PCIE0]	 = { APMU_PCIE_CLK_RES_CTRL_0, BIT(3)|BIT(4)|BIT(5)|BIT(8), BIT(3)|BIT(4)|BIT(5), BIT(8), RST_BASE_TYPE_APMU },
++	[RESET_PCIE1]	 = { APMU_PCIE_CLK_RES_CTRL_1, BIT(3)|BIT(4)|BIT(5)|BIT(8), BIT(3)|BIT(4)|BIT(5), BIT(8), RST_BASE_TYPE_APMU },
++	[RESET_PCIE2]	 = { APMU_PCIE_CLK_RES_CTRL_2, 0x138, 0x38, 0x100, RST_BASE_TYPE_APMU },
++	[RESET_EMAC0]	 = { APMU_EMAC0_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	[RESET_EMAC1]	 = { APMU_EMAC1_CLK_RES_CTRL, BIT(1), BIT(1), 0, RST_BASE_TYPE_APMU },
++	//APBC2
++	[RESET_SEC_UART1] 	= { APBC2_UART1_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC2 },
++	[RESET_SEC_SSP2] 	= { APBC2_SSP2_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC2 },
++	[RESET_SEC_TWSI3] 	= { APBC2_TWSI3_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC2 },
++	[RESET_SEC_RTC] 	= { APBC2_RTC_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC2 },
++	[RESET_SEC_TIMERS0] 	= { APBC2_TIMERS0_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC2 },
++	[RESET_SEC_KPC] 	= { APBC2_KPC_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC2 },
++	[RESET_SEC_GPIO] 	= { APBC2_GPIO_CLK_RST, BIT(2), 0, BIT(2), RST_BASE_TYPE_APBC2 },
++	//RCPU
++	[RESET_RCPU_HDMIAUDIO] 	= { RCPU_HDMI_CLK_RST, BIT(0), BIT(0), 0, RST_BASE_TYPE_RCPU },
++	[RESET_RCPU_CAN] 	= { RCPU_CAN_CLK_RST, BIT(0), BIT(0), 0, RST_BASE_TYPE_RCPU },
++	//RCPU
++	[RESET_RCPU_I2C0] 	= { RCPU_I2C0_CLK_RST, BIT(0), BIT(0), 0, RST_BASE_TYPE_RCPU },
++	[RESET_RCPU_SSP0] 	= { RCPU_SSP0_CLK_RST, BIT(0), BIT(0), 0, RST_BASE_TYPE_RCPU },
++	[RESET_RCPU_IR] 	= { RCPU_IR_CLK_RST, BIT(0), BIT(0), 0, RST_BASE_TYPE_RCPU },
++	[RESET_RCPU_UART0] 	= { RCPU_UART0_CLK_RST, BIT(0), BIT(0), 0, RST_BASE_TYPE_RCPU },
++	[RESET_RCPU_UART1] 	= { RCPU_UART1_CLK_RST, BIT(0), BIT(0), 0, RST_BASE_TYPE_RCPU },
++	//RCPU2
++	[RESET_RCPU2_PWM0] 	= { RCPU2_PWM0_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM1] 	= { RCPU2_PWM1_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM2] 	= { RCPU2_PWM2_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM3] 	= { RCPU2_PWM3_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM4] 	= { RCPU2_PWM4_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM5] 	= { RCPU2_PWM5_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM6] 	= { RCPU2_PWM6_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM7] 	= { RCPU2_PWM7_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM8] 	= { RCPU2_PWM8_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++	[RESET_RCPU2_PWM9] 	= { RCPU2_PWM9_CLK_RST, BIT(2)|BIT(0), BIT(0), BIT(2), RST_BASE_TYPE_RCPU2 },
++};
++
++static struct spacemit_reset *to_spacemit_reset(
++	struct reset_controller_dev *rcdev)
++{
++	return container_of(rcdev, struct spacemit_reset, rcdev);
++}
++
++static u32 spacemit_reset_read(struct spacemit_reset *reset,
++	u32 id)
++{
++	void __iomem *base;
++	switch(reset->signals[id].type){
++		case RST_BASE_TYPE_MPMU:
++			base = reset->mpmu_base;
++			break;
++		case RST_BASE_TYPE_APMU:
++			base = reset->apmu_base;
++			break;
++		case RST_BASE_TYPE_APBC:
++			base = reset->apbc_base;
++			break;
++		case RST_BASE_TYPE_APBS:
++			base = reset->apbs_base;
++			break;
++		case RST_BASE_TYPE_CIU:
++			base = reset->ciu_base;
++			break;
++		case RST_BASE_TYPE_DCIU:
++			base = reset->dciu_base;
++			break;
++		case RST_BASE_TYPE_DDRC:
++			base = reset->ddrc_base;
++			break;
++		case RST_BASE_TYPE_AUDC:
++			base = reset->audio_ctrl_base;
++			break;
++		case RST_BASE_TYPE_APBC2:
++			base = reset->apbc2_base;
++			break;
++		case RST_BASE_TYPE_RCPU:
++			base = reset->rcpu_base;
++			break;
++		case RST_BASE_TYPE_RCPU2:
++			base = reset->rcpu2_base;
++			break;
++		default:
++			base = reset->apbc_base;
++			break;
++
++	}
++
++	return readl(base + reset->signals[id].offset);
++}
++
++static void spacemit_reset_write(struct spacemit_reset *reset, u32 value,
++	u32 id)
++{
++	void __iomem *base;
++	switch(reset->signals[id].type){
++		case RST_BASE_TYPE_MPMU:
++			base = reset->mpmu_base;
++			break;
++		case RST_BASE_TYPE_APMU:
++			base = reset->apmu_base;
++			break;
++		case RST_BASE_TYPE_APBC:
++			base = reset->apbc_base;
++			break;
++		case RST_BASE_TYPE_APBS:
++			base = reset->apbs_base;
++			break;
++		case RST_BASE_TYPE_CIU:
++			base = reset->ciu_base;
++			break;
++		case RST_BASE_TYPE_DCIU:
++			base = reset->dciu_base;
++			break;
++		case RST_BASE_TYPE_DDRC:
++			base = reset->ddrc_base;
++			break;
++		case RST_BASE_TYPE_AUDC:
++			base = reset->audio_ctrl_base;
++			break;
++		case RST_BASE_TYPE_APBC2:
++			base = reset->apbc2_base;
++			break;
++		case RST_BASE_TYPE_RCPU:
++			base = reset->rcpu_base;
++			break;
++		case RST_BASE_TYPE_RCPU2:
++			base = reset->rcpu2_base;
++			break;
++		default:
++			base = reset->apbc_base;
++			break;
++
++	}
++	writel(value, base + reset->signals[id].offset);
++}
++
++static void spacemit_reset_set(struct reset_controller_dev *rcdev,
++	u32 id, bool assert)
++{
++	u32 value;
++	struct spacemit_reset *reset = to_spacemit_reset(rcdev);
++
++	value = spacemit_reset_read(reset, id);
++	if(assert == true) {
++		value &= ~ reset->signals[id].mask;
++		value |=reset->signals[id].assert_val;
++
++	} else {
++		value &= ~reset->signals[id].mask;
++		value |= reset->signals[id].deassert_val;
++	}
++	spacemit_reset_write(reset, value, id);
++}
++
++static int spacemit_reset_update(struct reset_controller_dev *rcdev,
++	unsigned long id, bool assert)
++{
++	unsigned long flags;
++	struct spacemit_reset *reset = to_spacemit_reset(rcdev);
++
++	if(id < RESET_UART1 || id >= RESET_NUMBER)
++		return 0;
++
++	if (id == RESET_TWSI8)
++		return 0;
++
++	spin_lock_irqsave(reset->lock, flags);
++	if(assert == true){
++		spacemit_reset_set(rcdev, id, assert);
++	}
++	else{
++		spacemit_reset_set(rcdev, id, assert);
++	}
++	spin_unlock_irqrestore(reset->lock, flags);
++	return 0;
++}
++
++static int spacemit_reset_assert(struct reset_controller_dev *rcdev,
++	unsigned long id)
++{
++	return spacemit_reset_update(rcdev, id, true);
++}
++
++static int spacemit_reset_deassert(struct reset_controller_dev *rcdev,
++	unsigned long id)
++{
++	return spacemit_reset_update(rcdev, id, false);
++}
++
++static const struct spacemit_reset_variant k1x_reset_data = {
++	.signals = k1x_reset_signals,
++	.signals_num = ARRAY_SIZE(k1x_reset_signals),
++	.ops = {
++		.assert   = spacemit_reset_assert,
++		.deassert = spacemit_reset_deassert,
++	},
++};
++
++static void spacemit_reset_init(struct device_node *np)
++{
++	struct spacemit_reset *reset;
++
++	//LOG_INFO("init reset");
++	if (of_device_is_compatible(np, "spacemit,k1x-reset")){
++		reset = &k1x_reset_controller;
++		reset->mpmu_base = of_iomap(np, 0);
++		if (!reset->mpmu_base) {
++			pr_err("failed to map mpmu registers\n");
++			goto out;
++		}
++
++		reset->apmu_base = of_iomap(np, 1);
++		if (!reset->apmu_base) {
++			pr_err("failed to map apmu registers\n");
++			goto out;
++		}
++
++		reset->apbc_base = of_iomap(np, 2);
++		if (!reset->apbc_base) {
++			pr_err("failed to map apbc registers\n");
++			goto out;
++		}
++
++		reset->apbs_base = of_iomap(np, 3);
++		if (!reset->apbs_base) {
++			pr_err("failed to map apbs registers\n");
++			goto out;
++		}
++
++		reset->ciu_base = of_iomap(np, 4);
++		if (!reset->ciu_base) {
++			pr_err("failed to map ciu registers\n");
++			goto out;
++		}
++
++		reset->dciu_base = of_iomap(np, 5);
++		if (!reset->dciu_base) {
++			pr_err("failed to map dragon ciu registers\n");
++			goto out;
++		}
++
++		reset->ddrc_base = of_iomap(np, 6);
++		if (!reset->ddrc_base) {
++			pr_err("failed to map ddrc registers\n");
++			goto out;
++		}
++
++		reset->apbc2_base = of_iomap(np, 7);
++		if (!reset->apbc2_base) {
++			pr_err("failed to map apbc2 registers\n");
++			goto out;
++		}
++
++		reset->rcpu_base = of_iomap(np, 8);
++		if (!reset->rcpu_base) {
++			pr_err("failed to map rcpu registers\n");
++			goto out;
++		}
++
++		reset->rcpu2_base = of_iomap(np, 9);
++		if (!reset->rcpu2_base) {
++			pr_err("failed to map rcpu2 registers\n");
++			goto out;
++		}
++	} else {
++		pr_err("not spacemit,k1x-reset\n");
++		goto out;
++	}
++
++	reset->lock = &g_cru_lock;
++	reset->signals = k1x_reset_data.signals;
++	reset->rcdev.owner     = THIS_MODULE;
++	reset->rcdev.nr_resets = k1x_reset_data.signals_num;
++	reset->rcdev.ops       = &k1x_reset_data.ops;
++	reset->rcdev.of_node   = np;
++	//LOG_INFO("register");
++	reset_controller_register(&reset->rcdev);
++out:
++	return;
++}
++
++CLK_OF_DECLARE(k1x_reset, "spacemit,k1x-reset", spacemit_reset_init);
+diff --git a/include/dt-bindings/reset/spacemit-k1pro-reset.h b/include/dt-bindings/reset/spacemit-k1pro-reset.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..78b6ff2cf297d2184b1dea157a71b27d26c917d6
+--- /dev/null
++++ b/include/dt-bindings/reset/spacemit-k1pro-reset.h
+@@ -0,0 +1,134 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#ifndef __DT_BINDINGS_K1_PRO_RST_H__
++#define __DT_BINDINGS_K1_PRO_RST_H__
++
++//000
++#define RESET_CPUC0C1       0
++#define RESET_CPUC0C2       1
++#define RESET_CPUC0C3       2
++#define RESET_CPUC0TCM      3
++//004
++#define RESET_CPUC1APB  4
++#define RESET_CPUC1L2C  5
++#define RESET_CPUC1PIC  6
++#define RESET_CPUC1ACEM 7
++#define RESET_CPUC1C0   8
++#define RESET_CPUC1C1   9
++#define RESET_CPUC1C2   10
++#define RESET_CPUC1C3   11
++//008
++#define RESET_CPU_CCI   12
++//100
++#define RESET_DMAC      13
++#define RESET_GPIO      14
++#define RESET_WDT       15
++#define RESET_PWM       16
++#define RESET_PVTC      17
++#define RESET_BMU       18
++#define RESET_SYSREG    19
++//104
++#define RESET_QSPI0     20
++#define RESET_QSPI1     21
++#define RESET_QSPI2     22
++//108
++#define RESET_UART0     23
++#define RESET_UART1     24
++#define RESET_UART2     25
++#define RESET_UART3     26
++#define RESET_UART4     27
++//10C
++#define RESET_I2C0      28
++#define RESET_I2C1      29
++#define RESET_I2C2      30
++#define RESET_I2C3      31
++#define RESET_I2C4      32
++//110
++#define RESET_TIMER     33
++//114
++#define RESET_CAN       34
++//118
++#define RESET_I2S0      35
++#define RESET_I2S1      36
++//200
++#define RESET_SDIO0     37
++#define RESET_EMMC0     38
++
++//304
++#define RESET_PCIE0_POWERUP 39
++#define RESET_PCIE0_PERST   40
++#define RESET_PCIE1_POWERUP 41
++#define RESET_PCIE1_PERST   42
++#define RESET_PCIE2_POWERUP 43
++#define RESET_PCIE2_PERST   44
++#define RESET_PCIE3_POWERUP 45
++#define RESET_PCIE3_PERST   46
++#define RESET_PCIE4_POWERUP 47
++#define RESET_PCIE4_PERST   48
++#define RESET_PCIE5_POWERUP 49
++#define RESET_PCIE5_PERST   50
++//308
++#define RESET_SATA        51
++#define RESET_SATA_PORT0  52
++#define RESET_SATA_PORT1  53
++#define RESET_SATA_PORT2  54
++#define RESET_SATA_PORT3  55
++//30C
++#define RESET_USB30_VCC   56
++#define RESET_USB31_VCC   57
++//310
++#define RESET_XGMII0      58
++#define RESET_XGMII1      59
++//314
++#define RESET_COMBO_PHY0  60
++#define RESET_COMBO_PHY1  61
++//400
++#define RESET_VPU         62
++//500
++#define RESET_TRNG        63
++#define RESET_PKE         64
++#define RESET_HASH        65
++#define RESET_SKE_CONFIG  66
++#define RESET_SKE_DMA     67
++#define RESET_SKE_CORE    68
++#define RESET_EFUSE       69
++
++//600
++#define RESET_USB20_OTG_HRESETN  70
++#define RESET_USB20_OTG_PRSTN    71
++#define RESET_USB20_OTG_POR      72
++#define RESET_USB20_OTG_PORTRST  73
++#define RESET_USB20_HOST_HRESETN 74
++#define RESET_USB20_HOST_PRSTN   75
++#define RESET_USB20_HOST_POR     76
++#define RESET_USB20_HOST_PORTRST 77
++#define RESET_USB31CTL_RSTN      78
++#define RESET_USB31_PORTRST      79
++
++#define RESET_GMAC_CSR       80
++#define RESET_GMAC_DMA       81
++
++//700
++#define RESET_DDR0      82
++#define RESET_DDR1      83
++#define RESET_DDR_PHY0  84
++#define RESET_DDR_PHY1  85
++
++#define RESET_DDR_PORT0 86
++#define RESET_DDR_PORT1 87
++#define RESET_DDR_PORT2 88
++#define RESET_DDR_PORT3 89
++#define RESET_DDR_PORT4 90
++#define RESET_DDR_PORT5 91
++
++//mcu
++#define RESET_MCU_CORE  92
++#define RESET_MCU_BUS   93
++#define RESET_MCU_MAILBOX   94
++#define RESET_MCU_SPINLOCK  95
++
++#define RESET_DUMMY    96
++
++#define RESET_NUMBER    97
++
++#endif /* __DT_BINDINGS_K1_PRO_RST_H__ */
+diff --git a/include/dt-bindings/reset/spacemit-k1x-reset.h b/include/dt-bindings/reset/spacemit-k1x-reset.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..36f27ca2b911393917e60e47a36a22fb3e987be5
+--- /dev/null
++++ b/include/dt-bindings/reset/spacemit-k1x-reset.h
+@@ -0,0 +1,138 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++#ifndef __DT_BINDINGS_RESET_SAPCEMIT_K1X_H__
++#define __DT_BINDINGS_RESET_SAPCEMIT_K1X_H__
++//APBC
++#define RESET_UART1   1
++#define RESET_UART2   2
++#define RESET_GPIO    3
++#define RESET_PWM0    4
++#define RESET_PWM1    5
++#define RESET_PWM2    6
++#define RESET_PWM3    7
++#define RESET_PWM4    8
++#define RESET_PWM5    9
++#define RESET_PWM6    10
++#define RESET_PWM7    11
++#define RESET_PWM8    12
++#define RESET_PWM9    13
++#define RESET_PWM10   14
++#define RESET_PWM11   15
++#define RESET_PWM12   16
++#define RESET_PWM13   17
++#define RESET_PWM14   18
++#define RESET_PWM15   19
++#define RESET_PWM16   20
++#define RESET_PWM17   21
++#define RESET_PWM18   22
++#define RESET_PWM19   23
++#define RESET_SSP3    24
++#define RESET_UART3   25
++#define RESET_RTC     26
++#define RESET_TWSI0   27
++
++#define RESET_TIMERS1 28
++#define RESET_AIB     29
++#define RESET_TIMERS2 30
++#define RESET_ONEWIRE 31
++#define RESET_SSPA0   32
++#define RESET_SSPA1   33
++#define RESET_DRO     34
++#define RESET_IR      35
++#define RESET_TWSI1   36
++
++#define RESET_TSEN    37
++#define RESET_TWSI2   38
++#define RESET_TWSI4   39
++#define RESET_TWSI5   40
++#define RESET_TWSI6   41
++#define RESET_TWSI7   42
++#define RESET_TWSI8   43
++#define RESET_IPC_AP2AUD  44
++#define RESET_UART4   45
++#define RESET_UART5   46
++#define RESET_UART6   47
++#define RESET_UART7   48
++#define RESET_UART8   49
++#define RESET_UART9   50
++#define RESET_CAN0    51
++
++//MPMU
++#define RESET_WDT     52
++
++//APMU
++#define	RESET_JPG        53
++#define	RESET_CSI        54
++#define	RESET_CCIC2_PHY  55
++#define	RESET_CCIC3_PHY  56
++#define	RESET_ISP        57
++#define	RESET_ISP_AHB    58
++#define	RESET_ISP_CI     59
++#define	RESET_ISP_CPP    60
++#define	RESET_LCD        61
++#define	RESET_DSI_ESC    62
++#define	RESET_V2D        63
++#define	RESET_MIPI       64
++#define	RESET_LCD_SPI    65
++#define	RESET_LCD_SPI_BUS  66
++#define	RESET_LCD_SPI_HBUS 67
++#define	RESET_LCD_MCLK     68
++#define	RESET_CCIC_4X      69
++#define	RESET_CCIC1_PHY    70
++#define	RESET_SDH_AXI      71
++#define	RESET_SDH0         72
++#define	RESET_SDH1         73
++#define	RESET_USB_AXI      74
++#define	RESET_USBP1_AXI    75
++#define RESET_COMBO_PHY    76
++#define	RESET_USB3_0       77
++#define	RESET_QSPI         78
++#define	RESET_QSPI_BUS     79
++#define RESET_DMA          80
++#define	RESET_AES          81
++#define	RESET_VPU          82
++#define	RESET_GPU          83
++#define	RESET_SDH2         84
++#define	RESET_MC           85
++#define	RESET_EM_AXI       86
++#define	RESET_EM           87
++#define	RESET_AUDIO_SYS    88
++#define	RESET_HDMI         89
++#define	RESET_PCIE0        90
++#define	RESET_PCIE1        91
++#define	RESET_PCIE2        92
++#define	RESET_EMAC0        93
++#define	RESET_EMAC1        94
++
++//APBC2
++#define	RESET_SEC_UART1    95
++#define	RESET_SEC_SSP2     96
++#define	RESET_SEC_TWSI3    97
++#define	RESET_SEC_RTC      98
++#define	RESET_SEC_TIMERS0  99
++#define	RESET_SEC_KPC      100
++#define	RESET_SEC_GPIO     101
++
++#define	RESET_RCPU_HDMIAUDIO 102
++#define	RESET_RCPU_CAN       103
++
++#define	RESET_RCPU_I2C0      104
++#define	RESET_RCPU_SSP0      105
++#define	RESET_RCPU_IR        106
++#define	RESET_RCPU_UART0     107
++#define	RESET_RCPU_UART1     108
++
++#define	RESET_RCPU2_PWM0     109
++#define	RESET_RCPU2_PWM1     110
++#define	RESET_RCPU2_PWM2     111
++#define	RESET_RCPU2_PWM3     112
++#define	RESET_RCPU2_PWM4     113
++#define	RESET_RCPU2_PWM5     114
++#define	RESET_RCPU2_PWM6     115
++#define	RESET_RCPU2_PWM7     116
++#define	RESET_RCPU2_PWM8     117
++#define	RESET_RCPU2_PWM9     118
++
++#define	RESET_NUMBER         119
++
++#endif /* __DT_BINDINGS_RESET_SAPCEMIT_K1X_H__ */

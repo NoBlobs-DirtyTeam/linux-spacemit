@@ -1,0 +1,207 @@
+media: k1x: add camera common code
+
+Not built until the driver is hooked into Kbuild.
+
+---
+ drivers/media/platform/spacemit/camera/cam_util/cam_dbg.c | 90 ++++++++++++++++++++++++++++++++
+ drivers/media/platform/spacemit/camera/cam_util/cam_dbg.h | 96 +++++++++++++++++++++++++++++++++++
+ 2 files changed, 186 insertions(+)
+
+diff --git a/drivers/media/platform/spacemit/camera/cam_util/cam_dbg.c b/drivers/media/platform/spacemit/camera/cam_util/cam_dbg.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..df404b1f898549eb9635ea2928b74c66c0562824
+--- /dev/null
++++ b/drivers/media/platform/spacemit/camera/cam_util/cam_dbg.c
+@@ -0,0 +1,90 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * cam_dbg.c - camera debug utility
++ *
++ * Copyright(C) 2023 SPACEMIT Micro Limited
++ */
++#define DEBUG			/* for pr_debug() */
++
++#include <linux/module.h>
++#include <linux/moduleparam.h>
++#include <media/v4l2-device.h>
++#include <media/v4l2-ioctl.h>
++#include "cam_dbg.h"
++
++static uint debug_mdl = 0x0; /* disable all modules at default */
++//static uint debug_mdl = 0x1FF; /* enable all modules for debug */
++
++static const char *cam_mdl_str[] = {
++	[CAM_MDL_VI] = "vi",
++	[CAM_MDL_ISP] = "isp",
++	[CAM_MDL_CPP] = "cpp",
++	[CAM_MDL_VBE] = "vbe",
++	[CAM_MDL_SNR] = "snr",
++	[CAM_MDL_IRCUT] = "ircut",
++	[CAM_MDL_COMMON] = "",
++};
++
++void cam_printk(int module_tag, const char *cam_level, const char *kern_level,
++		const char *func, int line, const char *format, ...)
++{
++	struct va_format vaf;
++	va_list args;
++
++	va_start(args, format);
++
++	vaf.fmt = format;
++	vaf.va = &args;
++
++	printk("%s" "%s:%s (%s %d): %pV\n", kern_level, cam_level, cam_mdl_str[module_tag], func, line, &vaf);
++	va_end(args);
++}
++
++EXPORT_SYMBOL(cam_printk);
++
++void cam_printk_ratelimited(int module_tag, const char *cam_level,
++			    const char *kern_level, const char *format, ...)
++{
++	struct va_format vaf;
++	va_list args;
++
++	va_start(args, format);
++
++	vaf.fmt = format;
++	vaf.va = &args;
++
++	printk_ratelimited("%s" "%s: %s: %pV\n", kern_level, cam_level,
++			   cam_mdl_str[module_tag], &vaf);
++	va_end(args);
++}
++
++EXPORT_SYMBOL(cam_printk_ratelimited);
++
++void cam_debug(int module_tag, const char *cam_level, const char *func, int line, const char *format, ...)
++{
++	struct va_format vaf;
++	va_list args;
++
++	if (!(debug_mdl & (1 << module_tag)))
++		return;
++
++	va_start(args, format);
++
++	vaf.fmt = format;
++	vaf.va = &args;
++
++	pr_debug("%s:%s (%s %d): %pV\n", cam_level, cam_mdl_str[module_tag], func, line, &vaf);
++	va_end(args);
++}
++
++EXPORT_SYMBOL(cam_debug);
++
++MODULE_PARM_DESC(debug_mdl, "Enable debug output, where each bit enables a module.\n"
++				 "\t\tBit 0 (0x01)  will enable VI messages\n"
++				 "\t\tBit 1 (0x02)  will enable ISP messages\n"
++				 "\t\tBit 2 (0x04)  will enable CPP messages\n"
++				 "\t\tBit 3 (0x08)  will enable VBE messages\n"
++				 "\t\tBit 4 (0x10)  will enable SENSOR messages\n"
++				 "\t\tBit 5 (0x20)  will enable IRCUT messages\n"
++				 "\t\tBit 8 (0x100) will enable COMMON messages");
++module_param(debug_mdl, uint, 0644);
+diff --git a/drivers/media/platform/spacemit/camera/cam_util/cam_dbg.h b/drivers/media/platform/spacemit/camera/cam_util/cam_dbg.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcf88b892951c9d4b1513d1fb6c5ecdf0065f112
+--- /dev/null
++++ b/drivers/media/platform/spacemit/camera/cam_util/cam_dbg.h
+@@ -0,0 +1,96 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * cam_dbg.h - camera debug utility
++ *
++ * Copyright(C) 2023 SPACEMIT Micro Limited
++ */
++#ifndef __CAM_DBG_H__
++#define __CAM_DBG_H__
++
++#include <linux/printk.h>
++
++enum dbg_module_tag {
++	CAM_MDL_VI = 0,
++	CAM_MDL_ISP = 1,
++	CAM_MDL_CPP = 2,
++	CAM_MDL_VBE = 3,
++	CAM_MDL_SNR = 4,
++	CAM_MDL_IRCUT = 5,
++	CAM_MDL_COMMON = 8,
++};
++
++#ifndef CAM_MODULE_TAG
++#define CAM_MODULE_TAG CAM_MDL_COMMON
++#endif
++
++__printf(6, 7)
++void cam_printk(int module_tag, const char *cam_level, const char *kern_level,
++		const char *func, int line, const char *format, ...);
++
++__printf(4, 5)
++void cam_printk_ratelimited(int module_tag, const char *cam_level,
++			    const char *kern_level, const char *format, ...);
++
++__printf(5, 6)
++void cam_debug(int module_tag, const char *cam_level, const char *func, int line, const char *format, ...);
++
++/**
++ * camera error output.
++ *
++ * @format: printf() like format string.
++ */
++#define cam_err(format, ...)                                       \
++	cam_printk(CAM_MODULE_TAG, "cam_err", KERN_ERR,                \
++			 __func__, __LINE__, format, ##__VA_ARGS__)
++
++/**
++ * camera error output.
++ *
++ * @format: printf() like format string.
++ */
++#define cam_err_ratelimited(format, ...)                        \
++	cam_printk_ratelimited(CAM_MODULE_TAG, "cam_err", KERN_ERR, \
++			 format, ##__VA_ARGS__)
++
++/**
++ * camera warning output.
++ *
++ * @format: printf() like format string.
++ */
++#define cam_warn(format, ...)                                  \
++	cam_printk(CAM_MODULE_TAG, "cam_wrn", KERN_WARNING,        \
++			 __func__, __LINE__, format, ##__VA_ARGS__)
++
++/**
++ * camera notice output.
++ *
++ * @format: printf() like format string.
++ */
++#define cam_not(format, ...)                                    \
++	cam_printk(CAM_MODULE_TAG, "cam_not", KERN_NOTICE,          \
++			 __func__, __LINE__, format, ##__VA_ARGS__)
++
++/**
++ * camera information output.
++ *
++ * @format: printf() like format string.
++ */
++#define cam_info(format, ...)                                     \
++	cam_printk(CAM_MODULE_TAG, "cam_inf", KERN_INFO,              \
++			 __func__, __LINE__, format, ##__VA_ARGS__)
++
++/**
++ * camera debug output.
++ *
++ * @format: printf() like format string.
++ */
++#define cam_dbg(format, ...)                                      \
++	cam_debug(CAM_MODULE_TAG, "cam_dbg", __func__, __LINE__, format, ##__VA_ARGS__)
++
++#define CAM_DBG_TRACE
++#ifdef CAM_DBG_TRACE
++#define cam_trace(f, args...)	trace_printk(f, ##args)
++#else
++#define cam_trace(f, args...)	no_printk(f, ##args)
++#endif
++#endif /* ifndef __CAM_DBG_H__ */

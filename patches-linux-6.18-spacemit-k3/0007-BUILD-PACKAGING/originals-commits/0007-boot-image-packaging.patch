@@ -1,0 +1,1254 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] riscv: build: FIT images and Debian packaging
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (21):
+  cb0fe3d01a45 (lijuan) build_rootfs: generate and extract rootfs.cpio.gz
+  3abc7b1fb3b4 (lijuan) scripts: Added build_kernel.sh
+  f098e2edf22c (goumin) add secure boot support.
+  9ae235a34362 (liweizhi) debian: support build deb for bianbu
+  6a4406681cc7 (weizhi.li) scripts: update k3-bsp-builder image to include gcc-15
+  c41a330169fc (liweizhi) scripts: add -j to control parallel jobs
+  663dcac5a471 (James Deng) scripts: package: Set version from KERNELRELEASE in mkdebian
+  473833adf551 (liujing) scripts: update CONFIG_FILE to k3_bianbu_defconfig in build_kernel.sh
+  9741efb51702 (James Deng) scripts: package: Set version from KERNELRELEASE in mkdebian
+  758cd49c3612 (liweizhi) scripts: correct build command sequence in build_kernel.sh
+  adddd348f420 (liujing) scripts: update CONFIG_FILE to k3_bianbu_defconfig in build_kernel.sh
+  df9e4396ad3a (liweizhi) scripts: Makefile.dtbinst: fix race in parallel dtbs_install
+  d91e4af814f6 (liweizhi) scripts: Makefile.dtbinst: fix race in parallel dtbs_install
+  6aa5bac91711 (liweizhi) scripts: package: debian/rules: propagate CC to inner make for ccache support
+  8c319e338935 (liweizhi) Revert "scripts: package: debian/rules: propagate CC to inner make for ccache support"
+  e8c472e4396e (liweizhi) Revert "scripts: package: debian/rules: propagate CC to inner make for ccache support"
+  9703c1410f75 (lijiajian) scripts: support build sign deb
+  3e619ff7545b (weizhi.li) scripts: keep persistent build container in build_kernel.sh
+  64607ba068c8 (weizhi.li) scripts: keep persistent build container in build_kernel.sh
+  d98494a4967c (weizhi.li) scripts: default DPKG_DEB_COMPRESSOR_LEVEL to 8 for deb builds
+  9807291eb57e (weizhi.li) scripts: default DPKG_DEB_COMPRESSOR_LEVEL to 8 for deb builds
+---
+ arch/riscv/Kconfig                  |  24 ++++
+ arch/riscv/Kconfig.socs             |  11 ++
+ arch/riscv/boot/Makefile            |   5 +
+ arch/riscv/boot/Makefile.itb        |  39 ++++++
+ arch/riscv/generic/Image.its.S      |  28 ++++
+ arch/riscv/generic/Image_sign.its.S |  34 +++++
+ arch/riscv/generic/Platform         |  19 +++
+ scripts/Makefile.dtbinst            |   2 +-
+ scripts/Makefile.package            |   2 +-
+ scripts/build_kernel.sh             | 423 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ scripts/build_rootfs.sh             |  41 ++++++
+ scripts/make_signed_kernel_deb.sh   | 262 +++++++++++++++++++++++++++++++++++
+ scripts/package/builddeb            |  40 +++++-
+ scripts/package/debian/rules        |  20 ++-
+ scripts/package/generic             |  16 +++
+ scripts/package/mkdebian            |  29 ++++
+ 16 files changed, 990 insertions(+), 5 deletions(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index bc147b7548c4667427a2f5b515849a1af99b8065..17da8ac6ffcbcb5bdf5d4af405d4261bf4c8277c 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -1324,6 +1324,30 @@ config BUILTIN_DTB_NAME
+ 	  for the DTS file that will be used to produce the DTB linked into the
+ 	  kernel.
+ 
++config RISCV_BUILD_ITB_IMAGE
++	bool "Build FIT Image (ITB) support"
++	default n
++	help
++	  Enable building Flattened Image Tree (FIT/ITB) format images.
++	  This format allows packaging kernel image with device trees and
++	  other data in a single file, with optional signing support.
++
++	  If you need to build Image.itb or signed boot images, say Y.
++	  Otherwise, say N.
++
++config FIT_SIGNATURE
++	bool "Enable FIT image signature support"
++	depends on RISCV_BUILD_ITB_IMAGE
++	default n
++	help
++	  Enable signature verification for FIT images. This requires
++	  RSA keys to be present in arch/riscv/boot/key directory.
++
++	  Compressed images (.gz, .bz2, etc.) are not supported when
++	  signature is enabled.
++
++	  If unsure, say N.
++
+ endmenu # "Boot options"
+ 
+ config PORTABLE
+diff --git a/arch/riscv/Kconfig.socs b/arch/riscv/Kconfig.socs
+index 2230328256a56b7ed6258d4f1e3676ab64eab787..e9ca0b0cc9cba984bffc4d0e69e61867602e3304 100644
+--- a/arch/riscv/Kconfig.socs
++++ b/arch/riscv/Kconfig.socs
+@@ -120,4 +120,15 @@ config SOC_SPACEMIT_K3_FPGA
+ 	help
+ 	  This enable FPGA platform for K3 SoCs.
+ 
++config FIT_SIGNATURE
++	bool "Enable signature build for kernel FIT Images"
++	default n
++	help
++	  This option enables build signature for FIT Images,
++	  using a hash signed and verified using RSA.
++
++	  WARNING: When relying on signed FIT images with a required signature
++	  check the legacy image format is disabled by default, so that
++	  unsigned images can be loaded.
++
+ endmenu # "SoC selection"
+diff --git a/arch/riscv/boot/Makefile b/arch/riscv/boot/Makefile
+index bfc3d0b75b9b2b416198ff80153ac231ebdbca3f..bec21ae981dd6ed1dd4fe2a07510fa44ec9f1455 100644
+--- a/arch/riscv/boot/Makefile
++++ b/arch/riscv/boot/Makefile
+@@ -72,3 +72,8 @@ EFI_ZBOOT_BFD_TARGET	:= elf$(BITS)-littleriscv
+ EFI_ZBOOT_MACH_TYPE	:= RISCV$(BITS)
+ 
+ include $(srctree)/drivers/firmware/efi/libstub/Makefile.zboot
++
++# Include custom ITB image build rules if enabled
++ifdef CONFIG_RISCV_BUILD_ITB_IMAGE
++include $(src)/Makefile.itb
++endif
+diff --git a/arch/riscv/boot/Makefile.itb b/arch/riscv/boot/Makefile.itb
+new file mode 100755
+index 0000000000000000000000000000000000000000..2f96730a84ff0875bb4260e68a0a76f3bbddf176
+--- /dev/null
++++ b/arch/riscv/boot/Makefile.itb
+@@ -0,0 +1,39 @@
++#
++# arch/riscv/boot/Makefile.itb
++#
++# Custom ITB image build rules
++# This file is included when CONFIG_RISCV_BUILD_ITB_IMAGE is enabled
++#
++
++# Select .its template based on signature config
++ifeq ($(CONFIG_FIT_SIGNATURE),)
++its_template := $(srctree)/arch/riscv/generic/Image.its.S
++else
++its_template := $(srctree)/arch/riscv/generic/Image_sign.its.S
++endif
++
++# ITB image generation command
++quiet_cmd_itb-image = ITB     $@
++      cmd_itb-image = \
++	env PATH="$(objtree)/scripts/dtc:$(PATH)" \
++	$(BASH) $(MKIMAGE) \
++	-D "-I dts -O dtb -p 500 \
++		--include $(objtree)/arch/riscv \
++		--warning no-unit_address_vs_reg" \
++	-f $(2) $(3) $@
++
++# FIT signature support
++ifneq ($(CONFIG_FIT_SIGNATURE),)
++key_para := -k $(srctree)/arch/riscv/boot/key
++endif
++
++# Build Image.itb
++$(obj)/Image.itb: $(its_template) $(obj)/Image FORCE
++	$(call if_changed,itb-image,$<,$(key_para))
++
++# Build compressed Image.%.itb
++# NOT support compress image when enable signature
++ifeq ($(CONFIG_FIT_SIGNATURE),)
++$(obj)/Image.%.itb: $(its_template) $(obj)/Image.% FORCE
++	$(call if_changed,itb-image,$<,$(key_para))
++endif
+diff --git a/arch/riscv/generic/Image.its.S b/arch/riscv/generic/Image.its.S
+new file mode 100755
+index 0000000000000000000000000000000000000000..49448dc008f4f3048ee9826f7db37f0d8d82d866
+--- /dev/null
++++ b/arch/riscv/generic/Image.its.S
+@@ -0,0 +1,28 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/dts-v1/;
++/ {
++	description = KERNEL_NAME;
++	#address-cells = <ADDR_CELLS>;
++	images {
++		kernel {
++			description = KERNEL_NAME;
++			data = /incbin/(IMAGE_BINARY);
++			type = "kernel";
++			arch = "riscv";
++			os = "linux";
++			compression = IMAGE_COMPRESSION;
++			load = /bits/ ADDR_BITS <IMAGE_LOAD_ADDRESS>;
++			entry = /bits/ ADDR_BITS <IMAGE_ENTRY_ADDRESS>;
++			hash {
++				algo = "sha256";
++			};
++		};
++	};
++	configurations {
++		default = "conf-default";
++		conf-default {
++			description = "Generic Linux kernel";
++			kernel = "kernel";
++		};
++	};
++};
+diff --git a/arch/riscv/generic/Image_sign.its.S b/arch/riscv/generic/Image_sign.its.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..101cf9fcff1c2a7c0fe3532674cea74f63c038f1
+--- /dev/null
++++ b/arch/riscv/generic/Image_sign.its.S
+@@ -0,0 +1,34 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/dts-v1/;
++/ {
++	description = KERNEL_NAME;
++	#address-cells = <ADDR_CELLS>;
++	images {
++		kernel {
++			description = KERNEL_NAME;
++			data = /incbin/(IMAGE_BINARY);
++			type = "kernel";
++			arch = "riscv";
++			os = "linux";
++			compression = IMAGE_COMPRESSION;
++			load = /bits/ ADDR_BITS <IMAGE_LOAD_ADDRESS>;
++			entry = /bits/ ADDR_BITS <IMAGE_ENTRY_ADDRESS>;
++			hash {
++				algo = "sha256";
++			};
++		};
++	};
++	configurations {
++		default = "conf-default";
++		conf-default {
++			description = "Generic Linux kernel";
++			kernel = "kernel";
++			signature {
++				algo = "sha256,rsa2048";
++				key-name-hint = "kernel_key_prv";
++				sign-images = "kernel";
++			};
++		};
++	};
++};
++
+diff --git a/arch/riscv/generic/Platform b/arch/riscv/generic/Platform
+new file mode 100644
+index 0000000000000000000000000000000000000000..520f42e16b97197c60bf7a7a595ff426dcb98f8d
+--- /dev/null
++++ b/arch/riscv/generic/Platform
+@@ -0,0 +1,19 @@
++#
++# SPDX-License-Identifier: GPL-2.0
++#
++# Copyright (C) 2024 Spacemit
++#
++# This software is licensed under the terms of the GNU General Public
++# License version 2, as published by the Free Software Foundation, and
++# may be copied, distributed, and modified under those terms.
++#
++# This program is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++ifeq ($(CONFIG_FIT_SIGNATURE),)
++its-y	:= Image.its.S
++else
++its-y	:= Image_sign.its.S
++endif
++
+diff --git a/scripts/Makefile.dtbinst b/scripts/Makefile.dtbinst
+index 9d920419a62cf4fd05a4fba6a003cbe53d496ee3..5991c67f5e733df7900d7e43991beaf66e8db02f 100644
+--- a/scripts/Makefile.dtbinst
++++ b/scripts/Makefile.dtbinst
+@@ -17,7 +17,7 @@ include $(srctree)/scripts/Kbuild.include
+ dst := $(INSTALL_DTBS_PATH)
+ 
+ quiet_cmd_dtb_install = INSTALL $@
+-      cmd_dtb_install = install -D -m 0644 $< $@
++      cmd_dtb_install = mkdir -p $(@D) && install -m 0644 $< $@
+ 
+ $(dst)/%: $(obj)/%
+ 	$(call cmd,dtb_install)
+diff --git a/scripts/Makefile.package b/scripts/Makefile.package
+index 74bcb9e7f7a4516473481468a0fcf700c3bead33..973bf83abe5fa60f2570e776704af9c1f5744166 100644
+--- a/scripts/Makefile.package
++++ b/scripts/Makefile.package
+@@ -128,7 +128,7 @@ deb-pkg srcdeb-pkg bindeb-pkg:
+ 	$(if $(findstring source, $(build-type)), \
+ 		--unsigned-source --compression=$(KDEB_SOURCE_COMPRESS)) \
+ 	$(if $(findstring binary, $(build-type)), \
+-		-R'$(MAKE) -f debian/rules' -j1 -a$$(cat debian/arch), \
++		-R'$(MAKE) -f debian/rules' -j1 -a$$(cat debian/arch) \
+ 		--no-check-builddeps) \
+ 	$(DPKG_FLAGS))
+ 
+diff --git a/scripts/build_kernel.sh b/scripts/build_kernel.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..8580ac45bd0349c95106a11af4c35fa6514dfd5f
+--- /dev/null
++++ b/scripts/build_kernel.sh
+@@ -0,0 +1,423 @@
++#!/bin/bash -e
++
++# PACKAGE_SRC_NAME: unsigned (no KEY_DIR) or signed (KEY_DIR set).
++# Set inside BUILD_DEB_CMD based on KEY_DIR existence.
++PACKAGE_SRC_NAME_UNSIGNED="linux-riscv-spacemit-generic"
++PACKAGE_SRC_NAME_SIGNED="linux-riscv-spacemit-signed-generic"
++CONFIG_FILE="k3_bianbu_defconfig"
++CLEAN_CMD="make distclean && make -C tools/perf clean &&
++    VERSION=\$(grep -oP '^VERSION\\s*=\\s*\\K\\d+' Makefile)
++    PATCHLEVEL=\$(grep -oP '^PATCHLEVEL\\s*=\\s*\\K\\d+' Makefile)
++    SUBLEVEL=\$(grep -oP '^SUBLEVEL\\s*=\\s*\\K\\d+' Makefile)
++    export KERNELRELEASE=\$VERSION.\$PATCHLEVEL.\$SUBLEVEL &&
++    rm -f ../linux-headers-\$KERNELRELEASE_*_riscv64.deb &&
++    rm -f ../linux-image-\$KERNELRELEASE_*_riscv64.deb &&
++    rm -f ../linux-image-\$KERNELRELEASE-dbg_*_riscv64.deb &&
++    rm -f ../linux-tools-\$KERNELRELEASE_*_riscv64.deb &&
++    rm -f ../linux-libc-dev_*_riscv64.deb &&
++    rm -f ../linux-tools-common_*_all.deb &&
++    rm -f ../${PACKAGE_SRC_NAME_UNSIGNED}_*_riscv64.* && rm -f ../${PACKAGE_SRC_NAME_SIGNED}_*_riscv64.*
++"
++BUILD_CMD="make $CONFIG_FILE && make -j\${JOBS:-\$(nproc)}"
++BUILD_DEB_CMD="sed -i '/CONFIG_INITRAMFS_SOURCE=/d' arch/riscv/configs/$CONFIG_FILE &&
++    make $CONFIG_FILE &&
++    VERSION=\$(grep -oP '^VERSION\\s*=\\s*\\K\\d+' Makefile)
++    PATCHLEVEL=\$(grep -oP '^PATCHLEVEL\\s*=\\s*\\K\\d+' Makefile)
++    SUBLEVEL=\$(grep -oP '^SUBLEVEL\\s*=\\s*\\K\\d+' Makefile)
++    export KERNELRELEASE=\$VERSION.\$PATCHLEVEL.\$SUBLEVEL
++    export LOCALVERSION=\"-generic\"
++    export KDEB_PKGVERSION=\$KERNELRELEASE-\$(TZ=Asia/Shanghai date +\"%Y%m%d%H%M%S\") &&
++    if [ -n \"\$KEY_DIR\" ]; then
++        export KDEB_SOURCENAME=$PACKAGE_SRC_NAME_SIGNED;
++        echo \"[sign] KEY_DIR=\$KEY_DIR -> building SIGNED canonical linux-image deb\";
++    else
++        export KDEB_SOURCENAME=$PACKAGE_SRC_NAME_UNSIGNED;
++        echo \"[sign] KEY_DIR unset -> building UNSIGNED canonical linux-image deb\";
++    fi &&
++        KDEB_CHANGELOG_DIST=resolute-porting \\
++    make -j\${JOBS:-\$(nproc)} bindeb-pkg &&
++        if [ -n \"\$KEY_DIR\" ]; then
++            echo \"[sign] KEY_DIR=\$KEY_DIR -> post-processing canonical linux-image deb\";
++        scripts/make_signed_kernel_deb.sh;
++    fi
++"
++
++SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++SOURCE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
++SOURCE_PARENT_DIR="$(cd "$SOURCE_DIR/.." && pwd)"
++DOCKER_REPO="${DOCKER_REPO:-harbor.spacemit.com/bianbu}"
++IMAGE_NAME="${IMAGE_NAME:-k3-bsp-builder:latest}"
++CROSS_COMPILE="${CROSS_COMPILE:-riscv64-unknown-linux-gnu-}"
++TOOLCHAIN_PATH="${TOOLCHAIN_PATH:-/opt/spacemit-toolchain-linux-glibc-x86_64-v1.2.2/bin}"
++DIRECT_BUILD="${DIRECT_BUILD:-0}"
++JOBS=""
++# dpkg-deb compression level for deb builds. The build container's dpkg
++# defaults to zstd level 19, which is very slow on the multi-GB dbg package
++# (measured: 461MB vmlinux, 22s vs 2s at level 8, +30% size). Overridable.
++DPKG_DEB_COMPRESSOR_LEVEL="${DPKG_DEB_COMPRESSOR_LEVEL:-8}"
++# Long-lived container: created once, reused via docker exec. Per-user and
++# per-source-tree so different checkouts/users never share a container.
++CONTAINER_NAME="${CONTAINER_NAME:-k3-bsp-$(id -u)-$(basename "$SOURCE_DIR")-$(printf '%s' "$SOURCE_DIR" | sha256sum | cut -c1-8)}"
++
++CLEAN=false
++BUILD_DEB=false
++ACTION="build"
++DEBUG=false
++FORCE_RECREATE=false
++
++# Function to handle symlinks within git directory
++handle_git_internal_symlinks() {
++    local git_dir="$1"
++    local container_git_dir="$2"
++    local -n git_mounts_ref="$3"  # Reference to the git mounts array
++    [ "$DEBUG" = true ] && echo "Scanning for symlinks in git directory: $git_dir"
++    # Find all symlinks in the git directory
++    while IFS= read -r -d '' symlink; do
++        if [ -L "$symlink" ]; then
++            local real_target
++            real_target="$(readlink -f "$symlink")"
++            local relative_path="${symlink#$git_dir/}"
++            local container_target="$container_git_dir/$relative_path"
++            if [ -e "$real_target" ]; then
++                [ "$DEBUG" = true ] && echo "Found symlink: $relative_path -> $real_target"
++                # Store mounts in the array - add both -v and the mount path
++                git_mounts_ref+=("-v" "$real_target:$container_target")
++            else
++                [ "$DEBUG" = true ] && echo "Warning: Broken symlink found: $symlink -> $real_target"
++            fi
++        fi
++    done < <(find "$git_dir" -type l -print0 2>/dev/null)
++}
++
++# Function to setup all container volume mounts (including git handling)
++setup_volume_mounts() {
++    local project_dir="$1"
++    local package_dir="$2"
++    local git_path="$package_dir/.git"
++    local container_base
++    container_base="/workspace/$(basename "$package_dir")"
++    # Local git_mounts array for this function
++    local git_mounts=()
++    [ "$DEBUG" = true ] && echo "Setting up container volume mounts..."
++    # Initialize with basic mounts
++    VOLUME_MOUNTS=("-v" "$project_dir:/workspace" "-w" "$container_base")
++    # Handle git directory if exists
++    if [ -e "$git_path" ]; then
++        local actual_git_dir
++        local container_git_path="$container_base/.git"
++        if [ -L "$git_path" ]; then
++            [ "$DEBUG" = true ] && echo "Detected .git as symbolic link, resolving real git directory..."
++            actual_git_dir="$(readlink -f "$git_path")"
++            if [ ! -d "$actual_git_dir" ]; then
++            echo "Error: Cannot find real git directory: $actual_git_dir"
++            echo "Please ensure the git repository is accessible."
++                exit 1
++            fi
++            # Set up main git directory mount
++            git_mounts+=("-v" "$actual_git_dir:$container_git_path")
++            [ "$DEBUG" = true ] && echo "Will mount real git directory: $actual_git_dir -> $container_git_path"
++        elif [ -d "$git_path" ]; then
++            [ "$DEBUG" = true ] && echo "Found normal .git directory"
++            actual_git_dir="$git_path"
++            # For normal directories, no additional mount needed as it's part of the main project mount
++        else
++            [ "$DEBUG" = true ] && echo "Warning: .git exists but is neither a directory nor a symlink"
++            actual_git_dir=""
++        fi
++        # Handle symlinks within the git directory
++        if [ -n "$actual_git_dir" ]; then
++            handle_git_internal_symlinks "$actual_git_dir" "$container_git_path" git_mounts
++        fi
++    else
++        [ "$DEBUG" = true ] && echo "Warning: No .git directory found, some git operations may fail"
++    fi
++    # Add all git mounts (both main directory and internal symlinks)
++    if [ ${#git_mounts[@]} -gt 0 ]; then
++        VOLUME_MOUNTS+=("${git_mounts[@]}")
++        [ "$DEBUG" = true ] && echo "Added $(( ${#git_mounts[@]} / 2 )) git-related mounts"
++    fi
++    [ "$DEBUG" = true ] && echo "Total volume mounts configured: $(( (${#VOLUME_MOUNTS[@]} + 1) / 2 ))"
++    # fix this function will exit if bash set -e
++    return 0
++}
++
++# Setup container volume mounts (includes git handling)
++setup_volume_mounts "$SOURCE_PARENT_DIR" "$SOURCE_DIR"
++
++usage() {
++    echo "Container-based build wrapper (universal version)"
++    echo "Usage: $(basename "$0") [OPTIONS] [COMMAND]"
++    echo ""
++    echo "Options:"
++    echo "  -c, --clean          Clean build (CLEAN_CMD before BUILD[_DEB]_CMD)"
++    echo "  -d, --deb            Build DEB packages (BUILD_DEB_CMD)"
++    echo "  -h, --help           Show this help message"
++    echo "  -f, --fresh          Force recreate of the persistent container"
++    echo "  -j, --jobs NUM       Number of parallel jobs (default: nproc)"
++    echo "  -x, --debug          Enable debug output (show docker command)"
++    echo ""
++    echo "Commands (run inside container):"
++    echo "  build               Build (BUILD_CMD, default)"
++    echo "  shell               Interactive shell"
++    echo "  stop                Stop the persistent container (kept, not removed)"
++    echo ""
++    echo "Examples:"
++    echo "  $(basename "$0")                    # Build in container"
++    echo "  $(basename "$0") -c -d              # Clean build with DEB packages"
++    echo "  $(basename "$0") shell              # Interactive container shell"
++}
++
++# Parse command line arguments
++while [[ $# -gt 0 ]]; do
++    case $1 in
++        -c|--clean)
++            CLEAN=true
++            shift
++            ;;
++        -d|--deb)
++            BUILD_DEB=true
++            shift
++            ;;
++        -f|--fresh)
++            FORCE_RECREATE=true
++            shift
++            ;;
++        -h|--help)
++            usage
++            exit 0
++            ;;
++        -j|--jobs)
++            JOBS="$2"
++            shift 2
++            ;;
++        -x|--debug)
++            DEBUG=true
++            shift
++            ;;
++        build|shell|stop)
++            ACTION="$1"
++            shift
++            ;;
++        *)
++            echo "Unknown option: $1"
++            usage
++            exit 1
++            ;;
++    esac
++done
++
++if [[ -n "$JOBS" && ! "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
++    echo "Invalid jobs value: $JOBS (must be a positive integer)"
++    exit 1
++fi
++
++# Check if Docker is available
++if [ -z "$DIRECT_BUILD" ] || [ "$DIRECT_BUILD" = "0" ]; then
++    if ! command -v docker &> /dev/null; then
++        echo "Error: Docker not found. Please install Docker."
++        exit 1
++    fi
++fi
++
++# Set DEBEMAIL and DEBFULLNAME environment variable
++if [ -z "$DEBEMAIL" ]; then
++    if [ -n "$MAIL" ]; then
++        DEBEMAIL="$MAIL"
++    else
++        DEBEMAIL="$(id -nu)@$(hostname -f 2>/dev/null || hostname)"
++    fi
++fi
++
++if [ -z "$DEBFULLNAME" ]; then
++    if [ -n "$NAME" ]; then
++        DEBFULLNAME="$NAME"
++    elif echo "$DEBEMAIL" | grep -qE '^([^<]+)\s*<[^>]+>$'; then
++        # If DEBEMAIL matches "name <email>", extract name as DEBFULLNAME
++        DEBFULLNAME="$(echo "$DEBEMAIL" | sed -n 's/^\([^<][^<]*\)<.*$/\1/p' | sed 's/[[:space:]]*$//')"
++    else
++        DEBFULLNAME="$(id -nu)"
++    fi
++fi
++
++CONTAINER_ENV=("-e" "ARCH=riscv" "-e" "CROSS_COMPILE=$CROSS_COMPILE" "-e" "PATH=$TOOLCHAIN_PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "-e" "DEBEMAIL=$DEBEMAIL" "-e" "DEBFULLNAME=$DEBFULLNAME")
++if [[ -n "$JOBS" ]]; then
++    CONTAINER_ENV+=("-e" "JOBS=$JOBS")
++fi
++
++# Forward optional build controls into the container. KERNEL_ITS needs path
++# remapping because the host and container source roots differ.
++# DPKG_DEB_COMPRESSOR_LEVEL is honored by dpkg-deb via dpkg-buildpackage.
++for var in KEY_HINT MKIMAGE DTB_LIST KERNEL_IMAGE DTB_DIR DPKG_DEB_COMPRESSOR_LEVEL; do
++    if [[ -n "${!var:-}" ]]; then
++        CONTAINER_ENV+=("-e" "$var=${!var}")
++    fi
++done
++if [[ -n "${KERNEL_ITS:-}" && ( -z "$DIRECT_BUILD" || "$DIRECT_BUILD" == "0" ) ]]; then
++    KERNEL_ITS_ABS="$(readlink -f "$KERNEL_ITS" 2>/dev/null || echo "$KERNEL_ITS")"
++    if [[ ! -f "$KERNEL_ITS_ABS" ]]; then
++        echo "Error: KERNEL_ITS not found: $KERNEL_ITS" >&2
++        exit 1
++    fi
++    case "$KERNEL_ITS_ABS" in
++        "$SOURCE_PARENT_DIR"/*)
++            CONTAINER_KERNEL_ITS="/workspace/${KERNEL_ITS_ABS#$SOURCE_PARENT_DIR/}" ;;
++        *)
++            CONTAINER_KERNEL_ITS="$KERNEL_ITS_ABS"
++            VOLUME_MOUNTS+=("-v" "$KERNEL_ITS_ABS:$KERNEL_ITS_ABS:ro") ;;
++    esac
++    CONTAINER_ENV+=("-e" "KERNEL_ITS=$CONTAINER_KERNEL_ITS")
++fi
++if [[ -n "$KEY_DIR" && ( -z "$DIRECT_BUILD" || "$DIRECT_BUILD" == "0" ) ]]; then
++    KEY_DIR_ABS="$(cd "$KEY_DIR" 2>/dev/null && pwd || echo "$KEY_DIR")"
++    case "$KEY_DIR_ABS" in
++        "$SOURCE_PARENT_DIR"/*)
++            CONTAINER_KEY_DIR="/workspace/${KEY_DIR_ABS#$SOURCE_PARENT_DIR/}" ;;
++        *)
++            CONTAINER_KEY_DIR="$KEY_DIR_ABS"
++            VOLUME_MOUNTS+=("-v" "$KEY_DIR_ABS:$KEY_DIR_ABS:ro") ;;
++    esac
++    CONTAINER_ENV+=("-e" "KEY_DIR=$CONTAINER_KEY_DIR")
++fi
++
++# Function to create user permission files for container
++create_user_files() {
++    local current_user current_group
++    current_user="$(whoami):x:$(id -u):$(id -g):$(whoami),,,:/home/$(whoami):/bin/bash"
++    current_group="$(id -gn):x:$(id -g):"
++    # Create or update .passwd and .group files
++    if [ ! -f "$SOURCE_DIR/.passwd" ] || \
++       [ ! -f "$SOURCE_DIR/.group" ] || \
++       [ "$current_user" != "$(grep "^$(whoami):" "$SOURCE_DIR/.passwd" 2>/dev/null)" ] || \
++       [ "$current_group" != "$(grep "^$(id -gn):" "$SOURCE_DIR/.group" 2>/dev/null)" ]; then
++        cp /etc/passwd "$SOURCE_DIR/.passwd.tmp"
++        cp /etc/group "$SOURCE_DIR/.group.tmp"
++        if ! grep -q "^$(whoami):" "$SOURCE_DIR/.passwd.tmp"; then
++            echo "$current_user" >> "$SOURCE_DIR/.passwd.tmp"
++        fi
++        if ! grep -q "^$(id -gn):" "$SOURCE_DIR/.group.tmp"; then
++            echo "$current_group" >> "$SOURCE_DIR/.group.tmp"
++        fi
++        mv "$SOURCE_DIR/.passwd.tmp" "$SOURCE_DIR/.passwd"
++        mv "$SOURCE_DIR/.group.tmp" "$SOURCE_DIR/.group"
++    fi
++}
++
++# Create user permission files
++create_user_files
++
++# Signature of the container config (mounts, env, image, user). The long-lived
++# container is recreated only when this changes.
++container_config_sig() {
++    { printf '%s\n' "${VOLUME_MOUNTS[@]}" "${CONTAINER_ENV[@]}"
++      printf '%s\n' "$SOURCE_DIR/.passwd:/etc/passwd:ro" "$SOURCE_DIR/.group:/etc/group:ro"
++      printf '%s\n' "$(id -u):$(id -g)" "$DOCKER_REPO/$IMAGE_NAME"
++    } | sha256sum | cut -c1-16
++}
++
++# Create the persistent container once, then reuse it via docker exec.
++# Creating/destroying per run costs container setup plus overlay copy-up,
++# which is painful on slow disks. -f/--fresh forces a recreate, which is
++# also needed to pick up a newly built image with the same tag.
++ensure_container() {
++    local sig existing
++    sig="$(container_config_sig)"
++    if [ "$FORCE_RECREATE" = true ] || ! docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
++        docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
++        echo "Creating persistent container $CONTAINER_NAME (reused across runs; stop it with '$(basename "$0") stop')"
++        docker create --name "$CONTAINER_NAME" --init \
++            --label "k3-bsp-config=$sig" \
++            "${VOLUME_MOUNTS[@]}" \
++            "${CONTAINER_ENV[@]}" \
++            -v "$SOURCE_DIR/.passwd:/etc/passwd:ro" \
++            -v "$SOURCE_DIR/.group:/etc/group:ro" \
++            -u "$(id -u):$(id -g)" \
++            "$DOCKER_REPO/$IMAGE_NAME" \
++            sleep infinity >/dev/null
++        docker start "$CONTAINER_NAME" >/dev/null
++        return
++    fi
++    existing="$(docker container inspect -f '{{ index .Config.Labels "k3-bsp-config" }}' "$CONTAINER_NAME" 2>/dev/null || true)"
++    if [ "$existing" != "$sig" ]; then
++        echo "Container $CONTAINER_NAME config changed, recreating ..."
++        docker rm -f "$CONTAINER_NAME" >/dev/null
++        ensure_container
++        return
++    fi
++    if [ "$(docker container inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null)" != "true" ]; then
++        docker start "$CONTAINER_NAME" >/dev/null
++    fi
++}
++
++# Function to run command in container
++run_in_container() {
++    local cmd="$1"
++    ensure_container
++    local tty_args=()
++    [ -t 0 ] && tty_args=(-t)
++    if [ "$DEBUG" = true ]; then
++        echo "--- Docker/Podman full command ---"
++        echo "docker exec -i ${tty_args[*]} $CONTAINER_NAME bash -c \"$cmd\""
++        echo "--- End docker command ---"
++    fi
++    docker exec -i "${tty_args[@]}" "$CONTAINER_NAME" bash -c "$cmd"
++}
++
++# Run command directly or in container based on DIRECT_BUILD
++run_command() {
++    local cmd="$1"
++    if [ -n "$DIRECT_BUILD" ] && [ "$DIRECT_BUILD" != "0" ]; then
++        [ "$DEBUG" = true ] &&  echo "[DIRECT_BUILD] Executing locally: $cmd"
++        command -v riscv64-unknown-linux-gnu-gcc > /dev/null || \
++        (echo "Install cross compile and add to PATH" && exit 1)
++        export ARCH=riscv
++        export CROSS_COMPILE=riscv64-unknown-linux-gnu-
++        if [[ -n "$JOBS" ]]; then
++            export JOBS
++        fi
++        if [[ -n "$KEY_DIR" ]]; then
++            export KEY_DIR
++        fi
++        for var in KEY_HINT MKIMAGE DTB_LIST KERNEL_IMAGE DTB_DIR KERNEL_ITS DPKG_DEB_COMPRESSOR_LEVEL; do
++            if [[ -n "${!var:-}" ]]; then
++                export "$var"
++            fi
++        done
++        bash -c "$cmd"
++    else
++        [ "$DEBUG" = true ] && echo "Building in container..."
++        run_in_container "$cmd"
++    fi
++}
++
++# Execute container actions
++case "$ACTION" in
++    build)
++        if [[ "$CLEAN" == true ]]; then
++            run_command "$CLEAN_CMD"
++        fi
++        if [[ "$BUILD_DEB" == true ]]; then
++            run_command "$BUILD_DEB_CMD"
++        else
++            run_command "$BUILD_CMD"
++        fi
++        echo "Build completed successfully!"
++        ;;
++    shell)
++        run_in_container "bash"
++        echo "Container shell session ended."
++        ;;
++    stop)
++        if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
++            docker stop "$CONTAINER_NAME"
++            echo "Container $CONTAINER_NAME stopped and kept; remove it with: docker rm $CONTAINER_NAME"
++        else
++            echo "Container $CONTAINER_NAME does not exist."
++            exit 1
++        fi
++        ;;
++    *)
++        echo "Unknown action: $ACTION"
++        usage
++        exit 1
++        ;;
++esac
+diff --git a/scripts/build_rootfs.sh b/scripts/build_rootfs.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..918ed3f9d7f81ca80c5b916c728a5d9506f1d208
+--- /dev/null
++++ b/scripts/build_rootfs.sh
+@@ -0,0 +1,41 @@
++#!/bin/bash
++
++set -e
++
++function generate_rootfs()
++{
++    if [ -d rootfs ] ; then
++    	(cd rootfs; find . | fakeroot cpio -o -Hnewc | gzip > ../"$1")
++    else
++    	echo "rootfs not exist"
++    	exit 1
++    fi
++}
++
++function extract_rootfs()
++{
++    if [ -f "$1" ] ; then
++    	rm -rf rootfs && mkdir rootfs
++    	gzip -dc $1 | (cd rootfs; fakeroot cpio -i)
++    else
++    	echo "$1 not exist"
++    	exit 1
++    fi
++}
++
++if [ $# -ne 2 ]; then
++	echo -e "please input correct parameters"
++	echo -e "\t[build.sh -e rootfs.cpio.gz] Extract the rootfs template to rootfs folder"
++	echo -e "\tthen make some changes in the rootfs folder"
++	echo -e "\t[build.sh -c rootfs.cpio.gz] Generate the rootfs from the rootfs folder"
++	exit 1
++fi
++
++if [ "$1" = "-e" ] ; then
++	extract_rootfs $2
++elif [ "$1" = "-c" ] ; then
++	generate_rootfs $2
++else
++	echo "Argument is invalid!!!"
++	exit 1
++fi
+diff --git a/scripts/make_signed_kernel_deb.sh b/scripts/make_signed_kernel_deb.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..fcb9adb2d67f9badbbd09370449a306c6d24f00a
+--- /dev/null
++++ b/scripts/make_signed_kernel_deb.sh
+@@ -0,0 +1,262 @@
++#!/bin/bash -e
++# ---------------------------------------------------------------------------
++# make_signed_kernel_deb.sh
++#
++# Post-process the complete linux-image deb generated by bindeb-pkg:
++#   1. generate a signed FIT from a generated or customer ITS;
++#   2. unpack the existing canonical linux-image deb;
++#   3. inject /boot/Image.itb, update metadata and postinst;
++#   4. rebuild the same deb filename atomically.
++#
++# Inputs (environment):
++#   KEY_DIR       required directory containing <hint>.key and <hint>.crt
++#   KEY_HINT      key-name-hint (default: kernel_key_prv)
++#   MKIMAGE       mkimage path (default: PATH)
++#   KERNEL_ITS    optional customer ITS; generated when unset
++#   KERNEL_IMAGE  directory containing Image and/or Image.gz
++#                 (default: arch/riscv/boot)
++#   DTB_DIR       directory containing board DTBs
++#                 (default: arch/riscv/boot/dts/spacemit)
++#   DTB_LIST      space-separated DTB basenames for generated ITS
++#   KDEB_PKGVERSION / KERNELRELEASE
++#   DEB_IN        optional canonical linux-image deb to transform
++# ---------------------------------------------------------------------------
++
++KDIR="$(cd "$(dirname "$0")/.." && pwd)"
++KEY_HINT="${KEY_HINT:-kernel_key_prv}"
++KERNEL_IMAGE="${KERNEL_IMAGE:-$KDIR/arch/riscv/boot}"
++DTB_DIR="${DTB_DIR:-$KDIR/arch/riscv/boot/dts/spacemit}"
++OUT_DIR="${OUT_DIR:-$(cd "$KDIR/.." && pwd)}"
++
++if [ -z "${MKIMAGE:-}" ]; then
++    if command -v mkimage >/dev/null 2>&1; then
++        MKIMAGE="$(command -v mkimage)"
++    else
++        echo "[signed-deb][ERROR] mkimage not found (set MKIMAGE=)" >&2
++        exit 1
++    fi
++fi
++
++PKGVER="${KDEB_PKGVERSION:-${KERNELRELEASE:-unknown}}"
++if [ -f "$KDIR/include/config/kernel.release" ]; then
++    ABI="$(cat "$KDIR/include/config/kernel.release")"
++else
++    ABI="${KERNELRELEASE:-unknown}${LOCALVERSION:-}"
++fi
++DEB_IN="${DEB_IN:-$OUT_DIR/linux-image-${ABI}_${PKGVER}_riscv64.deb}"
++
++case "$KERNEL_IMAGE" in
++    /*) KIMAGE_DIR="$KERNEL_IMAGE" ;;
++    *) KIMAGE_DIR="$KDIR/$KERNEL_IMAGE" ;;
++esac
++case "$DTB_DIR" in
++    /*) DTB_DIR_ABS="$DTB_DIR" ;;
++    *) DTB_DIR_ABS="$KDIR/$DTB_DIR" ;;
++esac
++
++echo "=========================================================="
++echo "[signed-deb] post-processing canonical linux-image deb"
++echo "[signed-deb] input deb = $DEB_IN"
++echo "[signed-deb] key dir   = ${KEY_DIR:-<unset>}"
++echo "[signed-deb] key hint  = $KEY_HINT"
++echo "[signed-deb] its       = ${KERNEL_ITS:-<generated>}"
++echo "[signed-deb] image dir = $KIMAGE_DIR"
++echo "[signed-deb] dtb dir   = $DTB_DIR_ABS"
++echo "[signed-deb] abi       = $ABI"
++echo "=========================================================="
++
++[ -n "${KEY_DIR:-}" ] || { echo "[signed-deb][ERROR] KEY_DIR not set" >&2; exit 1; }
++[ -d "$KEY_DIR" ] || { echo "[signed-deb][ERROR] KEY_DIR not a dir: $KEY_DIR" >&2; exit 1; }
++[ -f "$KEY_DIR/$KEY_HINT.key" ] || { echo "[signed-deb][ERROR] missing $KEY_DIR/$KEY_HINT.key" >&2; exit 1; }
++[ -f "$KEY_DIR/$KEY_HINT.crt" ] || { echo "[signed-deb][ERROR] missing $KEY_DIR/$KEY_HINT.crt" >&2; exit 1; }
++[ -x "$MKIMAGE" ] || { echo "[signed-deb][ERROR] mkimage not executable: $MKIMAGE" >&2; exit 1; }
++[ -d "$KIMAGE_DIR" ] || { echo "[signed-deb][ERROR] KERNEL_IMAGE directory not found: $KIMAGE_DIR" >&2; exit 1; }
++[ -d "$DTB_DIR_ABS" ] || { echo "[signed-deb][ERROR] DTB_DIR not found: $DTB_DIR_ABS" >&2; exit 1; }
++[ -f "$DEB_IN" ] || { echo "[signed-deb][ERROR] canonical linux-image deb not found: $DEB_IN" >&2; exit 1; }
++
++WORK="$(mktemp -d)"
++trap 'rm -rf "$WORK"' EXIT
++mkdir -p "$WORK/kernel"
++ITS="$WORK/kernel_fdt_sign.its"
++
++# Generate a simple, documented default ITS. Input staging is deliberately
++# deferred to the common incbin parser below, shared with custom ITS files.
++if [ -n "${KERNEL_ITS:-}" ]; then
++    [ -f "$KERNEL_ITS" ] || { echo "[signed-deb][ERROR] KERNEL_ITS not found: $KERNEL_ITS" >&2; exit 1; }
++    cp "$KERNEL_ITS" "$ITS"
++    echo "[signed-deb] using customer ITS: $KERNEL_ITS"
++else
++    if [ -n "${DTB_LIST:-}" ]; then
++        DTBS="$DTB_LIST"
++    else
++        DTBS="$(cd "$DTB_DIR_ABS" && ls *.dtb 2>/dev/null || true)"
++    fi
++    [ -n "$DTBS" ] || { echo "[signed-deb][ERROR] no DTB found in $DTB_DIR_ABS" >&2; exit 1; }
++
++    {
++        echo '/dts-v1/;'
++        echo '/ {'
++        echo '	description = "Signed image with single Linux kernel and FDT blob";'
++        echo '	#address-cells = <2>;'
++        echo '	images {'
++        echo '		kernel {'
++        echo '			description = "Spacemit Linux kernel";'
++        echo '			data = /incbin/("./Image.gz");'
++        echo '			type = "kernel";'
++        echo '			arch = "riscv";'
++        echo '			os = "linux";'
++        echo '			compression = "gzip";'
++        echo '			load = <0x1 0x02000000>;'
++        echo '			entry = <0x1 0x02000000>;'
++        echo '			hash { algo = "sha256"; };'
++        echo '		};'
++        idx=0
++        for dtb in $DTBS; do
++            [ -f "$DTB_DIR_ABS/$dtb" ] || { echo "[signed-deb][ERROR] missing DTB: $DTB_DIR_ABS/$dtb" >&2; exit 1; }
++            idx=$((idx + 1))
++            printf '\t\tfdt_%s {\n' "$idx"
++            printf '\t\t\tdescription = "Flattened Device Tree blob for %s";\n' "$dtb"
++            printf '\t\t\tdata = /incbin/("./kernel/%s");\n' "$dtb"
++            echo '			type = "flat_dt";'
++            echo '			arch = "riscv";'
++            echo '			compression = "none";'
++            echo '			load = <0x1 0x28000000>;'
++            echo '			hash { algo = "sha256"; };'
++            echo '		};'
++        done
++        echo '	};'
++        echo '	configurations {'
++        echo '		default = "conf_1";'
++        idx=0
++        for dtb in $DTBS; do
++            idx=$((idx + 1))
++            board="${dtb%.dtb}"
++            printf '\t\tconf_%s {\n' "$idx"
++            printf '\t\t\tdescription = "%s";\n' "$board"
++            echo '			kernel = "kernel";'
++            printf '\t\t\tfdt = "fdt_%s";\n' "$idx"
++            echo '			signature {'
++            echo '				algo = "sha256,rsa2048";'
++            printf '\t\t\t\tkey-name-hint = "%s";\n' "$KEY_HINT"
++            echo '				sign-images = "kernel", "fdt";'
++            echo '			};'
++            echo '		};'
++        done
++        echo '	};'
++        echo '};'
++    } > "$ITS"
++    echo "[signed-deb] generated ITS with $idx config(s): $DTBS"
++fi
++
++# Stage every ITS incbin input. Generated and customer ITS files use the exact
++# same path; only Image, Image.gz and kernel/<relative-dtb> are supported.
++incbin_total="$(grep -c 'incbin' "$ITS" || true)"
++incbin_parsed=0
++while IFS= read -r incbin; do
++    incbin_parsed=$((incbin_parsed + 1))
++    case "$incbin" in
++        ./Image.gz)
++            [ -f "$KIMAGE_DIR/Image.gz" ] || { echo "[signed-deb][ERROR] missing $KIMAGE_DIR/Image.gz for $incbin" >&2; exit 1; }
++            cp "$KIMAGE_DIR/Image.gz" "$WORK/Image.gz"
++            ;;
++        ./Image)
++            [ -f "$KIMAGE_DIR/Image" ] || { echo "[signed-deb][ERROR] missing $KIMAGE_DIR/Image for $incbin" >&2; exit 1; }
++            cp "$KIMAGE_DIR/Image" "$WORK/Image"
++            ;;
++        ./kernel/*)
++            dtb="${incbin#./kernel/}"
++            case "$dtb" in
++                ""|/*|../*|*/../*|*/..)
++                    echo "[signed-deb][ERROR] unsafe DTB incbin path: $incbin" >&2
++                    exit 1
++                    ;;
++            esac
++            [ -f "$DTB_DIR_ABS/$dtb" ] || { echo "[signed-deb][ERROR] missing $DTB_DIR_ABS/$dtb for $incbin" >&2; exit 1; }
++            mkdir -p "$WORK/kernel/$(dirname "$dtb")"
++            cp "$DTB_DIR_ABS/$dtb" "$WORK/kernel/$dtb"
++            ;;
++        *)
++            echo "[signed-deb][ERROR] unsupported incbin path: $incbin" >&2
++            exit 1
++            ;;
++    esac
++done < <(grep "incbin" "$ITS" | sed -n 's@.*incbin/[[:space:]]*([[:space:]]*"\([^"]*\)"[[:space:]]*).*@\1@p')
++[ "$incbin_total" -eq "$incbin_parsed" ] || { echo "[signed-deb][ERROR] failed to parse all incbin entries: total=$incbin_total parsed=$incbin_parsed" >&2; exit 1; }
++[ "$incbin_parsed" -gt 0 ] || { echo "[signed-deb][ERROR] ITS contains no incbin input" >&2; exit 1; }
++echo "[signed-deb] staged $incbin_parsed ITS input(s)"
++
++( cd "$WORK" && "$MKIMAGE" -f kernel_fdt_sign.its -k "$KEY_DIR" -r Image.itb )
++echo "[signed-deb] signed Image.itb ready"
++
++# Unpack the complete bindeb-pkg output, preserving modules, vmlinuz, DTBs,
++# generated maintainer scripts and all original metadata.
++PKGDIR="$WORK/pkg"
++dpkg-deb -R "$DEB_IN" "$PKGDIR"
++[ -d "$PKGDIR/boot" ] || { echo "[signed-deb][ERROR] deb lacks boot directory" >&2; exit 1; }
++[ -f "$PKGDIR/DEBIAN/control" ] || { echo "[signed-deb][ERROR] deb lacks DEBIAN/control" >&2; exit 1; }
++[ -f "$PKGDIR/DEBIAN/postinst" ] || { echo "[signed-deb][ERROR] deb lacks DEBIAN/postinst" >&2; exit 1; }
++
++cp "$WORK/Image.itb" "$PKGDIR/boot/Image.itb"
++
++# Secure boot uses Image.itb exclusively; vmlinuz is never loaded by U-Boot.
++printf 'STUB' > "$PKGDIR/boot/vmlinuz-$ABI"
++
++# The new postinst operation requires linux-update-symlinks from linux-base.
++CONTROL="$PKGDIR/DEBIAN/control"
++if ! grep -Eq '^Depends:.*(^|, )linux-base(,|$)' "$CONTROL"; then
++    sed -i '/^Depends:/ s/$/, linux-base/' "$CONTROL"
++fi
++if grep -q '^Provides:' "$CONTROL"; then
++    if ! grep -Eq '^Provides:.*(^|, )spacemit-signed-kernel-image(,|$)' "$CONTROL"; then
++        sed -i '/^Provides:/ s/$/, spacemit-signed-kernel-image/' "$CONTROL"
++    fi
++else
++    printf 'Provides: spacemit-signed-kernel-image\n' >> "$CONTROL"
++fi
++for field in Conflicts Replaces; do
++    if grep -q "^$field:" "$CONTROL"; then
++        if ! grep -Eq "^$field:.*(^|, )spacemit-signed-kernel-image(,|$)" "$CONTROL"; then
++            sed -i "/^$field:/ s/$/, spacemit-signed-kernel-image/" "$CONTROL"
++        fi
++    else
++        printf '%s: spacemit-signed-kernel-image\n' "$field" >> "$CONTROL"
++    fi
++done
++
++# Original postinst first runs initramfs/kernel hooks. Append the explicit
++# symlink update after those hooks, preserving the generated script content.
++POSTINST="$PKGDIR/DEBIAN/postinst"
++sed -i '/^exit 0$/d' "$POSTINST"
++cat >> "$POSTINST" <<POSTINST_EOF
++
++ABI="$ABI"
++command -v linux-update-symlinks >/dev/null 2>&1 || {
++    echo "signed-fit: linux-update-symlinks missing (linux-base dependency broken)" >&2
++    exit 1
++}
++[ -e "/boot/vmlinuz-$ABI" ] || {
++    echo "signed-fit: /boot/vmlinuz-$ABI missing" >&2
++    exit 1
++}
++linux-update-symlinks install "$ABI" "/boot/vmlinuz-$ABI"
++exit 0
++POSTINST_EOF
++chmod 0755 "$POSTINST"
++
++# Preserve the original package md5 list and add the injected FIT entry.
++MD5SUMS="$PKGDIR/DEBIAN/md5sums"
++[ -f "$MD5SUMS" ] || { echo "[signed-deb][ERROR] deb lacks DEBIAN/md5sums" >&2; exit 1; }
++sed -i '\|  boot/Image.itb$|d' "$MD5SUMS"
++sed -i '\|  boot/vmlinuz-'"$ABI"'$|d' "$MD5SUMS"
++( cd "$PKGDIR" && md5sum boot/Image.itb boot/vmlinuz-"$ABI" ) >> "$MD5SUMS"
++
++# Atomically replace the original complete deb with its signed equivalent.
++DEB_TMP="$DEB_IN.tmp"
++rm -f "$DEB_TMP"
++dpkg-deb --root-owner-group --build "$PKGDIR" "$DEB_TMP"
++mv -f "$DEB_TMP" "$DEB_IN"
++
++echo "[signed-deb] rebuilt $DEB_IN"
++echo "[signed-deb] ===== mkimage -l Image.itb ====="
++"$MKIMAGE" -l "$WORK/Image.itb" || true
++echo "=========================================================="
+diff --git a/scripts/package/builddeb b/scripts/package/builddeb
+index 3627ca227e5a5db520958e6eb0128512dca083bc..1cfc85389b65a8f2b12fc7d580ad2ca448f8af6f 100755
+--- a/scripts/package/builddeb
++++ b/scripts/package/builddeb
+@@ -139,7 +139,13 @@ install_kernel_headers () {
+ 	pdir=debian/$1
+ 	version=${1#linux-headers-}
+ 
+-	CC="${DEB_HOST_GNU_TYPE}-gcc" "${srctree}/scripts/package/install-extmod-build" "${pdir}/usr/src/linux-headers-${version}"
++	# Try DEB_HOST_GNU_TYPE-gcc first, fall back to riscv64-unknown-linux-gnu-gcc
++	if command -v "${DEB_HOST_GNU_TYPE}-gcc" >/dev/null 2>&1; then
++		CC="${DEB_HOST_GNU_TYPE}-gcc"
++	else
++		CC="riscv64-unknown-linux-gnu-gcc"
++	fi
++	CC="${CC}" "${srctree}/scripts/package/install-extmod-build" "${pdir}/usr/src/linux-headers-${version}"
+ 
+ 	mkdir -p $pdir/lib/modules/$version/
+ 	ln -s /usr/src/linux-headers-$version $pdir/lib/modules/$version/build
+@@ -156,6 +162,34 @@ install_libc_headers () {
+ 	mv "$pdir/usr/include/asm" "$pdir/usr/include/${DEB_HOST_MULTIARCH}"
+ }
+ 
++install_tools(){
++	pdir=debian/$1
++	version=$2
++
++	rm -rf $pdir
++
++	mkdir -p "$pdir/usr/lib/linux-tools/$version"
++	install -m755 $srctree/tools/perf/perf $pdir/usr/lib/linux-tools/$version
++}
++
++install_tools_common(){
++	pdir=debian/$1
++
++	rm -rf $pdir
++
++	toolsbin=$pdir/usr/bin
++	toolssbin=$pdir/usr/sbin
++	toolsman=$pdir/usr/share/man
++
++	install -d $toolsbin
++	install -d $toolssbin
++	install -d $toolsman/man1
++	install -d $toolsman/man8
++
++	install -m755 $srctree/scripts/package/generic $toolsbin/perf
++	install -m644 $srctree/tools/perf/Documentation/*.1 $toolsman/man1
++}
++
+ package=$1
+ 
+ case "${package}" in
+@@ -167,4 +201,8 @@ linux-libc-dev)
+ 	install_libc_headers "${package}";;
+ linux-headers-*)
+ 	install_kernel_headers "${package}";;
++linux-tools-common)
++	install_tools_common "${package}";;
++linux-tools-*)
++	install_tools "${package}" "${package#linux-tools-}";;
+ esac
+diff --git a/scripts/package/debian/rules b/scripts/package/debian/rules
+index a417a7f8bbc1ad2bb071eaa54852e8f27d4b553e..0e5122b31e5b1c50adb3635fdd44a0c5a3432aa2 100755
+--- a/scripts/package/debian/rules
++++ b/scripts/package/debian/rules
+@@ -5,7 +5,7 @@
+ export DEB_RULES_REQUIRES_ROOT := no
+ 
+ include debian/rules.vars
+-
++srctree = $(abs_srctree)
+ ifneq (,$(filter-out parallel=1,$(filter parallel=%,$(DEB_BUILD_OPTIONS))))
+     NUMJOBS = $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
+     MAKEFLAGS += -j$(NUMJOBS)
+@@ -27,13 +27,15 @@ make-opts = ARCH=$(ARCH) KERNELRELEASE=$(KERNELRELEASE) \
+     $(addprefix KBUILD_BUILD_VERSION=,$(revision)) \
+     $(addprefix CROSS_COMPILE=,$(CROSS_COMPILE))
+ 
+-binary-targets := $(addprefix binary-, image image-dbg headers libc-dev)
++binary-targets := $(addprefix binary-, image image-dbg headers libc-dev tools tools-common)
+ 
+ all-packages = $(shell dh_listpackages)
+ image-package = $(filter linux-image-% user-%, $(filter-out %-dbg, $(all-packages)))
+ image-dbg-package = $(filter %-dbg, $(all-packages))
+ libc-dev-package = $(filter linux-libc-dev, $(all-packages))
+ headers-package = $(filter linux-headers-%, $(all-packages))
++tools-package = $(filter linux-tools-$(KERNELRELEASE), $(all-packages))
++tools-common-package = $(filter linux-tools-common, $(all-packages))
+ 
+ mk-files = $(patsubst binary-%,debian/%.files,$1)
+ package = $($(@:binary-%=%-package))
+@@ -43,6 +45,17 @@ package = $($(@:binary-%=%-package))
+ # which package is being processed in the build log.
+ DH_OPTIONS = -p$(package)
+ 
++PERF_BUILD_OPTS := prefix=/usr HAVE_NO_LIBBFD=1 HAVE_CPLUS_DEMANGLE_SUPPORT=1 CROSS_COMPILE=$(CROSS_COMPILE) NO_LIBPYTHON=1 NO_LIBPERL=1 WERROR=0
++
++# Conditional flags based on whether it's a cross-compile
++ifeq ("$(DEB_BUILD_GNU_TYPE)", "$(DEB_HOST_GNU_TYPE)")
++	# Building for the host
++	ADDITIONAL_OPTS :=
++else
++	# Cross-compiling
++	ADDITIONAL_OPTS := NO_LIBELF=1 NO_LIBTRACEEVENT=1
++endif
++
+ # Note: future removal of KDEB_COMPRESS
+ # dpkg-deb >= 1.21.10 supports the DPKG_DEB_COMPRESSOR_TYPE environment
+ # variable, which provides the same functionality as KDEB_COMPRESS. The
+@@ -78,12 +91,15 @@ build-indep:
+ build-arch:
+ 	$(Q)$(MAKE) $(make-opts) olddefconfig
+ 	$(Q)$(MAKE) $(make-opts) $(if $(filter um,$(ARCH)),,headers) all
++	$(Q)$(MAKE) $(PERF_BUILD_OPTS) $(ADDITIONAL_OPTS) -C tools/perf
++	$(Q)$(MAKE) $(PERF_BUILD_OPTS) $(ADDITIONAL_OPTS) man -C tools/perf
+ 
+ .PHONY: clean
+ clean:
+ 	$(Q)dh_clean
+ 	$(Q)rm -rf debian/deb-env.vars* debian/*.files
+ 	$(Q)$(MAKE) ARCH=$(ARCH) clean
++	$(Q)$(MAKE) clean -C tools/perf
+ 
+ # If DEB_HOST_ARCH is empty, it is likely that debian/rules was executed
+ # directly. Run 'dpkg-architecture --print-set --print-format=make' to
+diff --git a/scripts/package/generic b/scripts/package/generic
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb58942279c3b0fc037e432ae25043a32bb183d3
+--- /dev/null
++++ b/scripts/package/generic
+@@ -0,0 +1,16 @@
++#!/bin/bash
++full_version=$(uname -r)
++
++# First check for a fully qualified version.
++this="/usr/lib/linux-tools/$full_version/$(basename "$0")"
++if [ -f "$this" ]; then
++exec "$this" "$@"
++fi
++
++# Give them a hint as to what to install.
++echo "WARNING: $(basename $0) not found for kernel $full_version" >&2
++echo "" >&2
++echo "  You may need to install the following packages for this specific kernel:" >&2
++echo "    linux-tools-$full_version" >&2
++
++exit 2
+diff --git a/scripts/package/mkdebian b/scripts/package/mkdebian
+index d4b007b38a4759e144c54240ebe2177b5c40393f..59fb27c423f1696b7f727a763847013e737ac519 100755
+--- a/scripts/package/mkdebian
++++ b/scripts/package/mkdebian
+@@ -165,6 +165,9 @@ else
+ 	packageversion=${upstream_version}-${debian_revision}
+ fi
+ sourcename=${KDEB_SOURCENAME:-linux-upstream}
++kernelgitver=$(git rev-parse --short HEAD)
++version=${KERNELRELEASE}
++baseversion=$(echo $version | cut -d- -f1)
+ 
+ if [ "$ARCH" = "um" ] ; then
+ 	packagename=user-mode-linux
+@@ -214,12 +217,15 @@ Build-Depends-Arch: bc, bison, flex,
+  libssl-dev:native, libssl-dev <!pkg.${sourcename}.nokernelheaders>,
+  python3:native, rsync
+ Homepage: https://www.kernel.org/
++XBS-Commit-Id: $kernelgitver
+ 
+ Package: $packagename-${KERNELRELEASE}
+ Architecture: $debarch
+ Description: Linux kernel, version ${KERNELRELEASE}
+  This package contains the Linux kernel, modules and corresponding other
+  files, version: ${KERNELRELEASE}.
++Depends: spacemit-flash-dtbs
++Provides: linux-image-$baseversion
+ EOF
+ 
+ if [ "${SRCARCH}" != um ]; then
+@@ -233,6 +239,27 @@ Description: Linux support headers for userspace development
+  This package provides userspaces headers from the Linux kernel.  These headers
+  are used by the installed headers for GNU glibc and other system libraries.
+ Multi-Arch: same
++
++Package: linux-tools-$version
++Architecture: $debarch
++Section: devel
++Depends: linux-tools-common, libnuma-dev, libbabeltrace1, libpfm4, libtraceevent1
++Description: Linux kernel version specific tools for version $version
++ This package provides the architecture dependant parts for kernel
++ version locked tools (such as perf) for
++ version $version on
++ .
++Provides: linux-tools-$baseversion
++
++Package: linux-tools-common
++Architecture: all
++Multi-Arch: foreign
++Section: kernel
++Depends: lsb-release
++Description: Linux kernel version specific tools for version $version
++ This package provides the architecture independent parts for kernel
++ version locked tools (such as perf) for
++ version $version.
+ EOF
+ 
+ if is_enabled CONFIG_MODULES; then
+@@ -245,6 +272,7 @@ Description: Linux kernel headers for ${KERNELRELEASE} on $debarch
+  This package provides kernel header files for ${KERNELRELEASE} on $debarch
+  .
+  This is useful for people who need to build external modules
++Provides: linux-headers-$baseversion
+ EOF
+ fi
+ fi
+@@ -259,6 +287,7 @@ Build-Profiles: <!pkg.${sourcename}.nokerneldbg>
+ Description: Linux kernel debugging symbols for ${KERNELRELEASE}
+  This package will come in handy if you need to debug the kernel. It provides
+  all the necessary debug symbols for the kernel and its modules.
++Provides: linux-image-$baseversion-dbg
+ EOF
+ fi
+ 

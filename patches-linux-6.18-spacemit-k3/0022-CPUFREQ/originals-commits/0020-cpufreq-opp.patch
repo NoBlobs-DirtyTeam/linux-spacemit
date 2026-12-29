@@ -1,0 +1,590 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] cpufreq/opp: spacemit: add K3 DVFS support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (15):
+  46228100b4bf (Nell) k3:cpufreq: add driver to support cpufreq
+  a61987be2286 (Nell) k3:cpufreq: change the core code of cpufreq to support spacemit platform
+  f55df03997c7 (Nell) k3:cpufreq: support 2.4Ghz for X100
+  c884a4aae562 (Nell) k3:cpufreq: delete the cci frequency setting code
+  22cd640a1054 (Nell) k3:cpufreq: Refine the frequency table
+  40f5b5762df4 (Nell) k3:cpufreq: fix compiling warning
+  56e8bab8392f (Nell) k3:cpufreq: lower the initial level for spacemit SOC
+  4c2e625cd123 (Nell) k3:cpufreq:Add phase compensation function
+  dc5e2887d070 (Nell) k3:cpufreq: modify code to support multiple table
+  773b581ac9e6 (Nell) k3:cpufreq: enable using different policy for X100 and A100
+  a05daf8a5905 (Nell) k3:cpufreq: Add code to support legacy board versions
+  ba8392b9c7a1 (Nell) k3:x100:opp_table: using opp_table3 by now
+  25ec1039f1bc (li juan) cpufreq: k3: Delete the opp table selected based on the dro value
+  e77c4a33be34 (liulixin) K3 : cpufreq :Fixed a memory leak issue
+  6f0bb4bb7ba8 (Peixin Xie) cpufreq: k3: restrict k3 initialization to compatible machines
+---
+ drivers/cpufreq/Kconfig               |   9 ++
+ drivers/cpufreq/Makefile              |   1 +
+ drivers/cpufreq/cpufreq-dt-platdev.c  |   5 +
+ drivers/cpufreq/cpufreq-dt.c          |  21 +++
+ drivers/cpufreq/cpufreq-dt.h          |  15 ++
+ drivers/cpufreq/spacemit-k3-cpufreq.c | 404 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/opp/core.c                    |   9 ++
+ 7 files changed, 464 insertions(+)
+
+diff --git a/drivers/cpufreq/Kconfig b/drivers/cpufreq/Kconfig
+index 78702a08364f320c15d0040ce3bd3a6cbdce6a7b..c9a8522e2a75e93a6c6f2528a3740999c515243e 100644
+--- a/drivers/cpufreq/Kconfig
++++ b/drivers/cpufreq/Kconfig
+@@ -253,6 +253,15 @@ config CPUFREQ_DT_PLATDEV
+ 
+ 	  If in doubt, say N.
+ 
++config SPACEMIT_K3_CPUFREQ
++	tristate "CPU frequency scaling driver for Spacemit K1X"
++	depends on OF && COMMON_CLK
++	select CPUFREQ_DT
++	select CPUFREQ_DT_PLATDEV
++	help
++	  This adds the CPUFreq driver support for Spacemit K3 SoC
++	  which are capable of changing the CPU's frequency dynamically.
++
+ if X86
+ source "drivers/cpufreq/Kconfig.x86"
+ endif
+diff --git a/drivers/cpufreq/Makefile b/drivers/cpufreq/Makefile
+index 681d687b5a18e9d954a545b976dc1c43feb987d4..587a40a22b479c31239684fbe0193598343d5595 100644
+--- a/drivers/cpufreq/Makefile
++++ b/drivers/cpufreq/Makefile
+@@ -107,3 +107,4 @@ obj-$(CONFIG_LOONGSON3_CPUFREQ)		+= loongson3_cpufreq.o
+ obj-$(CONFIG_SH_CPU_FREQ)		+= sh-cpufreq.o
+ obj-$(CONFIG_SPARC_US2E_CPUFREQ)	+= sparc-us2e-cpufreq.o
+ obj-$(CONFIG_SPARC_US3_CPUFREQ)		+= sparc-us3-cpufreq.o
++obj-$(CONFIG_SPACEMIT_K3_CPUFREQ)	+= spacemit-k3-cpufreq.o
+diff --git a/drivers/cpufreq/cpufreq-dt-platdev.c b/drivers/cpufreq/cpufreq-dt-platdev.c
+index dc11b62399ad5b2a489d16f56747743273f56885..89911be7e929f48ebeaa1c0568bf34205c6ed0fa 100644
+--- a/drivers/cpufreq/cpufreq-dt-platdev.c
++++ b/drivers/cpufreq/cpufreq-dt-platdev.c
+@@ -242,4 +242,9 @@ create_pdev:
+ 			       -1, data,
+ 			       sizeof(struct cpufreq_dt_platform_data)));
+ }
++
++#if defined(CONFIG_SOC_SPACEMIT)
++late_initcall(cpufreq_dt_platdev_init);
++#else
+ core_initcall(cpufreq_dt_platdev_init);
++#endif
+diff --git a/drivers/cpufreq/cpufreq-dt.c b/drivers/cpufreq/cpufreq-dt.c
+index 7d5079fd1688257062bc9660143d6f3b498570a6..6a28e39a46a8bb4893553fe051de82738697b2c0 100644
+--- a/drivers/cpufreq/cpufreq-dt.c
++++ b/drivers/cpufreq/cpufreq-dt.c
+@@ -24,6 +24,7 @@
+ 
+ #include "cpufreq-dt.h"
+ 
++#ifndef CONFIG_SOC_SPACEMIT
+ struct private_data {
+ 	struct list_head node;
+ 
+@@ -33,9 +34,11 @@ struct private_data {
+ 	bool have_static_opps;
+ 	int opp_token;
+ };
++#endif
+ 
+ static LIST_HEAD(priv_list);
+ 
++#ifndef CONFIG_SOC_SPACEMIT
+ static struct private_data *cpufreq_dt_find_data(int cpu)
+ {
+ 	struct private_data *priv;
+@@ -47,6 +50,24 @@ static struct private_data *cpufreq_dt_find_data(int cpu)
+ 
+ 	return NULL;
+ }
++#else
++struct private_data *cpufreq_dt_find_data(int cpu)
++{
++	struct private_data *priv;
++
++	list_for_each_entry(priv, &priv_list, node) {
++		if (cpumask_test_cpu(cpu, priv->cpus))
++			return priv;
++	}
++
++	return NULL;
++}
++
++void cpufreq_dt_add_data(struct private_data *priv)
++{
++	list_add(&priv->node, &priv_list);
++}
++#endif
+ 
+ static int set_target(struct cpufreq_policy *policy, unsigned int index)
+ {
+diff --git a/drivers/cpufreq/cpufreq-dt.h b/drivers/cpufreq/cpufreq-dt.h
+index fc1889aeb4f1f15fa7c46c2380021bbf40b62f11..2488469e933033b4a0846153decc4168f4d3b11b 100644
+--- a/drivers/cpufreq/cpufreq-dt.h
++++ b/drivers/cpufreq/cpufreq-dt.h
+@@ -24,4 +24,19 @@ struct cpufreq_dt_platform_data {
+ 
+ struct platform_device *cpufreq_dt_pdev_register(struct device *dev);
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++struct private_data {
++	struct list_head node;
++
++	cpumask_var_t cpus;
++	struct device *cpu_dev;
++	struct cpufreq_frequency_table *freq_table;
++	bool have_static_opps;
++	int opp_token;
++};
++
++struct private_data *cpufreq_dt_find_data(int cpu);
++void cpufreq_dt_add_data(struct private_data *priv);
++#endif
++
+ #endif /* __CPUFREQ_DT_H__ */
+diff --git a/drivers/cpufreq/spacemit-k3-cpufreq.c b/drivers/cpufreq/spacemit-k3-cpufreq.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d45126591cd8e862d0a1d0267086795f1b109d25
+--- /dev/null
++++ b/drivers/cpufreq/spacemit-k3-cpufreq.c
+@@ -0,0 +1,404 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++#include <linux/cpufreq.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/cpumask.h>
++#include <linux/clk/clk-conf.h>
++#include <linux/pm_qos.h>
++#include <linux/notifier.h>
++#include <linux/platform_device.h>
++#include <linux/mutex.h>
++#include <linux/pm_opp.h>
++#include <linux/device.h>
++#include <linux/of.h>
++#include <linux/slab.h>
++#include "../opp/opp.h"
++#include "cpufreq-dt.h"
++
++#define TURBO0_FREQUENCY		(1000000000)
++#define STABLE_FREQUENCY		(819200000)
++
++/*
++ * OPP table index selection by PMIC solution:
++ *   index 0 — spacemit,tda38740  (X100 rated 0.95 V, default)
++ *   index 1 — spacemit,au4562   (X100 rated 0.90 V)
++ *
++ * The U-Boot ft_board_cpu_fixup() writes "pmic-compatible" into /cpus
++ * from the board EEPROM TLV_CODE_PMIC_TYPE field.  We read that here.
++ */
++
++static int spacemit_processor_notifier(struct notifier_block *nb,
++                                  unsigned long event, void *data)
++{
++	int cpu;
++	struct device *cpu_dev;
++	struct cpufreq_freqs *freqs = (struct cpufreq_freqs *)data;
++	struct cpufreq_policy *policy = ( struct cpufreq_policy *)freqs->policy;
++	struct opp_table *opp_table;
++	struct clk *pll_clst0, *pll_clst1, *pll_src, *clt_pll_src;
++	int i;
++	int rc = NOTIFY_BAD;
++
++	cpu = cpumask_first(policy->related_cpus);
++	cpu_dev = get_cpu_device(cpu);
++	opp_table = _find_opp_table(cpu_dev);
++	if (IS_ERR(opp_table))
++		return NOTIFY_BAD;
++
++	/* get the pll clk handler */
++	pll_clst0 = of_clk_get_by_name(opp_table->np, "pll_clst0");
++	if (IS_ERR(pll_clst0))
++		goto out_opp;
++
++	pll_clst1 = of_clk_get_by_name(opp_table->np, "pll_clst1");
++	if (IS_ERR(pll_clst1))
++		goto out_clst0;
++
++	pll_src = of_clk_get_by_name(opp_table->np, "pll_src");
++	if (IS_ERR(pll_src))
++		goto out_clst1;
++
++	clt_pll_src = of_clk_get_by_name(opp_table->np, "clt_pll_src");
++	if (IS_ERR(clt_pll_src))
++		goto out_src;
++
++	if (event == CPUFREQ_PRECHANGE) {
++		if (freqs->new * 1000 > TURBO0_FREQUENCY) {
++			if (freqs->old * 1000 > TURBO0_FREQUENCY) {
++				for (i = 0; i < opp_table->clk_count; ++i)
++					clk_set_rate(opp_table->clks[i], STABLE_FREQUENCY);
++			}
++			/* set pll_clst0/1 to target frequency */
++			clk_set_rate(pll_clst0, freqs->new * 1000);
++			clk_set_rate(pll_clst1, freqs->new * 1000);
++		}
++	}
++
++	clk_set_parent(clt_pll_src, pll_src);
++
++	if (event == CPUFREQ_POSTCHANGE) {
++		/* TODO */
++	}
++
++	rc = 0;
++	clk_put(clt_pll_src);
++out_src:
++	clk_put(pll_src);
++out_clst1:
++	clk_put(pll_clst1);
++out_clst0:
++	clk_put(pll_clst0);
++out_opp:
++	dev_pm_opp_put_opp_table(opp_table);
++
++	return rc;
++}
++
++static struct notifier_block spacemit_processor_notifier_block = {
++       .notifier_call = spacemit_processor_notifier,
++};
++
++static int spacemit_policy_notifier(struct notifier_block *nb,
++                                  unsigned long event, void *data)
++{
++	int cpu;
++	struct device *cpu_dev;
++	struct cpufreq_policy *policy = data;
++	struct opp_table *opp_table;
++
++	cpu = cpumask_first(policy->related_cpus);
++	cpu_dev = get_cpu_device(cpu);
++	opp_table = _find_opp_table(cpu_dev);
++	if (IS_ERR(opp_table))
++		return NOTIFY_DONE;
++
++	if (policy->clk)
++		clk_put(policy->clk);
++
++	/* cover the policy->clk & opp_table->clk which has been set before */
++	policy->clk = opp_table->clks[0];
++	opp_table->clk = opp_table->clks[0];
++
++	dev_pm_opp_put_opp_table(opp_table);
++
++	return 0;
++}
++
++static struct notifier_block spacemit_policy_notifier_block = {
++       .notifier_call = spacemit_policy_notifier,
++};
++
++/*
++ * Custom indexed OPP sharing helpers — mirrors the K1X approach so each
++ * CPU can carry multiple operating-points-v2 phandles and the driver picks
++ * the right one at boot based on PMIC type.
++ */
++static int _dev_pm_opp_of_get_sharing_cpus(struct device *cpu_dev,
++				   struct cpumask *cpumask, int index)
++{
++	struct device_node *np, *tmp_np, *cpu_np;
++	int cpu, ret = 0;
++
++	np = of_parse_phandle(cpu_dev->of_node, "operating-points-v2", index);
++	if (!np) {
++		dev_dbg(cpu_dev, "%s: Couldn't find opp node.\n", __func__);
++		return -ENOENT;
++	}
++
++	cpumask_set_cpu(cpu_dev->id, cpumask);
++
++	if (!of_property_read_bool(np, "opp-shared"))
++		goto put_cpu_node;
++
++	for_each_possible_cpu(cpu) {
++		if (cpu == cpu_dev->id)
++			continue;
++
++		cpu_np = of_cpu_device_node_get(cpu);
++		if (!cpu_np) {
++			dev_err(cpu_dev, "%s: failed to get cpu%d node\n",
++				__func__, cpu);
++			ret = -ENOENT;
++			goto put_cpu_node;
++		}
++
++		tmp_np = of_parse_phandle(cpu_np, "operating-points-v2", index);
++		of_node_put(cpu_np);
++		if (!tmp_np)
++			continue;
++
++		if (np == tmp_np)
++			cpumask_set_cpu(cpu, cpumask);
++
++		of_node_put(tmp_np);
++	}
++
++put_cpu_node:
++	of_node_put(np);
++	return ret;
++}
++
++static int _dev_pm_opp_of_cpumask_add_table(const struct cpumask *cpumask, int index)
++{
++	struct device *cpu_dev;
++	int cpu, ret;
++
++	if (WARN_ON(cpumask_empty(cpumask)))
++		return -ENODEV;
++
++	for_each_cpu(cpu, cpumask) {
++		cpu_dev = get_cpu_device(cpu);
++		if (!cpu_dev) {
++			pr_err("%s: failed to get cpu%d device\n", __func__, cpu);
++			ret = -ENODEV;
++			goto remove_table;
++		}
++
++		ret = dev_pm_opp_of_add_table_indexed(cpu_dev, index);
++		if (ret) {
++			pr_debug("%s: couldn't find opp table for cpu:%d, %d\n",
++				 __func__, cpu, ret);
++			goto remove_table;
++		}
++	}
++
++	return 0;
++
++remove_table:
++	_dev_pm_opp_cpumask_remove_table(cpumask, cpu);
++	return ret;
++}
++
++static int spacemit_dt_cpufreq_pre_early_init(struct device *dev, int cpu, int index)
++{
++	struct private_data *priv;
++	struct device *cpu_dev;
++	struct opp_table *opp_table;
++	const char *reg_name[] = { "clst", NULL };
++	const char *clk_name[] = { "cls0", "cls1", NULL };
++	struct dev_pm_opp_config config = {
++		.regulator_names = reg_name,
++		.clk_names = clk_name,
++		.config_clks = dev_pm_opp_config_clks_simple,
++	};
++	int ret;
++
++	/* Check if this CPU is already covered by some other policy */
++	if (cpufreq_dt_find_data(cpu))
++		return 0;
++
++	cpu_dev = get_cpu_device(cpu);
++	if (!cpu_dev)
++		return -EPROBE_DEFER;
++
++	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
++	if (!priv)
++		return -ENOMEM;
++
++	if (!alloc_cpumask_var(&priv->cpus, GFP_KERNEL))
++		return -ENOMEM;
++
++	cpumask_set_cpu(cpu, priv->cpus);
++	priv->cpu_dev = cpu_dev;
++
++	/* A100 cluster (cpu8+) has no voltage regulator */
++	if (cpu >= 8)
++		config.regulator_names = NULL;
++
++	/*
++	 * dev_pm_opp_set_config() always looks up opp_table at index=0,
++	 * so opp_table->np would point to the wrong DT node when index>0.
++	 * Pre-create the table with the correct index first so that np is
++	 * set correctly; dev_pm_opp_set_config() will reuse the existing
++	 * table via _find_opp_table_unlocked().
++	 */
++	/*
++	 * dev_pm_opp_set_config() always looks up opp_table at index=0,
++	 * so opp_table->np would point to the wrong DT node when index>0.
++	 * Pre-create the table with the correct index first so that np is
++	 * set correctly; keep the reference alive until after set_config()
++	 * so the table is not freed before set_config finds it via
++	 * _find_opp_table_unlocked().
++	 */
++	opp_table = _add_opp_table_indexed(cpu_dev, index, false);
++	if (IS_ERR(opp_table)) {
++		ret = PTR_ERR(opp_table);
++		goto free_cpumask;
++	}
++
++	priv->opp_token = dev_pm_opp_set_config(cpu_dev, &config);
++	dev_pm_opp_put_opp_table(opp_table);
++	if (priv->opp_token < 0) {
++		ret = -EPROBE_DEFER;
++		goto free_cpumask;
++	}
++
++	ret = _dev_pm_opp_of_get_sharing_cpus(cpu_dev, priv->cpus, index);
++	if (ret)
++		goto out;
++
++	ret = _dev_pm_opp_of_cpumask_add_table(priv->cpus, index);
++	if (!ret) {
++		priv->have_static_opps = true;
++	} else if (ret == -EPROBE_DEFER) {
++		goto out;
++	}
++
++	ret = dev_pm_opp_get_opp_count(cpu_dev);
++	if (ret <= 0) {
++		dev_err(cpu_dev, "OPP table can't be empty\n");
++		ret = -ENODEV;
++		goto out;
++	}
++
++	ret = dev_pm_opp_init_cpufreq_table(cpu_dev, &priv->freq_table);
++	if (ret) {
++		dev_err(cpu_dev, "failed to init cpufreq table: %d\n", ret);
++		goto out;
++	}
++
++	cpufreq_dt_add_data(priv);
++
++	return 0;
++
++out:
++	if (priv->have_static_opps)
++		dev_pm_opp_of_cpumask_remove_table(priv->cpus);
++	dev_pm_opp_put_regulators(priv->opp_token);
++free_cpumask:
++	free_cpumask_var(priv->cpus);
++	return ret;
++}
++
++static struct cpufreq_dt_platform_data spacemit_cpufreq_dt_pdata = {
++	.have_governor_per_policy = true,
++};
++
++static int spacemit_dt_cpufreq_pre_probe(struct platform_device *pdev)
++{
++	int cpu, ret = 0;
++	int x100_index = 0;
++	struct device_node *cpus_np;
++	const char *pmic_compat = NULL;
++
++	if (strncmp(pdev->name, "cpufreq-dt", 10) != 0)
++		return 0;
++
++	pdev->dev.platform_data = &spacemit_cpufreq_dt_pdata;
++
++	cpus_np = of_find_node_by_path("/cpus");
++	if (cpus_np) {
++		of_property_read_string(cpus_np, "pmic-compatible", &pmic_compat);
++		of_node_put(cpus_np);
++	}
++
++	if (pmic_compat && strcmp(pmic_compat, "spacemit,au4562") == 0)
++		x100_index = 1;
++
++	pr_info("Spacemit K3: pmic-compatible=\"%s\", using X100 OPP table%d\n",
++		pmic_compat ? pmic_compat : "(none)", x100_index);
++
++	for_each_possible_cpu(cpu) {
++		/* A100 cluster (cpu8+) only has a single OPP table */
++		int cpu_index = (cpu >= 8) ? 0 : x100_index;
++
++		ret = spacemit_dt_cpufreq_pre_early_init(&pdev->dev, cpu, cpu_index);
++		if (ret)
++			pr_err("Spacemit K3: cpu%d OPP init failed (%d)\n", cpu, ret);
++	}
++
++	return 0;
++}
++
++static int __device_notifier_call(struct notifier_block *nb,
++				      unsigned long event, void *dev)
++{
++	struct platform_device *pdev = to_platform_device(dev);
++
++	switch (event) {
++	case BUS_NOTIFY_REMOVED_DEVICE:
++		break;
++	case BUS_NOTIFY_UNBOUND_DRIVER:
++		break;
++	case BUS_NOTIFY_BIND_DRIVER:
++		spacemit_dt_cpufreq_pre_probe(pdev);
++		break;
++	case BUS_NOTIFY_ADD_DEVICE:
++		break;
++	default:
++		break;
++	}
++
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block spacemit_platform_nb = {
++	.notifier_call = __device_notifier_call,
++};
++
++static int __init spacemit_processor_driver_init(void)
++{
++       int ret;
++
++	if (!of_machine_is_compatible("spacemit,k3"))
++		return -ENODEV;
++
++	ret = cpufreq_register_notifier(&spacemit_processor_notifier_block, CPUFREQ_TRANSITION_NOTIFIER);
++	if (ret) {
++		pr_err("register cpufreq notifier failed\n");
++		return -EINVAL;
++	}
++
++       ret = cpufreq_register_notifier(&spacemit_policy_notifier_block, CPUFREQ_POLICY_NOTIFIER);
++       if (ret) {
++               pr_err("register cpufreq notifier failed\n");
++               return -EINVAL;
++       }
++
++	bus_register_notifier(&platform_bus_type, &spacemit_platform_nb);
++
++       return 0;
++}
++arch_initcall(spacemit_processor_driver_init);
+diff --git a/drivers/opp/core.c b/drivers/opp/core.c
+index bba4f7daff8cb886b1ab23e6420c3e960f4386c0..f684bc09d5879dd45d3e9106bb2b321b92c9405e 100644
+--- a/drivers/opp/core.c
++++ b/drivers/opp/core.c
+@@ -763,8 +763,13 @@ EXPORT_SYMBOL_GPL(dev_pm_opp_find_freq_exact_indexed);
+ static noinline struct dev_pm_opp *_find_freq_ceil(struct opp_table *opp_table,
+ 						   unsigned long *freq)
+ {
++#ifndef CONFIG_SOC_SPACEMIT
+ 	return _opp_table_find_key_ceil(opp_table, freq, 0, true, _read_freq,
+ 					assert_single_clk);
++#else
++	return _opp_table_find_key_ceil(opp_table, freq, 0, true, _read_freq,
++					NULL);
++#endif
+ }
+ 
+ /**
+@@ -788,7 +793,11 @@ static noinline struct dev_pm_opp *_find_freq_ceil(struct opp_table *opp_table,
+ struct dev_pm_opp *dev_pm_opp_find_freq_ceil(struct device *dev,
+ 					     unsigned long *freq)
+ {
++#ifndef CONFIG_SOC_SPACEMIT
+ 	return _find_key_ceil(dev, freq, 0, true, _read_freq, assert_single_clk);
++#else
++	return _find_key_ceil(dev, freq, 0, true, _read_freq, NULL);
++#endif
+ }
+ EXPORT_SYMBOL_GPL(dev_pm_opp_find_freq_ceil);
+ 

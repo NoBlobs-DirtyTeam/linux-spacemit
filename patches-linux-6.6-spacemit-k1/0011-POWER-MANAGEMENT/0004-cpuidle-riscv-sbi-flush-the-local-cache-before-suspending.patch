@@ -1,0 +1,21 @@
+cpuidle: riscv-sbi: flush the local cache before suspending
+
+---
+ drivers/cpuidle/cpuidle-riscv-sbi.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/cpuidle/cpuidle-riscv-sbi.c b/drivers/cpuidle/cpuidle-riscv-sbi.c
+index 71d433bb0ce69499984b9e3c70773e46955b25d1..f45ff70f90f2f159e8643bdd6e29f33e97ce525d 100644
+--- a/drivers/cpuidle/cpuidle-riscv-sbi.c
++++ b/drivers/cpuidle/cpuidle-riscv-sbi.c
+@@ -80,6 +80,10 @@ static int sbi_suspend_finisher(unsigned long suspend_type,
+ {
+ 	struct sbiret ret;
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1PRO) || defined(CONFIG_SOC_SPACEMIT_K1X)
++       /* flush the local cache */
++       sbi_flush_local_dcache_all();
++#endif
+ 	ret = sbi_ecall(SBI_EXT_HSM, SBI_EXT_HSM_HART_SUSPEND,
+ 			suspend_type, resume_addr, opaque, 0, 0, 0);
+ 

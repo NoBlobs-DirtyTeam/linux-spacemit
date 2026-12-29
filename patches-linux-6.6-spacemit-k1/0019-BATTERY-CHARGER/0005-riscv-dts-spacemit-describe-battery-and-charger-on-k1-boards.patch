@@ -1,0 +1,313 @@
+riscv: dts: spacemit: describe battery and charger on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          |  5 +++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 51 +++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 80 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 49 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 49 ++++++++++++++++++++++
+ 5 files changed, 234 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index e0e21d93c145003148b1fba1208117085af9354e..3c682efdfb1ebea3b002948392aa67210d50c89d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -138,6 +138,11 @@ vcc4v0_baseboard: vcc4v0-baseboard {
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	charger: charger@b {
++		compatible = "sbs,sbs-charger-virtual";
++		battery-name = "sbs-5-000b";
++		power-supplies = <&battery>;
++	};
+ };
+ 
+ &pinctrl {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 439b129cda183e1b582abe5f0bc29530a121b5e9..9e7821317550557a7c3d43719eb510e6f662c461 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -275,6 +275,21 @@ con_u2_ep: endpoint {
+ 		};
+ 	};
+ 
++	cw2015: cw2015@62 {
++		compatible = "cellwise,cw2015";
++		reg = <0x62>;
++		cellwise,battery-profile = /bits/ 8 <
++			0x17 0x67 0x74 0x68 0x67 0x66 0x64 0x5B
++			0x63 0x70 0x42 0x58 0x59 0x50 0x44 0x3A
++			0x32 0x2A 0x23 0x1C 0x24 0x36 0x46 0x4B
++			0x14 0x87 0x06 0x66 0x17 0x2F 0x4A 0x56
++			0x67 0x68 0x66 0x6B 0x3F 0x1C 0x77 0x56
++			0x0B 0x24 0x25 0x56 0x81 0x95 0x9C 0x10
++			0x2B 0x78 0x9B 0xAB 0x80 0x57 0x7F 0xCB
++			0x2F 0x00 0x64 0xA5 0xB5 0xC1 0x46 0xAE
++		>;
++		status = "okay";
++	};
+ };
+ 
+ &i2c5 {
+@@ -509,6 +524,42 @@ ext_rtc: rtc {
+ 
+ 	};
+ 
++	sgm4154x: sgm4154x@1a {
++		status = "okay";
++		compatible = "sgm,sgm41515";
++		reg = <0x1a>;
++		interrupt-parent = <&gpio>;
++		interrupts = <123 0>;            //irq num base on hardware design
++		sgm,irq-gpio = <&gpio 123 0>;     //irq num base on hardware design
++		sgm,chg-en-gpio = <&gpio 117 0>;   //charger enable gpio num base on hardware design
++		nqon-gpios = <&gpio 115 0>;
++		/* sw jeita  parameter customer defined*/
++		enable_sw_jeita;
++		jeita_temp_above_t4_cv = <0>;
++		jeita_temp_t3_to_t4_cv = <4100000>;
++		jeita_temp_t2_to_t3_cv = <4350000>;
++		jeita_temp_t1_to_t2_cv = <4350000>;
++		jeita_temp_t0_to_t1_cv = <0>;
++		jeita_temp_below_t0_cv = <0>;
++
++		jeita_temp_above_t4_cc_current = <0>;
++		jeita_temp_t3_to_t4_cc_current = <1000000>;
++		jeita_temp_t2_to_t3_cc_current = <1250000>;
++		jeita_temp_t1_to_t2_cc_current = <1000000>;
++		jeita_temp_below_t0_cc_current = <0>;
++
++		temp_t4_thres = <50>;
++		temp_t4_thres_minus_x_degree = <48>;
++		temp_t3_thres = <45>;
++		temp_t3_thres_minus_x_degree = <45>;
++		temp_t2_thres = <20>;
++		temp_t2_thres_plus_x_degree = <15>;
++		temp_t1_thres = <0>;
++		temp_t1_thres_plus_x_degree = <0>;
++		temp_t0_thres = <0>;
++		temp_t0_thres_plus_x_degree = <2>;
++		temp_neg_10_thres = <0>;
++	};
+ };
+ 
+ &pinctrl {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index c08325c227bd7ce875794570ba4258e43002885a..7e43c2fd51685c80a77478c70245a14e0df67afc 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -349,6 +349,38 @@ &i2c6 {
+ 	clock-frequency = <100000>;
+ 	status = "okay";
+ 
++	sec_sgm4154x: sec-sgm4154x@1a {
++		status = "okay";
++		compatible = "sgm,sgm41515";
++		secondary-charger;
++		reg = <0x1a>;
++		interrupt-parent = <&gpio>;
++		interrupts = <123 0>;            //irq num base on hardware design
++		sgm,irq-gpio = <&gpio 123 0>;     //irq num base on hardware design
++		sgm,chg-en-gpio = <&gpio 46 0>;   //charger enable gpio num base on hardware design
++		nqon-gpios = <&gpio 43 0>;
++		/* sw jeita  parameter customer defined*/
++		enable_sw_jeita;
++		jeita_temp_above_t4_cv = <0>;
++		jeita_temp_t3_to_t4_cv = <4350000>;
++		jeita_temp_t2_to_t3_cv = <4350000>;
++		jeita_temp_t1_to_t2_cv = <4350000>;
++		jeita_temp_below_t1_cv = <0>;
++
++		jeita_temp_above_t4_cc_current = <0>;
++		jeita_temp_t3_to_t4_cc_current = <0>;
++		jeita_temp_t2_to_t3_cc_current = <2000000>;
++		jeita_temp_t1_to_t2_cc_current = <400000>;
++		jeita_temp_below_t1_cc_current = <0>;
++
++		temp_t4_thres = <60>;
++		temp_t3_thres = <45>;
++		temp_t2_thres = <15>;
++		temp_t1_thres = <0>;
++
++		sgm415xx-ichrg-uA = <2000000>;
++		sgm415xx-vchrg-uV = <4350000>;
++	};
+ };
+ 
+ &i2c8 {
+@@ -571,6 +603,54 @@ ext_rtc: rtc {
+ 
+ 	};
+ 
++	cw2015: cw2015@62 {
++		compatible = "cellwise,cw2015";
++		reg = <0x62>;
++		cellwise,battery-profile = /bits/ 8 <
++			0x17 0x67 0x73 0x69 0x68 0x65 0x64 0x55
++			0x75 0x60 0x4A 0x57 0x57 0x4E 0x42 0x3A
++			0x30 0x28 0x23 0x1E 0x23 0x35 0x46 0x4D
++			0x14 0x86 0x06 0x66 0x25 0x45 0x51 0x63
++			0x72 0x69 0x66 0x6B 0x3F 0x1B 0x78 0x39
++			0x0A 0x2F 0x1A 0x46 0x88 0x94 0x9B 0x12
++			0x3B 0x5F 0x9A 0xB6 0x80 0x57 0x7F 0xCB
++			0x2F 0x00 0x64 0xA5 0xB5 0xC1 0x46 0xAE
++		>;
++		status = "okay";
++	};
++
++	pri_sgm4154x: pri-sgm4154x@1a {
++		status = "okay";
++		compatible = "sgm,sgm41515";
++		reg = <0x1a>;
++		primary-charger;
++		interrupt-parent = <&gpio>;
++		interrupts = <5 0>;            //irq num base on hardware design
++		sgm,irq-gpio = <&gpio 5 0>;     //irq num base on hardware design
++		sgm,chg-en-gpio = <&gpio 117 0>;   //charger enable gpio num base on hardware design
++		nqon-gpios = <&gpio 115 0>;
++		/* sw jeita  parameter customer defined*/
++		enable_sw_jeita;
++		jeita_temp_above_t4_cv = <0>;
++		jeita_temp_t3_to_t4_cv = <4350000>;
++		jeita_temp_t2_to_t3_cv = <4350000>;
++		jeita_temp_t1_to_t2_cv = <4350000>;
++		jeita_temp_below_t1_cv = <0>;
++
++		jeita_temp_above_t4_cc_current = <0>;
++		jeita_temp_t3_to_t4_cc_current = <0000000>;
++		jeita_temp_t2_to_t3_cc_current = <2000000>;
++		jeita_temp_t1_to_t2_cc_current = <400000>;
++		jeita_temp_below_t1_cc_current = <0>;
++
++		temp_t4_thres = <60>;
++		temp_t3_thres = <45>;
++		temp_t2_thres = <15>;
++		temp_t1_thres = <0>;
++
++		sgm415xx-ichrg-uA = <2000000>;
++		sgm415xx-vchrg-uV = <4350000>;
++	};
+ };
+ 
+ &pinctrl {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index d3bf69f903c3cc432fdd2445bad5a109cba7e64c..1752145592b743d5b279a14eda9583366b4c1231 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -432,6 +432,55 @@ ext_rtc: rtc {
+ 
+ 	};
+ 
++	sgm4154x: sgm4154x@1a {
++		status = "okay";
++		compatible = "sgm,sgm41515";
++		reg = <0x1a>;
++		primary-charger;
++		interrupt-parent = <&gpio>;
++		interrupts = <5 0>;            //irq num base on hardware design
++		sgm,irq-gpio = <&gpio 5 0>;     //irq num base on hardware design
++		sgm,chg-en-gpio = <&gpio 117 0>;   //charger enable gpio num base on hardware design
++		nqon-gpios = <&gpio 115 0>;
++		charger-wakeup-source;
++		interrupts-extended = <&pinctrl 24>;
++		/* sw jeita  parameter customer defined*/
++		enable_sw_jeita;
++		jeita_temp_above_t4_cv = <0>;
++		jeita_temp_t3_to_t4_cv = <4400000>;
++		jeita_temp_t2_to_t3_cv = <4400000>;
++		jeita_temp_t1_to_t2_cv = <4400000>;
++		jeita_temp_below_t1_cv = <0>;
++
++		jeita_temp_above_t4_cc_current = <0>;
++		jeita_temp_t3_to_t4_cc_current = <0000000>;
++		jeita_temp_t2_to_t3_cc_current = <2000000>;
++		jeita_temp_t1_to_t2_cc_current = <400000>;
++		jeita_temp_below_t1_cc_current = <0>;
++
++		temp_t4_thres = <60>;
++		temp_t3_thres = <45>;
++		temp_t2_thres = <15>;
++		temp_t1_thres = <0>;
++
++		sgm415xx-vchrg-uV = <4400000>;
++	};
++
++	cw2015: cw2015@62 {
++		compatible = "cellwise,cw2015";
++		reg = <0x62>;
++		cellwise,battery-profile = /bits/ 8 <
++			0x18 0x0A 0x8F 0x78 0x6D 0x6D 0x6D 0x6E
++			0x6E 0x6C 0x6A 0x69 0x66 0x5F 0x65 0x5D
++			0x4C 0x41 0x33 0x2C 0x28 0x27 0x2C 0x3A
++			0x46 0x4C 0x0C 0xCD 0x25 0x45 0x47 0x48
++			0x49 0x49 0x48 0x47 0x36 0x0F 0x65 0x11
++			0x02 0x21 0x3C 0x69 0x8A 0x92 0x93 0x32
++			0x4C 0x7D 0x98 0x9F 0x80 0x4F 0x9D 0xCB
++			0x2F 0x00 0x64 0xA5 0xB5 0xC1 0x46 0xAE
++		>;
++		status = "okay";
++	};
+ };
+ 
+ &pinctrl {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 2c05f138281bd0cba69e2be4057dda13a92764ed..f52a826a09ae2fbc718aafbe8f4102d822906dce 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -486,6 +486,55 @@ ext_rtc: rtc {
+ 
+ 	};
+ 
++	sgm4154x: sgm4154x@1a {
++		status = "okay";
++		compatible = "sgm,sgm41515";
++		reg = <0x1a>;
++		primary-charger;
++		interrupt-parent = <&gpio>;
++		interrupts = <5 0>;            //irq num base on hardware design
++		sgm,irq-gpio = <&gpio 5 0>;     //irq num base on hardware design
++		sgm,chg-en-gpio = <&gpio 117 0>;   //charger enable gpio num base on hardware design
++		nqon-gpios = <&gpio 115 0>;
++		charger-wakeup-source;
++		interrupts-extended = <&pinctrl 24>;
++		/* sw jeita  parameter customer defined*/
++		enable_sw_jeita;
++		jeita_temp_above_t4_cv = <0>;
++		jeita_temp_t3_to_t4_cv = <4400000>;
++		jeita_temp_t2_to_t3_cv = <4400000>;
++		jeita_temp_t1_to_t2_cv = <4400000>;
++		jeita_temp_below_t1_cv = <0>;
++
++		jeita_temp_above_t4_cc_current = <0>;
++		jeita_temp_t3_to_t4_cc_current = <0000000>;
++		jeita_temp_t2_to_t3_cc_current = <2000000>;
++		jeita_temp_t1_to_t2_cc_current = <400000>;
++		jeita_temp_below_t1_cc_current = <0>;
++
++		temp_t4_thres = <60>;
++		temp_t3_thres = <45>;
++		temp_t2_thres = <15>;
++		temp_t1_thres = <0>;
++
++		sgm415xx-vchrg-uV = <4400000>;
++	};
++
++	cw2015: cw2015@62 {
++		compatible = "cellwise,cw2015";
++		reg = <0x62>;
++		cellwise,battery-profile = /bits/ 8 <
++			0x18 0x0A 0x8F 0x78 0x6D 0x6D 0x6D 0x6E
++			0x6E 0x6C 0x6A 0x69 0x66 0x5F 0x65 0x5D
++			0x4C 0x41 0x33 0x2C 0x28 0x27 0x2C 0x3A
++			0x46 0x4C 0x0C 0xCD 0x25 0x45 0x47 0x48
++			0x49 0x49 0x48 0x47 0x36 0x0F 0x65 0x11
++			0x02 0x21 0x3C 0x69 0x8A 0x92 0x93 0x32
++			0x4C 0x7D 0x98 0x9F 0x80 0x4F 0x9D 0xCB
++			0x2F 0x00 0x64 0xA5 0xB5 0xC1 0x46 0xAE
++		>;
++		status = "okay";
++	};
+ };
+ 
+ &pinctrl {

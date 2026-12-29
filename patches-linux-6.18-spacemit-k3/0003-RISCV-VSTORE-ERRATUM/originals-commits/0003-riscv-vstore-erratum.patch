@@ -1,0 +1,2781 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] riscv: work around the K3 vector store erratum
+
+K3-safe variants of the vector crypto, xor, raid6 and usercopy helpers.
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (7):
+  a35d9dfeba3c (lijuan) riscv: spacemit: avoid partial vector stores in the usercopy loop
+  119b2e215579 (li juan) riscv: include: add vector partial store helpers
+  7f3c645a327b (lijuan) riscv: crypto: add K3-safe AES, SM3, SM4 and GHASH helpers
+  22296c8aa1fd (lijuan) riscv: lib: add K3-safe xor helpers
+  3a8e3da41afa (lijuan) riscv: crypto: avoid indexed stores in the SHA-2 helpers
+  d62b4899d2ee (li juan) riscv: raid6: disable the RVV recovery on K3
+  5b2ec9690554 (Li Juan) raid6: riscv: step the loops by the vsetvli result, not riscv_v_vsize
+---
+ arch/riscv/Kconfig.errata                               |   8 +
+ arch/riscv/crypto/Makefile                              |  21 +-
+ arch/riscv/crypto/aes-riscv64-zvkned-k3.S               | 393 ++++++++++++++++++++++++++++++
+ arch/riscv/crypto/aes-riscv64-zvkned-zvbb-zvkg-k3.S     | 342 +++++++++++++++++++++++++++
+ arch/riscv/crypto/aes-riscv64-zvkned-zvkb-k3.S          | 163 +++++++++++++
+ arch/riscv/crypto/ghash-riscv64-zvkg-k3.S               |  77 ++++++
+ arch/riscv/crypto/sm3-riscv64-zvksh-zvkb-k3.S           | 132 +++++++++++
+ arch/riscv/crypto/sm4-riscv64-zvksed-zvkb-k3.S          | 123 ++++++++++
+ arch/riscv/include/asm/errata_spacemit.h                |  41 ++++
+ arch/riscv/include/asm/vec-store-safe-macros.h          | 125 ++++++++++
+ arch/riscv/lib/Makefile                                 |   5 +-
+ arch/riscv/lib/uaccess_vector.S                         |  28 +++
+ arch/riscv/lib/xor-k3.S                                 | 158 +++++++++++++
+ lib/crypto/riscv/sha256-riscv64-zvknha_or_zvknhb-zvkb.S |  29 +++
+ lib/crypto/riscv/sha512-riscv64-zvknhb-zvkb.S           |  29 +++
+ lib/raid6/recov_rvv.c                                   |  12 +
+ lib/raid6/rvv.c                                         | 459 ++++++++++++++++++++++--------------
+ 17 files changed, 1962 insertions(+), 183 deletions(-)
+
+diff --git a/arch/riscv/Kconfig.errata b/arch/riscv/Kconfig.errata
+index aca9b0cfcfecf91d4d1910f294ee109ed15f2d6c..3da1d98bcb6a4b0d0fd27ddf37cb6701f1ace238 100644
+--- a/arch/riscv/Kconfig.errata
++++ b/arch/riscv/Kconfig.errata
+@@ -153,4 +153,12 @@ config ERRATA_THEAD_GHOSTWRITE
+ 
+ 	  If you don't know what to do here, say "Y".
+ 
++config RISCV_ERRATA_SPACEMIT_VSTORE
++	bool "Apply SpacemiT K3 vector store workaround"
++	depends on SOC_SPACEMIT_K3 && RISCV_ISA_V
++	default y
++	help
++	  Build the K3-safe variants of the vector helpers.  Say "N" to use
++	  the generic upstream implementations instead.
++
+ endmenu # "CPU errata selection"
+diff --git a/arch/riscv/crypto/Makefile b/arch/riscv/crypto/Makefile
+index 183495a95cc0e1fc979e101c90388a092b576fc2..1003e5b59e795603d37211649d215c089bc03ca6 100644
+--- a/arch/riscv/crypto/Makefile
++++ b/arch/riscv/crypto/Makefile
+@@ -1,14 +1,25 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ 
++# When the SpacemiT K3 vector store window errata workaround is enabled the
++# K3-safe variants of the assembly helpers are built instead of the generic
++# upstream ones.  The calling conventions and exported symbols are identical,
++# so the glue code does not change.
++ifeq ($(CONFIG_RISCV_ERRATA_SPACEMIT_VSTORE),y)
++aes_suffix := -k3
++ghash_suffix := -k3
++sm3_suffix := -k3
++sm4_suffix := -k3
++endif
++
+ obj-$(CONFIG_CRYPTO_AES_RISCV64) += aes-riscv64.o
+-aes-riscv64-y := aes-riscv64-glue.o aes-riscv64-zvkned.o \
+-		 aes-riscv64-zvkned-zvbb-zvkg.o aes-riscv64-zvkned-zvkb.o
++aes-riscv64-y := aes-riscv64-glue.o aes-riscv64-zvkned$(aes_suffix).o \
++		 aes-riscv64-zvkned-zvbb-zvkg$(aes_suffix).o aes-riscv64-zvkned-zvkb$(aes_suffix).o
+ 
+ obj-$(CONFIG_CRYPTO_GHASH_RISCV64) += ghash-riscv64.o
+-ghash-riscv64-y := ghash-riscv64-glue.o ghash-riscv64-zvkg.o
++ghash-riscv64-y := ghash-riscv64-glue.o ghash-riscv64-zvkg$(ghash_suffix).o
+ 
+ obj-$(CONFIG_CRYPTO_SM3_RISCV64) += sm3-riscv64.o
+-sm3-riscv64-y := sm3-riscv64-glue.o sm3-riscv64-zvksh-zvkb.o
++sm3-riscv64-y := sm3-riscv64-glue.o sm3-riscv64-zvksh-zvkb$(sm3_suffix).o
+ 
+ obj-$(CONFIG_CRYPTO_SM4_RISCV64) += sm4-riscv64.o
+-sm4-riscv64-y := sm4-riscv64-glue.o sm4-riscv64-zvksed-zvkb.o
++sm4-riscv64-y := sm4-riscv64-glue.o sm4-riscv64-zvksed-zvkb$(sm4_suffix).o
+diff --git a/arch/riscv/crypto/aes-riscv64-zvkned-k3.S b/arch/riscv/crypto/aes-riscv64-zvkned-k3.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..202a992868f72888b698a47d66e13fc59382d85a
+--- /dev/null
++++ b/arch/riscv/crypto/aes-riscv64-zvkned-k3.S
+@@ -0,0 +1,393 @@
++/* SPDX-License-Identifier: Apache-2.0 OR BSD-2-Clause */
++//
++// This file is dual-licensed, meaning that you can use it under your
++// choice of either of the following two licenses:
++//
++// Copyright 2023 The OpenSSL Project Authors. All Rights Reserved.
++//
++// Licensed under the Apache License 2.0 (the "License"). You can obtain
++// a copy in the file LICENSE in the source distribution or at
++// https://www.openssl.org/source/license.html
++//
++// or
++//
++// Copyright (c) 2023, Christoph Müllner <christoph.muellner@vrull.eu>
++// Copyright (c) 2023, Phoebe Chen <phoebe.chen@sifive.com>
++// Copyright (c) 2023, Jerry Shih <jerry.shih@sifive.com>
++// Copyright 2024 Google LLC
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++// 1. Redistributions of source code must retain the above copyright
++//    notice, this list of conditions and the following disclaimer.
++// 2. Redistributions in binary form must reproduce the above copyright
++//    notice, this list of conditions and the following disclaimer in the
++//    documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++// The generated code of this file depends on the following RISC-V extensions:
++// - RV64I
++// - RISC-V Vector ('V') with VLEN >= 128
++// - RISC-V Vector AES block cipher extension ('Zvkned')
++
++#include <linux/linkage.h>
++
++.text
++.option arch, +zvkned
++
++#include "aes-macros.S"
++#include <asm/vec-store-safe-macros.h>
++
++#define KEYP		a0
++#define INP		a1
++#define OUTP		a2
++#define LEN		a3
++#define IVP		a4
++
++.macro	__aes_crypt_zvkned	enc, keylen
++	vle32.v		v16, (INP)
++	aes_crypt	v16, \enc, \keylen
++	/* vl=4 is below VLMAX, so store the block with scalars. */
++	vec_stw_ni	v16, 4, OUTP, t3, t4, t5
++	ret
++.endm
++
++.macro	aes_crypt_zvkned	enc
++	aes_begin	KEYP, 128f, 192f
++	__aes_crypt_zvkned	\enc, 256
++128:
++	__aes_crypt_zvkned	\enc, 128
++192:
++	__aes_crypt_zvkned	\enc, 192
++.endm
++
++// void aes_encrypt_zvkned(const struct crypto_aes_ctx *key,
++//			   const u8 in[16], u8 out[16]);
++SYM_FUNC_START(aes_encrypt_zvkned)
++	aes_crypt_zvkned	1
++SYM_FUNC_END(aes_encrypt_zvkned)
++
++// Same prototype and calling convention as the encryption function
++SYM_FUNC_START(aes_decrypt_zvkned)
++	aes_crypt_zvkned	0
++SYM_FUNC_END(aes_decrypt_zvkned)
++
++.macro	__aes_ecb_crypt	enc, keylen
++	srli		t0, LEN, 2
++	// t0 is the remaining length in 32-bit words.  It's a multiple of 4.
++	// t2 is the number of words in a full m8 batch, i.e. VLMAX.
++	vsetvli		t2, zero, e32, m8, ta, ma
++	beqz		t0, .Lecb_done\@
++.Lecb_loop\@:
++	bltu		t0, t2, .Lecb_tail\@
++	vsetvli		t1, t2, e32, m8, ta, ma
++	sub		t0, t0, t1	// Subtract number of words processed
++	slli		t1, t1, 2	// Words to bytes
++	vle32.v		v16, (INP)
++	aes_crypt	v16, \enc, \keylen
++	vse32.v		v16, (OUTP)
++	add		INP, INP, t1
++	add		OUTP, OUTP, t1
++	bnez		t0, .Lecb_loop\@
++	j	.Lecb_done\@
++
++	// Fewer words than a full batch remain: finish block by block with
++	// scalar stores, as a masked store would write past the output buffer.
++.Lecb_tail\@:
++	vsetivli	zero, 4, e32, m1, ta, ma
++.Lecb_tail_loop\@:
++	vle32.v		v16, (INP)
++	aes_crypt	v16, \enc, \keylen
++	vec_stw_ni	v16, 4, OUTP, t3, t4, t5
++	addi		INP, INP, 16
++	addi		OUTP, OUTP, 16
++	addi		t0, t0, -4
++	bnez		t0, .Lecb_tail_loop\@
++.Lecb_done\@:
++	ret
++.endm
++
++.macro	aes_ecb_crypt	enc
++	aes_begin	KEYP, 128f, 192f
++	__aes_ecb_crypt	\enc, 256
++128:
++	__aes_ecb_crypt	\enc, 128
++192:
++	__aes_ecb_crypt	\enc, 192
++.endm
++
++// void aes_ecb_encrypt_zvkned(const struct crypto_aes_ctx *key,
++//			       const u8 *in, u8 *out, size_t len);
++//
++// |len| must be nonzero and a multiple of 16 (AES_BLOCK_SIZE).
++SYM_FUNC_START(aes_ecb_encrypt_zvkned)
++	aes_ecb_crypt	1
++SYM_FUNC_END(aes_ecb_encrypt_zvkned)
++
++// Same prototype and calling convention as the encryption function
++SYM_FUNC_START(aes_ecb_decrypt_zvkned)
++	aes_ecb_crypt	0
++SYM_FUNC_END(aes_ecb_decrypt_zvkned)
++
++.macro	aes_cbc_encrypt	keylen
++	vle32.v		v16, (IVP)	// Load IV
++1:
++	vle32.v		v17, (INP)	// Load plaintext block
++	vxor.vv		v16, v16, v17	// XOR with IV or prev ciphertext block
++	aes_encrypt	v16, \keylen	// Encrypt
++	/* vl=4 is below VLMAX, so store the blocks with scalars. */
++	// The macro shifts (destroys) the register it stores from, and v16 is
++	// the CBC chaining value for the next block, so copy it out first.
++	vmv.v.v		v18, v16
++	vec_stw_ni	v18, 4, OUTP, t3, t4, t5	// Store ciphertext block
++	addi		INP, INP, 16
++	addi		OUTP, OUTP, 16
++	addi		LEN, LEN, -16
++	bnez		LEN, 1b
++
++	vec_stw_ni	v16, 4, IVP, t3, t4, t5	// Store next IV
++	ret
++.endm
++
++.macro	aes_cbc_decrypt	keylen
++	srli		LEN, LEN, 2	// Convert LEN from bytes to words
++	vle32.v		v16, (IVP)	// Load IV
++	// t2 = number of words in a full e32/m4 batch, i.e. VLMAX.
++	vsetvli		t2, zero, e32, m4, ta, ma	// t2 = VLMAX, vl also set to VLMAX
++	beqz		LEN, .Lcbc_dec_done\@
++1:
++	bltu		LEN, t2, .Lcbc_dec_partial\@
++	vsetvli		t0, t2, e32, m4, ta, ma
++	vle32.v		v20, (INP)	// Load ciphertext blocks
++	vslideup.vi	v16, v20, 4	// Setup prev ciphertext blocks
++	addi		t1, t0, -4
++	vslidedown.vx	v24, v20, t1	// Save last ciphertext block
++	aes_decrypt	v20, \keylen	// Decrypt the blocks
++	vxor.vv		v20, v20, v16	// XOR with prev ciphertext blocks
++	vse32.v		v20, (OUTP)	// Store plaintext blocks
++	j		.Lcbc_dec_stored\@
++.Lcbc_dec_partial\@:
++	// Fewer words than a full window remain: a masked store would write
++	// past the masked-off remainder of the store window, so store with
++	// scalars.
++	vsetvli		t0, LEN, e32, m4, ta, ma
++	vle32.v		v20, (INP)	// Load ciphertext blocks
++	vslideup.vi	v16, v20, 4	// Setup prev ciphertext blocks
++	addi		t1, t0, -4
++	vslidedown.vx	v24, v20, t1	// Save last ciphertext block
++	aes_decrypt	v20, \keylen	// Decrypt the blocks
++	vxor.vv		v20, v20, v16	// XOR with prev ciphertext blocks
++	vec_stw_nr	v20, t0, OUTP, t3, t4, t5
++.Lcbc_dec_stored\@:
++	vmv.v.v		v16, v24	// Next "IV" is last ciphertext block
++	slli		t1, t0, 2	// Words to bytes
++	add		INP, INP, t1
++	add		OUTP, OUTP, t1
++	sub		LEN, LEN, t0
++	bnez		LEN, 1b
++
++	vsetivli	zero, 4, e32, m1, ta, mu
++.Lcbc_dec_done\@:
++	vec_stw_ni	v16, 4, IVP, t3, t4, t5	// Store next IV
++	ret
++.endm
++
++// void aes_cbc_encrypt_zvkned(const struct crypto_aes_ctx *key,
++//			       const u8 *in, u8 *out, size_t len, u8 iv[16]);
++//
++// |len| must be nonzero and a multiple of 16 (AES_BLOCK_SIZE).
++SYM_FUNC_START(aes_cbc_encrypt_zvkned)
++	aes_begin	KEYP, 128f, 192f
++	aes_cbc_encrypt	256
++128:
++	aes_cbc_encrypt	128
++192:
++	aes_cbc_encrypt	192
++SYM_FUNC_END(aes_cbc_encrypt_zvkned)
++
++// Same prototype and calling convention as the encryption function
++SYM_FUNC_START(aes_cbc_decrypt_zvkned)
++	aes_begin	KEYP, 128f, 192f
++	aes_cbc_decrypt	256
++128:
++	aes_cbc_decrypt	128
++192:
++	aes_cbc_decrypt	192
++SYM_FUNC_END(aes_cbc_decrypt_zvkned)
++
++.macro	aes_cbc_cts_encrypt	keylen
++
++	// CBC-encrypt all blocks except the last.  But don't store the
++	// second-to-last block to the output buffer yet, since it will be
++	// handled specially in the ciphertext stealing step.  Exception: if the
++	// message is single-block, still encrypt the last (and only) block.
++	li		t0, 16
++	j		2f
++1:
++	// v16 is the CBC chain value for the next block, so store from a copy.
++	vmv.v.v		v18, v16
++	vec_stw_ni	v18, 4, OUTP, t3, t5, t6	// Store ciphertext block
++	addi		OUTP, OUTP, 16
++2:
++	vle32.v		v17, (INP)	// Load plaintext block
++	vxor.vv		v16, v16, v17	// XOR with IV or prev ciphertext block
++	aes_encrypt	v16, \keylen	// Encrypt
++	addi		INP, INP, 16
++	addi		LEN, LEN, -16
++	bgt		LEN, t0, 1b	// Repeat if more than one block remains
++
++	// Special case: if the message is a single block, just do CBC.
++	beqz		LEN, .Lcts_encrypt_done\@
++
++	// Encrypt the last two blocks using ciphertext stealing as follows:
++	//	C[n-1] = Encrypt(Encrypt(P[n-1] ^ C[n-2]) ^ P[n])
++	//	C[n] = Encrypt(P[n-1] ^ C[n-2])[0..LEN]
++	//
++	// C[i] denotes the i'th ciphertext block, and likewise P[i] the i'th
++	// plaintext block.  Block n, the last block, may be partial; its length
++	// is 1 <= LEN <= 16.  If there are only 2 blocks, C[n-2] means the IV.
++	//
++	// v16 already contains Encrypt(P[n-1] ^ C[n-2]).
++	// INP points to P[n].  OUTP points to where C[n-1] should go.
++	// To support in-place encryption, load P[n] before storing C[n].
++	addi		t0, OUTP, 16	// Get pointer to where C[n] should go
++	vsetvli		t2, LEN, e8, m1, tu, ma
++	vle8.v		v17, (INP)	// Load P[n]
++	/* LEN is 1..16, always below VLMAX: store C[n] with scalars.  Store
++	   from a copy because v16 is still needed for C[n-1] below. */
++	vmv.v.v		v18, v16
++	vec_stb_nr	v18, t2, t0, t3, t5, t6	// Store C[n]
++	vxor.vv		v16, v16, v17	// v16 = Encrypt(P[n-1] ^ C[n-2]) ^ P[n]
++	vsetivli	zero, 4, e32, m1, ta, ma
++	aes_encrypt	v16, \keylen
++.Lcts_encrypt_done\@:
++	vec_stw_ni	v16, 4, OUTP, t3, t5, t6	// Store C[n-1] (or C[n] in single-block case)
++	ret
++.endm
++
++#define LEN32		t4 // Length of remaining full blocks in 32-bit words
++#define LEN_MOD16	t5 // Length of message in bytes mod 16
++
++.macro	aes_cbc_cts_decrypt	keylen
++	andi		LEN32, LEN, ~15
++	srli		LEN32, LEN32, 2
++	andi		LEN_MOD16, LEN, 15
++
++	// Save C[n-2] in v28 so that it's available later during the ciphertext
++	// stealing step.  If there are fewer than three blocks, C[n-2] means
++	// the IV, otherwise it means the third-to-last ciphertext block.
++	vmv.v.v		v28, v16	// IV
++	add		t0, LEN, -33
++	bltz		t0, .Lcts_decrypt_loop\@
++	andi		t0, t0, ~15
++	add		t0, t0, INP
++	vle32.v		v28, (t0)
++
++	// CBC-decrypt all full blocks.  For the last full block, or the last 2
++	// full blocks if the message is block-aligned, this doesn't write the
++	// correct output blocks (unless the message is only a single block),
++	// because it XORs the wrong values with the raw AES plaintexts.  But we
++	// fix this after this loop without redoing the AES decryptions.  This
++	// approach allows more of the AES decryptions to be parallelized.
++.Lcts_decrypt_loop\@:
++	vsetvli		t0, LEN32, e32, m4, ta, ma
++	addi		t1, t0, -4
++	vle32.v		v20, (INP)	// Load next set of ciphertext blocks
++	vmv.v.v		v24, v16	// Get IV or last ciphertext block of prev set
++	vslideup.vi	v24, v20, 4	// Setup prev ciphertext blocks
++	vslidedown.vx	v16, v20, t1	// Save last ciphertext block of this set
++	aes_decrypt	v20, \keylen	// Decrypt this set of blocks
++	vxor.vv		v24, v24, v20	// XOR prev ciphertext blocks with decrypted blocks
++	// vl < VLMAX here: store the words with scalars.  Keep e32/m4 and the
++	// live vl: the macro extracts the elements from v24 itself, so it needs
++	// no scratch vector register, and staying at m4 keeps elements
++	// 8..VLMAX-1 reachable (at m1 vslidedown.vi can only shift the first
++	// 8).  t4 holds LEN32, so the scalar-copy counter must not be t4.
++	vec_stw_nr	v24, t0, OUTP, t3, t6, t2	// Store this set of plaintext blocks
++	sub		LEN32, LEN32, t0
++	slli		t0, t0, 2	// Words to bytes
++	add		INP, INP, t0
++	add		OUTP, OUTP, t0
++	bnez		LEN32, .Lcts_decrypt_loop\@
++
++	vsetivli	zero, 4, e32, m4, ta, ma
++	vslidedown.vx	v20, v20, t1	// Extract raw plaintext of last full block
++	addi		t0, OUTP, -16	// Get pointer to last full plaintext block
++	bnez		LEN_MOD16, .Lcts_decrypt_non_block_aligned\@
++
++	// Special case: if the message is a single block, just do CBC.
++	li		t1, 16
++	beq		LEN, t1, .Lcts_decrypt_done\@
++
++	// Block-aligned message.  Just fix up the last 2 blocks.  We need:
++	//
++	//	P[n-1] = Decrypt(C[n]) ^ C[n-2]
++	//	P[n] = Decrypt(C[n-1]) ^ C[n]
++	//
++	// We have C[n] in v16, Decrypt(C[n]) in v20, and C[n-2] in v28.
++	// Together with Decrypt(C[n-1]) ^ C[n-2] from the output buffer, this
++	// is everything needed to fix the output without re-decrypting blocks.
++	addi		t1, OUTP, -32	// Get pointer to where P[n-1] should go
++	vxor.vv		v20, v20, v28	// Decrypt(C[n]) ^ C[n-2] == P[n-1]
++	vle32.v		v24, (t1)	// Decrypt(C[n-1]) ^ C[n-2]
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vec_stw_ni	v20, 4, t1, t3, t4, t6	// Store P[n-1]
++	vxor.vv		v20, v24, v16	// Decrypt(C[n-1]) ^ C[n-2] ^ C[n] == P[n] ^ C[n-2]
++	j		.Lcts_decrypt_finish\@
++
++.Lcts_decrypt_non_block_aligned\@:
++	// Decrypt the last two blocks using ciphertext stealing as follows:
++	//
++	//	P[n-1] = Decrypt(C[n] || Decrypt(C[n-1])[LEN_MOD16..16]) ^ C[n-2]
++	//	P[n] = (Decrypt(C[n-1]) ^ C[n])[0..LEN_MOD16]
++	//
++	// We already have Decrypt(C[n-1]) in v20 and C[n-2] in v28.
++	vmv.v.v		v16, v20	// v16 = Decrypt(C[n-1])
++	vsetvli		zero, LEN_MOD16, e8, m1, tu, ma
++	vle8.v		v20, (INP)	// v20 = C[n] || Decrypt(C[n-1])[LEN_MOD16..16]
++	vxor.vv		v16, v16, v20	// v16 = Decrypt(C[n-1]) ^ C[n]
++	vec_stb_nr	v16, LEN_MOD16, OUTP, t3, t2, t6	// Store P[n]
++	vsetivli	zero, 4, e32, m1, ta, ma
++	aes_decrypt	v20, \keylen	// v20 = Decrypt(C[n] || Decrypt(C[n-1])[LEN_MOD16..16])
++.Lcts_decrypt_finish\@:
++	vxor.vv		v20, v20, v28	// XOR with C[n-2]
++	vec_stw_ni	v20, 4, t0, t3, t2, t6	// Store last full plaintext block
++.Lcts_decrypt_done\@:
++	ret
++.endm
++
++.macro	aes_cbc_cts_crypt	keylen
++	vle32.v		v16, (IVP)	// Load IV
++	beqz		a5, .Lcts_decrypt\@
++	aes_cbc_cts_encrypt \keylen
++.Lcts_decrypt\@:
++	aes_cbc_cts_decrypt \keylen
++.endm
++
++// void aes_cbc_cts_crypt_zvkned(const struct crypto_aes_ctx *key,
++//			         const u8 *in, u8 *out, size_t len,
++//				 const u8 iv[16], bool enc);
++//
++// Encrypts or decrypts a message with the CS3 variant of AES-CBC-CTS.
++// This is the variant that unconditionally swaps the last two blocks.
++SYM_FUNC_START(aes_cbc_cts_crypt_zvkned)
++	aes_begin	KEYP, 128f, 192f
++	aes_cbc_cts_crypt 256
++128:
++	aes_cbc_cts_crypt 128
++192:
++	aes_cbc_cts_crypt 192
++SYM_FUNC_END(aes_cbc_cts_crypt_zvkned)
+diff --git a/arch/riscv/crypto/aes-riscv64-zvkned-zvbb-zvkg-k3.S b/arch/riscv/crypto/aes-riscv64-zvkned-zvbb-zvkg-k3.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..1a83a364333e511f761e549e3dd58d03873aab6f
+--- /dev/null
++++ b/arch/riscv/crypto/aes-riscv64-zvkned-zvbb-zvkg-k3.S
+@@ -0,0 +1,342 @@
++/* SPDX-License-Identifier: Apache-2.0 OR BSD-2-Clause */
++//
++// This file is dual-licensed, meaning that you can use it under your
++// choice of either of the following two licenses:
++//
++// Copyright 2023 The OpenSSL Project Authors. All Rights Reserved.
++//
++// Licensed under the Apache License 2.0 (the "License"). You can obtain
++// a copy in the file LICENSE in the source distribution or at
++// https://www.openssl.org/source/license.html
++//
++// or
++//
++// Copyright (c) 2023, Jerry Shih <jerry.shih@sifive.com>
++// Copyright 2024 Google LLC
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++// 1. Redistributions of source code must retain the above copyright
++//    notice, this list of conditions and the following disclaimer.
++// 2. Redistributions in binary form must reproduce the above copyright
++//    notice, this list of conditions and the following disclaimer in the
++//    documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++// The generated code of this file depends on the following RISC-V extensions:
++// - RV64I
++// - RISC-V Vector ('V') with VLEN >= 128 && VLEN < 2048
++// - RISC-V Vector AES block cipher extension ('Zvkned')
++// - RISC-V Vector Bit-manipulation extension ('Zvbb')
++// - RISC-V Vector GCM/GMAC extension ('Zvkg')
++
++#include <linux/linkage.h>
++
++.text
++.option arch, +zvkned, +zvbb, +zvkg
++
++#include "aes-macros.S"
++#include <asm/vec-store-safe-macros.h>
++
++#define KEYP		a0
++#define INP		a1
++#define OUTP		a2
++#define LEN		a3
++#define TWEAKP		a4
++
++#define LEN32		a5
++#define TAIL_LEN	a6
++#define VL		a7
++#define VLMAX		t4
++
++// v1-v15 contain the AES round keys, but they are used for temporaries before
++// the AES round keys have been loaded.
++#define TWEAKS		v16	// LMUL=4 (most of the time)
++#define TWEAKS_BREV	v20	// LMUL=4 (most of the time)
++#define MULTS_BREV	v24	// LMUL=4 (most of the time)
++#define TMP0		v28
++#define TMP1		v29
++#define TMP2		v30
++#define TMP3		v31
++
++// xts_init initializes the following values:
++//
++//	TWEAKS: N 128-bit tweaks T*(x^i) for i in 0..(N - 1)
++//	TWEAKS_BREV: same as TWEAKS, but bit-reversed
++//	MULTS_BREV: N 128-bit values x^N, bit-reversed.  Only if N > 1.
++//
++// N is the maximum number of blocks that will be processed per loop iteration,
++// computed using vsetvli.
++//
++// The field convention used by XTS is the same as that of GHASH, but with the
++// bits reversed within each byte.  The zvkg extension provides the vgmul
++// instruction which does multiplication in this field.  Therefore, for tweak
++// computation we use vgmul to do multiplications in parallel, instead of
++// serially multiplying by x using shifting+xoring.  Note that for this to work,
++// the inputs and outputs to vgmul must be bit-reversed (we do it with vbrev8).
++.macro	xts_init
++
++	// Load the first tweak T.
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vle32.v		TWEAKS, (TWEAKP)
++
++	// If there's only one block (or no blocks at all), then skip the tweak
++	// sequence computation because (at most) T itself is needed.
++	li		t0, 16
++	ble		LEN, t0, .Linit_single_block\@
++
++	// Save a copy of T bit-reversed in v12.
++	vbrev8.v	v12, TWEAKS
++
++	//
++	// Generate x^i for i in 0..(N - 1), i.e. 128-bit values 1 << i assuming
++	// that N <= 128.  Though, this code actually requires N < 64 (or
++	// equivalently VLEN < 2048) due to the use of 64-bit intermediate
++	// values here and in the x^N computation later.
++	//
++	vsetvli		VL, LEN32, e32, m4, ta, ma
++	srli		t0, VL, 2	// t0 = N (num blocks)
++	// Generate two sequences, each with N 32-bit values:
++	// v0=[1, 1, 1, ...] and v1=[0, 1, 2, ...].
++	vsetvli		zero, t0, e32, m1, ta, ma
++	vmv.v.i		v0, 1
++	vid.v		v1
++	// Use vzext to zero-extend the sequences to 64 bits.  Reinterpret them
++	// as two sequences, each with 2*N 32-bit values:
++	// v2=[1, 0, 1, 0, 1, 0, ...] and v4=[0, 0, 1, 0, 2, 0, ...].
++	vsetvli		zero, t0, e64, m2, ta, ma
++	vzext.vf2	v2, v0
++	vzext.vf2	v4, v1
++	slli		t1, t0, 1	// t1 = 2*N
++	vsetvli		zero, t1, e32, m2, ta, ma
++	// Use vwsll to compute [1<<0, 0<<0, 1<<1, 0<<0, 1<<2, 0<<0, ...],
++	// widening to 64 bits per element.  When reinterpreted as N 128-bit
++	// values, this is the needed sequence of 128-bit values 1 << i (x^i).
++	vwsll.vv	v8, v2, v4
++
++	// Copy the bit-reversed T to all N elements of TWEAKS_BREV, then
++	// multiply by x^i.  This gives the sequence T*(x^i), bit-reversed.
++	vsetvli		zero, LEN32, e32, m4, ta, ma
++	vmv.v.i		TWEAKS_BREV, 0
++	vaesz.vs	TWEAKS_BREV, v12
++	vbrev8.v	v8, v8
++	vgmul.vv	TWEAKS_BREV, v8
++
++	// Save a copy of the sequence T*(x^i) with the bit reversal undone.
++	vbrev8.v	TWEAKS, TWEAKS_BREV
++
++	// Generate N copies of x^N, i.e. 128-bit values 1 << N, bit-reversed.
++	li		t1, 1
++	sll		t1, t1, t0	// t1 = 1 << N
++	vsetivli	zero, 2, e64, m1, ta, ma
++	vmv.v.i		v0, 0
++	vsetivli	zero, 1, e64, m1, tu, ma
++	vmv.v.x		v0, t1
++	vbrev8.v	v0, v0
++	vsetvli		zero, LEN32, e32, m4, ta, ma
++	vmv.v.i		MULTS_BREV, 0
++	vaesz.vs	MULTS_BREV, v0
++
++	j		.Linit_done\@
++
++.Linit_single_block\@:
++	vbrev8.v	TWEAKS_BREV, TWEAKS
++.Linit_done\@:
++.endm
++
++// Set the first 128 bits of MULTS_BREV to 0x40, i.e. 'x' bit-reversed.  This is
++// the multiplier required to advance the tweak by one.
++.macro	load_x
++	li		t0, 0x40
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vmv.v.i		MULTS_BREV, 0
++	vsetivli	zero, 1, e8, m1, tu, ma
++	vmv.v.x		MULTS_BREV, t0
++.endm
++
++.macro	__aes_xts_crypt	enc, keylen
++	// With 16 < len <= 31, there's no main loop, just ciphertext stealing.
++	beqz		LEN32, .Lcts_without_main_loop\@
++
++	vsetvli		VLMAX, zero, e32, m4, ta, ma
++1:
++	bltu		LEN32, VLMAX, 3f
++	vsetvli		VL, VLMAX, e32, m4, ta, ma
++2:
++	// Encrypt or decrypt VL/4 blocks.
++	vle32.v		TMP0, (INP)
++	vxor.vv		TMP0, TMP0, TWEAKS
++	aes_crypt	TMP0, \enc, \keylen
++	vxor.vv		TMP0, TMP0, TWEAKS
++	vse32.v		TMP0, (OUTP)
++
++	// Update the pointers and the remaining length.
++	slli		t0, VL, 2
++	add		INP, INP, t0
++	add		OUTP, OUTP, t0
++	sub		LEN32, LEN32, VL
++
++	// Check whether more blocks remain.
++	beqz		LEN32, .Lmain_loop_done\@
++
++	// Compute the next sequence of tweaks by multiplying the previous
++	// sequence by x^N.  Store the result in both bit-reversed order and
++	// regular order (i.e. with the bit reversal undone).
++	vgmul.vv	TWEAKS_BREV, MULTS_BREV
++	vbrev8.v	TWEAKS, TWEAKS_BREV
++
++	// Since we compute the tweak multipliers x^N in advance, we require
++	// that each iteration process the same length except possibly the last.
++	// This conflicts slightly with the behavior allowed by RISC-V Vector
++	// Extension, where CPUs can select a lower length for both of the last
++	// two iterations.  E.g., vl might take the sequence of values
++	// [16, 16, 16, 12, 12], whereas we need [16, 16, 16, 16, 8] so that we
++	// can use x^4 again instead of computing x^3.  Therefore, we explicitly
++	// keep the vl at VLMAX if there is at least VLMAX remaining.
++	bge		LEN32, VLMAX, 2b
++	j		1b
++3:
++	// Fewer than VLMAX words remain: process one batch whose vl is below
++	// VLMAX.  A vector store would write past the masked-off remainder of
++	// the store window, so store these blocks with scalars.
++	vsetvli		VL, LEN32, e32, m4, ta, ma
++	vle32.v		TMP0, (INP)
++	vxor.vv		TMP0, TMP0, TWEAKS
++	aes_crypt	TMP0, \enc, \keylen
++	vxor.vv		TMP0, TMP0, TWEAKS
++	// vl < VLMAX here: store with scalars.  Keep e32/m4 and the live vl:
++	// the macro needs no scratch vector register, and at m1 vslidedown.vi
++	// could only shift the first 8 elements of the window.
++	vec_stw_nr	TMP0, VL, OUTP, t2, t3, t5
++	// Advance the pointers past this batch.  .Lcts derives the tail address
++	// from INP/OUTP, so skipping this desynchronises the whole CTS path and
++	// rewrites the last two full blocks with the wrong data.
++	slli		t0, VL, 2
++	add		INP, INP, t0
++	add		OUTP, OUTP, t0
++	sub		LEN32, LEN32, VL
++	beqz		LEN32, .Lmain_loop_done\@
++	vgmul.vv	TWEAKS_BREV, MULTS_BREV
++	vbrev8.v	TWEAKS, TWEAKS_BREV
++	j		3b
++
++.Lmain_loop_done\@:
++	load_x
++
++	// Compute the next tweak.
++	addi		t0, VL, -4
++	vsetivli	zero, 4, e32, m4, ta, ma
++	vslidedown.vx	TWEAKS_BREV, TWEAKS_BREV, t0	// Extract last tweak
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vgmul.vv	TWEAKS_BREV, MULTS_BREV		// Advance to next tweak
++
++	bnez		TAIL_LEN, .Lcts\@
++
++	// Update *TWEAKP to contain the next tweak.
++	vbrev8.v	TWEAKS, TWEAKS_BREV
++	vec_stw_ni	TWEAKS, 4, TWEAKP, t2, t3, t5
++	ret
++
++.Lcts_without_main_loop\@:
++	load_x
++.Lcts\@:
++	// TWEAKS_BREV now contains the next tweak.  Compute the one after that.
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vmv.v.v		TMP0, TWEAKS_BREV
++	vgmul.vv	TMP0, MULTS_BREV
++	// Undo the bit reversal of the next two tweaks and store them in TMP1
++	// and TMP2, such that TMP1 is the first needed and TMP2 the second.
++.if \enc
++	vbrev8.v	TMP1, TWEAKS_BREV
++	vbrev8.v	TMP2, TMP0
++.else
++	vbrev8.v	TMP1, TMP0
++	vbrev8.v	TMP2, TWEAKS_BREV
++.endif
++
++	// Encrypt/decrypt the last full block.
++	vle32.v		TMP0, (INP)
++	vxor.vv		TMP0, TMP0, TMP1
++	aes_crypt	TMP0, \enc, \keylen
++	vxor.vv		TMP0, TMP0, TMP1
++
++	// Swap the first TAIL_LEN bytes of the above result with the tail.
++	// Note that to support in-place encryption/decryption, the load from
++	// the input tail must happen before the store to the output tail.
++	addi		t0, INP, 16
++	addi		t1, OUTP, 16
++	vmv.v.v		TMP3, TMP0
++	vsetvli		zero, TAIL_LEN, e8, m1, tu, ma
++	vle8.v		TMP0, (t0)
++	// Keep tail-undisturbed (tu) here: the swap relies on the bytes of TMP0
++	// past TAIL_LEN still holding the AES output.  A tail-agnostic vsetvli
++	// would overwrite them and corrupt the last full block.  The macro needs
++	// only the live vl, which is already TAIL_LEN.
++	vec_stb_nr	TMP3, TAIL_LEN, t1, t2, t3, t5
++
++	// Encrypt/decrypt again and store the last full block.
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vxor.vv		TMP0, TMP0, TMP2
++	aes_crypt	TMP0, \enc, \keylen
++	vxor.vv		TMP0, TMP0, TMP2
++	vec_stw_ni	TMP0, 4, OUTP, t2, t3, t5
++
++	ret
++.endm
++
++.macro	aes_xts_crypt	enc
++
++	// Check whether the length is a multiple of the AES block size.
++	andi		TAIL_LEN, LEN, 15
++	beqz		TAIL_LEN, 1f
++
++	// The length isn't a multiple of the AES block size, so ciphertext
++	// stealing will be required.  Ciphertext stealing involves special
++	// handling of the partial block and the last full block, so subtract
++	// the length of both from the length to be processed in the main loop.
++	sub		LEN, LEN, TAIL_LEN
++	addi		LEN, LEN, -16
++1:
++	srli		LEN32, LEN, 2
++	// LEN and LEN32 now contain the total length of the blocks that will be
++	// processed in the main loop, in bytes and 32-bit words respectively.
++
++	xts_init
++	aes_begin	KEYP, 128f, 192f
++	__aes_xts_crypt	\enc, 256
++128:
++	__aes_xts_crypt	\enc, 128
++192:
++	__aes_xts_crypt	\enc, 192
++.endm
++
++// void aes_xts_encrypt_zvkned_zvbb_zvkg(const struct crypto_aes_ctx *key,
++//					 const u8 *in, u8 *out, size_t len,
++//					 u8 tweak[16]);
++//
++// |key| is the data key.  |tweak| contains the next tweak; the encryption of
++// the original IV with the tweak key was already done.  This function supports
++// incremental computation, but |len| must always be >= 16 (AES_BLOCK_SIZE), and
++// |len| must be a multiple of 16 except on the last call.  If |len| is a
++// multiple of 16, then this function updates |tweak| to contain the next tweak.
++SYM_FUNC_START(aes_xts_encrypt_zvkned_zvbb_zvkg)
++	aes_xts_crypt	1
++SYM_FUNC_END(aes_xts_encrypt_zvkned_zvbb_zvkg)
++
++// Same prototype and calling convention as the encryption function
++SYM_FUNC_START(aes_xts_decrypt_zvkned_zvbb_zvkg)
++	aes_xts_crypt	0
++SYM_FUNC_END(aes_xts_decrypt_zvkned_zvbb_zvkg)
+diff --git a/arch/riscv/crypto/aes-riscv64-zvkned-zvkb-k3.S b/arch/riscv/crypto/aes-riscv64-zvkned-zvkb-k3.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe3ad42390c7ecaa58c21f48faee3adab88f1ab9
+--- /dev/null
++++ b/arch/riscv/crypto/aes-riscv64-zvkned-zvkb-k3.S
+@@ -0,0 +1,163 @@
++/* SPDX-License-Identifier: Apache-2.0 OR BSD-2-Clause */
++//
++// This file is dual-licensed, meaning that you can use it under your
++// choice of either of the following two licenses:
++//
++// Copyright 2023 The OpenSSL Project Authors. All Rights Reserved.
++//
++// Licensed under the Apache License 2.0 (the "License"). You can obtain
++// a copy in the file LICENSE in the source distribution or at
++// https://www.openssl.org/source/license.html
++//
++// or
++//
++// Copyright (c) 2023, Jerry Shih <jerry.shih@sifive.com>
++// Copyright 2024 Google LLC
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++// 1. Redistributions of source code must retain the above copyright
++//    notice, this list of conditions and the following disclaimer.
++// 2. Redistributions in binary form must reproduce the above copyright
++//    notice, this list of conditions and the following disclaimer in the
++//    documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++// The generated code of this file depends on the following RISC-V extensions:
++// - RV64I
++// - RISC-V Vector ('V') with VLEN >= 128
++// - RISC-V Vector AES block cipher extension ('Zvkned')
++// - RISC-V Vector Cryptography Bit-manipulation extension ('Zvkb')
++
++#include <linux/linkage.h>
++
++.text
++.option arch, +zvkned, +zvkb
++
++#include "aes-macros.S"
++#include <asm/vec-store-safe-macros.h>
++#include <asm/csr.h>
++
++#define KEYP		a0
++#define INP		a1
++#define OUTP		a2
++#define LEN		a3
++#define IVP		a4
++
++#define LEN32		a5
++#define VL_E32		a6
++#define VL_BLOCKS	a7
++
++.macro	aes_ctr32_crypt	keylen
++	// LEN32 = number of blocks, rounded up, in 32-bit words.
++	addi		t0, LEN, 15
++	srli		t0, t0, 4
++	slli		LEN32, t0, 2
++
++	// Create a mask that selects the last 32-bit word of each 128-bit
++	// block.  This is the word that contains the (big-endian) counter.
++	li		t0, 0x88
++	vsetvli		t1, zero, e8, m1, ta, ma
++	vmv.v.x		v0, t0
++
++	// Load the IV into v31.  The last 32-bit word contains the counter.
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vle32.v		v31, (IVP)
++
++	// Convert the big-endian counter into little-endian.
++	vsetivli	zero, 4, e32, m1, ta, mu
++	vrev8.v		v31, v31, v0.t
++
++	// Splat the IV to v16 (with LMUL=4).  The number of copies is the
++	// maximum number of blocks that will be processed per iteration.
++	vsetvli		zero, LEN32, e32, m4, ta, ma
++	vmv.v.i		v16, 0
++	vaesz.vs	v16, v31
++
++	// v20 = [x, x, x, 0, x, x, x, 1, ...]
++	viota.m		v20, v0, v0.t
++	// v16 = [IV0, IV1, IV2, counter+0, IV0, IV1, IV2, counter+1, ...]
++	vsetvli		VL_E32, LEN32, e32, m4, ta, mu
++	vadd.vv		v16, v16, v20, v0.t
++
++	j 2f
++1:
++	// Set the number of blocks to process in this iteration.  vl=VL_E32 is
++	// the length in 32-bit words, i.e. 4 times the number of blocks.
++	vsetvli		VL_E32, LEN32, e32, m4, ta, mu
++
++	// Increment the counters by the number of blocks processed in the
++	// previous iteration.
++	vadd.vx		v16, v16, VL_BLOCKS, v0.t
++2:
++	// Prepare the AES inputs into v24.
++	vmv.v.v		v24, v16
++	vrev8.v		v24, v24, v0.t	// Convert counters back to big-endian.
++
++	// Encrypt the AES inputs to create the next portion of the keystream.
++	aes_encrypt	v24, \keylen
++
++	// XOR the data with the keystream.  A masked store would touch the
++	// masked-off remainder of the store window, so the vector store is only
++	// used for a full window; a (possibly partial) final block goes out
++	// through scalars.  t2 = VLMAX for e8/m4.
++	vsetvli		t2, zero, e8, m4, ta, ma
++	bltu		LEN, t2, 3f
++	vsetvli		t0, t2, e8, m4, ta, ma
++	vle8.v		v20, (INP)
++	vxor.vv		v20, v20, v24
++	vse8.v		v20, (OUTP)
++	j		4f
++3:
++	vsetvli		t0, LEN, e8, m4, ta, ma
++	vle8.v		v20, (INP)
++	vxor.vv		v20, v20, v24
++	// Store the partial block byte by byte.  Keep the e8/m4 window and the
++	// live vl: the macro needs no scratch vector register, and at e8/m1 the
++	// window is only 32 bytes wide while LEN may be up to VLMAX-1 here.
++	vec_stb_nr	v20, t0, OUTP, t4, t5, t6
++4:
++
++	// Advance the pointers and update the remaining length.
++	add		INP, INP, t0
++	add		OUTP, OUTP, t0
++	sub		LEN, LEN, t0
++	sub		LEN32, LEN32, VL_E32
++	srli		VL_BLOCKS, VL_E32, 2
++
++	// Repeat if more data remains.
++	bnez		LEN, 1b
++
++	// Update *IVP to contain the next counter.
++	vsetivli	zero, 4, e32, m1, ta, mu
++	vadd.vx		v16, v16, VL_BLOCKS, v0.t
++	vrev8.v		v16, v16, v0.t	// Convert counters back to big-endian.
++	vec_stw_ni	v16, 4, IVP, t3, t4, t5
++
++	ret
++.endm
++
++// void aes_ctr32_crypt_zvkned_zvkb(const struct crypto_aes_ctx *key,
++//				    const u8 *in, u8 *out, size_t len,
++//				    u8 iv[16]);
++SYM_FUNC_START(aes_ctr32_crypt_zvkned_zvkb)
++	aes_begin	KEYP, 128f, 192f
++	aes_ctr32_crypt	256
++128:
++	aes_ctr32_crypt	128
++192:
++	aes_ctr32_crypt	192
++SYM_FUNC_END(aes_ctr32_crypt_zvkned_zvkb)
+diff --git a/arch/riscv/crypto/ghash-riscv64-zvkg-k3.S b/arch/riscv/crypto/ghash-riscv64-zvkg-k3.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..169bd5c42ba873c9a77c97f1f387e317961476cf
+--- /dev/null
++++ b/arch/riscv/crypto/ghash-riscv64-zvkg-k3.S
+@@ -0,0 +1,77 @@
++/* SPDX-License-Identifier: Apache-2.0 OR BSD-2-Clause */
++//
++// This file is dual-licensed, meaning that you can use it under your
++// choice of either of the following two licenses:
++//
++// Copyright 2023 The OpenSSL Project Authors. All Rights Reserved.
++//
++// Licensed under the Apache License 2.0 (the "License"). You can obtain
++// a copy in the file LICENSE in the source distribution or at
++// https://www.openssl.org/source/license.html
++//
++// or
++//
++// Copyright (c) 2023, Christoph Müllner <christoph.muellner@vrull.eu>
++// Copyright (c) 2023, Jerry Shih <jerry.shih@sifive.com>
++// Copyright 2024 Google LLC
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++// 1. Redistributions of source code must retain the above copyright
++//    notice, this list of conditions and the following disclaimer.
++// 2. Redistributions in binary form must reproduce the above copyright
++//    notice, this list of conditions and the following disclaimer in the
++//    documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++// The generated code of this file depends on the following RISC-V extensions:
++// - RV64I
++// - RISC-V Vector ('V') with VLEN >= 128
++// - RISC-V Vector GCM/GMAC extension ('Zvkg')
++
++#include <linux/linkage.h>
++#include <asm/vec-store-safe-macros.h>
++
++.text
++.option arch, +zvkg
++
++#define ACCUMULATOR	a0
++#define KEY		a1
++#define DATA		a2
++#define LEN		a3
++
++// void ghash_zvkg(be128 *accumulator, const be128 *key, const u8 *data,
++//		   size_t len);
++//
++// |len| must be nonzero and a multiple of 16 (GHASH_BLOCK_SIZE).
++SYM_FUNC_START(ghash_zvkg)
++	vsetivli	zero, 4, e32, m1, ta, ma
++	vle32.v		v1, (ACCUMULATOR)
++	vle32.v		v2, (KEY)
++.Lnext_block:
++	vle32.v		v3, (DATA)
++	vghsh.vv	v1, v2, v3
++	addi		DATA, DATA, 16
++	addi		LEN, LEN, -16
++	bnez		LEN, .Lnext_block
++
++	/*
++	 * vl is 4, i.e. less than VLMAX, so a vector store could touch the
++	 * masked-off remainder of the store window.  Store with scalars.
++	 */
++	vec_stw_ni	v1, 4, ACCUMULATOR, t3, t4, t5
++	ret
++SYM_FUNC_END(ghash_zvkg)
+diff --git a/arch/riscv/crypto/sm3-riscv64-zvksh-zvkb-k3.S b/arch/riscv/crypto/sm3-riscv64-zvksh-zvkb-k3.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..83982a9a8f435d269d5bd72bcca03cac349918bb
+--- /dev/null
++++ b/arch/riscv/crypto/sm3-riscv64-zvksh-zvkb-k3.S
+@@ -0,0 +1,132 @@
++/* SPDX-License-Identifier: Apache-2.0 OR BSD-2-Clause */
++//
++// This file is dual-licensed, meaning that you can use it under your
++// choice of either of the following two licenses:
++//
++// Copyright 2023 The OpenSSL Project Authors. All Rights Reserved.
++//
++// Licensed under the Apache License 2.0 (the "License"). You can obtain
++// a copy in the file LICENSE in the source distribution or at
++// https://www.openssl.org/source/license.html
++//
++// or
++//
++// Copyright (c) 2023, Christoph Müllner <christoph.muellner@vrull.eu>
++// Copyright (c) 2023, Jerry Shih <jerry.shih@sifive.com>
++// Copyright 2024 Google LLC
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++// 1. Redistributions of source code must retain the above copyright
++//    notice, this list of conditions and the following disclaimer.
++// 2. Redistributions in binary form must reproduce the above copyright
++//    notice, this list of conditions and the following disclaimer in the
++//    documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++// The generated code of this file depends on the following RISC-V extensions:
++// - RV64I
++// - RISC-V Vector ('V') with VLEN >= 128
++// - RISC-V Vector SM3 Secure Hash extension ('Zvksh')
++// - RISC-V Vector Cryptography Bit-manipulation extension ('Zvkb')
++
++#include <linux/linkage.h>
++#include <asm/vec-store-safe-macros.h>
++
++.text
++.option arch, +zvksh, +zvkb
++
++#define STATEP		a0
++#define DATA		a1
++#define NUM_BLOCKS	a2
++
++#define STATE		v0	// LMUL=2
++#define PREV_STATE	v2	// LMUL=2
++#define W0		v4	// LMUL=2
++#define W1		v6	// LMUL=2
++#define VTMP		v8	// LMUL=2
++#define VTMP2		v10	// LMUL=2
++
++.macro	sm3_8rounds	i, w0, w1
++	// Do 4 rounds using W_{0+i}..W_{7+i}.
++	vsm3c.vi	STATE, \w0, \i + 0
++	vslidedown.vi	VTMP, \w0, 2
++	vsm3c.vi	STATE, VTMP, \i + 1
++
++	// Compute W_{4+i}..W_{11+i}.
++	vslidedown.vi	VTMP, \w0, 4
++	vslideup.vi	VTMP, \w1, 4
++
++	// Do 4 rounds using W_{4+i}..W_{11+i}.
++	vsm3c.vi	STATE, VTMP, \i + 2
++	vslidedown.vi	VTMP, VTMP, 2
++	vsm3c.vi	STATE, VTMP, \i + 3
++
++.if \i < 28
++	// Compute W_{16+i}..W_{23+i}.
++	vsm3me.vv	\w0, \w1, \w0
++.endif
++	// For the next 8 rounds, w0 and w1 are swapped.
++.endm
++
++// void sm3_transform_zvksh_zvkb(u32 state[8], const u8 *data, int num_blocks);
++SYM_FUNC_START(sm3_transform_zvksh_zvkb)
++
++	// Load the state and endian-swap each 32-bit word.
++	vsetivli	zero, 8, e32, m2, ta, ma
++	vle32.v		STATE, (STATEP)
++	vrev8.v		STATE, STATE
++
++.Lnext_block:
++	addi		NUM_BLOCKS, NUM_BLOCKS, -1
++
++	// Save the previous state, as it's needed later.
++	vmv.v.v		PREV_STATE, STATE
++
++	// Load the next 512-bit message block into W0-W1.
++	vle32.v		W0, (DATA)
++	addi		DATA, DATA, 32
++	vle32.v		W1, (DATA)
++	addi		DATA, DATA, 32
++
++	// Do the 64 rounds of SM3.
++	sm3_8rounds	0, W0, W1
++	sm3_8rounds	4, W1, W0
++	sm3_8rounds	8, W0, W1
++	sm3_8rounds	12, W1, W0
++	sm3_8rounds	16, W0, W1
++	sm3_8rounds	20, W1, W0
++	sm3_8rounds	24, W0, W1
++	sm3_8rounds	28, W1, W0
++
++	// XOR in the previous state.
++	vxor.vv		STATE, STATE, PREV_STATE
++
++	// Repeat if more blocks remain.
++	bnez		NUM_BLOCKS, .Lnext_block
++
++	// Store the new state and return.
++	vrev8.v		STATE, STATE
++	// A vector store covers the whole live window while only the 8 state
++	// words are live, so store them with scalars.  Keep e32/m2: STATE is
++	// held as two registers and elements 4..7 are only reachable at LMUL=2
++	// (at e32/m1 and vlenb == 16 the group holds four elements, so
++	// vslidedown.vi could not reach the upper half).  The macro needs no
++	// scratch vector register, only three integer temporaries.
++	vsetivli	zero, 8, e32, m2, ta, ma
++	vec_stw_ni	STATE, 8, STATEP, t3, t4, t5
++	ret
++SYM_FUNC_END(sm3_transform_zvksh_zvkb)
+diff --git a/arch/riscv/crypto/sm4-riscv64-zvksed-zvkb-k3.S b/arch/riscv/crypto/sm4-riscv64-zvksed-zvkb-k3.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..05712ed9452ab0b103b06b6799f706ea9b0f63af
+--- /dev/null
++++ b/arch/riscv/crypto/sm4-riscv64-zvksed-zvkb-k3.S
+@@ -0,0 +1,123 @@
++/* SPDX-License-Identifier: Apache-2.0 OR BSD-2-Clause */
++//
++// This file is dual-licensed, meaning that you can use it under your
++// choice of either of the following two licenses:
++//
++// Copyright 2023 The OpenSSL Project Authors. All Rights Reserved.
++//
++// Licensed under the Apache License 2.0 (the "License"). You can obtain
++// a copy in the file LICENSE in the source distribution or at
++// https://www.openssl.org/source/license.html
++//
++// or
++//
++// Copyright (c) 2023, Christoph Müllner <christoph.muellner@vrull.eu>
++// Copyright (c) 2023, Jerry Shih <jerry.shih@sifive.com>
++// Copyright 2024 Google LLC
++// All rights reserved.
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions
++// are met:
++// 1. Redistributions of source code must retain the above copyright
++//    notice, this list of conditions and the following disclaimer.
++// 2. Redistributions in binary form must reproduce the above copyright
++//    notice, this list of conditions and the following disclaimer in the
++//    documentation and/or other materials provided with the distribution.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++// The generated code of this file depends on the following RISC-V extensions:
++// - RV64I
++// - RISC-V Vector ('V') with VLEN >= 128
++// - RISC-V Vector SM4 Block Cipher extension ('Zvksed')
++// - RISC-V Vector Cryptography Bit-manipulation extension ('Zvkb')
++
++#include <linux/linkage.h>
++#include <asm/vec-store-safe-macros.h>
++
++.text
++.option arch, +zvksed, +zvkb
++
++// void sm4_expandkey_zksed_zvkb(const u8 user_key[16], u32 rkey_enc[32],
++//				 u32 rkey_dec[32]);
++SYM_FUNC_START(sm4_expandkey_zvksed_zvkb)
++	vsetivli	zero, 4, e32, m1, ta, ma
++
++	// Load the user key.
++	vle32.v		v1, (a0)
++	vrev8.v		v1, v1
++
++	// XOR the user key with the family key.
++	la		t0, FAMILY_KEY
++	vle32.v		v2, (t0)
++	vxor.vv		v1, v1, v2
++
++	// Compute the round keys.  Store them in forwards order in rkey_enc
++	// and in reverse order in rkey_dec.
++	addi		a2, a2, 31*4
++	li		t0, -4
++	.set		i, 0
++.rept 8
++	vsm4k.vi	v1, v1, i
++	// vl=4 < VLMAX: store the round keys with scalars.  The macros shift
++	// (destroy) the register they store from, so store from a fresh copy
++	// each time: v1 must survive both stores and the next vsm4k round.
++	vmv.v.v		v3, v1
++	vec_stw_ni	v3, 4, a1, t3, t4, t5	// Store to rkey_enc.
++	vmv.v.v		v3, v1
++	vec_stw_nsi	v3, 4, a2, t0, t3, t4, t5	// Store to rkey_dec.
++.if i < 7
++	addi		a1, a1, 16
++	addi		a2, a2, -16
++.endif
++	.set		i, i + 1
++.endr
++
++	ret
++SYM_FUNC_END(sm4_expandkey_zvksed_zvkb)
++
++// void sm4_crypt_zvksed_zvkb(const u32 rkey[32], const u8 in[16], u8 out[16]);
++SYM_FUNC_START(sm4_crypt_zvksed_zvkb)
++	vsetivli	zero, 4, e32, m1, ta, ma
++
++	// Load the input data.
++	vle32.v		v1, (a1)
++	vrev8.v		v1, v1
++
++	// Do the 32 rounds of SM4, 4 at a time.
++	.set		i, 0
++.rept 8
++	vle32.v		v2, (a0)
++	vsm4r.vs	v1, v2
++.if i < 7
++	addi		a0, a0, 16
++.endif
++	.set		i, i + 1
++.endr
++
++	// Store the output data (in reverse element order).
++	vrev8.v		v1, v1
++	li		t0, -4
++	addi		a2, a2, 12
++	vec_stw_nsi	v1, 4, a2, t0, t3, t4, t5
++
++	ret
++SYM_FUNC_END(sm4_crypt_zvksed_zvkb)
++
++.section ".rodata"
++.p2align 2
++.type FAMILY_KEY, @object
++FAMILY_KEY:
++	.word 0xA3B1BAC6, 0x56AA3350, 0x677D9197, 0xB27022DC
++.size FAMILY_KEY, . - FAMILY_KEY
+diff --git a/arch/riscv/include/asm/errata_spacemit.h b/arch/riscv/include/asm/errata_spacemit.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..94d17149e0b6bb2842cc6b248d95681b447952f4
+--- /dev/null
++++ b/arch/riscv/include/asm/errata_spacemit.h
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Copyright (c) 2025 SpacemiT
++ *
++ * Errata handling for SpacemiT SoCs.
++ */
++
++#ifndef _ASM_RISCV_ERRATA_SPACEMIT_H
++#define _ASM_RISCV_ERRATA_SPACEMIT_H
++
++#include <linux/kconfig.h>
++#include <linux/of.h>
++#include <linux/types.h>
++
++/*
++ * The vector store on the X100 and A100 cores issues the accesses of the
++ * whole store window (vlenb << log2(LMUL) bytes) and applies the vl mask
++ * only afterwards.  A loop that advances by less than the window therefore
++ * touches memory past the bytes it has processed.
++ *
++ * The answer is taken from the machine compatible rather than at build time,
++ * so a kernel that carries support for the affected SoC keeps using the
++ * vector paths when it boots on a machine that is not affected.
++ */
++static __always_inline bool spacemit_vstore_erratum(void)
++{
++	if (!IS_ENABLED(CONFIG_RISCV_ERRATA_SPACEMIT_VSTORE))
++		return false;
++
++	/*
++	 * Without a populated device tree there is no machine to match
++	 * against, so stay on the safe side instead of assuming an
++	 * unaffected machine.
++	 */
++	if (!of_have_populated_dt())
++		return true;
++
++	return of_machine_is_compatible("spacemit,k3");
++}
++
++#endif /* _ASM_RISCV_ERRATA_SPACEMIT_H */
+diff --git a/arch/riscv/include/asm/vec-store-safe-macros.h b/arch/riscv/include/asm/vec-store-safe-macros.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..81757cd74b2bc86128305c3b730b9e11b17dfabb
+--- /dev/null
++++ b/arch/riscv/include/asm/vec-store-safe-macros.h
+@@ -0,0 +1,125 @@
++/*
++ * Helpers for storing a partial vector with scalar instructions.
++ *
++ * On SpacemiT K3 (X100/A100) the vector unit performs the accesses of the
++ * whole store window (vlenb << log2(LMUL) bytes) and only then applies the vl
++ * mask, so a vector store with vl < VLMAX writes the masked-off elements as
++ * well.  Code that must not overrun the destination extracts the elements with
++ * vmv.x.s and stores them with scalar instructions instead.
++ *
++ * Extraction happens on the data register itself at the caller's live
++ * SEW/LMUL, so no scratch vector register group is needed.  A separate group
++ * would instead have to respect the ISA constraints on vector register
++ * groups: the first register number must be a multiple of LMUL, and the group
++ * must not extend past v31.  A group that breaks either rule -- for example
++ * one starting at v30 with LMUL=4, which would span v30..v33 -- is a reserved
++ * encoding and cannot be used as scratch space at all.
++ *
++ * vslidedown.vi shifts within the active vl, so after k shifts element 0 holds
++ * the k-th original element.  All call sites guarantee n <= vl.
++ *
++ * \v is CLOBBERED (shifted out).  Copy it first with vmv.v.v if needed later.
++ *
++ * Arguments:
++ *	\v	data vector register (clobbered)
++ *	\n element/byte count, <= vl, not modified
++ *	\addr	destination pointer
++ *	\gp	scratch GPR, destination pointer (clobbered)
++ *	\gc	scratch GPR, counter (clobbered)
++ *	\gd	scratch GPR, extracted element (clobbered)
++ */
++
++#ifndef __ASM_RISCV_VEC_STORE_SAFE_MACROS_H
++#define __ASM_RISCV_VEC_STORE_SAFE_MACROS_H
++
++/* 32-bit stores, immediate element count. */
++	.macro	vec_stw_ni v, ne, addr, gp, gc, gd
++	mv		\gp, \addr
++	li		\gc, \ne
++	beqz		\gc, .Lvswi_done\@
++.Lvswi_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	addi		\gp, \gp, 4
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvswi_loop\@
++.Lvswi_done\@:
++	.endm
++
++/* 32-bit stores, runtime element count in \ncnt (not modified). */
++	.macro	vec_stw_nr v, ncnt, addr, gp, gc, gd
++	mv		\gp, \addr
++	mv		\gc, \ncnt
++	beqz		\gc, .Lvswr_done\@
++.Lvswr_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	addi		\gp, \gp, 4
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvswr_loop\@
++.Lvswr_done\@:
++	.endm
++
++/* 32-bit stores, runtime count in \ncnt with signed byte stride in \stride. */
++	.macro	vec_stw_ns v, ncnt, addr, stride, gp, gc, gd
++	mv		\gp, \addr
++	mv		\gc, \ncnt
++	beqz		\gc, .Lvsws_done\@
++.Lvsws_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	add		\gp, \gp, \stride
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvsws_loop\@
++.Lvsws_done\@:
++	.endm
++
++/* 32-bit stores, immediate count with signed byte stride in \stride. */
++	.macro	vec_stw_nsi v, ne, addr, stride, gp, gc, gd
++	mv		\gp, \addr
++	li		\gc, \ne
++	beqz		\gc, .Lvswsi_done\@
++.Lvswsi_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	add		\gp, \gp, \stride
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvswsi_loop\@
++.Lvswsi_done\@:
++	.endm
++
++/* Byte stores, immediate count. */
++	.macro	vec_stb_ni v, nb, addr, gp, gc, gd
++	mv		\gp, \addr
++	li		\gc, \nb
++	beqz		\gc, .Lvsbi_done\@
++.Lvsbi_loop\@:
++	vmv.x.s		\gd, \v
++	sb		\gd, 0(\gp)
++	addi		\gp, \gp, 1
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvsbi_loop\@
++.Lvsbi_done\@:
++	.endm
++
++/* Byte stores, runtime count in \nb (not modified). */
++	.macro	vec_stb_nr v, nb, addr, gp, gc, gd
++	mv		\gp, \addr
++	mv		\gc, \nb
++	beqz		\gc, .Lvsbr_done\@
++.Lvsbr_loop\@:
++	vmv.x.s		\gd, \v
++	sb		\gd, 0(\gp)
++	addi		\gp, \gp, 1
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvsbr_loop\@
++.Lvsbr_done\@:
++	.endm
++
++#endif /* __ASM_RISCV_VEC_STORE_SAFE_MACROS_H */
+diff --git a/arch/riscv/lib/Makefile b/arch/riscv/lib/Makefile
+index bac8e899f1a79c0d132ca2703ccf9100a638cbe5..4b2f2e1b77ea4bbba1adf74067bd52932724d9b8 100644
+--- a/arch/riscv/lib/Makefile
++++ b/arch/riscv/lib/Makefile
+@@ -17,5 +17,8 @@ lib-$(CONFIG_MMU)	+= uaccess.o
+ lib-$(CONFIG_64BIT)	+= tishift.o
+ lib-$(CONFIG_RISCV_ISA_ZICBOZ)	+= clear_page.o
+ obj-$(CONFIG_FUNCTION_ERROR_INJECTION) += error-inject.o
+-lib-$(CONFIG_RISCV_ISA_V)	+= xor.o
++ifeq ($(CONFIG_RISCV_ERRATA_SPACEMIT_VSTORE),y)
++xor_suffix := -k3
++endif
++lib-$(CONFIG_RISCV_ISA_V)	+= xor$(xor_suffix).o
+ lib-$(CONFIG_RISCV_ISA_V)	+= riscv_v_helpers.o
+diff --git a/arch/riscv/lib/uaccess_vector.S b/arch/riscv/lib/uaccess_vector.S
+index 03b5560609a2206fd495751e19ee1d9d42075920..d49b4f6a67e5c6c6cd841ddf8942f92114a7eb24 100644
+--- a/arch/riscv/lib/uaccess_vector.S
++++ b/arch/riscv/lib/uaccess_vector.S
+@@ -36,6 +36,33 @@ SYM_FUNC_START(__asm_vector_usercopy)
+ SYM_FUNC_END(__asm_vector_usercopy)
+ 
+ SYM_FUNC_START(__asm_vector_usercopy_sum_enabled)
++#ifdef CONFIG_RISCV_ERRATA_SPACEMIT_VSTORE
++	/*
++	 * On SpacemiT K3 (X100) a vector store issues accesses for the
++	 * whole store window (vlenb << log2(LMUL) bytes) and applies the vl
++	 * mask only afterwards, so a store with vl < VLMAX writes past the end
++	 * of the requested range.  Run the vector loop only while at least one
++	 * full window is left, and hand the remainder to the scalar routine,
++	 * which is exception-table protected and reports the short count.
++	 *
++	 * The scalar routine must preserve t6: __asm_vector_usercopy keeps the
++	 * return address there while we run with SUM enabled.
++	 */
++	vsetvli	iVL, zero, e8, ELEM_LMUL_SETTING, ta, ma
++.Lk3_loop:
++	bltu	iNum, iVL, .Lk3_tail
++	vsetvli	zero, iVL, e8, ELEM_LMUL_SETTING, ta, ma
++	fixup vle8.v vData, (pSrc), 10f
++	sub iNum, iNum, iVL
++	add pSrc, pSrc, iVL
++	fixup vse8.v vData, (pDst), 11f
++	add pDst, pDst, iVL
++	bnez iNum, .Lk3_loop
++
++.Lk3_tail:
++	/* SUM is already enabled by __asm_vector_usercopy. */
++	tail fallback_scalar_usercopy_sum_enabled
++#else
+ loop:
+ 	vsetvli iVL, iNum, e8, ELEM_LMUL_SETTING, ta, ma
+ 	fixup vle8.v vData, (pSrc), 10f
+@@ -44,6 +71,7 @@ loop:
+ 	fixup vse8.v vData, (pDst), 11f
+ 	add pDst, pDst, iVL
+ 	bnez iNum, loop
++#endif
+ 
+ 	/* Exception fixup for vector load is shared with normal exit */
+ 10:
+diff --git a/arch/riscv/lib/xor-k3.S b/arch/riscv/lib/xor-k3.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..dccc97abbdb101d3df4c8df74ba45d070025e946
+--- /dev/null
++++ b/arch/riscv/lib/xor-k3.S
+@@ -0,0 +1,158 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * Copyright (C) 2021 SiFive
++ */
++#include <linux/linkage.h>
++#include <linux/export.h>
++#include <asm/asm.h>
++#include <asm/csr.h>
++#include <asm/vec-store-safe-macros.h>
++
++/*
++ * On SpacemiT K3 the vector store issues accesses for the whole store window
++ * and applies the vl mask only afterwards, so a store with vl < VLMAX writes
++ * past the end of the requested range.  Therefore only full VLMAX batches are
++ * stored with vse8.v here; the remainder is done with scalars.
++ */
++
++SYM_FUNC_START(xor_regs_2_)
++	csrr a3, CSR_VLENB
++	slli a3, a3, 3			/* one e8/m8 window in bytes */
++	bltu a0, a3, 2f
++1:
++	vsetvli zero, a3, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a3
++	vxor.vv v16, v0, v8
++	add a2, a2, a3
++	vse8.v v16, (a1)
++	add a1, a1, a3
++	bltu a0, a3, 2f
++	bnez a0, 1b
++	ret
++2:
++	beqz a0, 3f
++	vsetvli zero, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	vxor.vv v16, v0, v8
++	vec_stb_nr v16, a0, a1, t3, t4, t5
++3:
++	ret
++SYM_FUNC_END(xor_regs_2_)
++EXPORT_SYMBOL(xor_regs_2_)
++
++SYM_FUNC_START(xor_regs_3_)
++	csrr a4, CSR_VLENB
++	slli a4, a4, 3
++	bltu a0, a4, 2f
++1:
++	vsetvli zero, a4, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a4
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	add a2, a2, a4
++	vxor.vv v16, v0, v16
++	add a3, a3, a4
++	vse8.v v16, (a1)
++	add a1, a1, a4
++	bltu a0, a4, 2f
++	bnez a0, 1b
++	ret
++2:
++	beqz a0, 3f
++	vsetvli zero, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	vxor.vv v16, v0, v16
++	vec_stb_nr v16, a0, a1, t3, t4, t5
++3:
++	ret
++SYM_FUNC_END(xor_regs_3_)
++EXPORT_SYMBOL(xor_regs_3_)
++
++SYM_FUNC_START(xor_regs_4_)
++	csrr a5, CSR_VLENB
++	slli a5, a5, 3
++	bltu a0, a5, 2f
++1:
++	vsetvli zero, a5, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a5
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	add a2, a2, a5
++	vxor.vv v0, v0, v16
++	vle8.v v24, (a4)
++	add a3, a3, a5
++	vxor.vv v16, v0, v24
++	add a4, a4, a5
++	vse8.v v16, (a1)
++	add a1, a1, a5
++	bltu a0, a5, 2f
++	bnez a0, 1b
++	ret
++2:
++	beqz a0, 3f
++	vsetvli zero, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	vxor.vv v0, v0, v16
++	vle8.v v24, (a4)
++	vxor.vv v16, v0, v24
++	vec_stb_nr v16, a0, a1, t3, t4, t5
++3:
++	ret
++SYM_FUNC_END(xor_regs_4_)
++EXPORT_SYMBOL(xor_regs_4_)
++
++SYM_FUNC_START(xor_regs_5_)
++	csrr a6, CSR_VLENB
++	slli a6, a6, 3
++	bltu a0, a6, 2f
++1:
++	vsetvli zero, a6, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	sub a0, a0, a6
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	add a2, a2, a6
++	vxor.vv v0, v0, v16
++	vle8.v v24, (a4)
++	add a3, a3, a6
++	vxor.vv v0, v0, v24
++	vle8.v v8, (a5)
++	add a4, a4, a6
++	vxor.vv v16, v0, v8
++	add a5, a5, a6
++	vse8.v v16, (a1)
++	add a1, a1, a6
++	bltu a0, a6, 2f
++	bnez a0, 1b
++	ret
++2:
++	beqz a0, 3f
++	vsetvli zero, a0, e8, m8, ta, ma
++	vle8.v v0, (a1)
++	vle8.v v8, (a2)
++	vxor.vv v0, v0, v8
++	vle8.v v16, (a3)
++	vxor.vv v0, v0, v16
++	vle8.v v24, (a4)
++	vxor.vv v0, v0, v24
++	vle8.v v8, (a5)
++	vxor.vv v16, v0, v8
++	vec_stb_nr v16, a0, a1, t3, t4, t5
++3:
++	ret
++SYM_FUNC_END(xor_regs_5_)
++EXPORT_SYMBOL(xor_regs_5_)
+diff --git a/lib/crypto/riscv/sha256-riscv64-zvknha_or_zvknhb-zvkb.S b/lib/crypto/riscv/sha256-riscv64-zvknha_or_zvknhb-zvkb.S
+index 1618d1220a6e7825566a1eaf6af2089b16478a01..6b30ac53da71a2ac8c9c7512766a6a458e805536 100644
+--- a/lib/crypto/riscv/sha256-riscv64-zvknha_or_zvknhb-zvkb.S
++++ b/lib/crypto/riscv/sha256-riscv64-zvknha_or_zvknhb-zvkb.S
+@@ -197,8 +197,37 @@ SYM_FUNC_START(sha256_transform_zvknha_or_zvknhb_zvkb)
+ 	bnez		NUM_BLOCKS, .Lnext_block
+ 
+ 	// Store the new state and return.
++#ifdef CONFIG_RISCV_ERRATA_SPACEMIT_VSTORE
++	// A partial vector store writes the whole store window on this
++	// core, so extract the four live elements and store them one at
++	// a time.  vslidedown.vi shifts within vl, so element 0 is the
++	// k-th original element after k shifts.  FEBA/HGDC are dead here.
++	vmv.x.s		t0, FEBA
++	sw		t0, 20(STATEP)
++	vmv.x.s		t0, HGDC
++	sw		t0, 28(STATEP)
++	vslidedown.vi	FEBA, FEBA, 1
++	vslidedown.vi	HGDC, HGDC, 1
++	vmv.x.s		t0, FEBA
++	sw		t0, 16(STATEP)
++	vmv.x.s		t0, HGDC
++	sw		t0, 24(STATEP)
++	vslidedown.vi	FEBA, FEBA, 1
++	vslidedown.vi	HGDC, HGDC, 1
++	vmv.x.s		t0, FEBA
++	sw		t0, 4(STATEP)
++	vmv.x.s		t0, HGDC
++	sw		t0, 12(STATEP)
++	vslidedown.vi	FEBA, FEBA, 1
++	vslidedown.vi	HGDC, HGDC, 1
++	vmv.x.s		t0, FEBA
++	sw		t0, 0(STATEP)
++	vmv.x.s		t0, HGDC
++	sw		t0, 8(STATEP)
++#else
+ 	vsuxei8.v	FEBA, (STATEP), INDICES
+ 	vsuxei8.v	HGDC, (STATEP_C), INDICES
++#endif
+ 	ret
+ SYM_FUNC_END(sha256_transform_zvknha_or_zvknhb_zvkb)
+ 
+diff --git a/lib/crypto/riscv/sha512-riscv64-zvknhb-zvkb.S b/lib/crypto/riscv/sha512-riscv64-zvknhb-zvkb.S
+index b41eebf605462c160b4f292c5cb240c0f4ba09b7..c9c9074649187ad894b712ccd923aa5e8ded9011 100644
+--- a/lib/crypto/riscv/sha512-riscv64-zvknhb-zvkb.S
++++ b/lib/crypto/riscv/sha512-riscv64-zvknhb-zvkb.S
+@@ -151,8 +151,37 @@ SYM_FUNC_START(sha512_transform_zvknhb_zvkb)
+ 	bnez		NUM_BLOCKS, .Lnext_block
+ 
+ 	// Store the new state and return.
++#ifdef CONFIG_RISCV_ERRATA_SPACEMIT_VSTORE
++	// A partial vector store writes the whole store window on this
++	// core, so extract the four live elements and store them one at
++	// a time.  vslidedown.vi shifts within vl, so element 0 is the
++	// k-th original element after k shifts.  FEBA/HGDC are dead here.
++	vmv.x.s		t0, FEBA
++	sd		t0, 40(STATEP)
++	vmv.x.s		t0, HGDC
++	sd		t0, 56(STATEP)
++	vslidedown.vi	FEBA, FEBA, 1
++	vslidedown.vi	HGDC, HGDC, 1
++	vmv.x.s		t0, FEBA
++	sd		t0, 32(STATEP)
++	vmv.x.s		t0, HGDC
++	sd		t0, 48(STATEP)
++	vslidedown.vi	FEBA, FEBA, 1
++	vslidedown.vi	HGDC, HGDC, 1
++	vmv.x.s		t0, FEBA
++	sd		t0, 8(STATEP)
++	vmv.x.s		t0, HGDC
++	sd		t0, 24(STATEP)
++	vslidedown.vi	FEBA, FEBA, 1
++	vslidedown.vi	HGDC, HGDC, 1
++	vmv.x.s		t0, FEBA
++	sd		t0, 0(STATEP)
++	vmv.x.s		t0, HGDC
++	sd		t0, 16(STATEP)
++#else
+ 	vsuxei8.v	FEBA, (STATEP), INDICES
+ 	vsuxei8.v	HGDC, (STATEP_C), INDICES
++#endif
+ 	ret
+ SYM_FUNC_END(sha512_transform_zvknhb_zvkb)
+ 
+diff --git a/lib/raid6/recov_rvv.c b/lib/raid6/recov_rvv.c
+index 5f779719c3d34c65c5199004506708ae947538f6..8f9a09840a3578fb22c05c3cad94d4d2952e9db8 100644
+--- a/lib/raid6/recov_rvv.c
++++ b/lib/raid6/recov_rvv.c
+@@ -4,11 +4,23 @@
+  * Author: Chunyan Zhang <zhangchunyan@iscas.ac.cn>
+  */
+ 
++#include <asm/errata_spacemit.h>
+ #include <asm/vector.h>
+ #include <linux/raid/pq.h>
+ 
++/*
++ * The recovery loops below can only run with vl == 16: raid6_vgfmul[] is
++ * 32 bytes wide, the products of the low nibble of a multiplier followed by
++ * the products of its high nibble, and each iteration gathers from both
++ * halves.  vl cannot be raised to VLMAX to keep the store inside a single
++ * full window, so a core whose vector store covers the whole window
++ * regardless of vl would write past the 16 bytes it processed.
++ */
+ static int rvv_has_vector(void)
+ {
++	if (spacemit_vstore_erratum())
++		return 0;
++
+ 	return has_vector();
+ }
+ 
+diff --git a/lib/raid6/rvv.c b/lib/raid6/rvv.c
+index 89da5fc247aa942c880f79322412099e168fa877..c5e797b4847ea8b46f3cfcf9d7abc8cdd6b71ac6 100644
+--- a/lib/raid6/rvv.c
++++ b/lib/raid6/rvv.c
+@@ -13,7 +13,92 @@
+ #include <linux/raid/pq.h>
+ #include "rvv.h"
+ 
+-#define NSIZE	(riscv_v_vsize / 32) /* NSIZE = vlenb */
++/*
++ * The loop step must come from the vsetvli result, not from riscv_v_vsize.
++ * Under CONFIG_SPACEMIT_HMP riscv_v_vsize is pinned to 4096 so that a single
++ * per-task vector context size fits the widest hart, so riscv_v_vsize / 32
++ * evaluates to 128 even on a hart with vlenb == 32.  Stepping the loops by
++ * 128 while an iteration only touches VLMAX bytes skipped three quarters of
++ * every block and left the parity pages wrong.
++ *
++ * The stride is vlmax rather than the per-iteration vl because the wider
++ * bodies address their register groups as d + i * vl, i = 0 .. group-1; vl
++ * has to stay at VLMAX for those offsets to line up.  Since the vsetvli AVL
++ * is x0 that is what it always returns anyway.  The last group of a stripe is
++ * therefore not necessarily whole, so the vector loops stop before it and the
++ * scalar helpers below finish the remainder.  That makes the code correct for
++ * any bytes value instead of requiring callers to pass a length that divides
++ * evenly by group * VLMAX.
++ */
++
++/*
++ * Scalar completion of the trailing partial group.  The vector loops step by
++ * `group * vlmax` and stop as soon as the next group would not fit in
++ * `bytes`, so whatever is left over is finished here with the recurrence the
++ * assembly implements:
++ *
++ *   q = d[z0];  for z = z0-1 .. 0:  q = SHLBYTE(q) ^ d[z];
++ *   p = XOR of all data disks
++ *
++ * where SHLBYTE(q) = (q << 1) ^ 0x1d when bit 7 of q is set.
++ */
++static void raid6_rvv_gen_tail(int disks, unsigned long from,
++			       unsigned long bytes, void **ptrs)
++{
++	u8 **dptr = (u8 **)ptrs;
++	u8 *p = dptr[disks - 2];
++	u8 *q = dptr[disks - 1];
++	int z0 = disks - 3;
++	unsigned long i;
++	int z;
++
++	for (i = from; i < bytes; i++) {
++		u8 qv = dptr[z0][i];
++		u8 pv = 0;
++
++		for (z = z0 - 1; z >= 0; z--) {
++			qv = (qv & 0x80) ? (u8)((qv << 1) ^ 0x1d) : (u8)(qv << 1);
++			qv ^= dptr[z][i];
++		}
++		for (z = 0; z <= z0; z++)
++			pv ^= dptr[z][i];
++
++		p[i] = pv;
++		q[i] = qv;
++	}
++}
++
++/*
++ * Same for the XOR bodies, which only accumulate over the [first, last]
++ * slice and XOR the result into P and Q that already hold a partial sum.
++ */
++static void raid6_rvv_xor_tail(int disks, int first, int last,
++			       unsigned long from, unsigned long bytes,
++			       void **ptrs)
++{
++	u8 **dptr = (u8 **)ptrs;
++	u8 *p = dptr[disks - 2];
++	u8 *q = dptr[disks - 1];
++	int z0 = last;
++	unsigned long i;
++	int z;
++
++	for (i = from; i < bytes; i++) {
++		u8 qv = dptr[z0][i];
++		u8 pv = dptr[z0][i];
++
++		for (z = z0 - 1; z >= 0; z--) {
++			qv = (qv & 0x80) ? (u8)((qv << 1) ^ 0x1d) : (u8)(qv << 1);
++			if (z >= first) {
++				qv ^= dptr[z][i];
++				pv ^= dptr[z][i];
++			}
++		}
++
++		p[i] ^= pv;
++		q[i] ^= qv;
++	}
++}
+ 
+ static int rvv_has_vector(void)
+ {
+@@ -24,7 +109,7 @@ static void raid6_rvv1_gen_syndrome_real(int disks, unsigned long bytes, void **
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = disks - 3;		/* Highest data disk */
+@@ -35,19 +120,19 @@ static void raid6_rvv1_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	 /* v0:wp0, v1:wq0, v2:wd0/w20, v3:w10 */
+-	for (d = 0; d < bytes; d += NSIZE * 1) {
+-		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0; d + vlmax * 1 <= bytes; d += vlmax * 1) {
++		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+ 			      "vmv.v.v	v1, v0\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d])
+ 		);
+ 
+ 		for (z = z0 - 1 ; z >= 0 ; z--) {
+@@ -56,7 +141,7 @@ static void raid6_rvv1_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -71,14 +156,14 @@ static void raid6_rvv1_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 				      "vxor.vv	v0, v0, v2\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] = wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] = wq$$;
++		 * *(unative_t *)&p[d+vl*$$] = wp$$;
++		 * *(unative_t *)&q[d+vl*$$] = wq$$;
+ 		 */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+@@ -86,10 +171,12 @@ static void raid6_rvv1_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			      "vse8.v	v1, (%[wq0])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_gen_tail(disks, d, bytes, ptrs);
+ }
+ 
+ static void raid6_rvv1_xor_syndrome_real(int disks, int start, int stop,
+@@ -97,7 +184,7 @@ static void raid6_rvv1_xor_syndrome_real(int disks, int start, int stop,
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = stop;		/* P/Q right side optimization */
+@@ -108,19 +195,19 @@ static void raid6_rvv1_xor_syndrome_real(int disks, int start, int stop,
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	/* v0:wp0, v1:wq0, v2:wd0/w20, v3:w10 */
+-	for (d = 0 ; d < bytes ; d += NSIZE * 1) {
+-		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0 ; d + vlmax * 1 <= bytes ; d += vlmax * 1) {
++		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+ 			      "vmv.v.v	v1, v0\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d])
+ 		);
+ 
+ 		/* P/Q data pages */
+@@ -130,7 +217,7 @@ static void raid6_rvv1_xor_syndrome_real(int disks, int start, int stop,
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -145,7 +232,7 @@ static void raid6_rvv1_xor_syndrome_real(int disks, int start, int stop,
+ 				      "vxor.vv	v0, v0, v2\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+@@ -171,8 +258,8 @@ static void raid6_rvv1_xor_syndrome_real(int disks, int start, int stop,
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] ^= wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] ^= wq$$;
++		 * *(unative_t *)&p[d+vl*$$] ^= wp$$;
++		 * *(unative_t *)&q[d+vl*$$] ^= wq$$;
+ 		 * v0:wp0, v1:wq0, v2:p0, v3:q0
+ 		 */
+ 		asm volatile (".option	push\n"
+@@ -185,17 +272,20 @@ static void raid6_rvv1_xor_syndrome_real(int disks, int start, int stop,
+ 			      "vse8.v	v3, (%[wq0])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_xor_tail(disks, start, stop,
++				   d, bytes, ptrs);
+ }
+ 
+ static void raid6_rvv2_gen_syndrome_real(int disks, unsigned long bytes, void **ptrs)
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = disks - 3;		/* Highest data disk */
+@@ -206,15 +296,15 @@ static void raid6_rvv2_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	/*
+ 	 * v0:wp0, v1:wq0, v2:wd0/w20, v3:w10
+ 	 * v4:wp1, v5:wq1, v6:wd1/w21, v7:w11
+ 	 */
+-	for (d = 0; d < bytes; d += NSIZE * 2) {
+-		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0; d + vlmax * 2 <= bytes; d += vlmax * 2) {
++		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+@@ -223,8 +313,8 @@ static void raid6_rvv2_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			      "vmv.v.v	v5, v4\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE]),
+-			      [wp1]"r"(&dptr[z0][d + 1 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d]),
++			      [wp1]"r"(&dptr[z0][d + 1 * vlmax])
+ 		);
+ 
+ 		for (z = z0 - 1; z >= 0; z--) {
+@@ -233,7 +323,7 @@ static void raid6_rvv2_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -256,15 +346,15 @@ static void raid6_rvv2_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 				      "vxor.vv	v4, v4, v6\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
+-				      [wd1]"r"(&dptr[z][d + 1 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
++				      [wd1]"r"(&dptr[z][d + 1 * vlmax]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] = wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] = wq$$;
++		 * *(unative_t *)&p[d+vl*$$] = wp$$;
++		 * *(unative_t *)&q[d+vl*$$] = wq$$;
+ 		 */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+@@ -274,12 +364,14 @@ static void raid6_rvv2_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			      "vse8.v	v5, (%[wq1])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0]),
+-			      [wp1]"r"(&p[d + NSIZE * 1]),
+-			      [wq1]"r"(&q[d + NSIZE * 1])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d]),
++			      [wp1]"r"(&p[d + vlmax * 1]),
++			      [wq1]"r"(&q[d + vlmax * 1])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_gen_tail(disks, d, bytes, ptrs);
+ }
+ 
+ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+@@ -287,7 +379,7 @@ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = stop;		/* P/Q right side optimization */
+@@ -298,15 +390,15 @@ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	/*
+ 	 * v0:wp0, v1:wq0, v2:wd0/w20, v3:w10
+ 	 * v4:wp1, v5:wq1, v6:wd1/w21, v7:w11
+ 	 */
+-	for (d = 0; d < bytes; d += NSIZE * 2) {
+-		 /* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0; d + vlmax * 2 <= bytes; d += vlmax * 2) {
++		 /* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+@@ -315,8 +407,8 @@ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+ 			      "vmv.v.v	v5, v4\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE]),
+-			      [wp1]"r"(&dptr[z0][d + 1 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d]),
++			      [wp1]"r"(&dptr[z0][d + 1 * vlmax])
+ 		);
+ 
+ 		/* P/Q data pages */
+@@ -326,7 +418,7 @@ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -349,8 +441,8 @@ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+ 				      "vxor.vv	v4, v4, v6\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
+-				      [wd1]"r"(&dptr[z][d + 1 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
++				      [wd1]"r"(&dptr[z][d + 1 * vlmax]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+@@ -381,8 +473,8 @@ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] ^= wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] ^= wq$$;
++		 * *(unative_t *)&p[d+vl*$$] ^= wp$$;
++		 * *(unative_t *)&q[d+vl*$$] ^= wq$$;
+ 		 * v0:wp0, v1:wq0, v2:p0, v3:q0
+ 		 * v4:wp1, v5:wq1, v6:p1, v7:q1
+ 		 */
+@@ -403,19 +495,22 @@ static void raid6_rvv2_xor_syndrome_real(int disks, int start, int stop,
+ 			      "vse8.v	v7, (%[wq1])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0]),
+-			      [wp1]"r"(&p[d + NSIZE * 1]),
+-			      [wq1]"r"(&q[d + NSIZE * 1])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d]),
++			      [wp1]"r"(&p[d + vlmax * 1]),
++			      [wq1]"r"(&q[d + vlmax * 1])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_xor_tail(disks, start, stop,
++				   d, bytes, ptrs);
+ }
+ 
+ static void raid6_rvv4_gen_syndrome_real(int disks, unsigned long bytes, void **ptrs)
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = disks - 3;	/* Highest data disk */
+@@ -426,7 +521,7 @@ static void raid6_rvv4_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	/*
+@@ -435,8 +530,8 @@ static void raid6_rvv4_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 	 * v8:wp2, v9:wq2, v10:wd2/w22, v11:w12
+ 	 * v12:wp3, v13:wq3, v14:wd3/w23, v15:w13
+ 	 */
+-	for (d = 0; d < bytes; d += NSIZE * 4) {
+-		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0; d + vlmax * 4 <= bytes; d += vlmax * 4) {
++		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+@@ -449,10 +544,10 @@ static void raid6_rvv4_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			      "vmv.v.v	v13, v12\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE]),
+-			      [wp1]"r"(&dptr[z0][d + 1 * NSIZE]),
+-			      [wp2]"r"(&dptr[z0][d + 2 * NSIZE]),
+-			      [wp3]"r"(&dptr[z0][d + 3 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d]),
++			      [wp1]"r"(&dptr[z0][d + 1 * vlmax]),
++			      [wp2]"r"(&dptr[z0][d + 2 * vlmax]),
++			      [wp3]"r"(&dptr[z0][d + 3 * vlmax])
+ 		);
+ 
+ 		for (z = z0 - 1; z >= 0; z--) {
+@@ -461,7 +556,7 @@ static void raid6_rvv4_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -500,17 +595,17 @@ static void raid6_rvv4_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 				      "vxor.vv	v12, v12, v14\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
+-				      [wd1]"r"(&dptr[z][d + 1 * NSIZE]),
+-				      [wd2]"r"(&dptr[z][d + 2 * NSIZE]),
+-				      [wd3]"r"(&dptr[z][d + 3 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
++				      [wd1]"r"(&dptr[z][d + 1 * vlmax]),
++				      [wd2]"r"(&dptr[z][d + 2 * vlmax]),
++				      [wd3]"r"(&dptr[z][d + 3 * vlmax]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] = wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] = wq$$;
++		 * *(unative_t *)&p[d+vl*$$] = wp$$;
++		 * *(unative_t *)&q[d+vl*$$] = wq$$;
+ 		 */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+@@ -524,16 +619,18 @@ static void raid6_rvv4_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			      "vse8.v	v13, (%[wq3])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0]),
+-			      [wp1]"r"(&p[d + NSIZE * 1]),
+-			      [wq1]"r"(&q[d + NSIZE * 1]),
+-			      [wp2]"r"(&p[d + NSIZE * 2]),
+-			      [wq2]"r"(&q[d + NSIZE * 2]),
+-			      [wp3]"r"(&p[d + NSIZE * 3]),
+-			      [wq3]"r"(&q[d + NSIZE * 3])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d]),
++			      [wp1]"r"(&p[d + vlmax * 1]),
++			      [wq1]"r"(&q[d + vlmax * 1]),
++			      [wp2]"r"(&p[d + vlmax * 2]),
++			      [wq2]"r"(&q[d + vlmax * 2]),
++			      [wp3]"r"(&p[d + vlmax * 3]),
++			      [wq3]"r"(&q[d + vlmax * 3])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_gen_tail(disks, d, bytes, ptrs);
+ }
+ 
+ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+@@ -541,7 +638,7 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = stop;		/* P/Q right side optimization */
+@@ -552,7 +649,7 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	/*
+@@ -561,8 +658,8 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ 	 * v8:wp2, v9:wq2, v10:wd2/w22, v11:w12
+ 	 * v12:wp3, v13:wq3, v14:wd3/w23, v15:w13
+ 	 */
+-	for (d = 0; d < bytes; d += NSIZE * 4) {
+-		 /* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0; d + vlmax * 4 <= bytes; d += vlmax * 4) {
++		 /* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+@@ -575,10 +672,10 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ 			      "vmv.v.v	v13, v12\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE]),
+-			      [wp1]"r"(&dptr[z0][d + 1 * NSIZE]),
+-			      [wp2]"r"(&dptr[z0][d + 2 * NSIZE]),
+-			      [wp3]"r"(&dptr[z0][d + 3 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d]),
++			      [wp1]"r"(&dptr[z0][d + 1 * vlmax]),
++			      [wp2]"r"(&dptr[z0][d + 2 * vlmax]),
++			      [wp3]"r"(&dptr[z0][d + 3 * vlmax])
+ 		);
+ 
+ 		/* P/Q data pages */
+@@ -588,7 +685,7 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -627,10 +724,10 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ 				      "vxor.vv	v12, v12, v14\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
+-				      [wd1]"r"(&dptr[z][d + 1 * NSIZE]),
+-				      [wd2]"r"(&dptr[z][d + 2 * NSIZE]),
+-				      [wd3]"r"(&dptr[z][d + 3 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
++				      [wd1]"r"(&dptr[z][d + 1 * vlmax]),
++				      [wd2]"r"(&dptr[z][d + 2 * vlmax]),
++				      [wd3]"r"(&dptr[z][d + 3 * vlmax]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+@@ -671,8 +768,8 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] ^= wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] ^= wq$$;
++		 * *(unative_t *)&p[d+vl*$$] ^= wp$$;
++		 * *(unative_t *)&q[d+vl*$$] ^= wq$$;
+ 		 * v0:wp0, v1:wq0, v2:p0, v3:q0
+ 		 * v4:wp1, v5:wq1, v6:p1, v7:q1
+ 		 * v8:wp2, v9:wq2, v10:p2, v11:q2
+@@ -709,23 +806,26 @@ static void raid6_rvv4_xor_syndrome_real(int disks, int start, int stop,
+ 			      "vse8.v	v15, (%[wq3])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0]),
+-			      [wp1]"r"(&p[d + NSIZE * 1]),
+-			      [wq1]"r"(&q[d + NSIZE * 1]),
+-			      [wp2]"r"(&p[d + NSIZE * 2]),
+-			      [wq2]"r"(&q[d + NSIZE * 2]),
+-			      [wp3]"r"(&p[d + NSIZE * 3]),
+-			      [wq3]"r"(&q[d + NSIZE * 3])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d]),
++			      [wp1]"r"(&p[d + vlmax * 1]),
++			      [wq1]"r"(&q[d + vlmax * 1]),
++			      [wp2]"r"(&p[d + vlmax * 2]),
++			      [wq2]"r"(&q[d + vlmax * 2]),
++			      [wp3]"r"(&p[d + vlmax * 3]),
++			      [wq3]"r"(&q[d + vlmax * 3])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_xor_tail(disks, start, stop,
++				   d, bytes, ptrs);
+ }
+ 
+ static void raid6_rvv8_gen_syndrome_real(int disks, unsigned long bytes, void **ptrs)
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = disks - 3;	/* Highest data disk */
+@@ -736,7 +836,7 @@ static void raid6_rvv8_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	/*
+@@ -749,8 +849,8 @@ static void raid6_rvv8_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 	 * v24:wp6, v25:wq6, v26:wd6/w26, v27:w16
+ 	 * v28:wp7, v29:wq7, v30:wd7/w27, v31:w17
+ 	 */
+-	for (d = 0; d < bytes; d += NSIZE * 8) {
+-		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0; d + vlmax * 8 <= bytes; d += vlmax * 8) {
++		/* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+@@ -771,14 +871,14 @@ static void raid6_rvv8_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			      "vmv.v.v	v29, v28\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE]),
+-			      [wp1]"r"(&dptr[z0][d + 1 * NSIZE]),
+-			      [wp2]"r"(&dptr[z0][d + 2 * NSIZE]),
+-			      [wp3]"r"(&dptr[z0][d + 3 * NSIZE]),
+-			      [wp4]"r"(&dptr[z0][d + 4 * NSIZE]),
+-			      [wp5]"r"(&dptr[z0][d + 5 * NSIZE]),
+-			      [wp6]"r"(&dptr[z0][d + 6 * NSIZE]),
+-			      [wp7]"r"(&dptr[z0][d + 7 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d]),
++			      [wp1]"r"(&dptr[z0][d + 1 * vlmax]),
++			      [wp2]"r"(&dptr[z0][d + 2 * vlmax]),
++			      [wp3]"r"(&dptr[z0][d + 3 * vlmax]),
++			      [wp4]"r"(&dptr[z0][d + 4 * vlmax]),
++			      [wp5]"r"(&dptr[z0][d + 5 * vlmax]),
++			      [wp6]"r"(&dptr[z0][d + 6 * vlmax]),
++			      [wp7]"r"(&dptr[z0][d + 7 * vlmax])
+ 		);
+ 
+ 		for (z = z0 - 1; z >= 0; z--) {
+@@ -787,7 +887,7 @@ static void raid6_rvv8_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -858,21 +958,21 @@ static void raid6_rvv8_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 				      "vxor.vv	v28, v28, v30\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
+-				      [wd1]"r"(&dptr[z][d + 1 * NSIZE]),
+-				      [wd2]"r"(&dptr[z][d + 2 * NSIZE]),
+-				      [wd3]"r"(&dptr[z][d + 3 * NSIZE]),
+-				      [wd4]"r"(&dptr[z][d + 4 * NSIZE]),
+-				      [wd5]"r"(&dptr[z][d + 5 * NSIZE]),
+-				      [wd6]"r"(&dptr[z][d + 6 * NSIZE]),
+-				      [wd7]"r"(&dptr[z][d + 7 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
++				      [wd1]"r"(&dptr[z][d + 1 * vlmax]),
++				      [wd2]"r"(&dptr[z][d + 2 * vlmax]),
++				      [wd3]"r"(&dptr[z][d + 3 * vlmax]),
++				      [wd4]"r"(&dptr[z][d + 4 * vlmax]),
++				      [wd5]"r"(&dptr[z][d + 5 * vlmax]),
++				      [wd6]"r"(&dptr[z][d + 6 * vlmax]),
++				      [wd7]"r"(&dptr[z][d + 7 * vlmax]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] = wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] = wq$$;
++		 * *(unative_t *)&p[d+vl*$$] = wp$$;
++		 * *(unative_t *)&q[d+vl*$$] = wq$$;
+ 		 */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+@@ -894,24 +994,26 @@ static void raid6_rvv8_gen_syndrome_real(int disks, unsigned long bytes, void **
+ 			      "vse8.v	v29, (%[wq7])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0]),
+-			      [wp1]"r"(&p[d + NSIZE * 1]),
+-			      [wq1]"r"(&q[d + NSIZE * 1]),
+-			      [wp2]"r"(&p[d + NSIZE * 2]),
+-			      [wq2]"r"(&q[d + NSIZE * 2]),
+-			      [wp3]"r"(&p[d + NSIZE * 3]),
+-			      [wq3]"r"(&q[d + NSIZE * 3]),
+-			      [wp4]"r"(&p[d + NSIZE * 4]),
+-			      [wq4]"r"(&q[d + NSIZE * 4]),
+-			      [wp5]"r"(&p[d + NSIZE * 5]),
+-			      [wq5]"r"(&q[d + NSIZE * 5]),
+-			      [wp6]"r"(&p[d + NSIZE * 6]),
+-			      [wq6]"r"(&q[d + NSIZE * 6]),
+-			      [wp7]"r"(&p[d + NSIZE * 7]),
+-			      [wq7]"r"(&q[d + NSIZE * 7])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d]),
++			      [wp1]"r"(&p[d + vlmax * 1]),
++			      [wq1]"r"(&q[d + vlmax * 1]),
++			      [wp2]"r"(&p[d + vlmax * 2]),
++			      [wq2]"r"(&q[d + vlmax * 2]),
++			      [wp3]"r"(&p[d + vlmax * 3]),
++			      [wq3]"r"(&q[d + vlmax * 3]),
++			      [wp4]"r"(&p[d + vlmax * 4]),
++			      [wq4]"r"(&q[d + vlmax * 4]),
++			      [wp5]"r"(&p[d + vlmax * 5]),
++			      [wq5]"r"(&q[d + vlmax * 5]),
++			      [wp6]"r"(&p[d + vlmax * 6]),
++			      [wq6]"r"(&q[d + vlmax * 6]),
++			      [wp7]"r"(&p[d + vlmax * 7]),
++			      [wq7]"r"(&q[d + vlmax * 7])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_gen_tail(disks, d, bytes, ptrs);
+ }
+ 
+ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+@@ -919,7 +1021,7 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ {
+ 	u8 **dptr = (u8 **)ptrs;
+ 	u8 *p, *q;
+-	unsigned long vl, d;
++	unsigned long vlmax, d;
+ 	int z, z0;
+ 
+ 	z0 = stop;		/* P/Q right side optimization */
+@@ -930,7 +1032,7 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ 		      ".option	arch,+v\n"
+ 		      "vsetvli	%0, x0, e8, m1, ta, ma\n"
+ 		      ".option	pop\n"
+-		      : "=&r" (vl)
++		      : "=&r" (vlmax)
+ 	);
+ 
+ 	/*
+@@ -943,8 +1045,8 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ 	 * v24:wp6, v25:wq6, v26:wd6/w26, v27:w16
+ 	 * v28:wp7, v29:wq7, v30:wd7/w27, v31:w17
+ 	 */
+-	for (d = 0; d < bytes; d += NSIZE * 8) {
+-		 /* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*NSIZE]; */
++	for (d = 0; d + vlmax * 8 <= bytes; d += vlmax * 8) {
++		 /* wq$$ = wp$$ = *(unative_t *)&dptr[z0][d+$$*vlmax]; */
+ 		asm volatile (".option	push\n"
+ 			      ".option	arch,+v\n"
+ 			      "vle8.v	v0, (%[wp0])\n"
+@@ -965,14 +1067,14 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ 			      "vmv.v.v	v29, v28\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&dptr[z0][d + 0 * NSIZE]),
+-			      [wp1]"r"(&dptr[z0][d + 1 * NSIZE]),
+-			      [wp2]"r"(&dptr[z0][d + 2 * NSIZE]),
+-			      [wp3]"r"(&dptr[z0][d + 3 * NSIZE]),
+-			      [wp4]"r"(&dptr[z0][d + 4 * NSIZE]),
+-			      [wp5]"r"(&dptr[z0][d + 5 * NSIZE]),
+-			      [wp6]"r"(&dptr[z0][d + 6 * NSIZE]),
+-			      [wp7]"r"(&dptr[z0][d + 7 * NSIZE])
++			      [wp0]"r"(&dptr[z0][d]),
++			      [wp1]"r"(&dptr[z0][d + 1 * vlmax]),
++			      [wp2]"r"(&dptr[z0][d + 2 * vlmax]),
++			      [wp3]"r"(&dptr[z0][d + 3 * vlmax]),
++			      [wp4]"r"(&dptr[z0][d + 4 * vlmax]),
++			      [wp5]"r"(&dptr[z0][d + 5 * vlmax]),
++			      [wp6]"r"(&dptr[z0][d + 6 * vlmax]),
++			      [wp7]"r"(&dptr[z0][d + 7 * vlmax])
+ 		);
+ 
+ 		/* P/Q data pages */
+@@ -982,7 +1084,7 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ 			 * w1$$ = SHLBYTE(wq$$);
+ 			 * w2$$ &= NBYTES(0x1d);
+ 			 * w1$$ ^= w2$$;
+-			 * wd$$ = *(unative_t *)&dptr[z][d+$$*NSIZE];
++			 * wd$$ = *(unative_t *)&dptr[z][d+$$*vlmax];
+ 			 * wq$$ = w1$$ ^ wd$$;
+ 			 * wp$$ ^= wd$$;
+ 			 */
+@@ -1053,14 +1155,14 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ 				      "vxor.vv	v28, v28, v30\n"
+ 				      ".option	pop\n"
+ 				      : :
+-				      [wd0]"r"(&dptr[z][d + 0 * NSIZE]),
+-				      [wd1]"r"(&dptr[z][d + 1 * NSIZE]),
+-				      [wd2]"r"(&dptr[z][d + 2 * NSIZE]),
+-				      [wd3]"r"(&dptr[z][d + 3 * NSIZE]),
+-				      [wd4]"r"(&dptr[z][d + 4 * NSIZE]),
+-				      [wd5]"r"(&dptr[z][d + 5 * NSIZE]),
+-				      [wd6]"r"(&dptr[z][d + 6 * NSIZE]),
+-				      [wd7]"r"(&dptr[z][d + 7 * NSIZE]),
++				      [wd0]"r"(&dptr[z][d]),
++				      [wd1]"r"(&dptr[z][d + 1 * vlmax]),
++				      [wd2]"r"(&dptr[z][d + 2 * vlmax]),
++				      [wd3]"r"(&dptr[z][d + 3 * vlmax]),
++				      [wd4]"r"(&dptr[z][d + 4 * vlmax]),
++				      [wd5]"r"(&dptr[z][d + 5 * vlmax]),
++				      [wd6]"r"(&dptr[z][d + 6 * vlmax]),
++				      [wd7]"r"(&dptr[z][d + 7 * vlmax]),
+ 				      [x1d]"r"(0x1d)
+ 			);
+ 		}
+@@ -1121,8 +1223,8 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ 		}
+ 
+ 		/*
+-		 * *(unative_t *)&p[d+NSIZE*$$] ^= wp$$;
+-		 * *(unative_t *)&q[d+NSIZE*$$] ^= wq$$;
++		 * *(unative_t *)&p[d+vl*$$] ^= wp$$;
++		 * *(unative_t *)&q[d+vl*$$] ^= wq$$;
+ 		 * v0:wp0, v1:wq0, v2:p0, v3:q0
+ 		 * v4:wp1, v5:wq1, v6:p1, v7:q1
+ 		 * v8:wp2, v9:wq2, v10:p2, v11:q2
+@@ -1191,24 +1293,27 @@ static void raid6_rvv8_xor_syndrome_real(int disks, int start, int stop,
+ 			      "vse8.v	v31, (%[wq7])\n"
+ 			      ".option	pop\n"
+ 			      : :
+-			      [wp0]"r"(&p[d + NSIZE * 0]),
+-			      [wq0]"r"(&q[d + NSIZE * 0]),
+-			      [wp1]"r"(&p[d + NSIZE * 1]),
+-			      [wq1]"r"(&q[d + NSIZE * 1]),
+-			      [wp2]"r"(&p[d + NSIZE * 2]),
+-			      [wq2]"r"(&q[d + NSIZE * 2]),
+-			      [wp3]"r"(&p[d + NSIZE * 3]),
+-			      [wq3]"r"(&q[d + NSIZE * 3]),
+-			      [wp4]"r"(&p[d + NSIZE * 4]),
+-			      [wq4]"r"(&q[d + NSIZE * 4]),
+-			      [wp5]"r"(&p[d + NSIZE * 5]),
+-			      [wq5]"r"(&q[d + NSIZE * 5]),
+-			      [wp6]"r"(&p[d + NSIZE * 6]),
+-			      [wq6]"r"(&q[d + NSIZE * 6]),
+-			      [wp7]"r"(&p[d + NSIZE * 7]),
+-			      [wq7]"r"(&q[d + NSIZE * 7])
++			      [wp0]"r"(&p[d]),
++			      [wq0]"r"(&q[d]),
++			      [wp1]"r"(&p[d + vlmax * 1]),
++			      [wq1]"r"(&q[d + vlmax * 1]),
++			      [wp2]"r"(&p[d + vlmax * 2]),
++			      [wq2]"r"(&q[d + vlmax * 2]),
++			      [wp3]"r"(&p[d + vlmax * 3]),
++			      [wq3]"r"(&q[d + vlmax * 3]),
++			      [wp4]"r"(&p[d + vlmax * 4]),
++			      [wq4]"r"(&q[d + vlmax * 4]),
++			      [wp5]"r"(&p[d + vlmax * 5]),
++			      [wq5]"r"(&q[d + vlmax * 5]),
++			      [wp6]"r"(&p[d + vlmax * 6]),
++			      [wq6]"r"(&q[d + vlmax * 6]),
++			      [wp7]"r"(&p[d + vlmax * 7]),
++			      [wq7]"r"(&q[d + vlmax * 7])
+ 		);
+ 	}
++	if (d < bytes)
++		raid6_rvv_xor_tail(disks, start, stop,
++				   d, bytes, ptrs);
+ }
+ 
+ RAID6_RVV_WRAPPER(1);

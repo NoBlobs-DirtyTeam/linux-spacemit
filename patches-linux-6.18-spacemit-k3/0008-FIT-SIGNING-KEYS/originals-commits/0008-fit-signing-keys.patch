@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] riscv: boot: add vendor FIT signing keys
+
+WARNING: this contains a *private* RSA key published by the vendor. Never rely
+on it for secure boot; generate your own keys instead.
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (1):
+  f098e2edf22c (goumin) add secure boot support.
+---
+ arch/riscv/boot/key/kernel_key_prv.crt | 21 +++++++++++++++++++++
+ arch/riscv/boot/key/kernel_key_prv.key | 27 +++++++++++++++++++++++++++
+ arch/riscv/boot/key/kernel_key_pub.key |  9 +++++++++
+ 3 files changed, 57 insertions(+)
+
+diff --git a/arch/riscv/boot/key/kernel_key_prv.crt b/arch/riscv/boot/key/kernel_key_prv.crt
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa3132d28ae79a38b17d7911911e991718fa8d24
+--- /dev/null
++++ b/arch/riscv/boot/key/kernel_key_prv.crt
+@@ -0,0 +1,21 @@
++-----BEGIN CERTIFICATE-----
++MIIDazCCAlOgAwIBAgIUNtgOy59vVVj1v7e/m5B08fiMuFwwDQYJKoZIhvcNAQEL
++BQAwRTELMAkGA1UEBhMCQVUxEzARBgNVBAgMClNvbWUtU3RhdGUxITAfBgNVBAoM
++GEludGVybmV0IFdpZGdpdHMgUHR5IEx0ZDAeFw0yNDA0MDcxMTQ4NTlaFw0yNDA1
++MDcxMTQ4NTlaMEUxCzAJBgNVBAYTAkFVMRMwEQYDVQQIDApTb21lLVN0YXRlMSEw
++HwYDVQQKDBhJbnRlcm5ldCBXaWRnaXRzIFB0eSBMdGQwggEiMA0GCSqGSIb3DQEB
++AQUAA4IBDwAwggEKAoIBAQC9phd1E8t2251AcI1oIVIvJYiDXamtK7oeQaIs2neX
++AEhi/DIrBgCxXN04zh9LJWSMdH5q2x/ElgREhibH3Xo/XhIdxTalGBeAtz+1P7kE
++QMgVG0zQaf7ophmkQUi/S9j9Gxy+zugLtxGIrkCy/nG9OBMcKzd3+kDqNVDWSD1w
++RLmDFZ/IDFGCd0VlwcN7ZLfh4G56JktHRdxvHgI4GFG+S8zn6EkaBJbsHORd/TQZ
++CYOYe3vHq9+mjh8UqWcQmJwt4aWOYh5DIiYFa+Ju8xb4NIHJovdekeW7DF/pGEqX
++Jn/rxznG6ZXY2wUAYUXW9g30dYcrPxmY2a2Z46ORxCUlAgMBAAGjUzBRMB0GA1Ud
++DgQWBBQvshLHuxR6SdJgA4NtXTtte1PTlDAfBgNVHSMEGDAWgBQvshLHuxR6SdJg
++A4NtXTtte1PTlDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQCq
++ehG2VE2CFelqHYe+KzQosCLWxfqlv86tffhm7bNohcTngdleRPAl93GdvCs+Jnoy
++C+TarPOEW8sAFsUh9mSmUnBBFkG9jOGr5z8cWdQ5h0zNc17TpA0iNcYzbmzYv12I
++JANw+w+iKardKbDYquQZ0tsE+aMi8h2HQ3A02UfllL6Ja2rCvgv/M/Cyt9j2VwDH
++bXYxbWWM69cMdaZpV+2cjfs2RBqklkSPQHNRA7DW1v5nFTeLkIuWj6D2d85k1zAo
++eXIv8+UpQ5NKuZ5ojsjMtsGJflLd3ZTXDuC9dUqL6nNbSvdbzY1OcwI7wXBWi3db
++6lSM7JdHF06axiPMUvsT
++-----END CERTIFICATE-----
+diff --git a/arch/riscv/boot/key/kernel_key_prv.key b/arch/riscv/boot/key/kernel_key_prv.key
+new file mode 100644
+index 0000000000000000000000000000000000000000..45c600570206a374428a7b2af8e6222f01c62696
+--- /dev/null
++++ b/arch/riscv/boot/key/kernel_key_prv.key
+@@ -0,0 +1,27 @@
++-----BEGIN RSA PRIVATE KEY-----
++MIIEowIBAAKCAQEAvaYXdRPLdtudQHCNaCFSLyWIg12prSu6HkGiLNp3lwBIYvwy
++KwYAsVzdOM4fSyVkjHR+atsfxJYERIYmx916P14SHcU2pRgXgLc/tT+5BEDIFRtM
++0Gn+6KYZpEFIv0vY/Rscvs7oC7cRiK5Asv5xvTgTHCs3d/pA6jVQ1kg9cES5gxWf
++yAxRgndFZcHDe2S34eBueiZLR0Xcbx4COBhRvkvM5+hJGgSW7BzkXf00GQmDmHt7
++x6vfpo4fFKlnEJicLeGljmIeQyImBWvibvMW+DSByaL3XpHluwxf6RhKlyZ/68c5
++xumV2NsFAGFF1vYN9HWHKz8ZmNmtmeOjkcQlJQIDAQABAoIBAFvrphD8IDEi7wwt
++wYxIIkJxycIKYtRpjlNd8pIU7cQFwhAgNty9kxZkcWE4HtjYbezaBfAa90HciIMC
++Fsfm5HrUSKmfTgYlMDcWGs3p7e5Oy+vXCJs31PLEl0cS0YTO6YR8YKlnNfd/qwL5
++mqhnRY+2HyUXGVKQvGgIoX7LEuRXxIK/gaFNE0udzO87eD/GCfwf7hAE6x3wdVGb
++ZJ+m7oA7AdCT7c8VjsaJY1OQfyAxWYV5Frzll2F7v87YxVPioUfWzPJmR51Q9XID
++mZ06RmneeUrmkF0tQnFrcjQC5TD2jaqiI4SJT/cmWXW/FV3JW67Jspp/ocAPxRXF
++3FjIwr0CgYEA8z2wzh1J2wNsNNUPFNlWCevF7ZuHJAWc9GJkjQkEa8Lk1NzEESL2
++IexLdKRSATTvQH6pFqNSuOcKkVfqO8auNGZmH/U1WZ1gFrzp4d3SayEyo/Z6zWtd
++Z9LFI4gIjs4SAJzP4eSm2kmFthmBQABJNIuHffBZRlj4hYadnwtS5h8CgYEAx5i/
++9RCEayCSm5HdAU9smFyFNJsgTPmAU4z26kyy5ZPo/tUr0sgqSVmYmqo8oRhGH1wc
++nlR/zQx8cW/LAbKzleHNmzxSvB/HDN2eVU+EyQuR+LL+bFf66XnR6c0R4jqakqg1
++BN5o5ZvnLK6JeWyoqaqFPURCuK5NYdTCQ+GbZDsCgYA7ijw/F7g+XgYcoJKCffir
++kQTv9oQL8zvKLlOCmlR0tE4jNK7hqvcosph9wsM3/GccGGT3X58eF5/kl+qEG0wF
++E5On+vPGLdmZd0CgwxWAl623qNvCcKd6hIMxAVlm61ZIxBm2p6uX/ys1ueSDcA57
++SDQwRab0q06aEKuAhNsT7QKBgAN9fk3QviAJb8bcpBqzwthfNc0XsVbnPgE4A9FR
++CgfNsFNUcvG6olKqCGsb8vd2LzO5Lp7uJ1X0k/B/3fLnpxBF5IyEX4X+oEJvVad0
++PoQteZ35s009tJuEj9EgzuE/2RgbbOHq6baqJT64xpqi9cgRvUa2/Nux4JSHXeZF
+++aulAoGBAIJhoN8R1WM9INYtbFbYvLn0mLWXB7ZjvjlXNUmEKDibX57qHOq4VNS2
++5uI2qXd/JIORXwn2u+jB3+e/ebPWem5tH4xl0J0TnjAmcjiBGV8ihn90Bi3nDvQy
++XtUdODYyzDvecPt7B3SfvQct7qwlnj2AJr8jDSmd6nuGvL/dHS+i
++-----END RSA PRIVATE KEY-----
+diff --git a/arch/riscv/boot/key/kernel_key_pub.key b/arch/riscv/boot/key/kernel_key_pub.key
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3329893223c0f1654b30bb3fa5f4bb34d5fbd8a
+--- /dev/null
++++ b/arch/riscv/boot/key/kernel_key_pub.key
+@@ -0,0 +1,9 @@
++-----BEGIN PUBLIC KEY-----
++MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvaYXdRPLdtudQHCNaCFS
++LyWIg12prSu6HkGiLNp3lwBIYvwyKwYAsVzdOM4fSyVkjHR+atsfxJYERIYmx916
++P14SHcU2pRgXgLc/tT+5BEDIFRtM0Gn+6KYZpEFIv0vY/Rscvs7oC7cRiK5Asv5x
++vTgTHCs3d/pA6jVQ1kg9cES5gxWfyAxRgndFZcHDe2S34eBueiZLR0Xcbx4COBhR
++vkvM5+hJGgSW7BzkXf00GQmDmHt7x6vfpo4fFKlnEJicLeGljmIeQyImBWvibvMW
+++DSByaL3XpHluwxf6RhKlyZ/68c5xumV2NsFAGFF1vYN9HWHKz8ZmNmtmeOjkcQl
++JQIDAQAB
++-----END PUBLIC KEY-----

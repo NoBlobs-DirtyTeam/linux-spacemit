@@ -1,0 +1,22 @@
+backlight: pwm_bl: support hibernation
+
+---
+ drivers/video/backlight/pwm_bl.c | 5 +----
+ 1 file changed, 1 insertion(+), 4 deletions(-)
+
+diff --git a/drivers/video/backlight/pwm_bl.c b/drivers/video/backlight/pwm_bl.c
+index 35c716e9043c3d5ee6e1466010b7c82ead0c38ad..04831959a27067290928c01a175d79cdb6f88fa5 100644
+--- a/drivers/video/backlight/pwm_bl.c
++++ b/drivers/video/backlight/pwm_bl.c
+@@ -693,10 +693,7 @@ static int pwm_backlight_resume(struct device *dev)
+ 
+ static const struct dev_pm_ops pwm_backlight_pm_ops = {
+ #ifdef CONFIG_PM_SLEEP
+-	.suspend = pwm_backlight_suspend,
+-	.resume = pwm_backlight_resume,
+-	.poweroff = pwm_backlight_suspend,
+-	.restore = pwm_backlight_resume,
++	SET_SYSTEM_SLEEP_PM_OPS(pwm_backlight_suspend, pwm_backlight_resume)
+ #endif
+ };
+ 

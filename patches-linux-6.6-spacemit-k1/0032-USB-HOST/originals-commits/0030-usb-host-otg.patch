@@ -1,0 +1,3622 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] usb: spacemit: K1 host, OTG, dwc2/dwc3, PHY and onboard hub
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (61):
+  d5aab19ebafa (wanlong) usb: dwc3: support spacemit platform
+  be4dd8516583 (wanlong) usb: dwc3: modify reset control for usb31
+  74d7d5c6a4fc (wanlong) usb: dwc3: modify DMA capability
+  0155f1ff5fcd (wanlong) usb: xhci: modify DMA capability for k1-pro platform
+  d7a012b1f826 (wanlong) usb: dwc2: add params for k1-pro fpga
+  a46197db6037 (wanlong) usb: dwc2: modify gadget DMA capability
+  35ebb101f9c0 (wanlong) usb: gadget: support k1x udc
+  760ff77c3578 (wanlong) usb: dwc3: support k1x platform
+  646ab5b7ff74 (Pan Junzhong) usb: dwc2: update fifo and reset config for k1-pro
+  03feaafd4a50 (wanlong) usb: add reset and clk configurations
+  9aed731bb3a0 (Pan Junzhong) usb: phy-k1x-ci-usb2: update phy init parameters, fix host disconnect detect
+  4c7364bf915b (Pan Junzhong) usb: ehci: add support for k1-x ehci driver
+  15857f3914b3 (Pan Junzhong) usb: otg: add k1x-ci-otg driver
+  9dde17192018 (zhangmeng) clean usb driver debug info
+  2507cd7bf6c1 (Pan Junzhong) usb: misc: add spacemit onboard hub driver
+  325bc2d08ea1 (Pan Junzhong) usb: add spacemit k1x dma mask setting
+  04409ac8dce4 (Pan Junzhong) usb: misc: spacemit_onboard_hub: use gpio array
+  ed4442e7e6dc (Pan Junzhong) phy-k1x-ci-usb2: add notify callbacks, remove unused code
+  dbc048d6f579 (Pan Junzhong) usb: xhci: fix spacemit k1x phy disconnect detect
+  0eb181382d6b (Pan Junzhong) usb: spacemit_onboard_hub: fix bug caused by no delay before enable vbus, support debugfs
+  fcbcd874f16e (Pan Junzhong) usb: spacemit_onboard_hub: use devm_gpiod_get_array_optional
+  7ed8b15c99d6 (Pan Junzhong) usb: ehci-k1x-ci: support power management
+  bd2998545fb8 (Pan Junzhong) usb: spacemit_onboard_hub: support power management
+  7ed96b2f2d6b (Pan Junzhong) USB: xhci-plat: fix legacy PHY double init
+  be7ff254aab8 (lijuan) k1: usb: goto valid identifier
+  ae772f859960 (Pan Junzhong) usb: xhci-plat: read reset-on-resume from device property
+  041ea7a47231 (Pan Junzhong) usb: ehci-k1x-ci: support reset-on-resume
+  5aa041208e42 (Pan Junzhong) usb: dwc3-spacemit: add reset operation at standby, set quirk for xhci
+  669f8956da3d (Pan Junzhong) phy-k1x-ci-usb2: update phy init sequence, report error on timeout
+  d6dafb43a41b (Pan Junzhong) usb: dwc3-spacemit: support phy setup
+  fb76c6fa2389 (Pan Junzhong) usb: xhci: add clear disconnect for spacemit k1x phy
+  3ab1d901cd3c (zhangmeng) usb: change file mode from 0755 to 0644
+  47154067e559 (wanlong) usb: dwc3: support remote wakeup
+  eeb6cf572b8f (wanlong) usb: ehci: support remote wakeup
+  662493006136 (wanlong) usb: dwc3: enable irqwake in dwc3_suspend instead of syscore_ops
+  7634ecfeacd3 (wanlong) usb: dwc3: enable linestate1 wakeup mask
+  116f3ad32d2e (wanlong) usb: disable remote wakeup default
+  13fcacdab782 (Pan Junzhong) phy-k1x-ci-otg: adjust Makefile order
+  f9a942f272b5 (Pan Junzhong) ehci-k1x-ci: fix multiple instance debugfs conflict
+  506c6ee65d86 (Pan Junzhong) phy-k1x-ci-otg: refactor otg logic to support more usage
+  ea75b90bbb5a (Pan Junzhong) ehci-k1x-ci: fix otg suspend resume and pm_runtime
+  8c727df89647 (Pan Junzhong) phy-k1x-ci-usb2: add set_suspend op
+  f3bc8ef5ff0a (Pan Junzhong) phy-k1x-ci-otg: set role to default role in probe
+  98b04f693359 (Pan Junzhong) spacemit_onboard_hub: add pm domain support
+  659045779cc2 (Pan Junzhong) dwc3-spacemit: add pm domain support
+  f1e5dd4bc472 (Pan Junzhong) phy-k1x-ci-otg: fix shared reset assert warning
+  0cacf4b01bad (Pan Junzhong) spacemit_onboard_hub: fix Kconfig dependancy
+  72f15789cec5 (Pan Junzhong) phy-k1x-ci-otg: reduce delay of first run_state
+  de6466ccff76 (Nell) k1:usb: support suspend to disk
+  d7bd5f672cf9 (Pan Junzhong) usb: phy-k1x-ci-otg: enable async suspend
+  df42982209c1 (Pan Junzhong) usb: spacemit_onboard_hub: enable async suspend
+  41eeb2df1056 (Pan Junzhong) usb: ehci-k1x-ci: enable async suspend
+  a036b8ab803d (Pan Junzhong) usb: dwc3-spacemit: enable async suspend
+  acefd6ae2055 (Pan Junzhong) k1: usb: dwc3: gadget: notify disconnect from role-switch none
+  774aeda504f4 (Junzhong Pan) k1: usb: dwc3: drd: fix NULL ptr during none and host switching
+  729c1167157a (Junzhong Pan) usb: phy-k1x-ci-usb2: select parallel path
+  0efd651fe4f6 (Junzhong Pan) usb: spacemit_onboard_hub: use LATE_SYSTEM_SLEEP_PM_OPS
+  8738ae3415c6 (Junzhong Pan) spacemit: usb: xhci: support disable for force host compliance
+  6959641fa9c0 (Junzhong Pan) spacemit: usb: dwc3: debugfs: support cp toggle on GUSB3PIPECTL.HSTPRTCMPL
+  223db4eadb93 (Junzhong Pan) spacemit: usb: dwc3: gadget: add linksts_change_evt module param
+  6e6b5fddcbab (Junzhong Pan) usb: dwc3: gadget: add trace_dwc3_gadget_event trace
+---
+ drivers/usb/dwc2/hcd.c                   |   4 +-
+ drivers/usb/dwc2/params.c                |  21 +-
+ drivers/usb/dwc2/platform.c              |   2 +-
+ drivers/usb/dwc3/Kconfig                 |   6 +
+ drivers/usb/dwc3/Makefile                |   1 +
+ drivers/usb/dwc3/core.c                  |  11 +
+ drivers/usb/dwc3/core.h                  |   5 +
+ drivers/usb/dwc3/debugfs.c               |  21 ++
+ drivers/usb/dwc3/drd.c                   |  18 ++
+ drivers/usb/dwc3/dwc3-spacemit.c         | 469 +++++++++++++++++++++++++++
+ drivers/usb/dwc3/gadget.c                |  54 +++-
+ drivers/usb/dwc3/trace.h                 |   7 +
+ drivers/usb/host/Kconfig                 |   6 +
+ drivers/usb/host/ehci-hcd.c              |   7 +
+ drivers/usb/host/ehci-k1x-ci.c           | 638 +++++++++++++++++++++++++++++++++++++
+ drivers/usb/host/xhci-debugfs.c          |  14 +
+ drivers/usb/host/xhci-hub.c              |   9 +
+ drivers/usb/host/xhci-plat.c             |   7 +-
+ drivers/usb/host/xhci.c                  |  10 +
+ drivers/usb/misc/Kconfig                 |   8 +
+ drivers/usb/misc/Makefile                |   1 +
+ drivers/usb/misc/spacemit_onboard_hub.c  | 245 +++++++++++++++
+ drivers/usb/misc/spacemit_onboard_hub.h  | 186 +++++++++++
+ drivers/usb/phy/Kconfig                  |  17 +
+ drivers/usb/phy/Makefile                 |   2 +
+ drivers/usb/phy/phy-k1x-ci-otg.c         | 872 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/usb/phy/phy-k1x-ci-otg.h         | 108 +++++++
+ drivers/usb/phy/phy-k1x-ci-usb2.c        | 187 +++++++++++
+ drivers/usb/phy/phy-k1x-ci-usb2.h        |  43 +++
+ include/dt-bindings/usb/k1x_ci_usb.h     |  15 +
+ include/linux/platform_data/k1x_ci_usb.h | 131 ++++++++
+ 31 files changed, 3117 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/usb/dwc2/hcd.c b/drivers/usb/dwc2/hcd.c
+index dd5b1c5691e11efa8e9300a289a32839e9212300..e7d4dcc1b0cab8f28ff488a72a8f49ddd09fd048 100644
+--- a/drivers/usb/dwc2/hcd.c
++++ b/drivers/usb/dwc2/hcd.c
+@@ -5146,9 +5146,9 @@ int dwc2_hcd_init(struct dwc2_hsotg *hsotg)
+ 
+ 	/* Set device flags indicating whether the HCD supports DMA */
+ 	if (hsotg->params.host_dma) {
+-		if (dma_set_mask(hsotg->dev, DMA_BIT_MASK(32)) < 0)
++		if (dma_set_mask(hsotg->dev, DMA_BIT_MASK(40)) < 0)
+ 			dev_warn(hsotg->dev, "can't set DMA mask\n");
+-		if (dma_set_coherent_mask(hsotg->dev, DMA_BIT_MASK(32)) < 0)
++		if (dma_set_coherent_mask(hsotg->dev, DMA_BIT_MASK(40)) < 0)
+ 			dev_warn(hsotg->dev, "can't set coherent DMA mask\n");
+ 	}
+ 
+diff --git a/drivers/usb/dwc2/params.c b/drivers/usb/dwc2/params.c
+index 93f52e371cddb6ecb2fef3b068858a39df9c2578..00bd6b5337213c6b2ac56f57627fccadd41faf43 100644
+--- a/drivers/usb/dwc2/params.c
++++ b/drivers/usb/dwc2/params.c
+@@ -266,6 +266,23 @@ static void dwc2_set_stm32mp15_hsotg_params(struct dwc2_hsotg *hsotg)
+ 	p->hird_threshold_en = false;
+ }
+ 
++static void dwc2_set_spacemit_params(struct dwc2_hsotg *hsotg)
++{
++	struct dwc2_core_params *p = &hsotg->params;
++
++	p->otg_caps.hnp_support = false;
++	p->otg_caps.srp_support = false;
++	p->speed = DWC2_SPEED_PARAM_HIGH;
++	p->host_rx_fifo_size = 790;
++	p->host_nperio_tx_fifo_size = 384;
++	p->host_perio_tx_fifo_size = 768;
++	p->phy_type = DWC2_PHY_TYPE_PARAM_ULPI;
++	//p->phy_type = DWC2_PHY_TYPE_PARAM_UTMI;
++	//p->phy_utmi_width = 16;
++	p->ahbcfg = GAHBCFG_HBSTLEN_INCR8 <<
++		GAHBCFG_HBSTLEN_SHIFT;
++}
++
+ const struct of_device_id dwc2_of_match_table[] = {
+ 	{ .compatible = "brcm,bcm2835-usb", .data = dwc2_set_bcm_params },
+ 	{ .compatible = "hisilicon,hi6220-usb", .data = dwc2_set_his_params },
+@@ -305,6 +322,8 @@ const struct of_device_id dwc2_of_match_table[] = {
+ 	  .data = dwc2_set_stm32mp15_hsotg_params },
+ 	{ .compatible = "intel,socfpga-agilex-hsotg",
+ 	  .data = dwc2_set_socfpga_agilex_params },
++	{ .compatible = "spacemit,k1-pro-usb",
++	  .data = dwc2_set_spacemit_params },
+ 	{},
+ };
+ MODULE_DEVICE_TABLE(of, dwc2_of_match_table);
+@@ -613,7 +632,7 @@ static void dwc2_check_param_phy_type(struct dwc2_hsotg *hsotg)
+ 			valid = 1;
+ 		break;
+ 	case DWC2_PHY_TYPE_PARAM_ULPI:
+-		if ((hs_phy_type == GHWCFG2_HS_PHY_TYPE_UTMI) ||
++		if ((hs_phy_type == GHWCFG2_HS_PHY_TYPE_ULPI) ||
+ 		    (hs_phy_type == GHWCFG2_HS_PHY_TYPE_UTMI_ULPI))
+ 			valid = 1;
+ 		break;
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index c1b7209b94836cd7ca8910b706077e1303daae19..5cfd04b793f92541d55836e6abc65dd5cbb654f1 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -450,7 +450,7 @@ static int dwc2_driver_probe(struct platform_device *dev)
+ 	 */
+ 	if (!dev->dev.dma_mask)
+ 		dev->dev.dma_mask = &dev->dev.coherent_dma_mask;
+-	retval = dma_set_coherent_mask(&dev->dev, DMA_BIT_MASK(32));
++	retval = dma_set_mask_and_coherent(&dev->dev, DMA_BIT_MASK(40));
+ 	if (retval) {
+ 		dev_err(&dev->dev, "can't set coherent DMA mask: %d\n", retval);
+ 		return retval;
+diff --git a/drivers/usb/dwc3/Kconfig b/drivers/usb/dwc3/Kconfig
+index 98efcbb76c882147f17981ed61dcb360f50c1739..6e040b1793018dd447a35b0731ced2f47cca5d6c 100644
+--- a/drivers/usb/dwc3/Kconfig
++++ b/drivers/usb/dwc3/Kconfig
+@@ -178,4 +178,10 @@ config USB_DWC3_OCTEON
+ 	  Only the host mode is currently supported.
+ 	  Say 'Y' or 'M' here if you have one such device.
+ 
++config USB_DWC3_SPACEMIT
++	tristate "Spacemit Platforms"
++	default USB_DWC3
++	help
++	  Support SPACEMIT platforms with DesignWare Core USB3 IP.
++	  Say 'Y' or 'M' here if you have one such device
+ endif
+diff --git a/drivers/usb/dwc3/Makefile b/drivers/usb/dwc3/Makefile
+index fe1493d4bbe58e5c4de0adf477e023ac386cd236..5a80dbffd536eaed35dc65c40c7320da0731df14 100644
+--- a/drivers/usb/dwc3/Makefile
++++ b/drivers/usb/dwc3/Makefile
+@@ -55,3 +55,4 @@ obj-$(CONFIG_USB_DWC3_QCOM)		+= dwc3-qcom.o
+ obj-$(CONFIG_USB_DWC3_IMX8MP)		+= dwc3-imx8mp.o
+ obj-$(CONFIG_USB_DWC3_XILINX)		+= dwc3-xilinx.o
+ obj-$(CONFIG_USB_DWC3_OCTEON)		+= dwc3-octeon.o
++obj-$(CONFIG_USB_DWC3_SPACEMIT)		+= dwc3-spacemit.o
+\ No newline at end of file
+diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
+index fcb509059d7c4918982e0e81901dcdb3f399e314..a04ebcbc8c3f386961e0ec3eb4b78347afc7ece1 100644
+--- a/drivers/usb/dwc3/core.c
++++ b/drivers/usb/dwc3/core.c
+@@ -1972,6 +1972,17 @@ static int dwc3_probe(struct platform_device *pdev)
+ 		ret = dma_set_mask_and_coherent(dwc->sysdev, DMA_BIT_MASK(64));
+ 		if (ret)
+ 			goto err_disable_clks;
++	} else if(!dwc->sysdev_is_parent &&
++		IS_ENABLED(CONFIG_SOC_SPACEMIT_K1PRO)) {
++		ret = dma_set_mask_and_coherent(dwc->sysdev, DMA_BIT_MASK(40));
++		if (ret)
++			goto err_disable_clks;
++	}
++
++	if (IS_ENABLED(CONFIG_SOC_SPACEMIT_K1X)) {
++		ret = dma_set_mask_and_coherent(dwc->sysdev, DMA_BIT_MASK(32));
++		if (ret)
++			goto err_disable_clks;
+ 	}
+ 
+ 	spin_lock_init(&dwc->lock);
+diff --git a/drivers/usb/dwc3/core.h b/drivers/usb/dwc3/core.h
+index 3325796f3cb45198399347be93fe28ffd773ddf0..c41c4b4d119a8bc6c9020072d6e510872cc812b9 100644
+--- a/drivers/usb/dwc3/core.h
++++ b/drivers/usb/dwc3/core.h
+@@ -309,6 +309,7 @@
+ 
+ /* Global USB3 PIPE Control Register */
+ #define DWC3_GUSB3PIPECTL_PHYSOFTRST	BIT(31)
++#define DWC3_GUSB3PIPECTL_HSTPRTCMPL	BIT(30)
+ #define DWC3_GUSB3PIPECTL_U2SSINP3OK	BIT(29)
+ #define DWC3_GUSB3PIPECTL_DISRXDETINP3	BIT(28)
+ #define DWC3_GUSB3PIPECTL_UX_EXIT_PX	BIT(27)
+@@ -1303,6 +1304,10 @@ struct dwc3 {
+ 
+ 	unsigned		connected:1;
+ 	unsigned		softconnect:1;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	bool			monitor_vbus:1;
++	bool			vbus_session:1;
++#endif
+ 	unsigned		delayed_status:1;
+ 	unsigned		ep0_bounced:1;
+ 	unsigned		ep0_expect_in:1;
+diff --git a/drivers/usb/dwc3/debugfs.c b/drivers/usb/dwc3/debugfs.c
+index ebf03468fac4a9f89cefa093c6ba346f0b1035dd..a735cde3c2558a220a260893ae7679a630ea2b35 100644
+--- a/drivers/usb/dwc3/debugfs.c
++++ b/drivers/usb/dwc3/debugfs.c
+@@ -621,6 +621,9 @@ static ssize_t dwc3_link_state_write(struct file *file,
+ 	u32			reg;
+ 	u8			speed;
+ 	int			ret;
++#ifdef CONFIG_SOC_SPACEMIT
++	bool			cp = false;
++#endif
+ 
+ 	if (copy_from_user(&buf, ubuf, min_t(size_t, sizeof(buf) - 1, count)))
+ 		return -EFAULT;
+@@ -637,6 +640,10 @@ static ssize_t dwc3_link_state_write(struct file *file,
+ 		state = DWC3_LINK_STATE_CMPLY;
+ 	else if (!strncmp(buf, "Loopback", 8))
+ 		state = DWC3_LINK_STATE_LPBK;
++#ifdef CONFIG_SOC_SPACEMIT
++	else if (!strncmp(buf, "cp", 2))
++		cp = true;
++#endif
+ 	else
+ 		return -EINVAL;
+ 
+@@ -646,6 +653,20 @@ static ssize_t dwc3_link_state_write(struct file *file,
+ 
+ 	spin_lock_irqsave(&dwc->lock, flags);
+ 	reg = dwc3_readl(dwc->regs, DWC3_GSTS);
++
++#ifdef CONFIG_SOC_SPACEMIT
++	if (cp && DWC3_GSTS_CURMOD(reg) == DWC3_GSTS_CURMOD_HOST) {
++		reg = dwc3_readl(dwc->regs, DWC3_GUSB3PIPECTL(0));
++		reg &= ~DWC3_GUSB3PIPECTL_HSTPRTCMPL;
++		dwc3_writel(dwc->regs, DWC3_GUSB3PIPECTL(0), reg);
++		reg |= DWC3_GUSB3PIPECTL_HSTPRTCMPL;
++		dwc3_writel(dwc->regs, DWC3_GUSB3PIPECTL(0), reg);
++		spin_unlock_irqrestore(&dwc->lock, flags);
++		pm_runtime_put_sync(dwc->dev);
++		return count;
++	}
++#endif
++
+ 	if (DWC3_GSTS_CURMOD(reg) != DWC3_GSTS_CURMOD_DEVICE) {
+ 		spin_unlock_irqrestore(&dwc->lock, flags);
+ 		pm_runtime_put_sync(dwc->dev);
+diff --git a/drivers/usb/dwc3/drd.c b/drivers/usb/dwc3/drd.c
+index 57ddd2e43022eb8f896acaf9c7e82d307bc145b2..cf8a4103ec2f8956566b2febe93dde056f59b993 100644
+--- a/drivers/usb/dwc3/drd.c
++++ b/drivers/usb/dwc3/drd.c
+@@ -452,6 +452,17 @@ static int dwc3_usb_role_switch_set(struct usb_role_switch *sw,
+ 		break;
+ 	case USB_ROLE_DEVICE:
+ 		mode = DWC3_GCTL_PRTCAP_DEVICE;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++		if (dwc->monitor_vbus && dwc->gadget_driver && dwc->gadget)
++			usb_gadget_vbus_connect(dwc->gadget);
++		break;
++#endif
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	case USB_ROLE_NONE:
++		mode = DWC3_GCTL_PRTCAP_DEVICE;
++		if (dwc->monitor_vbus && dwc->gadget_driver && dwc->gadget)
++			usb_gadget_vbus_disconnect(dwc->gadget);
++#endif
+ 		break;
+ 	default:
+ 		if (dwc->role_switch_default_mode == USB_DR_MODE_HOST)
+@@ -477,7 +488,14 @@ static enum usb_role dwc3_usb_role_switch_get(struct usb_role_switch *sw)
+ 		role = USB_ROLE_HOST;
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_DEVICE:
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++		if (dwc->vbus_session)
++			role = USB_ROLE_DEVICE;
++		else
++			role = USB_ROLE_NONE;
++#else
+ 		role = USB_ROLE_DEVICE;
++#endif
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_OTG:
+ 		role = dwc->current_otg_role;
+diff --git a/drivers/usb/dwc3/dwc3-spacemit.c b/drivers/usb/dwc3/dwc3-spacemit.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d936452815d9be2d4109ce99df6a285ca10a7906
+--- /dev/null
++++ b/drivers/usb/dwc3/dwc3-spacemit.c
+@@ -0,0 +1,469 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * dwc3-spacemit.c - Spacemit DWC3 Specific Glue layer
++ *
++ * Copyright (c) 2023 Spacemit Co., Ltd.
++ *
++ */
++
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/slab.h>
++#include <linux/platform_device.h>
++#include <linux/usb/phy.h>
++#include <linux/phy/phy.h>
++#include <linux/clk.h>
++#include <linux/of.h>
++#include <linux/of_platform.h>
++#include <linux/reset.h>
++#include <linux/of_address.h>
++#include <linux/pm_wakeirq.h>
++
++#define DWC3_LFPS_WAKE_STATUS		(1 << 29)
++#define DWC3_CDWS_WAKE_STATUS		(1 << 28)
++#define DWC3_ID_WAKE_STATUS			(1 << 27)
++#define DWC3_VBUS_WAKE_STATUS		(1 << 26)
++#define DWC3_LINS1_WAKE_STATUS		(1 << 25)
++#define DWC3_LINS0_WAKE_STATUS		(1 << 24)
++
++#define DWC3_CDWS_WAKE_CLEAR		(1 << 20)
++#define DWC3_ID_WAKE_CLEAR		    (1 << 19)
++#define DWC3_VBUS_WAKE_CLEAR		(1 << 18)
++#define DWC3_LINS1_WAKE_CLEAR		(1 << 17)
++#define DWC3_LINS0_WAKE_CLEAR		(1 << 16)
++#define DWC3_LFPS_WAKE_CLEAR		(1 << 14)
++
++#define DWC3_WAKEUP_INT_MASK		(1 << 15)
++#define DWC3_LFPS_WAKE_MASK			(1 << 13)
++#define DWC3_CDWS_WAKE_MASK			(1 << 12)
++#define DWC3_ID_WAKE_MASK			(1 << 11)
++#define DWC3_VBUS_WAKE_MASK			(1 << 10)
++#define DWC3_LINS1_WAKE_MASK		(1 <<  9)
++#define DWC3_LINS0_WAKE_MASK		(1 <<  8)
++
++#define DWC3_SPACEMIT_MAX_CLOCKS	4
++
++
++struct dwc3_spacemit_driverdata {
++	const char		*clk_names[DWC3_SPACEMIT_MAX_CLOCKS];
++	int			num_clks;
++	int			suspend_clk_idx;
++	bool		need_notify_disconnect;
++};
++
++struct dwc3_spacemit {
++	struct device		*dev;
++	struct reset_control	*resets;
++
++	const char		**clk_names;
++	struct clk		*clks[DWC3_SPACEMIT_MAX_CLOCKS];
++	int			num_clks;
++	int			suspend_clk_idx;
++	bool		reset_on_resume;
++
++	struct usb_phy		*usb2_phy;
++	struct usb_phy		*usb3_phy;
++	struct phy		*usb2_generic_phy;
++	struct phy		*usb3_generic_phy;
++
++	bool 		need_notify_disconnect;
++	int	irq;
++	void __iomem *wakeup_reg;
++};
++
++static void dwc3_spacemit_enable_wakeup_irqs(struct dwc3_spacemit *spacemit)
++{
++	u32 reg;
++	reg = readl(spacemit->wakeup_reg);
++	reg |= (DWC3_LFPS_WAKE_MASK | DWC3_LINS0_WAKE_MASK | DWC3_LINS1_WAKE_MASK);
++	writel(reg, spacemit->wakeup_reg);
++}
++
++static void dwc3_spacemit_disable_wakeup_irqs(struct dwc3_spacemit *spacemit)
++{
++	u32 reg;
++	reg = readl(spacemit->wakeup_reg);
++	reg &= ~(DWC3_LFPS_WAKE_MASK | DWC3_LINS0_WAKE_MASK | DWC3_LINS1_WAKE_MASK);
++	writel(reg, spacemit->wakeup_reg);
++}
++
++static void dwc3_spacemit_clear_wakeup_irqs(struct dwc3_spacemit *spacemit)
++{
++	u32 reg;
++	reg = readl(spacemit->wakeup_reg);
++	reg |= (DWC3_LFPS_WAKE_CLEAR | DWC3_LINS0_WAKE_CLEAR | DWC3_LINS1_WAKE_CLEAR);
++	writel(reg, spacemit->wakeup_reg);
++}
++
++static irqreturn_t dwc3_spacemit_wakeup_interrupt(int irq, void *_spacemit)
++{
++	struct dwc3_spacemit	*spacemit = _spacemit;
++	u32 reg;
++	reg = readl(spacemit->wakeup_reg);
++	dev_dbg(spacemit->dev, "wakeup_reg: 0x%x\n", reg);
++
++	dwc3_spacemit_disable_wakeup_irqs(spacemit);
++	dwc3_spacemit_clear_wakeup_irqs(spacemit);
++
++	return IRQ_HANDLED;
++}
++
++void dwc3_spacemit_clear_disconnect(struct device *dev)
++{
++	struct platform_device *pdev;
++	struct dwc3_spacemit *spacemit;
++	dev_dbg(dev, "%s: clear disconnect\n", __func__);
++	if (!dev)
++		return;
++	pdev = to_platform_device(dev);
++	if (IS_ERR_OR_NULL(pdev))
++		return;
++	spacemit = platform_get_drvdata(pdev);
++	if(!spacemit->need_notify_disconnect)
++		return;
++	usb_phy_notify_disconnect(spacemit->usb2_phy, USB_SPEED_HIGH);
++}
++
++static int dwc3_spacemit_get_phy(struct dwc3_spacemit *spacemit)
++{
++	struct device		*dev = spacemit->dev;
++	int ret;
++
++	spacemit->usb2_phy = devm_usb_get_phy_by_phandle(dev, "usb-phy", 0);
++	spacemit->usb3_phy = devm_usb_get_phy_by_phandle(dev, "usb-phy", 1);
++	if (IS_ERR(spacemit->usb2_phy)) {
++		ret = PTR_ERR(spacemit->usb2_phy);
++		if (ret == -ENXIO || ret == -ENODEV)
++			spacemit->usb2_phy = NULL;
++		else
++			return dev_err_probe(dev, ret, "no usb2 phy configured\n");
++	}
++
++	if (IS_ERR(spacemit->usb3_phy)) {
++		ret = PTR_ERR(spacemit->usb3_phy);
++		if (ret == -ENXIO || ret == -ENODEV)
++			spacemit->usb3_phy = NULL;
++		else
++			return dev_err_probe(dev, ret, "no usb3 phy configured\n");
++	}
++
++	spacemit->usb2_generic_phy = devm_phy_get(dev, "usb2-phy");
++	if (IS_ERR(spacemit->usb2_generic_phy)) {
++		ret = PTR_ERR(spacemit->usb2_generic_phy);
++		if (ret == -ENOSYS || ret == -ENODEV)
++			spacemit->usb2_generic_phy = NULL;
++		else
++			return dev_err_probe(dev, ret, "no usb2 phy configured\n");
++	}
++
++	spacemit->usb3_generic_phy = devm_phy_get(dev, "usb3-phy");
++	if (IS_ERR(spacemit->usb3_generic_phy)) {
++		ret = PTR_ERR(spacemit->usb3_generic_phy);
++		if (ret == -ENOSYS || ret == -ENODEV)
++			spacemit->usb3_generic_phy = NULL;
++		else
++			return dev_err_probe(dev, ret, "no usb3 phy configured\n");
++	}
++
++	return 0;
++}
++
++static int dwc3_spacemit_phy_setup(struct dwc3_spacemit *spacemit, bool enable)
++{
++	if (enable) {
++		usb_phy_init(spacemit->usb2_phy);
++		usb_phy_init(spacemit->usb3_phy);
++		phy_init(spacemit->usb2_generic_phy);
++		phy_init(spacemit->usb3_generic_phy);
++	} else {
++		usb_phy_shutdown(spacemit->usb2_phy);
++		usb_phy_shutdown(spacemit->usb3_phy);
++		phy_exit(spacemit->usb2_generic_phy);
++		phy_exit(spacemit->usb3_generic_phy);
++	}
++	return 0;
++}
++
++static int dwc3_spacemit_init(struct dwc3_spacemit *data)
++{
++	struct device *dev = data->dev;
++	int	ret = 0, i;
++
++	for (i = 0; i < data->num_clks; i++) {
++		ret = clk_prepare_enable(data->clks[i]);
++		if (ret) {
++			while (i-- > 0)
++				clk_disable_unprepare(data->clks[i]);
++			return ret;
++		}
++	}
++
++	if (data->suspend_clk_idx >= 0)
++		clk_prepare_enable(data->clks[data->suspend_clk_idx]);
++
++	ret = reset_control_assert(data->resets);
++	if (ret) {
++		dev_err(dev, "failed to assert resets, err=%d\n", ret);
++		return ret;
++	}
++
++	ret = reset_control_deassert(data->resets);
++	if (ret) {
++		dev_err(dev, "failed to deassert resets, err=%d\n", ret);
++		return ret;
++	}
++
++	dwc3_spacemit_phy_setup(data, true);
++
++	return 0;
++}
++
++static int dwc3_spacemit_exit(struct dwc3_spacemit *data)
++{
++	struct device *dev = data->dev;
++	int	ret = 0, i;
++
++	dwc3_spacemit_phy_setup(data, false);
++
++	ret = reset_control_assert(data->resets);
++	if (ret) {
++		dev_err(dev, "failed to assert resets, err=%d\n", ret);
++		return ret;
++	}
++
++	if (data->suspend_clk_idx >= 0)
++		clk_disable_unprepare(data->clks[data->suspend_clk_idx]);
++
++	for (i = data->num_clks - 1; i >= 0; i--)
++		clk_disable_unprepare(data->clks[i]);
++
++	return 0;
++}
++
++static int dwc3_spacemit_probe(struct platform_device *pdev)
++{
++	struct dwc3_spacemit	*spacemit;
++	struct device		*dev = &pdev->dev;
++	struct device_node	*node = dev->of_node;
++	const struct dwc3_spacemit_driverdata *driver_data;
++	struct resource		*res;
++	bool wakeup_source;
++	int			i, ret;
++
++	spacemit = devm_kzalloc(dev, sizeof(*spacemit), GFP_KERNEL);
++	if (!spacemit)
++		return -ENOMEM;
++
++	driver_data = of_device_get_match_data(dev);
++	spacemit->dev = dev;
++	spacemit->num_clks = driver_data->num_clks;
++	spacemit->clk_names = (const char **)driver_data->clk_names;
++	spacemit->suspend_clk_idx = driver_data->suspend_clk_idx;
++	spacemit->need_notify_disconnect = driver_data->need_notify_disconnect;
++	spacemit->reset_on_resume = device_property_read_bool(&pdev->dev, "reset-on-resume");
++
++	platform_set_drvdata(pdev, spacemit);
++
++	pm_runtime_enable(dev);
++	pm_runtime_get_noresume(dev);
++	pm_runtime_get_sync(dev);
++	device_enable_async_suspend(dev);
++
++	spacemit->irq = platform_get_irq(pdev, 0);
++	if (spacemit->irq < 0) {
++		dev_err(dev, "missing IRQ resource\n");
++		return -EINVAL;
++	}
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res) {
++		dev_err(dev, "missing wakeup base resource\n");
++		return -ENODEV;
++	}
++
++	spacemit->wakeup_reg = devm_ioremap(&pdev->dev, res->start, resource_size(res));
++	if (!spacemit->wakeup_reg) {
++		dev_err(dev, " wakeup reg ioremap failed\n");
++		return -ENODEV;
++	}
++
++	for (i = 0; i < spacemit->num_clks; i++) {
++		spacemit->clks[i] = devm_clk_get(dev, spacemit->clk_names[i]);
++		if (IS_ERR(spacemit->clks[i])) {
++			dev_err(dev, "failed to get clock: %s\n",
++				spacemit->clk_names[i]);
++			return PTR_ERR(spacemit->clks[i]);
++		}
++	}
++
++	spacemit->resets = devm_reset_control_array_get_optional_exclusive(dev);
++	if (IS_ERR(spacemit->resets)) {
++		ret = PTR_ERR(spacemit->resets);
++		dev_err(dev, "failed to get resets, err=%d\n", ret);
++		return ret;
++	}
++
++	ret = dwc3_spacemit_get_phy(spacemit);
++	if (ret)
++		return ret;
++
++	ret = dwc3_spacemit_init(spacemit);
++	if (ret) {
++		dev_err(dev, "failed to init spacemit\n");
++		return ret;
++	}
++
++	if (node) {
++		ret = of_platform_populate(node, NULL, NULL, dev);
++		if (ret) {
++			dev_err(dev, "failed to add dwc3 core\n");
++			goto populate_err;
++		}
++	} else {
++		dev_err(dev, "no device node, failed to add dwc3 core\n");
++		ret = -ENODEV;
++		goto populate_err;
++	}
++
++	ret = devm_request_irq(dev, spacemit->irq, dwc3_spacemit_wakeup_interrupt, IRQF_NO_SUSPEND,
++			"dwc3-usb-wakeup", spacemit);
++	if (ret) {
++		dev_err(dev, "failed to request IRQ #%d --> %d\n",
++				spacemit->irq, ret);
++		goto irq_err;
++	}
++
++	wakeup_source = of_property_read_bool(dev->of_node, "wakeup-source");
++	if (wakeup_source) {
++		device_init_wakeup(dev, true);
++		dev_pm_set_wake_irq(dev, spacemit->irq);
++	}
++	return 0;
++
++irq_err:
++	of_platform_depopulate(&pdev->dev);
++populate_err:
++	dwc3_spacemit_exit(spacemit);
++	pm_runtime_disable(dev);
++	pm_runtime_put_sync(dev);
++	pm_runtime_put_noidle(dev);
++	return ret;
++}
++
++static int dwc3_spacemit_remove(struct platform_device *pdev)
++{
++	struct dwc3_spacemit	*spacemit = platform_get_drvdata(pdev);
++	bool do_wakeup = device_may_wakeup(&pdev->dev);
++
++	if (do_wakeup) {
++		dwc3_spacemit_disable_wakeup_irqs(spacemit);
++		dev_pm_clear_wake_irq(spacemit->dev);
++		device_init_wakeup(spacemit->dev, false);
++	}
++	of_platform_depopulate(&pdev->dev);
++	dwc3_spacemit_exit(spacemit);
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_sync(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++
++	return 0;
++}
++
++static const struct dwc3_spacemit_driverdata spacemit_k1pro_drvdata = {
++	.clk_names = { "usbdrd30" },
++	.num_clks = 0,
++	.suspend_clk_idx = -1,
++	.need_notify_disconnect = false,
++};
++
++static const struct dwc3_spacemit_driverdata spacemit_k1x_drvdata = {
++	.clk_names = { "usbdrd30" },
++	.num_clks = 1,
++	.suspend_clk_idx = -1,
++	.need_notify_disconnect = true,
++};
++
++static const struct of_device_id spacemit_dwc3_match[] = {
++	{
++		.compatible = "spacemit,k1-pro-dwc3",
++		.data = &spacemit_k1pro_drvdata,
++	},
++	{
++		.compatible = "spacemit,k1-x-dwc3",
++		.data = &spacemit_k1x_drvdata,
++	},
++	{ /* Sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, spacemit_dwc3_match);
++
++#ifdef CONFIG_PM_SLEEP
++static int dwc3_spacemit_suspend(struct device *dev)
++{
++	struct dwc3_spacemit *spacemit = dev_get_drvdata(dev);
++	bool do_wakeup = device_may_wakeup(dev);
++	int i, ret;
++
++	dwc3_spacemit_phy_setup(spacemit, false);
++	if (spacemit->reset_on_resume){
++		ret = reset_control_assert(spacemit->resets);
++		if (ret)
++			return ret;
++		dev_info(spacemit->dev, "Will reset controller and phy on resume\n");
++	}
++	for (i = spacemit->num_clks - 1; i >= 0; i--)
++		clk_disable_unprepare(spacemit->clks[i]);
++
++	if (do_wakeup) {
++		dwc3_spacemit_clear_wakeup_irqs(spacemit);
++		dwc3_spacemit_enable_wakeup_irqs(spacemit);
++	}
++	return 0;
++}
++
++static int dwc3_spacemit_resume(struct device *dev)
++{
++	struct dwc3_spacemit *spacemit = dev_get_drvdata(dev);
++	int i, ret;
++
++	for (i = 0; i < spacemit->num_clks; i++) {
++		ret = clk_prepare_enable(spacemit->clks[i]);
++		if (ret) {
++			while (i-- > 0)
++				clk_disable_unprepare(spacemit->clks[i]);
++			return ret;
++		}
++	}
++	if (spacemit->reset_on_resume){
++		dev_info(spacemit->dev, "Resetting controller and phy\n");
++		ret = reset_control_deassert(spacemit->resets);
++		if (ret)
++			return ret;
++	}
++	dwc3_spacemit_phy_setup(spacemit, true);
++
++	return 0;
++}
++
++static const struct dev_pm_ops dwc3_spacemit_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(dwc3_spacemit_suspend, dwc3_spacemit_resume)
++};
++
++#define DEV_PM_OPS	(&dwc3_spacemit_dev_pm_ops)
++#else
++#define DEV_PM_OPS	NULL
++#endif /* CONFIG_PM_SLEEP */
++
++static struct platform_driver dwc3_spacemit_driver = {
++	.probe		= dwc3_spacemit_probe,
++	.remove		= dwc3_spacemit_remove,
++	.driver		= {
++		.name	= "spacemit-dwc3",
++		.of_match_table = spacemit_dwc3_match,
++		.pm	= DEV_PM_OPS,
++	},
++};
++
++module_platform_driver(dwc3_spacemit_driver);
++
++MODULE_LICENSE("GPL v2");
++MODULE_DESCRIPTION("DesignWare USB3 Spacemit Glue Layer");
+diff --git a/drivers/usb/dwc3/gadget.c b/drivers/usb/dwc3/gadget.c
+index 867000cdeb9653a46677b71db545686cbca4a58a..e87fd6d89ba56b47f63b36b2c5a5ae10077b0e38 100644
+--- a/drivers/usb/dwc3/gadget.c
++++ b/drivers/usb/dwc3/gadget.c
+@@ -30,6 +30,11 @@
+ #define DWC3_ALIGN_FRAME(d, n)	(((d)->frame_number + ((d)->interval * (n))) \
+ 					& ~((d)->interval - 1))
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++static bool linksts_change_evt;
++module_param(linksts_change_evt, bool, 0644);
++#endif
++
+ /**
+  * dwc3_gadget_set_test_mode - enables usb2 test modes
+  * @dwc: pointer to our context structure
+@@ -2728,6 +2733,34 @@ static int dwc3_gadget_soft_connect(struct dwc3 *dwc)
+ 	return dwc3_gadget_run_stop(dwc, true);
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++static void dwc3_gadget_disconnect_interrupt(struct dwc3 *dwc);
++
++static int dwc3_gadget_vbus_session(struct usb_gadget *g, int vbus_on)
++{
++	struct dwc3		*dwc = gadget_to_dwc(g);
++	unsigned long flags;
++
++	vbus_on = !!vbus_on;
++
++	dwc->vbus_session = vbus_on;
++
++	if (vbus_on || !dwc->connected || !dwc->gadget_driver) {
++		dev_dbg(dwc->dev, "do nothing when vbus %d\n", vbus_on);
++		return 0;
++	}
++
++	dev_dbg(dwc->dev, "phy/connector report vbus disconnected\n");
++	local_bh_disable();
++	spin_lock_irqsave(&dwc->lock, flags);
++	dwc3_gadget_disconnect_interrupt(dwc);
++	spin_unlock_irqrestore(&dwc->lock, flags);
++	local_bh_enable();
++
++	return 0;
++}
++#endif
++
+ static int dwc3_gadget_pullup(struct usb_gadget *g, int is_on)
+ {
+ 	struct dwc3		*dwc = gadget_to_dwc(g);
+@@ -2791,7 +2824,11 @@ static void dwc3_gadget_enable_irq(struct dwc3 *dwc)
+ 			DWC3_DEVTEN_USBRSTEN |
+ 			DWC3_DEVTEN_DISCONNEVTEN);
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++	if (DWC3_VER_IS_PRIOR(DWC3, 250A) || linksts_change_evt)
++#else
+ 	if (DWC3_VER_IS_PRIOR(DWC3, 250A))
++#endif
+ 		reg |= DWC3_DEVTEN_ULSTCNGEN;
+ 
+ 	/* On 2.30a and above this bit enables U3/L2-L1 Suspend Events */
+@@ -3134,6 +3171,9 @@ static const struct usb_gadget_ops dwc3_gadget_ops = {
+ 	.func_wakeup		= dwc3_gadget_func_wakeup,
+ 	.set_remote_wakeup	= dwc3_gadget_set_remote_wakeup,
+ 	.set_selfpowered	= dwc3_gadget_set_selfpowered,
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	.vbus_session		= dwc3_gadget_vbus_session,
++#endif
+ 	.pullup			= dwc3_gadget_pullup,
+ 	.udc_start		= dwc3_gadget_start,
+ 	.udc_stop		= dwc3_gadget_stop,
+@@ -4399,9 +4439,12 @@ static void dwc3_process_event_entry(struct dwc3 *dwc,
+ 
+ 	if (!event->type.is_devspec)
+ 		dwc3_endpoint_interrupt(dwc, &event->depevt);
+-	else if (event->type.type == DWC3_EVENT_TYPE_DEV)
++	else if (event->type.type == DWC3_EVENT_TYPE_DEV) {
++#ifdef CONFIG_SOC_SPACEMIT
++		trace_dwc3_gadget_event(event->raw, dwc);
++#endif
+ 		dwc3_gadget_interrupt(dwc, &event->devt);
+-	else
++	} else
+ 		dev_err(dwc->dev, "UNKNOWN IRQ type %d\n", event->raw);
+ }
+ 
+@@ -4619,7 +4662,12 @@ int dwc3_gadget_init(struct dwc3 *dwc)
+ 	dwc->gadget->name		= "dwc3-gadget";
+ 	dwc->gadget->lpm_capable	= !dwc->usb2_gadget_lpm_disable;
+ 	dwc->gadget->wakeup_capable	= true;
+-
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	dwc->monitor_vbus = device_property_read_bool(dwc->dev, "monitor-vbus");
++	dwc->vbus_session = !dwc->monitor_vbus;
++	if (dwc->monitor_vbus)
++		dev_info(dev, "enable vbus monitoring\n");
++#endif
+ 	/*
+ 	 * FIXME We might be setting max_speed to <SUPER, however versions
+ 	 * <2.20a of dwc3 have an issue with metastability (documented
+diff --git a/drivers/usb/dwc3/trace.h b/drivers/usb/dwc3/trace.h
+index d2997d17cfbe0bca96ac06b5d92e3234a1608d75..a810ef1469e161bbdc7905584533a9c13b26587c 100644
+--- a/drivers/usb/dwc3/trace.h
++++ b/drivers/usb/dwc3/trace.h
+@@ -69,6 +69,13 @@ DEFINE_EVENT(dwc3_log_event, dwc3_event,
+ 	TP_ARGS(event, dwc)
+ );
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++DEFINE_EVENT(dwc3_log_event, dwc3_gadget_event,
++	TP_PROTO(u32 event, struct dwc3 *dwc),
++	TP_ARGS(event, dwc)
++);
++#endif
++
+ DECLARE_EVENT_CLASS(dwc3_log_ctrl,
+ 	TP_PROTO(struct usb_ctrlrequest *ctrl),
+ 	TP_ARGS(ctrl),
+diff --git a/drivers/usb/host/Kconfig b/drivers/usb/host/Kconfig
+index 4448d0ab06f0d4c832ed160fccd15b3de8dd9a2e..cb379cc6152aaedbea8c20561513f50c285a7e5b 100644
+--- a/drivers/usb/host/Kconfig
++++ b/drivers/usb/host/Kconfig
+@@ -315,6 +315,12 @@ config USB_EHCI_MV
+ 	  Dova, Armada 370 and Armada XP. See "Support for Marvell EBU
+ 	  on-chip EHCI USB controller" for those.
+ 
++config USB_EHCI_K1X
++	bool "EHCI support for Spacemit k1x USB controller"
++	select USB_EHCI_ROOT_HUB_TT
++	help
++	  Enable support for Spacemit k1x SoC's on-chip EHCI controller.
++
+ config USB_OCTEON_HCD
+ 	tristate "Cavium Networks Octeon USB support"
+ 	depends on CAVIUM_OCTEON_SOC && USB
+diff --git a/drivers/usb/host/ehci-hcd.c b/drivers/usb/host/ehci-hcd.c
+index 802bfafb1012bbb5fb14aff0d685abc12515ccb0..8925cd810ac48ff3ba71ad4ef5b5cc18043f7f2a 100644
+--- a/drivers/usb/host/ehci-hcd.c
++++ b/drivers/usb/host/ehci-hcd.c
+@@ -1333,6 +1333,10 @@ MODULE_LICENSE ("GPL");
+ #include "ehci-grlib.c"
+ #endif
+ 
++#ifdef CONFIG_USB_EHCI_K1X
++#include "ehci-k1x-ci.c"
++#endif
++
+ static struct platform_driver * const platform_drivers[] = {
+ #ifdef CONFIG_USB_EHCI_SH
+ 	&ehci_hcd_sh_driver,
+@@ -1346,6 +1350,9 @@ static struct platform_driver * const platform_drivers[] = {
+ #ifdef CONFIG_SPARC_LEON
+ 	&ehci_grlib_driver,
+ #endif
++#ifdef CONFIG_USB_EHCI_K1X
++	&ehci_k1x_driver,
++#endif
+ };
+ 
+ static int __init ehci_hcd_init(void)
+diff --git a/drivers/usb/host/ehci-k1x-ci.c b/drivers/usb/host/ehci-k1x-ci.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2adcb3da194fc331bca802e3ac5cd9d03ccac7bf
+--- /dev/null
++++ b/drivers/usb/host/ehci-k1x-ci.c
+@@ -0,0 +1,638 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * EHCI Driver for Spacemit k1x SoCs
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ */
++
++#include <linux/reset.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/clk.h>
++#include <linux/of.h>
++#include <linux/err.h>
++#include <linux/usb/otg.h>
++#include <linux/usb.h>
++#include <linux/usb/ch9.h>
++#include <linux/usb/otg.h>
++#include <linux/usb/gadget.h>
++#include <linux/usb/hcd.h>
++#include <linux/of_address.h>
++#include <linux/platform_data/k1x_ci_usb.h>
++#include <dt-bindings/usb/k1x_ci_usb.h>
++#include <linux/regulator/consumer.h>
++#include <linux/pm_wakeirq.h>
++
++#define CAPLENGTH_MASK				(0xff)
++
++#define USB_CDWS_WAKE_STATUS		(1 << 28)
++#define USB_ID_WAKE_STATUS			(1 << 27)
++#define USB_VBUS_WAKE_STATUS		(1 << 26)
++#define USB_LINS1_WAKE_STATUS		(1 << 25)
++#define USB_LINS0_WAKE_STATUS		(1 << 24)
++
++#define USB_VBUS_DRV				(1 << 21)
++
++#define USB_CDWS_WAKE_CLEAR			(1 << 20)
++#define USB_ID_WAKE_CLEAR			(1 << 19)
++#define USB_VBUS_WAKE_CLEAR			(1 << 18)
++#define USB_LINS1_WAKE_CLEAR		(1 << 17)
++#define USB_LINS0_WAKE_CLEAR		(1 << 16)
++
++#define USB_WAKEUP_INT_MASK			(1 << 15)
++#define USB_CDWS_WAKE_MASK			(1 << 12)
++#define USB_ID_WAKE_MASK			(1 << 11)
++#define USB_VBUS_WAKE_MASK			(1 << 10)
++#define USB_LINS1_WAKE_MASK			(1 <<  9)
++#define USB_LINS0_WAKE_MASK			(1 <<  8)
++
++
++struct ehci_hcd_mv {
++	struct usb_hcd *hcd;
++	struct usb_phy *phy;
++	struct device  *dev;
++
++	/* Which mode does this ehci running OTG/Host ? */
++	int mode;
++
++	void __iomem *cap_regs;
++	void __iomem *op_regs;
++	void __iomem *wakeup_reg;
++	int	irq;
++	struct usb_phy *otg;
++
++	struct mv_usb_platform_data *pdata;
++
++	struct clk *clk;
++	struct reset_control *reset;
++	struct regulator *vbus_otg;
++
++	bool reset_on_resume;
++};
++
++static void mv_ehci_enable_wakeup_irqs(struct ehci_hcd_mv *ehci_mv)
++{
++	u32 reg;
++	reg = readl(ehci_mv->wakeup_reg);
++	reg |= (USB_LINS0_WAKE_MASK | USB_LINS1_WAKE_MASK);
++	writel(reg, ehci_mv->wakeup_reg);
++}
++
++static void mv_ehci_disable_wakeup_irqs(struct ehci_hcd_mv *ehci_mv)
++{
++	u32 reg;
++	reg = readl(ehci_mv->wakeup_reg);
++	reg &= ~(USB_LINS0_WAKE_MASK | USB_LINS1_WAKE_MASK);
++	writel(reg, ehci_mv->wakeup_reg);
++}
++
++static void mv_ehci_clear_wakeup_irqs(struct ehci_hcd_mv *ehci_mv)
++{
++	u32 reg;
++	reg = readl(ehci_mv->wakeup_reg);
++	reg |= (USB_LINS0_WAKE_CLEAR | USB_LINS1_WAKE_CLEAR);
++	writel(reg, ehci_mv->wakeup_reg);
++}
++
++static irqreturn_t mv_ehci_wakeup_interrupt(int irq, void *_ehci_mv)
++{
++	struct ehci_hcd_mv *ehci_mv = _ehci_mv;
++	u32 reg;
++	reg = readl(ehci_mv->wakeup_reg);
++	dev_dbg(ehci_mv->dev, "wakeup_reg: 0x%x\n", reg);
++
++	mv_ehci_disable_wakeup_irqs(ehci_mv);
++	mv_ehci_clear_wakeup_irqs(ehci_mv);
++
++	return IRQ_HANDLED;
++}
++
++static int mv_ehci_setvbus(struct ehci_hcd_mv *ehci_mv, bool enable)
++{
++	u32 reg;
++	reg = readl(ehci_mv->wakeup_reg);
++	if (enable)
++		reg |= USB_VBUS_DRV;
++	else
++		reg &= ~USB_VBUS_DRV;
++	writel(reg, ehci_mv->wakeup_reg);
++	return 0;
++}
++
++static int mv_ehci_enable(struct ehci_hcd_mv *ehci_mv)
++{
++	int ret;
++
++	ret = clk_prepare_enable(ehci_mv->clk);
++	if (ret){
++		dev_err(ehci_mv->dev, "Failed to enable clock\n");
++		return ret;
++	}
++
++	ret = reset_control_deassert(ehci_mv->reset);
++	if (ret){
++		dev_err(ehci_mv->dev, "Failed to deassert reset control\n");
++		goto err_clk;
++	}
++
++	ret = usb_phy_init(ehci_mv->phy);
++	if (ret) {
++		dev_err(ehci_mv->dev, "Failed to init phy\n");
++		goto err_reset;
++	}
++
++	return 0;
++
++err_reset:
++	reset_control_assert(ehci_mv->reset);
++err_clk:
++	clk_disable_unprepare(ehci_mv->clk);
++	return ret;
++}
++
++static void mv_ehci_disable(struct ehci_hcd_mv *ehci_mv)
++{
++	usb_phy_shutdown(ehci_mv->phy);
++	reset_control_assert(ehci_mv->reset);
++	clk_disable_unprepare(ehci_mv->clk);
++}
++
++static int mv_ehci_reset(struct usb_hcd *hcd)
++{
++	struct device *dev = hcd->self.controller;
++	struct ehci_hcd_mv *ehci_mv = dev_get_drvdata(dev);
++	int retval;
++
++	if (ehci_mv == NULL) {
++		dev_err(dev, "Can not find private ehci data\n");
++		return -ENODEV;
++	}
++
++	hcd->has_tt = 1;
++
++	retval = ehci_setup(hcd);
++	if (retval)
++		dev_err(dev, "ehci_setup failed %d\n", retval);
++
++	return retval;
++}
++
++static const struct hc_driver mv_ehci_hc_driver = {
++	.description = hcd_name,
++	.product_desc = "Spacemit EHCI",
++	.hcd_priv_size = sizeof(struct ehci_hcd),
++
++	/*
++	 * generic hardware linkage
++	 */
++	.irq = ehci_irq,
++	.flags = HCD_MEMORY | HCD_USB2 | HCD_BH | HCD_DMA,
++
++	/*
++	 * basic lifecycle operations
++	 */
++	.reset = mv_ehci_reset,
++	.start = ehci_run,
++	.stop = ehci_stop,
++	.shutdown = ehci_shutdown,
++
++	/*
++	 * managing i/o requests and associated device resources
++	 */
++	.urb_enqueue = ehci_urb_enqueue,
++	.urb_dequeue = ehci_urb_dequeue,
++	.endpoint_disable = ehci_endpoint_disable,
++	.endpoint_reset = ehci_endpoint_reset,
++	.clear_tt_buffer_complete = ehci_clear_tt_buffer_complete,
++
++	/*
++	 * scheduling support
++	 */
++	.get_frame_number = ehci_get_frame,
++
++	/*
++	 * root hub support
++	 */
++	.hub_status_data =	ehci_hub_status_data,
++	.hub_control =		ehci_hub_control,
++	.bus_suspend =		ehci_bus_suspend,
++	.bus_resume =		ehci_bus_resume,
++	.relinquish_port =	ehci_relinquish_port,
++	.port_handed_over =	ehci_port_handed_over,
++	.get_resuming_ports =	ehci_get_resuming_ports,
++
++	/*
++	 * device support
++	 */
++	.free_dev =		ehci_remove_device,
++};
++
++static int mv_ehci_dt_parse(struct platform_device *pdev,
++			struct mv_usb_platform_data *pdata)
++{
++	struct device_node *np = pdev->dev.of_node;
++
++	if (of_property_read_string(np,
++			"spacemit,ehci-name", &((pdev->dev).init_name)))
++		return -EINVAL;
++
++	if (of_property_read_u32(np, "spacemit,udc-mode", &(pdata->mode)))
++		return -EINVAL;
++
++	if (of_property_read_u32(np, "spacemit,dev-id", &(pdata->id)))
++		pdata->id = PXA_USB_DEV_OTG;
++
++	of_property_read_u32(np, "spacemit,extern-attr", &(pdata->extern_attr));
++	pdata->otg_force_a_bus_req = of_property_read_bool(np,
++					"spacemit,otg-force-a-bus-req");
++	pdata->disable_otg_clock_gating = of_property_read_bool(np,
++						"spacemit,disable-otg-clock-gating");
++
++	return 0;
++}
++
++static int mv_ehci_probe(struct platform_device *pdev)
++{
++	struct mv_usb_platform_data *pdata;
++	struct device *dev = &pdev->dev;
++	struct usb_hcd *hcd;
++	struct ehci_hcd *ehci;
++	struct ehci_hcd_mv *ehci_mv;
++	struct resource *r;
++	struct device_link *link;
++	int retval = -ENODEV;
++	bool wakeup_source;
++	u32 offset;
++
++	dev_dbg(&pdev->dev, "mv_ehci_probe: Enter ... \n");
++	pdata = devm_kzalloc(&pdev->dev, sizeof(*pdata), GFP_KERNEL);
++	if (!pdata) {
++		dev_err(&pdev->dev, "failed to allocate memory for platform_data\n");
++		return -ENODEV;
++	}
++	dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
++	mv_ehci_dt_parse(pdev, pdata);
++	/*
++	 * Right now device-tree probed devices don't get dma_mask set.
++	 * Since shared usb code relies on it, set it here for now.
++	 * Once we have dma capability bindings this can go away.
++	 */
++	if (!dev->dma_mask)
++		dev->dma_mask = &dev->coherent_dma_mask;
++	if (!dev->coherent_dma_mask)
++		dev->coherent_dma_mask = DMA_BIT_MASK(32);
++
++	if (usb_disabled())
++		return -ENODEV;
++
++	hcd = usb_create_hcd(&mv_ehci_hc_driver, &pdev->dev, dev_name(dev));
++	if (!hcd)
++		return -ENOMEM;
++
++	ehci_mv = devm_kzalloc(&pdev->dev, sizeof(*ehci_mv), GFP_KERNEL);
++	if (ehci_mv == NULL) {
++		dev_err(&pdev->dev, "cannot allocate ehci_hcd_mv\n");
++		retval = -ENOMEM;
++		goto err_put_hcd;
++	}
++
++	platform_set_drvdata(pdev, ehci_mv);
++	ehci_mv->pdata = pdata;
++	ehci_mv->hcd = hcd;
++	ehci_mv->dev = dev;
++	ehci_mv->reset_on_resume = of_property_read_bool(pdev->dev.of_node,
++		"spacemit,reset-on-resume");
++
++	ehci_mv->clk = devm_clk_get(&pdev->dev, NULL);
++	if (IS_ERR(ehci_mv->clk)) {
++		dev_err(&pdev->dev, "error getting clock\n");
++		retval = PTR_ERR(ehci_mv->clk);
++		goto err_clear_drvdata;
++	}
++
++	ehci_mv->reset = devm_reset_control_array_get_optional_shared(&pdev->dev);
++	if (IS_ERR(ehci_mv->reset)) {
++		dev_err(&pdev->dev, "failed to get reset control\n");
++		retval = PTR_ERR(ehci_mv->reset);
++		goto err_clear_drvdata;
++	}
++
++	r = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!r) {
++		dev_err(&pdev->dev, "no I/O memory resource defined\n");
++		retval = -ENODEV;
++		goto err_clear_drvdata;
++	}
++
++	ehci_mv->cap_regs = devm_ioremap(&pdev->dev, r->start,
++					 resource_size(r));
++	if (ehci_mv->cap_regs == NULL) {
++		dev_err(&pdev->dev, "failed to map I/O memory\n");
++		retval = -EFAULT;
++		goto err_clear_drvdata;
++	}
++
++	ehci_mv->phy = devm_usb_get_phy_by_phandle(&pdev->dev, "usb-phy", 0);
++	if (IS_ERR_OR_NULL(ehci_mv->phy)) {
++		retval = PTR_ERR(ehci_mv->phy);
++		if (retval != -EPROBE_DEFER && retval != -ENODEV)
++			dev_err(&pdev->dev, "failed to get the outer phy\n");
++		else {
++			kfree(hcd->bandwidth_mutex);
++			kfree(hcd);
++			return -EPROBE_DEFER;
++		}
++		goto err_clear_drvdata;
++	}
++
++	pm_runtime_enable(&pdev->dev);
++	pm_runtime_get_noresume(&pdev->dev);
++	pm_runtime_get_sync(&pdev->dev);
++	device_enable_async_suspend(&pdev->dev);
++
++	retval = mv_ehci_enable(ehci_mv);
++	if (retval) {
++		dev_err(&pdev->dev, "enable ehci error: %d\n", retval);
++		goto err_clear_drvdata;
++	}
++
++	offset = readl(ehci_mv->cap_regs) & CAPLENGTH_MASK;
++	ehci_mv->op_regs =
++		(void __iomem *) ((unsigned long) ehci_mv->cap_regs + offset);
++	hcd->rsrc_start = r->start;
++	hcd->rsrc_len = resource_size(r);
++	hcd->regs = ehci_mv->op_regs;
++
++	hcd->irq = platform_get_irq(pdev, 0);
++	if (!hcd->irq) {
++		dev_err(&pdev->dev, "Cannot get irq.");
++		retval = -ENODEV;
++		goto err_disable_clk_rst;
++	}
++
++	ehci = hcd_to_ehci(hcd);
++	ehci->caps = (struct ehci_caps *) ehci_mv->cap_regs;
++
++	ehci_mv->mode = pdata->mode;
++
++	r = platform_get_resource(pdev, IORESOURCE_MEM, 1);
++	if (!r) {
++		dev_err(dev, "missing wakeup base resource\n");
++		retval = -ENODEV;
++		goto err_disable_clk_rst;
++	}
++
++	ehci_mv->wakeup_reg = devm_ioremap(&pdev->dev, r->start, resource_size(r));
++	if (!ehci_mv->wakeup_reg) {
++		dev_err(dev, " wakeup reg ioremap failed\n");
++		retval = -ENODEV;
++		goto err_disable_clk_rst;
++	}
++
++	if (ehci_mv->mode == MV_USB_MODE_OTG) {
++		dev_info(dev, "mode: MV_USB_MODE_OTG ...\n");
++		ehci_mv->otg = devm_usb_get_phy_by_phandle(&pdev->dev, "usb-otg", 0);
++		if (IS_ERR(ehci_mv->otg)) {
++			retval = PTR_ERR(ehci_mv->otg);
++			if (retval == -ENXIO)
++				dev_info(&pdev->dev, "MV_USB_MODE_OTG "
++						"must have CONFIG_USB_PHY enabled\n");
++			else if (retval != -EPROBE_DEFER)
++				dev_err(&pdev->dev,
++						"unable to find transceiver\n");
++			goto err_disable_clk_rst;
++		}
++		/* devm_usb_get_phy_by_phandle() doesn't create device link while
++		 * normal phy does. Add a link here to ensure correct pm order. */
++		link = device_link_add(dev, ehci_mv->otg->dev,
++				       DL_FLAG_STATELESS);
++		if (!link) {
++			dev_err(dev, "failed to create device link to %s\n",
++				dev_name(ehci_mv->otg->dev));
++			retval = -EINVAL;
++			goto err_disable_clk_rst;
++		}
++		retval = otg_set_host(ehci_mv->otg->otg, &hcd->self);
++		if (retval < 0) {
++			dev_err(&pdev->dev,
++				"unable to register with transceiver\n");
++			retval = -ENODEV;
++			goto err_disable_clk_rst;
++		}
++		/* otg will enable clock before use as host */
++		mv_ehci_disable(ehci_mv);
++	} else {
++		retval = mv_ehci_setvbus(ehci_mv, 1);
++		if (retval)
++			goto err_disable_clk_rst;
++
++		retval = usb_add_hcd(hcd, hcd->irq, IRQF_SHARED);
++		if (retval) {
++			dev_err(&pdev->dev,
++				"failed to add hcd with err %d\n", retval);
++			goto err_set_vbus;
++		}
++		device_wakeup_enable(hcd->self.controller);
++	}
++
++	ehci_mv->irq = platform_get_irq(pdev, 1);
++	if (!hcd->irq) {
++		dev_err(&pdev->dev, "Cannot get wake irq.");
++		retval = -ENODEV;
++		goto err_set_vbus;
++	}
++
++	retval = devm_request_irq(dev, ehci_mv->irq, mv_ehci_wakeup_interrupt,
++				  IRQF_NO_SUSPEND | IRQF_SHARED, "usb-wakeup",
++				  ehci_mv);
++	if (retval) {
++		dev_err(dev, "failed to request IRQ #%d --> %d\n",
++				ehci_mv->irq, retval);
++		goto err_set_vbus;
++	}
++
++	wakeup_source = of_property_read_bool(dev->of_node, "wakeup-source");
++	if (wakeup_source) {
++		device_init_wakeup(dev, true);
++		dev_pm_set_wake_irq(dev, ehci_mv->irq);
++	}
++
++	dev_dbg(&pdev->dev,
++		 "successful find EHCI device with regs 0x%p irq %d"
++		 " working in %s mode\n", hcd->regs, hcd->irq,
++		 ehci_mv->mode == MV_USB_MODE_OTG ? "OTG" : "Host");
++
++	return 0;
++
++err_set_vbus:
++	if (!IS_ERR_OR_NULL(ehci_mv->otg))
++		otg_set_host(ehci_mv->otg->otg, NULL);
++	if (ehci_mv->mode == MV_USB_MODE_HOST) {
++		usb_remove_hcd(hcd);
++		mv_ehci_setvbus(ehci_mv, 0);
++	}
++err_disable_clk_rst:
++	mv_ehci_disable(ehci_mv);
++err_clear_drvdata:
++	platform_set_drvdata(pdev, NULL);
++err_put_hcd:
++	usb_put_hcd(hcd);
++
++	return retval;
++}
++
++static int mv_ehci_remove(struct platform_device *pdev)
++{
++	struct ehci_hcd_mv *ehci_mv = platform_get_drvdata(pdev);
++	struct usb_hcd *hcd = ehci_mv->hcd;
++	bool do_wakeup = device_may_wakeup(&pdev->dev);
++
++	if (do_wakeup) {
++		mv_ehci_disable_wakeup_irqs(ehci_mv);
++		dev_pm_clear_wake_irq(ehci_mv->dev);
++		device_init_wakeup(ehci_mv->dev, false);
++	}
++
++	if (hcd->rh_registered)
++		usb_remove_hcd(hcd);
++
++	if (!IS_ERR_OR_NULL(ehci_mv->otg))
++		otg_set_host(ehci_mv->otg->otg, NULL);
++
++	if (ehci_mv->mode == MV_USB_MODE_HOST) {
++		mv_ehci_setvbus(ehci_mv, 0);
++	}
++
++	mv_ehci_disable(ehci_mv);
++	platform_set_drvdata(pdev, NULL);
++	usb_put_hcd(hcd);
++
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++	pm_runtime_set_suspended(&pdev->dev);
++
++	return 0;
++}
++
++MODULE_ALIAS("mv-ehci");
++
++static const struct of_device_id mv_ehci_dt_match[] = {
++	{.compatible = "spacemit,mv-ehci"},
++	{},
++};
++MODULE_DEVICE_TABLE(of, mv_ehci_dt_match);
++
++static void mv_ehci_shutdown(struct platform_device *pdev)
++{
++	struct ehci_hcd_mv *ehci_mv = platform_get_drvdata(pdev);
++	struct usb_hcd *hcd = ehci_mv->hcd;
++
++	if (!hcd->rh_registered)
++		return;
++
++	if (hcd->driver->shutdown)
++		hcd->driver->shutdown(hcd);
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int mv_ehci_suspend(struct device *dev)
++{
++	struct platform_device *pdev = to_platform_device(dev);
++	struct ehci_hcd_mv *ehci_mv = platform_get_drvdata(pdev);
++	struct usb_hcd *hcd = ehci_mv->hcd;
++	bool do_wakeup = device_may_wakeup(dev);
++	int ret;
++
++	/* OTG is not working in host mode thus hcd is stopped */
++	if (hcd->state == HC_STATE_HALT)
++		return 0;
++
++	ret = ehci_suspend(hcd, do_wakeup);
++	if (ret)
++		return ret;
++
++	/* OTG driver will handle these for us */
++	if (ehci_mv->mode == MV_USB_MODE_OTG)
++		goto disable_done;
++
++	usb_phy_shutdown(ehci_mv->phy);
++
++	if (ehci_mv->reset_on_resume) {
++		ret = reset_control_assert(ehci_mv->reset);
++		if (ret)
++			return ret;
++		dev_info(dev, "Will reset controller and phy on resume\n");
++	}
++
++	clk_disable_unprepare(ehci_mv->clk);
++	dev_dbg(dev, "pm suspend: disable clks and phy\n");
++
++disable_done:
++	if (do_wakeup) {
++		mv_ehci_clear_wakeup_irqs(ehci_mv);
++		mv_ehci_enable_wakeup_irqs(ehci_mv);
++	}
++	return ret;
++}
++
++static int mv_ehci_resume(struct device *dev)
++{
++	struct platform_device *pdev = to_platform_device(dev);
++	struct ehci_hcd_mv *ehci_mv = platform_get_drvdata(pdev);
++	struct usb_hcd *hcd = ehci_mv->hcd;
++	int ret;
++
++	if (hcd->state == HC_STATE_HALT)
++		return 0;
++
++	if (ehci_mv->mode == MV_USB_MODE_OTG)
++		goto enable_done;
++
++	ret = clk_prepare_enable(ehci_mv->clk);
++	if (ret){
++		dev_err(dev, "Failed to enable clock");
++		return ret;
++	}
++
++	if (ehci_mv->reset_on_resume) {
++		dev_info(dev, "Resetting controller and phy\n");
++		ret = reset_control_deassert(ehci_mv->reset);
++		if (ret)
++			return ret;
++	}
++
++	ret = usb_phy_init(ehci_mv->phy);
++	if (ret) {
++		dev_err(dev, "Failed to init phy\n");
++		clk_disable_unprepare(ehci_mv->clk);
++		return ret;
++	}
++
++enable_done:
++	dev_dbg(dev, "pm resume: do EHCI resume\n");
++	ehci_resume(hcd, ehci_mv->reset_on_resume);
++	return 0;
++}
++#else
++#define mv_ehci_suspend	NULL
++#define mv_ehci_resume	NULL
++#endif /* CONFIG_PM_SLEEP */
++
++static const struct dev_pm_ops mv_ehci_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(mv_ehci_suspend, mv_ehci_resume)
++};
++
++static struct platform_driver ehci_k1x_driver = {
++	.probe = mv_ehci_probe,
++	.remove = mv_ehci_remove,
++	.shutdown = mv_ehci_shutdown,
++	.driver = {
++		   .name = "mv-ehci",
++		   .of_match_table = of_match_ptr(mv_ehci_dt_match),
++		   .bus = &platform_bus_type,
++#ifdef CONFIG_PM
++		   .pm	= &mv_ehci_pm_ops,
++#endif
++		   },
++};
+diff --git a/drivers/usb/host/xhci-debugfs.c b/drivers/usb/host/xhci-debugfs.c
+index 99baa60ef50fe954ede2dd593b7a66004b6647e6..39b17a6967ee950844e8da5978a9cb5f90ffb168 100644
+--- a/drivers/usb/host/xhci-debugfs.c
++++ b/drivers/usb/host/xhci-debugfs.c
+@@ -389,6 +389,20 @@ static ssize_t xhci_port_write(struct file *file,  const char __user *ubuf,
+ 		portsc |= PORT_LINK_STROBE | XDEV_COMP_MODE;
+ 		writel(portsc, port->addr);
+ 		spin_unlock_irqrestore(&xhci->lock, flags);
++#ifdef CONFIG_SOC_SPACEMIT
++	} else if (!strncmp(buf, "disable", 7)) {
++		spin_lock_irqsave(&xhci->lock, flags);
++		/* compliance mode can only be enabled on ports in RxDetect */
++		portsc = readl(port->addr);
++		if ((portsc & PORT_PLS_MASK) != XDEV_RXDETECT) {
++			spin_unlock_irqrestore(&xhci->lock, flags);
++			return -EPERM;
++		}
++		portsc = xhci_port_state_to_neutral(portsc);
++		portsc &= ~PORT_POWER;
++		writel(portsc, port->addr);
++		spin_unlock_irqrestore(&xhci->lock, flags);
++#endif
+ 	} else {
+ 		return -EINVAL;
+ 	}
+diff --git a/drivers/usb/host/xhci-hub.c b/drivers/usb/host/xhci-hub.c
+index 0df5d807a77e8f2ae2f15a3eed55415493c4ac3f..df40f48b63d05a7c3fa3589ff40e2cb0bd7e4e08 100644
+--- a/drivers/usb/host/xhci-hub.c
++++ b/drivers/usb/host/xhci-hub.c
+@@ -12,6 +12,7 @@
+ #include <linux/slab.h>
+ #include <asm/unaligned.h>
+ #include <linux/bitfield.h>
++#include <linux/usb/phy.h>
+ 
+ #include "xhci.h"
+ #include "xhci-trace.h"
+@@ -608,6 +609,10 @@ static void xhci_disable_port(struct xhci_hcd *xhci, struct xhci_port *port)
+ 		 hcd->self.busnum, port->hcd_portnum + 1, portsc);
+ }
+ 
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++extern void dwc3_spacemit_clear_disconnect(struct device *dev);
++#endif
++
+ static void xhci_clear_port_change_bit(struct xhci_hcd *xhci, u16 wValue,
+ 		u16 wIndex, __le32 __iomem *addr, u32 port_status)
+ {
+@@ -625,6 +630,10 @@ static void xhci_clear_port_change_bit(struct xhci_hcd *xhci, u16 wValue,
+ 		break;
+ 	case USB_PORT_FEAT_C_CONNECTION:
+ 		status = PORT_CSC;
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++		dwc3_spacemit_clear_disconnect(xhci_to_hcd(xhci)->
++			self.controller->parent->parent);
++#endif
+ 		port_change_bit = "connect";
+ 		break;
+ 	case USB_PORT_FEAT_C_OVER_CURRENT:
+diff --git a/drivers/usb/host/xhci-plat.c b/drivers/usb/host/xhci-plat.c
+index d68e9abcdc69a6add121a6c1c7ac701fbb3d8886..c6ceb48a8bef0000090d64c68aee6771d646b32e 100644
+--- a/drivers/usb/host/xhci-plat.c
++++ b/drivers/usb/host/xhci-plat.c
+@@ -253,12 +253,17 @@ int xhci_plat_probe(struct platform_device *pdev, struct device *sysdev, const s
+ 		if (device_property_read_bool(tmpdev, "xhci-sg-trb-cache-size-quirk"))
+ 			xhci->quirks |= XHCI_SG_TRB_CACHE_SIZE_QUIRK;
+ 
++		#if defined(CONFIG_SOC_SPACEMIT_K1X)
++		if (device_property_read_bool(tmpdev, "reset-on-resume"))
++			xhci->quirks |= XHCI_RESET_ON_RESUME;
++		#endif
++
+ 		device_property_read_u32(tmpdev, "imod-interval-ns",
+ 					 &xhci->imod_interval);
+ 	}
+ 
+ 	/*
+-	 * Drivers such as dwc3 manages PHYs themself (and rely on driver name
++	 * Drivers such as dwc3 manages PHYs themself (and rely on drivers name
+ 	 * matching for the xhci platform device).
+ 	 */
+ 	of_match = of_match_device(pdev->dev.driver->of_match_table, &pdev->dev);
+diff --git a/drivers/usb/host/xhci.c b/drivers/usb/host/xhci.c
+index f005ce1f91ca2a7cb892fc4759d3c723c8b0f60b..a497c67438a4101b55be12b25aa30dd73c383740 100644
+--- a/drivers/usb/host/xhci.c
++++ b/drivers/usb/host/xhci.c
+@@ -5239,6 +5239,10 @@ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks)
+ 			!dma_set_mask(dev, DMA_BIT_MASK(64))) {
+ 		xhci_dbg(xhci, "Enabling 64-bit DMA addresses.\n");
+ 		dma_set_coherent_mask(dev, DMA_BIT_MASK(64));
++	} else if (IS_ENABLED(CONFIG_SOC_SPACEMIT_K1PRO) &&
++			!dma_set_mask(dev, DMA_BIT_MASK(40))) {
++		xhci_dbg(xhci, "Force Enabling 40-bit DMA addresses.\n");
++		dma_set_coherent_mask(dev, DMA_BIT_MASK(40));
+ 	} else {
+ 		/*
+ 		 * This is to avoid error in cases where a 32-bit USB
+@@ -5251,6 +5255,12 @@ int xhci_gen_setup(struct usb_hcd *hcd, xhci_get_quirks_t get_quirks)
+ 		dma_set_coherent_mask(dev, DMA_BIT_MASK(32));
+ 	}
+ 
++	if (IS_ENABLED(CONFIG_SOC_SPACEMIT_K1X) &&
++			!dma_set_mask(dev, DMA_BIT_MASK(32))) {
++		dma_set_coherent_mask(dev, DMA_BIT_MASK(32));
++		xhci_dbg(xhci, "Force Enabling 32-bit DMA addresses.\n");
++	}
++
+ 	xhci_dbg(xhci, "Calling HCD init\n");
+ 	/* Initialize HCD and host controller data structures. */
+ 	retval = xhci_init(hcd);
+diff --git a/drivers/usb/misc/Kconfig b/drivers/usb/misc/Kconfig
+index 99b15b77dfd576dace539b7166dd574fe134fcdf..0c19e8ae2ba4f92cbc8a02f5987f87308d63a3e7 100644
+--- a/drivers/usb/misc/Kconfig
++++ b/drivers/usb/misc/Kconfig
+@@ -318,3 +318,11 @@ config USB_ONBOARD_HUB
+ 	  this config will enable the driver and it will automatically
+ 	  match the state of the USB subsystem. If this driver is a
+ 	  module it will be called onboard_usb_hub.
++
++config SPACEMIT_ONBOARD_USB_HUB
++	tristate "Spacemit onboard USB hub support"
++	depends on OF || COMPILE_TEST
++	default SOC_SPACEMIT_K1X
++	help
++	  Say Y here if you want to support onboard usb hubs on Spacemit
++	  platform. If unsure, say Y when compile for Spacemit platform.
+diff --git a/drivers/usb/misc/Makefile b/drivers/usb/misc/Makefile
+index 1992cc284d8aba91f2229810d6b1d9e3b663ef2e..d6f305959babd4b569184b648f2d6ec540da6d7d 100644
+--- a/drivers/usb/misc/Makefile
++++ b/drivers/usb/misc/Makefile
+@@ -33,3 +33,4 @@ obj-$(CONFIG_USB_SISUSBVGA)		+= sisusbvga/
+ obj-$(CONFIG_USB_LINK_LAYER_TEST)	+= lvstest.o
+ obj-$(CONFIG_BRCM_USB_PINMAP)		+= brcmstb-usb-pinmap.o
+ obj-$(CONFIG_USB_ONBOARD_HUB)		+= onboard_usb_hub.o
++obj-$(CONFIG_SPACEMIT_ONBOARD_USB_HUB)		+= spacemit_onboard_hub.o
+diff --git a/drivers/usb/misc/spacemit_onboard_hub.c b/drivers/usb/misc/spacemit_onboard_hub.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f7a7c11491bb5a483913a17a2ab309b03ac8646
+--- /dev/null
++++ b/drivers/usb/misc/spacemit_onboard_hub.c
+@@ -0,0 +1,245 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Onboard USB Hub support for Spacemit platform
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ */
++
++#include <linux/kernel.h>
++#include <linux/resource.h>
++#include <linux/of.h>
++#include <linux/slab.h>
++#include <linux/of_device.h>
++#include <linux/err.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/device.h>
++#include <linux/of_address.h>
++#include <linux/gpio/consumer.h>
++
++#include "spacemit_onboard_hub.h"
++
++#define DRIVER_VERSION "v1.0.2"
++
++static void spacemit_hub_enable(struct spacemit_hub_priv *spacemit, bool on)
++{
++	unsigned i;
++	int active_val = spacemit->hub_gpio_active_low ? 0 : 1;
++
++	if (!spacemit->hub_gpios)
++		return;
++
++	dev_dbg(spacemit->dev, "do hub enable %s\n", on ? "on" : "off");
++
++	if (on) {
++		for (i = 0; i < spacemit->hub_gpios->ndescs; i++) {
++			gpiod_set_value(spacemit->hub_gpios->desc[i],
++					active_val);
++			if (spacemit->hub_inter_delay_ms) {
++				msleep(spacemit->hub_inter_delay_ms);
++			}
++		}
++	} else {
++		for (i = spacemit->hub_gpios->ndescs; i > 0; --i) {
++			gpiod_set_value(spacemit->hub_gpios->desc[i - 1],
++					!active_val);
++			if (spacemit->hub_inter_delay_ms) {
++				msleep(spacemit->hub_inter_delay_ms);
++			}
++		}
++	}
++	spacemit->is_hub_on = on;
++}
++
++static void spacemit_hub_vbus_enable(struct spacemit_hub_priv *spacemit,
++					 bool on)
++{
++	unsigned i;
++	int active_val = spacemit->vbus_gpio_active_low ? 0 : 1;
++
++	if (!spacemit->vbus_gpios)
++		return;
++
++	dev_dbg(spacemit->dev, "do hub vbus on %s\n", on ? "on" : "off");
++	if (on) {
++		for (i = 0; i < spacemit->vbus_gpios->ndescs; i++) {
++			gpiod_set_value(spacemit->vbus_gpios->desc[i],
++					active_val);
++			if (spacemit->vbus_inter_delay_ms) {
++				msleep(spacemit->vbus_inter_delay_ms);
++			}
++		}
++	} else {
++		for (i = spacemit->vbus_gpios->ndescs; i > 0; --i) {
++			gpiod_set_value(spacemit->vbus_gpios->desc[i - 1],
++					!active_val);
++			if (spacemit->vbus_inter_delay_ms) {
++				msleep(spacemit->vbus_inter_delay_ms);
++			}
++		}
++	}
++	spacemit->is_vbus_on = on;
++}
++
++static void spacemit_hub_configure(struct spacemit_hub_priv *spacemit, bool on)
++{
++	dev_dbg(spacemit->dev, "do hub configure %s\n", on ? "on" : "off");
++	if (on) {
++		spacemit_hub_enable(spacemit, true);
++		if (spacemit->vbus_delay_ms && spacemit->vbus_gpios) {
++			msleep(spacemit->vbus_delay_ms);
++		}
++		spacemit_hub_vbus_enable(spacemit, true);
++	} else {
++		spacemit_hub_vbus_enable(spacemit, false);
++		if (spacemit->vbus_delay_ms && spacemit->vbus_gpios) {
++			msleep(spacemit->vbus_delay_ms);
++		}
++		spacemit_hub_enable(spacemit, false);
++	}
++}
++
++static void spacemit_read_u32_prop(struct device *dev, const char *name,
++				   u32 init_val, u32 *pval)
++{
++	if (device_property_read_u32(dev, name, pval))
++		*pval = init_val;
++	dev_dbg(dev, "hub %s, delay: %u ms\n", name, *pval);
++}
++
++static int spacemit_hub_probe(struct platform_device *pdev)
++{
++	struct spacemit_hub_priv *spacemit;
++	struct device *dev = &pdev->dev;
++	int ret;
++
++	dev_info(&pdev->dev, "%s\n", DRIVER_VERSION);
++
++	spacemit = devm_kzalloc(&pdev->dev, sizeof(*spacemit), GFP_KERNEL);
++	if (!spacemit)
++		return -ENOMEM;
++
++	spacemit_read_u32_prop(dev, "hub_inter_delay_ms", 0,
++				   &spacemit->hub_inter_delay_ms);
++	spacemit_read_u32_prop(dev, "vbus_inter_delay_ms", 0,
++				   &spacemit->vbus_inter_delay_ms);
++	spacemit_read_u32_prop(dev, "vbus_delay_ms", 10,
++				   &spacemit->vbus_delay_ms);
++
++	spacemit->hub_gpio_active_low =
++		device_property_read_bool(dev, "hub_gpio_active_low");
++	spacemit->vbus_gpio_active_low =
++		device_property_read_bool(dev, "vbus_gpio_active_low");
++	spacemit->suspend_power_on =
++		device_property_read_bool(dev, "suspend_power_on");
++
++	pm_runtime_enable(dev);
++	pm_runtime_get_noresume(dev);
++	pm_runtime_get_sync(dev);
++	device_enable_async_suspend(dev);
++
++	spacemit->hub_gpios = devm_gpiod_get_array_optional(
++		&pdev->dev, "hub",
++		spacemit->hub_gpio_active_low ? GPIOD_OUT_HIGH : GPIOD_OUT_LOW);
++	if (IS_ERR(spacemit->hub_gpios)) {
++		dev_err(&pdev->dev, "failed to retrieve hub-gpios from dts\n");
++		ret = PTR_ERR(spacemit->hub_gpios);
++		goto err_rpm;
++	}
++
++	spacemit->vbus_gpios = devm_gpiod_get_array_optional(
++		&pdev->dev, "vbus",
++		spacemit->vbus_gpio_active_low ? GPIOD_OUT_HIGH : GPIOD_OUT_LOW);
++	if (IS_ERR(spacemit->vbus_gpios)) {
++		dev_err(&pdev->dev, "failed to retrieve vbus-gpios from dts\n");
++		ret = PTR_ERR(spacemit->vbus_gpios);
++		goto err_rpm;
++	}
++
++	platform_set_drvdata(pdev, spacemit);
++	spacemit->dev = &pdev->dev;
++	mutex_init(&spacemit->hub_mutex);
++
++	spacemit_hub_configure(spacemit, true);
++
++	dev_info(&pdev->dev, "onboard usb hub driver probed, hub configured\n");
++
++	spacemit_hub_debugfs_init(spacemit);
++
++	return 0;
++err_rpm:
++	pm_runtime_disable(dev);
++	pm_runtime_put_sync(dev);
++	pm_runtime_put_noidle(dev);
++	return ret;
++}
++
++static int spacemit_hub_remove(struct platform_device *pdev)
++{
++	struct spacemit_hub_priv *spacemit = platform_get_drvdata(pdev);
++
++	debugfs_remove(debugfs_lookup(dev_name(&pdev->dev), usb_debug_root));
++	spacemit_hub_configure(spacemit, false);
++	mutex_destroy(&spacemit->hub_mutex);
++	dev_info(&pdev->dev, "onboard usb hub driver exit, disable hub\n");
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_sync(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++	return 0;
++}
++
++static const struct of_device_id spacemit_hub_dt_match[] = {
++	{ .compatible = "spacemit,usb3-hub",},
++	{},
++};
++MODULE_DEVICE_TABLE(of, spacemit_hub_dt_match);
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_hub_suspend(struct device *dev)
++{
++	struct platform_device *pdev = to_platform_device(dev);
++	struct spacemit_hub_priv *spacemit = platform_get_drvdata(pdev);
++	mutex_lock(&spacemit->hub_mutex);
++	if (!spacemit->suspend_power_on) {
++		spacemit_hub_configure(spacemit, false);
++		dev_info(dev, "turn off hub power supply\n");
++	}
++	mutex_unlock(&spacemit->hub_mutex);
++	return 0;
++}
++
++static int spacemit_hub_resume(struct device *dev)
++{
++	struct platform_device *pdev = to_platform_device(dev);
++	struct spacemit_hub_priv *spacemit = platform_get_drvdata(pdev);
++	mutex_lock(&spacemit->hub_mutex);
++	if (!spacemit->suspend_power_on) {
++		spacemit_hub_configure(spacemit, true);
++		dev_info(dev, "resume hub power supply\n");
++	}
++	mutex_unlock(&spacemit->hub_mutex);
++	return 0;
++}
++
++static const struct dev_pm_ops spacemit_onboard_hub_pm_ops = {
++	SET_LATE_SYSTEM_SLEEP_PM_OPS(spacemit_hub_suspend, spacemit_hub_resume)
++};
++#define DEV_PM_OPS	(&spacemit_onboard_hub_pm_ops)
++#else
++#define DEV_PM_OPS	NULL
++#endif /* CONFIG_PM_SLEEP */
++
++static struct platform_driver spacemit_hub_driver = {
++	.probe	= spacemit_hub_probe,
++	.remove = spacemit_hub_remove,
++	.driver = {
++		.name   = "spacemit-usb3-hub",
++		.owner  = THIS_MODULE,
++		.of_match_table = of_match_ptr(spacemit_hub_dt_match),
++		.pm = DEV_PM_OPS,
++	},
++};
++
++module_platform_driver(spacemit_hub_driver);
++MODULE_DESCRIPTION("Spacemit Onboard USB Hub driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/usb/misc/spacemit_onboard_hub.h b/drivers/usb/misc/spacemit_onboard_hub.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..dec341e17e1a029467ac87f7b74949f3139e0e2e
+--- /dev/null
++++ b/drivers/usb/misc/spacemit_onboard_hub.h
+@@ -0,0 +1,186 @@
++#include <linux/property.h>
++#include <linux/delay.h>
++#include <linux/usb.h>
++#include <linux/debugfs.h>
++#include <linux/seq_file.h>
++#include <linux/mutex.h>
++
++
++struct spacemit_hub_priv {
++	struct device *dev;
++	bool is_hub_on;
++	bool is_vbus_on;
++
++	struct gpio_descs *hub_gpios;
++	struct gpio_descs *vbus_gpios;
++	bool hub_gpio_active_low;
++	bool vbus_gpio_active_low;
++
++	u32 hub_inter_delay_ms;
++	u32 vbus_delay_ms;
++	u32 vbus_inter_delay_ms;
++
++	bool suspend_power_on;
++
++	struct mutex hub_mutex;
++};
++
++static void spacemit_hub_enable(struct spacemit_hub_priv *spacemit, bool on);
++
++static void spacemit_hub_vbus_enable(struct spacemit_hub_priv *spacemit,
++					bool on);
++
++static int spacemit_hub_enable_show(struct seq_file *s, void *unused)
++{
++	struct spacemit_hub_priv *spacemit = s->private;
++	mutex_lock(&spacemit->hub_mutex);
++	seq_puts(s, spacemit->is_hub_on ? "true\n" : "false\n");
++	mutex_unlock(&spacemit->hub_mutex);
++	return 0;
++}
++
++static ssize_t spacemit_hub_enable_write(struct file *file,
++					   const char __user *ubuf, size_t count,
++					   loff_t *ppos)
++{
++	struct seq_file *s = file->private_data;
++	struct spacemit_hub_priv *spacemit = s->private;
++	bool on = false;
++	char buf[32];
++
++	if (copy_from_user(&buf, ubuf, min_t(size_t, sizeof(buf) - 1, count)))
++		return -EFAULT;
++
++	if ((!strncmp(buf, "true", 4)) || (!strncmp(buf, "1", 1)))
++		on = true;
++	if ((!strncmp(buf, "false", 5)) || !strncmp(buf, "0", 1))
++		on = false;
++
++	mutex_lock(&spacemit->hub_mutex);
++	if (on != spacemit->is_hub_on) {
++		spacemit_hub_enable(spacemit, on);
++	}
++	mutex_unlock(&spacemit->hub_mutex);
++
++	return count;
++}
++
++static int spacemit_hub_enable_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, spacemit_hub_enable_show, inode->i_private);
++}
++
++struct file_operations spacemit_hub_enable_fops = {
++	.open = spacemit_hub_enable_open,
++	.write = spacemit_hub_enable_write,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static int spacemit_hub_vbus_show(struct seq_file *s, void *unused)
++{
++	struct spacemit_hub_priv *spacemit = s->private;
++	mutex_lock(&spacemit->hub_mutex);
++	seq_puts(s, spacemit->is_vbus_on ? "true\n" : "false\n");
++	mutex_unlock(&spacemit->hub_mutex);
++	return 0;
++}
++
++static ssize_t spacemit_hub_vbus_write(struct file *file,
++					   const char __user *ubuf, size_t count,
++					   loff_t *ppos)
++{
++	struct seq_file *s = file->private_data;
++	struct spacemit_hub_priv *spacemit = s->private;
++	bool on = false;
++	char buf[32];
++
++	if (copy_from_user(&buf, ubuf, min_t(size_t, sizeof(buf) - 1, count)))
++		return -EFAULT;
++
++	if ((!strncmp(buf, "true", 4)) || (!strncmp(buf, "1", 1)))
++		on = true;
++	if ((!strncmp(buf, "false", 5)) || !strncmp(buf, "0", 1))
++		on = false;
++
++	mutex_lock(&spacemit->hub_mutex);
++	if (on != spacemit->is_vbus_on) {
++		spacemit_hub_vbus_enable(spacemit, on);
++	}
++	mutex_unlock(&spacemit->hub_mutex);
++
++	return count;
++}
++
++static int spacemit_hub_vbus_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, spacemit_hub_vbus_show, inode->i_private);
++}
++
++struct file_operations spacemit_hub_vbus_fops = {
++	.open = spacemit_hub_vbus_open,
++	.write = spacemit_hub_vbus_write,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static int spacemit_hub_suspend_show(struct seq_file *s, void *unused)
++{
++	struct spacemit_hub_priv *spacemit = s->private;
++	mutex_lock(&spacemit->hub_mutex);
++	seq_puts(s, spacemit->suspend_power_on ? "true\n" : "false\n");
++	mutex_unlock(&spacemit->hub_mutex);
++	return 0;
++}
++
++static ssize_t spacemit_hub_suspend_write(struct file *file,
++					   const char __user *ubuf, size_t count,
++					   loff_t *ppos)
++{
++	struct seq_file *s = file->private_data;
++	struct spacemit_hub_priv *spacemit = s->private;
++	bool on = false;
++	char buf[32];
++
++	if (copy_from_user(&buf, ubuf, min_t(size_t, sizeof(buf) - 1, count)))
++		return -EFAULT;
++
++	if ((!strncmp(buf, "true", 4)) || (!strncmp(buf, "1", 1)))
++		on = true;
++	if ((!strncmp(buf, "false", 5)) || !strncmp(buf, "0", 1))
++		on = false;
++
++	mutex_lock(&spacemit->hub_mutex);
++	spacemit->suspend_power_on = on;
++	mutex_unlock(&spacemit->hub_mutex);
++
++	return count;
++}
++
++static int spacemit_hub_suspend_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, spacemit_hub_suspend_show, inode->i_private);
++}
++
++struct file_operations spacemit_hub_suspend_fops = {
++	.open = spacemit_hub_suspend_open,
++	.write = spacemit_hub_suspend_write,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static void spacemit_hub_debugfs_init(struct spacemit_hub_priv *spacemit)
++{
++	struct dentry *root;
++
++	root = debugfs_create_dir(dev_name(spacemit->dev), usb_debug_root);
++	debugfs_create_file("vbus_on", 0644, root, spacemit,
++				&spacemit_hub_vbus_fops);
++	debugfs_create_file("hub_on", 0644, root, spacemit,
++				&spacemit_hub_enable_fops);
++	debugfs_create_file("suspend_power_on", 0644, root, spacemit,
++				&spacemit_hub_suspend_fops);
++}
+diff --git a/drivers/usb/phy/Kconfig b/drivers/usb/phy/Kconfig
+index 5f629d7cad64648ce380886bcbff795b89421bce..6a58049d4618397e4f808ce2c0ee444c37586033 100644
+--- a/drivers/usb/phy/Kconfig
++++ b/drivers/usb/phy/Kconfig
+@@ -138,6 +138,23 @@ config USB_MV_OTG
+ 
+ 	  To compile this driver as a module, choose M here.
+ 
++config USB_K1XCI_OTG
++	tristate "Spacemit K1-x USB OTG support"
++	depends on USB_EHCI_K1X && USB_K1X_UDC && USB_OTG
++	depends on USB_GADGET || !USB_GADGET # if USB_GADGET=m, this can't be 'y'
++	select USB_PHY
++	help
++	  Say Y here if you want to build Spacemit K1-x USB OTG transciever driver.
++	  This driver implements role switch between EHCI host driver and gadget driver.
++
++config K1XCI_USB2_PHY
++	tristate "K1x ci USB 2.0 PHY Driver"
++	depends on USB || USB_GADGET
++	select USB_PHY
++	help
++	  Enable this to support USB 2.0 PHY driver. This driver will do the PHY
++	  initialization and shutdown. The PHY driver will be used by K1x udc/ehci/otg driver.
++
+ config USB_MXS_PHY
+ 	tristate "Freescale MXS USB PHY support"
+ 	depends on ARCH_MXC || ARCH_MXS
+diff --git a/drivers/usb/phy/Makefile b/drivers/usb/phy/Makefile
+index e5d619b4d8f68bbf3ba5cbb834c82f803728312d..f16976e353f202cd86364840931d315b8daca84e 100644
+--- a/drivers/usb/phy/Makefile
++++ b/drivers/usb/phy/Makefile
+@@ -23,3 +23,5 @@ obj-$(CONFIG_USB_MXS_PHY)		+= phy-mxs-usb.o
+ obj-$(CONFIG_USB_ULPI)			+= phy-ulpi.o
+ obj-$(CONFIG_USB_ULPI_VIEWPORT)		+= phy-ulpi-viewport.o
+ obj-$(CONFIG_KEYSTONE_USB_PHY)		+= phy-keystone.o
++obj-$(CONFIG_K1XCI_USB2_PHY)	+= phy-k1x-ci-usb2.o
++obj-$(CONFIG_USB_K1XCI_OTG)		+= phy-k1x-ci-otg.o
+\ No newline at end of file
+diff --git a/drivers/usb/phy/phy-k1x-ci-otg.c b/drivers/usb/phy/phy-k1x-ci-otg.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..629bc214898cae294e3c4d18b075f79ada826750
+--- /dev/null
++++ b/drivers/usb/phy/phy-k1x-ci-otg.c
+@@ -0,0 +1,872 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * OTG support for Spacemit k1x SoCs
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ */
++#include <linux/irqreturn.h>
++#include <linux/reset.h>
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/io.h>
++#include <linux/uaccess.h>
++#include <linux/device.h>
++#include <linux/proc_fs.h>
++#include <linux/clk.h>
++#include <linux/of.h>
++#include <linux/workqueue.h>
++#include <linux/platform_device.h>
++#include <linux/of_platform.h>
++#include <linux/property.h>
++#include <linux/usb.h>
++#include <linux/usb/ch9.h>
++#include <linux/usb/otg.h>
++#include <linux/usb/gadget.h>
++#include <linux/usb/hcd.h>
++#include <linux/platform_data/k1x_ci_usb.h>
++#include <linux/of_address.h>
++#include <dt-bindings/usb/k1x_ci_usb.h>
++#include <linux/regulator/consumer.h>
++#include <linux/gpio/consumer.h>
++#include <linux/extcon.h>
++#include "phy-k1x-ci-otg.h"
++
++
++#define MAX_RETRY_TIMES 60
++#define RETRY_SLEEP_MS 1000
++
++#define PMU_SD_ROT_WAKE_CLR_VBUS_DRV (0x1 << 21)
++
++static const char driver_name[] = "k1x-ci-otg";
++
++static const char *const state_string[] = {
++	[MV_OTG_ROLE_UNDEFINED] = "undefined",
++	[MV_OTG_ROLE_DEVICE_IDLE] = "idle",
++	[MV_OTG_ROLE_DEVICE_ACTIVE] = "device",
++	[MV_OTG_ROLE_HOST_ACTIVE] = "host",
++};
++
++static int mv_otg_set_vbus(struct usb_otg *otg, bool on)
++{
++	struct mv_otg *mvotg = container_of(otg->usb_phy, struct mv_otg, phy);
++	uint32_t temp;
++	int ret = 0;
++
++	dev_dbg(&mvotg->pdev->dev, "%s  on= %d ... \n", __func__, on);
++
++	if (mvotg->vbus_otg) {
++		if (on)
++			ret = regulator_enable(mvotg->vbus_otg);
++		else
++			ret = regulator_disable(mvotg->vbus_otg);
++
++		if (ret)
++			dev_err(&mvotg->pdev->dev, "regulator set %d fail\n", on);
++		return ret;
++	}
++
++	if (on) {
++		temp = readl(mvotg->wakeup_reg);
++		writel(PMU_SD_ROT_WAKE_CLR_VBUS_DRV | temp, mvotg->wakeup_reg);
++	} else {
++		temp = readl(mvotg->wakeup_reg);
++		temp &= ~PMU_SD_ROT_WAKE_CLR_VBUS_DRV;
++		writel(temp, mvotg->wakeup_reg);
++	}
++
++	gpiod_set_value(mvotg->vbus_gpio, on);
++
++	return 0;
++}
++
++static int mv_otg_set_host(struct usb_otg *otg, struct usb_bus *host)
++{
++	pr_debug("%s ... \n", __func__);
++	otg->host = host;
++	return 0;
++}
++
++static int mv_otg_set_peripheral(struct usb_otg *otg, struct usb_gadget *gadget)
++{
++	pr_debug("%s ... \n", __func__);
++	otg->gadget = gadget;
++	return 0;
++}
++
++static void mv_otg_run_state_machine(struct mv_otg *mvotg, unsigned long delay)
++{
++	dev_dbg(&mvotg->pdev->dev, "mv_otg_run_state_machine ... \n");
++	dev_dbg(&mvotg->pdev->dev, "transceiver is updated\n");
++	if (!mvotg->qwork)
++		return;
++
++	queue_delayed_work(mvotg->qwork, &mvotg->work, delay);
++}
++
++static int mv_otg_reset(struct mv_otg *mvotg)
++{
++	unsigned int loops;
++	u32 tmp;
++
++	dev_dbg(&mvotg->pdev->dev, "mv_otg_reset \n");
++	/* Stop the controller */
++	tmp = readl(&mvotg->op_regs->usbcmd);
++	tmp &= ~USBCMD_RUN_STOP;
++	writel(tmp, &mvotg->op_regs->usbcmd);
++
++	/* Reset the controller to get default values */
++	writel(USBCMD_CTRL_RESET, &mvotg->op_regs->usbcmd);
++
++	loops = 500;
++	while (readl(&mvotg->op_regs->usbcmd) & USBCMD_CTRL_RESET) {
++		if (loops == 0) {
++			dev_err(&mvotg->pdev->dev,
++				"Wait for RESET completed TIMEOUT\n");
++			return -ETIMEDOUT;
++		}
++		loops--;
++		udelay(20);
++	}
++
++	writel(0x0, &mvotg->op_regs->usbintr);
++	tmp = readl(&mvotg->op_regs->usbsts);
++	writel(tmp, &mvotg->op_regs->usbsts);
++
++	return 0;
++}
++
++static void mv_otg_start_host(struct mv_otg *mvotg, int on)
++{
++	struct usb_otg *otg = mvotg->phy.otg;
++	struct usb_hcd *hcd;
++
++	dev_dbg(&mvotg->pdev->dev, "%s ...\n", __func__);
++	if (!otg->host) {
++		int retry = 0;
++		while (retry < MAX_RETRY_TIMES) {
++			retry++;
++			msleep(RETRY_SLEEP_MS);
++			if (otg->host)
++				break;
++		}
++
++		if (!otg->host) {
++			dev_err(&mvotg->pdev->dev, "otg->host is not set!\n");
++			return;
++		}
++	}
++
++	dev_info(&mvotg->pdev->dev, "%s host\n", on ? "start" : "stop");
++
++	hcd = bus_to_hcd(otg->host);
++
++	if (on) {
++		usb_add_hcd(hcd, hcd->irq, IRQF_SHARED);
++		device_wakeup_enable(hcd->self.controller);
++	} else {
++		usb_remove_hcd(hcd);
++	}
++}
++
++static void mv_otg_start_peripheral(struct mv_otg *mvotg, int on)
++{
++	struct usb_otg *otg = mvotg->phy.otg;
++
++	dev_dbg(&mvotg->pdev->dev, "%s ...\n", __func__);
++	if (!otg->gadget) {
++		int retry = 0;
++		while (retry < MAX_RETRY_TIMES) {
++			retry++;
++			msleep(RETRY_SLEEP_MS);
++			if (otg->gadget)
++				break;
++		}
++
++		if (!otg->gadget) {
++			dev_err(&mvotg->pdev->dev, "otg->gadget is not set!\n");
++			return;
++		}
++	}
++
++	dev_info(&mvotg->pdev->dev, "gadget %s\n", on ? "on" : "off");
++
++	if (on)
++		usb_gadget_vbus_connect(otg->gadget);
++	else
++		usb_gadget_vbus_disconnect(otg->gadget);
++}
++
++static void otg_clock_enable(struct mv_otg *mvotg)
++{
++	clk_enable(mvotg->clk);
++}
++
++static void otg_reset_assert(struct mv_otg *mvotg)
++{
++	reset_control_assert(mvotg->reset);
++}
++
++static void otg_reset_deassert(struct mv_otg *mvotg)
++{
++	reset_control_deassert(mvotg->reset);
++}
++
++static void otg_clock_disable(struct mv_otg *mvotg)
++{
++	clk_disable(mvotg->clk);
++}
++
++static int mv_otg_enable_internal(struct mv_otg *mvotg)
++{
++	int retval = 0;
++
++	dev_dbg(&mvotg->pdev->dev,
++		"mv_otg_enable_internal: mvotg->active= %d \n", mvotg->active);
++	if (mvotg->active)
++		return 0;
++
++	dev_dbg(&mvotg->pdev->dev,
++		"otg enabled, will enable clk, release rst\n");
++
++	otg_clock_enable(mvotg);
++	otg_reset_deassert(mvotg);
++	retval = usb_phy_init(mvotg->outer_phy);
++	if (retval) {
++		dev_err(&mvotg->pdev->dev, "failed to initialize phy %d\n",
++			retval);
++		otg_clock_disable(mvotg);
++		return retval;
++	}
++
++	mvotg->active = 1;
++	return 0;
++}
++
++static void mv_otg_disable_internal(struct mv_otg *mvotg)
++{
++	dev_dbg(&mvotg->pdev->dev,
++		"mv_otg_disable_internal: mvotg->active= %d ... \n",
++		mvotg->active);
++	if (mvotg->active) {
++		dev_dbg(&mvotg->pdev->dev, "otg disabled\n");
++		usb_phy_shutdown(mvotg->outer_phy);
++		otg_reset_assert(mvotg);
++		otg_clock_disable(mvotg);
++		mvotg->active = 0;
++	}
++}
++
++static void mv_otg_update_inputs(struct mv_otg *mvotg)
++{
++	int id, vbus;
++
++	if (mvotg->role_sw)
++		return;
++
++	vbus = extcon_get_state(mvotg->extcon, EXTCON_USB);
++
++	switch (mvotg->dr_mode) {
++	case USB_DR_MODE_HOST:
++		id = 0;
++		break;
++	case USB_DR_MODE_PERIPHERAL:
++		id = 1;
++		vbus = 1;
++		break;
++	case USB_DR_MODE_OTG:
++		id = !extcon_get_state(mvotg->extcon,EXTCON_USB_HOST);
++		break;
++	default:
++		dev_warn(&mvotg->pdev->dev, "invalid dr_mode %d\n",
++			 mvotg->dr_mode);
++		id = 1;
++		break;
++	}
++
++	dev_dbg(&mvotg->pdev->dev, "id %d, vbus %d\n", id, vbus);
++
++	if (!id) {
++		mvotg->desired_otg_role = MV_OTG_ROLE_HOST_ACTIVE;
++	} else {
++		if (vbus)
++			mvotg->desired_otg_role = MV_OTG_ROLE_DEVICE_ACTIVE;
++		else
++			mvotg->desired_otg_role = MV_OTG_ROLE_DEVICE_IDLE;
++	}
++}
++
++static void mv_otg_work(struct work_struct *work)
++{
++	struct mv_otg *mvotg;
++	struct usb_phy *phy;
++	struct usb_otg *otg;
++	unsigned long flags;
++	u32 current_otg_role, desired_otg_role;
++
++	mvotg = container_of(to_delayed_work(work), struct mv_otg, work);
++
++	/* work queue is single thread, or we need spin_lock to protect */
++	phy = &mvotg->phy;
++	otg = mvotg->phy.otg;
++
++	spin_lock_irqsave(&mvotg->lock, flags);
++
++	/* Update input from extcon/dr_mode if no role_sw registered,
++	 * role switch will update desired_otg_role directly.
++	 */
++	mv_otg_update_inputs(mvotg);
++	current_otg_role = mvotg->current_otg_role;
++	desired_otg_role = mvotg->desired_otg_role;
++	spin_unlock_irqrestore(&mvotg->lock, flags);
++
++	dev_dbg(&mvotg->pdev->dev,
++		"otg role change: current role: %s, desired role: %s\n",
++		state_string[current_otg_role],
++		state_string[desired_otg_role]);
++
++	if (current_otg_role == desired_otg_role)
++		return;
++
++	if (current_otg_role == MV_OTG_ROLE_HOST_ACTIVE) {
++		/* exit host and turn off the controller */
++		mv_otg_set_vbus(otg, 0);
++		mv_otg_start_host(mvotg, 0);
++		mv_otg_reset(mvotg);
++		mv_otg_disable_internal(mvotg);
++	} else if (current_otg_role == MV_OTG_ROLE_DEVICE_ACTIVE) {
++		mv_otg_start_peripheral(mvotg, 0);
++	}
++
++	/* start new role */
++	switch (desired_otg_role) {
++	case MV_OTG_ROLE_HOST_ACTIVE:
++		mv_otg_enable_internal(mvotg);
++		mv_otg_reset(mvotg);
++		mv_otg_start_host(mvotg, 1);
++		mv_otg_set_vbus(otg, 1);
++		break;
++	case MV_OTG_ROLE_DEVICE_ACTIVE:
++		/* tell udc vbus is on, let udc decide clock gating */
++		mv_otg_start_peripheral(mvotg, 1);
++		break;
++	case MV_OTG_ROLE_DEVICE_IDLE:
++		/* tell udc vbus connector is gone */
++		mv_otg_start_peripheral(mvotg, 0);
++		break;
++	default:
++		break;
++	}
++
++	spin_lock_irqsave(&mvotg->lock, flags);
++	mvotg->current_otg_role = desired_otg_role;
++	spin_unlock_irqrestore(&mvotg->lock, flags);
++}
++
++static int mv_otg_vbus_notifier_callback(struct notifier_block *nb,
++					 unsigned long val, void *v)
++{
++	struct usb_phy *mvotg_phy = container_of(nb, struct usb_phy, vbus_nb);
++	struct mv_otg *mvotg = container_of(mvotg_phy, struct mv_otg, phy);
++
++	mv_otg_run_state_machine(mvotg, 0);
++
++	return 0;
++}
++
++static int mv_otg_id_notifier_callback(struct notifier_block *nb,
++				       unsigned long val, void *v)
++{
++	struct usb_phy *mvotg_phy = container_of(nb, struct usb_phy, id_nb);
++	struct mv_otg *mvotg = container_of(mvotg_phy, struct mv_otg, phy);
++
++	mv_otg_run_state_machine(mvotg, 0);
++
++	return 0;
++}
++
++static ssize_t get_dr_mode(struct device *dev, struct device_attribute *attr,
++			   char *buf)
++{
++	struct mv_otg *mvotg = dev_get_drvdata(dev);
++	unsigned long flags;
++	enum usb_dr_mode dr_mode;
++	char *state;
++
++	spin_lock_irqsave(&mvotg->lock, flags);
++	dr_mode = mvotg->dr_mode;
++	spin_unlock_irqrestore(&mvotg->lock, flags);
++
++	if (mvotg->dr_mode == USB_DR_MODE_OTG)
++		state = "otg";
++	else if (mvotg->dr_mode == USB_DR_MODE_HOST)
++		state = "host";
++	else if (mvotg->dr_mode == USB_DR_MODE_PERIPHERAL)
++		state = "device";
++	else
++		state = "UNKNOWN";
++
++	return sprintf(buf, "%s\n", state);
++}
++
++static ssize_t set_dr_mode(struct device *dev, struct device_attribute *attr,
++			   const char *buf, size_t count)
++{
++	struct mv_otg *mvotg = dev_get_drvdata(dev);
++	unsigned long flags;
++	char *usage = "Usage: $echo otg/host/device to force set mode, "
++		      "only available when no usb-role-switch exist";
++	char buff[16], *b;
++	enum usb_dr_mode mode;
++
++	if (!mvotg->role_sw)
++		goto err;
++
++	strncpy(buff, buf, sizeof(buff));
++	b = strim(buff);
++	dev_info(dev, "OTG state is %s\n", state_string[mvotg->phy.otg->state]);
++	if (!strcmp(b, "otg")) {
++		mode = USB_DR_MODE_OTG;
++	} else if (!strcmp(b, "host")) {
++		mode = USB_DR_MODE_HOST;
++	} else if (!strcmp(b, "device") || !strcmp(b, "peripheral")) {
++		mode = USB_DR_MODE_PERIPHERAL;
++	} else {
++		goto err;
++	}
++
++	spin_lock_irqsave(&mvotg->lock, flags);
++	mvotg->dr_mode = mode;
++	spin_unlock_irqrestore(&mvotg->lock, flags);
++
++	mv_otg_run_state_machine(mvotg, 0);
++
++	return count;
++
++err:
++	dev_err(dev, "%s\n", usage);
++	return -EINVAL;
++}
++static DEVICE_ATTR(dr_mode, S_IRUGO | S_IWUSR, get_dr_mode, set_dr_mode);
++
++static int mv_otg_remove(struct platform_device *pdev)
++{
++	struct mv_otg *mvotg = platform_get_drvdata(pdev);
++
++	device_init_wakeup(&pdev->dev, 0);
++	sysfs_remove_file(&mvotg->pdev->dev.kobj, &dev_attr_dr_mode.attr);
++	if (mvotg->qwork) {
++		flush_workqueue(mvotg->qwork);
++		destroy_workqueue(mvotg->qwork);
++	}
++
++	mv_otg_disable_internal(mvotg);
++
++	clk_unprepare(mvotg->clk);
++
++	usb_remove_phy(&mvotg->phy);
++
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_sync(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
++
++	return 0;
++}
++
++static int mv_otg_dt_parse(struct platform_device *pdev,
++			   struct mv_usb_platform_data *pdata)
++{
++	struct device_node *np = pdev->dev.of_node;
++
++	if (of_property_read_string(np, "spacemit,otg-name",
++				    &((pdev->dev).init_name)))
++		return -EINVAL;
++
++	if (of_property_read_u32(np, "spacemit,udc-mode", &(pdata->mode)))
++		return -EINVAL;
++
++	if (of_property_read_u32(np, "spacemit,dev-id", &(pdata->id)))
++		pdata->id = PXA_USB_DEV_OTG;
++
++	of_property_read_u32(np, "spacemit,extern-attr", &(pdata->extern_attr));
++	pdata->otg_force_a_bus_req =
++		of_property_read_bool(np, "spacemit,otg-force-a-bus-req");
++	pdata->disable_otg_clock_gating =
++		of_property_read_bool(np, "spacemit,disable-otg-clock-gating");
++
++	return 0;
++}
++
++static int mv_otg_usb_role_switch_set(struct usb_role_switch *sw,
++				      enum usb_role role)
++{
++	struct mv_otg *mvotg = usb_role_switch_get_drvdata(sw);
++	unsigned long flags;
++	u32 mode = 0;
++
++	switch (role) {
++	case USB_ROLE_HOST:
++		mode = MV_OTG_ROLE_HOST_ACTIVE;
++		break;
++	case USB_ROLE_DEVICE:
++		mode = MV_OTG_ROLE_DEVICE_ACTIVE;
++		break;
++	default:
++		if (mvotg->role_switch_default_mode == USB_DR_MODE_PERIPHERAL)
++			mode = MV_OTG_ROLE_DEVICE_ACTIVE;
++		else
++			mode = MV_OTG_ROLE_HOST_ACTIVE;
++		break;
++	}
++
++	spin_lock_irqsave(&mvotg->lock, flags);
++	mvotg->desired_otg_role = mode;
++	spin_unlock_irqrestore(&mvotg->lock, flags);
++
++	dev_info(&mvotg->pdev->dev, "role switch set to: %s\n",
++		 state_string[mode]);
++
++	mv_otg_run_state_machine(mvotg, 0);
++
++	return 0;
++}
++
++static enum usb_role mv_otg_usb_role_switch_get(struct usb_role_switch *sw)
++{
++	struct mv_otg *mvotg = usb_role_switch_get_drvdata(sw);
++	unsigned long flags;
++	static enum usb_role role;
++	u32 mode;
++
++	spin_lock_irqsave(&mvotg->lock, flags);
++	mode = mvotg->current_otg_role;
++	spin_unlock_irqrestore(&mvotg->lock, flags);
++
++	switch (mode) {
++	case MV_OTG_ROLE_HOST_ACTIVE:
++		role = USB_ROLE_HOST;
++		break;
++	case MV_OTG_ROLE_DEVICE_ACTIVE:
++		role = USB_ROLE_DEVICE;
++		break;
++	default:
++		role = USB_ROLE_NONE;
++		break;
++	}
++	return role;
++}
++
++static int mv_otg_setup_role_switch(struct mv_otg *mvotg)
++{
++	struct usb_role_switch_desc mv_otg_role_switch = { NULL };
++	struct device *dev = &mvotg->pdev->dev;
++	int ret;
++
++	mvotg->role_switch_default_mode = usb_get_role_switch_default_mode(dev);
++	if (mvotg->role_switch_default_mode == USB_DR_MODE_UNKNOWN) {
++		mvotg->role_switch_default_mode = USB_DR_MODE_PERIPHERAL;
++	}
++	if (mvotg->role_switch_default_mode == USB_DR_MODE_PERIPHERAL)
++		mvotg->desired_otg_role = MV_OTG_ROLE_DEVICE_ACTIVE;
++	else
++		mvotg->desired_otg_role = MV_OTG_ROLE_HOST_ACTIVE;
++
++	mv_otg_role_switch.fwnode = dev_fwnode(dev);
++	mv_otg_role_switch.set = mv_otg_usb_role_switch_set;
++	mv_otg_role_switch.get = mv_otg_usb_role_switch_get;
++	mv_otg_role_switch.allow_userspace_control =
++		device_property_read_bool(dev, "role-switch-user-control");
++	mv_otg_role_switch.driver_data = mvotg;
++	mvotg->role_sw = usb_role_switch_register(dev, &mv_otg_role_switch);
++	if (IS_ERR(mvotg->role_sw))
++		return PTR_ERR(mvotg->role_sw);
++
++	if (dev->of_node) {
++		/* populate connector entry */
++		pr_info("mvotg populate connector\n");
++		ret = devm_of_platform_populate(dev);
++
++		if (ret) {
++			usb_role_switch_unregister(mvotg->role_sw);
++			mvotg->role_sw = NULL;
++			dev_err(dev,
++				"mvotg platform devices creation failed: %i\n",
++				ret);
++			return ret;
++		}
++	}
++
++	return 0;
++}
++
++static int mv_otg_probe(struct platform_device *pdev)
++{
++	struct mv_usb_platform_data *pdata;
++	struct mv_otg *mvotg;
++	struct usb_otg *otg;
++	struct resource *r;
++	int retval = 0;
++	struct device_node *np = pdev->dev.of_node;
++
++	dev_info(&pdev->dev, "k1x otg probe enter ...\n");
++	pdata = devm_kzalloc(&pdev->dev, sizeof(*pdata), GFP_KERNEL);
++	if (pdata == NULL) {
++		dev_err(&pdev->dev, "failed to allocate platform data\n");
++		return -ENODEV;
++	}
++	mv_otg_dt_parse(pdev, pdata);
++	mvotg = devm_kzalloc(&pdev->dev, sizeof(*mvotg), GFP_KERNEL);
++	if (!mvotg) {
++		dev_err(&pdev->dev, "failed to allocate memory!\n");
++		return -ENOMEM;
++	}
++
++	otg = devm_kzalloc(&pdev->dev, sizeof(*otg), GFP_KERNEL);
++	if (!otg)
++		return -ENOMEM;
++
++	platform_set_drvdata(pdev, mvotg);
++
++	mvotg->pdev = pdev;
++	mvotg->pdata = pdata;
++
++	mvotg->clk = devm_clk_get(&pdev->dev, NULL);
++	if (IS_ERR(mvotg->clk))
++		return PTR_ERR(mvotg->clk);
++	clk_prepare(mvotg->clk);
++
++	mvotg->reset = devm_reset_control_get_shared(&pdev->dev, NULL);
++	if (IS_ERR(mvotg->reset))
++		return PTR_ERR(mvotg->reset);
++
++	mvotg->qwork = create_singlethread_workqueue("mv_otg_queue");
++	if (!mvotg->qwork) {
++		dev_dbg(&pdev->dev, "cannot create workqueue for OTG\n");
++		return -ENOMEM;
++	}
++
++	INIT_DELAYED_WORK(&mvotg->work, mv_otg_work);
++
++	mvotg->dr_mode = usb_get_role_switch_default_mode(&pdev->dev);
++	if (mvotg->dr_mode == USB_DR_MODE_UNKNOWN)
++		mvotg->dr_mode = USB_DR_MODE_OTG;
++
++	/* OTG common part */
++	mvotg->pdev = pdev;
++	mvotg->phy.dev = &pdev->dev;
++	mvotg->phy.type = USB_PHY_TYPE_USB2;
++	mvotg->phy.otg = otg;
++	mvotg->phy.label = driver_name;
++	mvotg->dr_mode = USB_DR_MODE_OTG;
++
++	otg->usb_phy = &mvotg->phy;
++	otg->state = OTG_STATE_UNDEFINED;
++	otg->set_host = mv_otg_set_host;
++	otg->set_peripheral = mv_otg_set_peripheral;
++	otg->set_vbus = mv_otg_set_vbus;
++
++	r = platform_get_resource(mvotg->pdev, IORESOURCE_MEM, 0);
++	if (r == NULL) {
++		dev_err(&pdev->dev, "no I/O memory resource defined\n");
++		retval = -ENODEV;
++		goto err_destroy_workqueue;
++	}
++
++	mvotg->cap_regs = devm_ioremap(&pdev->dev, r->start, resource_size(r));
++	if (mvotg->cap_regs == NULL) {
++		dev_err(&pdev->dev, "failed to map I/O memory\n");
++		retval = -EFAULT;
++		goto err_destroy_workqueue;
++	}
++
++	r = platform_get_resource(mvotg->pdev, IORESOURCE_MEM, 1);
++	if (r == NULL) {
++		dev_err(&pdev->dev, "no apmu base memory resource defined\n");
++		retval = -ENODEV;
++		goto err_destroy_workqueue;
++	}
++
++	mvotg->wakeup_reg = devm_ioremap(&pdev->dev, r->start, resource_size(r));
++	if (mvotg->wakeup_reg == NULL) {
++		dev_err(&pdev->dev, "failed to map apmu base memory\n");
++		retval = -EFAULT;
++		goto err_destroy_workqueue;
++	}
++
++	mvotg->outer_phy =
++		devm_usb_get_phy_by_phandle(&pdev->dev, "usb-phy", 0);
++	if (IS_ERR_OR_NULL(mvotg->outer_phy)) {
++		retval = PTR_ERR(mvotg->outer_phy);
++		if (retval != -EPROBE_DEFER)
++			dev_err(&pdev->dev, "can not find outer phy\n");
++		goto err_destroy_workqueue;
++	}
++
++	if (of_property_read_bool(np, "extcon")) {
++		dev_info(&pdev->dev, "support extcon detect ...\n");
++		mvotg->extcon = extcon_get_edev_by_phandle(&pdev->dev, 0);
++		if (IS_ERR(mvotg->extcon)) {
++			dev_err(&pdev->dev, "couldn't get extcon device\n");
++			retval = -EPROBE_DEFER;
++			goto err_destroy_workqueue;
++		}
++		dev_info(&pdev->dev, "extcon_dev name: %s \n",
++			 extcon_get_edev_name(mvotg->extcon));
++		/*extcon notifier register will be completed in usb_add_phy_dev*/
++		mvotg->phy.vbus_nb.notifier_call = mv_otg_vbus_notifier_callback;
++		mvotg->phy.id_nb.notifier_call = mv_otg_id_notifier_callback;
++	}
++
++	pm_runtime_enable(&pdev->dev);
++	pm_runtime_get_noresume(&pdev->dev);
++	pm_runtime_get_sync(&pdev->dev);
++	device_enable_async_suspend(&pdev->dev);
++
++	mvotg->vbus_gpio =
++		devm_gpiod_get_optional(&pdev->dev, "vbus", GPIOD_OUT_LOW);
++	if (IS_ERR(mvotg->vbus_gpio)) {
++		dev_err(&pdev->dev, "can not find vbus gpio default state\n");
++		goto err_destroy_workqueue;
++	}
++
++	mvotg->vbus_otg = devm_regulator_get_optional(&pdev->dev, "vbus");
++	if (PTR_ERR(mvotg->vbus_otg) == -ENODEV) {
++		mvotg->vbus_otg = NULL;
++	} else if (IS_ERR(mvotg->vbus_otg)) {
++		dev_err(&pdev->dev, "can not get vbus regulator\n");
++		goto err_destroy_workqueue;
++	}
++
++	/* we will acces controller register, so enable the udc controller */
++	retval = mv_otg_enable_internal(mvotg);
++	if (retval) {
++		dev_err(&pdev->dev, "mv otg enable error %d\n", retval);
++		goto err_destroy_workqueue;
++	}
++
++	mvotg->op_regs =
++		(struct mv_otg_regs __iomem *)((unsigned long)mvotg->cap_regs +
++						   (readl(mvotg->cap_regs) &
++						CAPLENGTH_MASK));
++
++	mv_otg_reset(mvotg);
++
++	retval = usb_add_phy_dev(&mvotg->phy);
++	if (retval < 0) {
++		dev_err(&pdev->dev, "can't register transceiver, %d\n", retval);
++		goto err_disable_clk;
++	}
++
++	spin_lock_init(&mvotg->lock);
++
++	/* Init the first state, turn off everything! */
++	gpiod_set_value(mvotg->vbus_gpio, 0);
++	mv_otg_disable_internal(mvotg);
++	mvotg->current_otg_role = MV_OTG_ROLE_UNDEFINED;
++
++	if (!mvotg->extcon &&
++	    device_property_read_bool(&pdev->dev, "usb-role-switch")) {
++		mv_otg_setup_role_switch(mvotg);
++		mvotg->role_switch_default_mode =
++			usb_get_role_switch_default_mode(&pdev->dev);
++		if (mvotg->role_switch_default_mode == USB_DR_MODE_UNKNOWN)
++			mvotg->role_switch_default_mode =
++				USB_DR_MODE_PERIPHERAL;
++	}
++
++	mvotg->host_remote_wakeup =
++		!device_property_read_bool(&pdev->dev, "spacemit,reset-on-resume");
++
++	mv_otg_run_state_machine(mvotg, msecs_to_jiffies(200));
++
++	dev_info(&pdev->dev, "successful probe OTG device.\n");
++
++	retval = sysfs_create_file(&mvotg->pdev->dev.kobj,
++				   &dev_attr_dr_mode.attr);
++	if (retval < 0) {
++		dev_dbg(&pdev->dev, "Can't register sysfs attr otg_mode: %d\n",
++			retval);
++		goto err_remove_otg_phy;
++	}
++
++	return 0;
++
++err_remove_otg_phy:
++	usb_remove_phy(&mvotg->phy);
++err_disable_clk:
++	mv_otg_disable_internal(mvotg);
++err_destroy_workqueue:
++	flush_workqueue(mvotg->qwork);
++	destroy_workqueue(mvotg->qwork);
++
++	return retval;
++}
++
++#ifdef CONFIG_PM
++static int mv_otg_suspend(struct device *dev)
++{
++	struct mv_otg *mvotg = platform_get_drvdata(to_platform_device(dev));
++
++	/* clk is enabled when we are at host state */
++	if (mvotg->current_otg_role == MV_OTG_ROLE_HOST_ACTIVE) {
++		if (mvotg->host_remote_wakeup && mvotg->active) {
++			usb_phy_set_suspend(mvotg->outer_phy, true);
++			otg_clock_disable(mvotg);
++			mvotg->active = 0;
++		} else {
++			mv_otg_disable_internal(mvotg);
++		}
++	} else if (mvotg->current_otg_role == MV_OTG_ROLE_DEVICE_ACTIVE) {
++		mv_otg_start_peripheral(mvotg, false);
++	}
++
++	return 0;
++}
++
++static int mv_otg_resume(struct device *dev)
++{
++	struct mv_otg *mvotg = platform_get_drvdata(to_platform_device(dev));
++
++	if (mvotg->current_otg_role == MV_OTG_ROLE_HOST_ACTIVE) {
++		if (mvotg->host_remote_wakeup && !mvotg->active) {
++			otg_clock_enable(mvotg);
++			usb_phy_set_suspend(mvotg->outer_phy, false);
++			mvotg->active = 1;
++		} else {
++			mv_otg_enable_internal(mvotg);
++		}
++	} else if (mvotg->current_otg_role == MV_OTG_ROLE_DEVICE_ACTIVE) {
++		mv_otg_start_peripheral(mvotg, true);
++	}
++
++	mv_otg_run_state_machine(mvotg, 0);
++
++	return 0;
++}
++
++static const struct dev_pm_ops mv_otg_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(mv_otg_suspend, mv_otg_resume)
++};
++
++#endif
++
++static const struct of_device_id mv_otg_dt_match[] = {
++	{ .compatible = "spacemit,mv-otg" },
++	{},
++};
++MODULE_DEVICE_TABLE(of, mv_udc_dt_match);
++
++static struct platform_driver mv_otg_driver = {
++	.probe = mv_otg_probe,
++	.remove = mv_otg_remove,
++	.driver = {
++		   .of_match_table = of_match_ptr(mv_otg_dt_match),
++		   .name = driver_name,
++#ifdef CONFIG_PM
++		   .pm = &mv_otg_pm_ops,
++#endif
++	},
++};
++module_platform_driver(mv_otg_driver);
++
++MODULE_DESCRIPTION("Spacemit K1-x OTG driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/usb/phy/phy-k1x-ci-otg.h b/drivers/usb/phy/phy-k1x-ci-otg.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..66f084f6310cc91c7f132363a4ff66e967e87cc4
+--- /dev/null
++++ b/drivers/usb/phy/phy-k1x-ci-otg.h
+@@ -0,0 +1,108 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * OTG support for Spacemit k1x SoCs
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ */
++
++#ifndef	__MV_USB_OTG_CONTROLLER__
++#define	__MV_USB_OTG_CONTROLLER__
++
++#include <linux/gpio.h>
++#include <linux/reset.h>
++#include <linux/types.h>
++#include <linux/extcon.h>
++#include <linux/usb/otg.h>
++#include <linux/usb/role.h>
++
++/* Command Register Bit Masks */
++#define USBCMD_RUN_STOP			(0x00000001)
++#define USBCMD_CTRL_RESET		(0x00000002)
++
++
++#define CAPLENGTH_MASK		(0xff)
++
++
++#define VUSBHS_MAX_PORTS	8
++
++struct mv_otg_regs {
++	u32 usbcmd;		/* Command register */
++	u32 usbsts;		/* Status register */
++	u32 usbintr;		/* Interrupt enable */
++	u32 frindex;		/* Frame index */
++	u32 reserved1[1];
++	u32 deviceaddr;		/* Device Address */
++	u32 eplistaddr;		/* Endpoint List Address */
++	u32 ttctrl;		/* HOST TT status and control */
++	u32 burstsize;		/* Programmable Burst Size */
++	u32 txfilltuning;	/* Host Transmit Pre-Buffer Packet Tuning */
++	u32 reserved[4];
++	u32 epnak;		/* Endpoint NAK */
++	u32 epnaken;		/* Endpoint NAK Enable */
++	u32 configflag;		/* Configured Flag register */
++	u32 portsc[VUSBHS_MAX_PORTS];	/* Port Status/Control x, x = 1..8 */
++	u32 otgsc;
++	u32 usbmode;		/* USB Host/Device mode */
++	u32 epsetupstat;	/* Endpoint Setup Status */
++	u32 epprime;		/* Endpoint Initialize */
++	u32 epflush;		/* Endpoint De-initialize */
++	u32 epstatus;		/* Endpoint Status */
++	u32 epcomplete;		/* Endpoint Interrupt On Complete */
++	u32 epctrlx[16];	/* Endpoint Control, where x = 0.. 15 */
++};
++
++struct mv_otg {
++	struct usb_phy phy;
++	struct usb_phy *outer_phy;
++
++	/* set role lock */
++	spinlock_t lock;
++
++	/* base address */
++	void __iomem *cap_regs;
++	void __iomem *wakeup_reg;
++	struct mv_otg_regs __iomem *op_regs;
++
++	struct platform_device *pdev;
++	int irq;
++	u32 irq_status;
++	u32 irq_en;
++
++	struct delayed_work work;
++	struct workqueue_struct *qwork;
++
++	struct mv_usb_platform_data *pdata;
++	struct notifier_block notifier;
++	struct notifier_block notifier_charger;
++
++	unsigned int active;
++	unsigned int host_remote_wakeup;
++	unsigned int clock_gating;
++	struct clk *clk;
++	struct reset_control *reset;
++	struct gpio_desc *vbus_gpio;
++	unsigned int charger_type;
++
++	/* user control otg support */
++	enum usb_dr_mode dr_mode;
++
++	/* for vbus detection */
++	struct extcon_specific_cable_nb vbus_dev;
++	/* for id detection */
++	struct extcon_specific_cable_nb id_dev;
++	struct extcon_dev *extcon;
++
++	struct usb_role_switch *role_sw;
++	enum usb_dr_mode role_switch_default_mode;
++
++#define MV_OTG_ROLE_UNDEFINED 0
++#define MV_OTG_ROLE_DEVICE_IDLE 1
++#define MV_OTG_ROLE_DEVICE_ACTIVE 2
++#define MV_OTG_ROLE_HOST_ACTIVE 3
++	u32 desired_otg_role;
++	u32 current_otg_role;
++
++	struct regulator *vbus_otg;
++};
++
++#endif
+diff --git a/drivers/usb/phy/phy-k1x-ci-usb2.c b/drivers/usb/phy/phy-k1x-ci-usb2.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..b035e1ab7a120c075cdbe691396cfbc68a46d3a2
+--- /dev/null
++++ b/drivers/usb/phy/phy-k1x-ci-usb2.c
+@@ -0,0 +1,187 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * UDC Phy support for Spacemit k1x SoCs
++ *
++ * Copyright (c) 2023 Spacemit Inc.
++ */
++
++#include <linux/resource.h>
++#include <linux/delay.h>
++#include <linux/slab.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/io.h>
++#include <linux/err.h>
++#include <linux/clk.h>
++#include <linux/export.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/platform_data/k1x_ci_usb.h>
++#include <linux/of_address.h>
++#include "phy-k1x-ci-usb2.h"
++
++
++static int mv_usb2_phy_init(struct usb_phy *phy)
++{
++	struct mv_usb2_phy *mv_phy = container_of(phy, struct mv_usb2_phy, phy);
++	void __iomem *base = mv_phy->base;
++	uint32_t loops, temp;
++
++	clk_enable(mv_phy->clk);
++
++	// make sure the usb controller is not under reset process before any configuration
++	udelay(150);
++
++	loops = USB2D_CTRL_RESET_TIME_MS * 1000;
++
++	//wait for usb2 phy PLL ready
++	do {
++		temp = readl(base + USB2_PHY_REG01);
++		if (temp & USB2_PHY_REG01_PLL_IS_READY)
++			break;
++		udelay(50);
++	} while (--loops);
++
++	if (loops == 0) {
++		pr_err("Wait PHY_REG01[PLLREADY] timeout\n");
++		return -ETIMEDOUT;
++	}
++
++	//release usb2 phy internal reset and enable clock gating
++	writel(0x60ef, base + USB2_PHY_REG01);
++	writel(0x1c, base + USB2_PHY_REG0D);
++
++	temp = readl(base + USB2_ANALOG_REG14_13);
++	temp &= ~(USB2_ANALOG_HSDAC_ISEL_MASK);
++	temp |= USB2_ANALOG_HSDAC_ISEL_15_INC | USB2_ANALOG_HSDAC_IREG_EN;
++	writel(temp, base + USB2_ANALOG_REG14_13);
++
++	//select HS parallel data path
++	temp = readl(base + USB2_PHY_REG06);
++	temp &= ~(USB2_CFG_HS_SRC_SEL);
++	writel(temp, base + USB2_PHY_REG06);
++
++	/* for host mode auto clear */
++	temp = readl(base + USB2_PHY_REG04);
++	temp |= USB2_PHY_REG04_AUTO_CLEAR_DIS;
++	writel(temp, base + USB2_PHY_REG04);
++
++	return 0;
++}
++
++static void mv_usb2_phy_shutdown(struct usb_phy *phy)
++{
++	struct mv_usb2_phy *mv_phy = container_of(phy, struct mv_usb2_phy, phy);
++
++	clk_disable(mv_phy->clk);
++}
++
++static int mv_usb2_phy_suspend(struct usb_phy *phy, int suspend)
++{
++	struct mv_usb2_phy *mv_phy = container_of(phy, struct mv_usb2_phy, phy);
++
++	if (suspend)
++		clk_disable(mv_phy->clk);
++	else
++		clk_enable(mv_phy->clk);
++
++	return 0;
++}
++
++static int mv_usb2_phy_connect_change(struct usb_phy *phy,
++					  enum usb_device_speed speed)
++{
++	struct mv_usb2_phy *mv_phy = container_of(phy, struct mv_usb2_phy, phy);
++	uint32_t reg;
++
++	if (!mv_phy->handle_connect_change)
++		return 0;
++	reg = readl(mv_phy->base + USB2_PHY_REG40);
++	reg |= USB2_PHY_REG40_CLR_DISC;
++	writel(reg, mv_phy->base + USB2_PHY_REG40);
++	return 0;
++}
++
++static int mv_usb2_phy_probe(struct platform_device *pdev)
++{
++	struct mv_usb2_phy *mv_phy;
++	struct resource *r;
++
++	dev_info(&pdev->dev, "phy-k1x-ci-usb2: will select HS parallel data path\n");
++	mv_phy = devm_kzalloc(&pdev->dev, sizeof(*mv_phy), GFP_KERNEL);
++	if (mv_phy == NULL) {
++		dev_err(&pdev->dev, "failed to allocate memory\n");
++		return -ENOMEM;
++	}
++
++	mv_phy->pdev = pdev;
++
++	mv_phy->clk = devm_clk_get(&pdev->dev, NULL);
++	if (IS_ERR(mv_phy->clk)) {
++		dev_err(&pdev->dev, "failed to get clock.\n");
++		return PTR_ERR(mv_phy->clk);
++	}
++	clk_prepare(mv_phy->clk);
++
++	r = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (r == NULL) {
++		dev_err(&pdev->dev, "no phy I/O memory resource defined\n");
++		return -ENODEV;
++	}
++	mv_phy->base = devm_ioremap_resource(&pdev->dev, r);
++	if (mv_phy->base == NULL) {
++		dev_err(&pdev->dev, "error map register base\n");
++		return -EBUSY;
++	}
++
++	mv_phy->handle_connect_change = device_property_read_bool(&pdev->dev,
++		"spacemit,handle_connect_change");
++
++	mv_phy->phy.dev = &pdev->dev;
++	mv_phy->phy.label = "mv-usb2";
++	mv_phy->phy.type = USB_PHY_TYPE_USB2;
++	mv_phy->phy.init = mv_usb2_phy_init;
++	mv_phy->phy.shutdown = mv_usb2_phy_shutdown;
++	mv_phy->phy.set_suspend = mv_usb2_phy_suspend;
++	mv_phy->phy.notify_disconnect = mv_usb2_phy_connect_change;
++	mv_phy->phy.notify_connect = mv_usb2_phy_connect_change;
++
++	usb_add_phy_dev(&mv_phy->phy);
++
++	platform_set_drvdata(pdev, mv_phy);
++
++	return 0;
++}
++
++static int mv_usb2_phy_remove(struct platform_device *pdev)
++{
++	struct mv_usb2_phy *mv_phy = platform_get_drvdata(pdev);
++
++	usb_remove_phy(&mv_phy->phy);
++
++	clk_unprepare(mv_phy->clk);
++
++	platform_set_drvdata(pdev, NULL);
++
++	return 0;
++}
++
++static const struct of_device_id mv_usbphy_dt_match[] = {
++	{ .compatible = "spacemit,usb2-phy",},
++	{},
++};
++MODULE_DEVICE_TABLE(of, mv_usbphy_dt_match);
++
++static struct platform_driver mv_usb2_phy_driver = {
++	.probe	= mv_usb2_phy_probe,
++	.remove = mv_usb2_phy_remove,
++	.driver = {
++		.name   = "mv-usb2-phy",
++		.owner  = THIS_MODULE,
++		.of_match_table = of_match_ptr(mv_usbphy_dt_match),
++	},
++};
++
++module_platform_driver(mv_usb2_phy_driver);
++MODULE_DESCRIPTION("Spacemit USB2 phy driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/usb/phy/phy-k1x-ci-usb2.h b/drivers/usb/phy/phy-k1x-ci-usb2.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc8d21c2da876cd1160806300ba804f7506914a8
+--- /dev/null
++++ b/drivers/usb/phy/phy-k1x-ci-usb2.h
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#ifndef __MV_USB2_H
++#define __MV_USB2_H
++#include <linux/usb/phy.h>
++
++/* phy regs */
++#define USB2_PHY_REG01			0x4
++#define USB2_PHY_REG01_PLL_IS_READY	(0x1 << 0)
++#define USB2_PHY_REG04			0x10
++#define USB2_PHY_REG04_EN_HSTSOF	(0x1 << 0)
++#define USB2_PHY_REG04_AUTO_CLEAR_DIS	(0x1 << 2)
++#define USB2_PHY_REG08			0x20
++#define USB2_PHY_REG08_DISCON_DET	(0x1 << 9)
++#define USB2_PHY_REG0D			0x34
++#define USB2_PHY_REG40			0x40
++#define USB2_PHY_REG40_CLR_DISC	(0x1 << 0)
++#define USB2_PHY_REG26			0x98
++#define USB2_PHY_REG22			0x88
++#define USB2_CFG_FORCE_CDRCLK		(0x1 << 6)
++#define USB2_PHY_REG06			0x18
++#define USB2_CFG_HS_SRC_SEL		(0x1 << 0)
++
++#define USB2_ANALOG_REG14_13		0xa4
++#define USB2_ANALOG_HSDAC_IREG_EN       (0x1 << 4)
++#define USB2_ANALOG_HSDAC_ISEL_MASK     (0xf)
++#define USB2_ANALOG_HSDAC_ISEL_11_INC   (0xb)
++#define USB2_ANALOG_HSDAC_ISEL_25_INC   (0xf)
++#define USB2_ANALOG_HSDAC_ISEL_15_INC   (0xc)
++#define USB2_ANALOG_HSDAC_ISEL_17_INC   (0xd)
++#define USB2_ANALOG_HSDAC_ISEL_22_INC   (0xe)
++
++#define USB2D_CTRL_RESET_TIME_MS	50
++
++struct mv_usb2_phy {
++	struct usb_phy		phy;
++	struct platform_device	*pdev;
++	void __iomem		*base;
++	struct clk		*clk;
++	bool		handle_connect_change;
++};
++
++#endif
+diff --git a/include/dt-bindings/usb/k1x_ci_usb.h b/include/dt-bindings/usb/k1x_ci_usb.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd0f1dfd15c465d9aea98bdf13f0ed4f1cb2e5d8
+--- /dev/null
++++ b/include/dt-bindings/usb/k1x_ci_usb.h
+@@ -0,0 +1,15 @@
++// SPDX-License-Identifier: GPL-2.0
++
++#ifndef _DT_BINDINGS_USB_MV_USB_H
++#define _DT_BINDINGS_USB_MV_USB_H
++
++#define MV_USB_HAS_VBUS_DETECTION	(1 << 0)
++#define MV_USB_HAS_IDPIN_DETECTION	(1 << 1)
++#define MV_USB_HAS_VBUS_IDPIN_DETECTION	\
++			(MV_USB_HAS_VBUS_DETECTION | MV_USB_HAS_IDPIN_DETECTION)
++
++#define	MV_USB_MODE_UDC	(0)
++#define	MV_USB_MODE_OTG	(1)
++#define	MV_USB_MODE_HOST	(2)
++
++#endif
+diff --git a/include/linux/platform_data/k1x_ci_usb.h b/include/linux/platform_data/k1x_ci_usb.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1272c1f94294f3a5ff1d087d0637cf0905a6f7e7
+--- /dev/null
++++ b/include/linux/platform_data/k1x_ci_usb.h
+@@ -0,0 +1,131 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#ifndef __MV_PLATFORM_USB_H
++#define __MV_PLATFORM_USB_H
++
++#include <linux/notifier.h>
++
++enum pxa_ehci_type {
++	EHCI_UNDEFINED = 0,
++	PXA_U2OEHCI,	/* pxa 168, 9xx */
++	PXA_SPH,	/* pxa 168, 9xx SPH */
++	MMP3_HSIC,	/* mmp3 hsic */
++	MMP3_FSIC,	/* mmp3 fsic */
++};
++
++/* for usb middle layer support */
++enum {
++	PXA_USB_DEV_OTG,
++	PXA_USB_DEV_SPH1,
++	PXA_USB_DEV_SPH2,
++	PXA_USB_DEV_SPH3,
++	PXA_USB_DEV_MAX,
++};
++
++enum {
++	EVENT_VBUS,
++	EVENT_ID,
++};
++
++struct pxa_usb_vbus_ops {
++	int (*get_vbus)(unsigned int *level);
++	int (*set_vbus)(unsigned int level);
++	int (*init)(void);
++};
++
++enum {
++	VBUS_LOW	= 0,
++	VBUS_HIGH	= 1 << 0,
++};
++
++struct pxa_usb_idpin_ops {
++	int (*get_idpin)(unsigned int *level);
++	int (*init)(void);
++ };
++
++struct pxa_usb_extern_ops {
++	struct pxa_usb_vbus_ops		vbus;
++	struct pxa_usb_idpin_ops	idpin;
++};
++
++#define pxa_usb_has_extern_call(id, o, f, arg...)	( \
++{ \
++	struct pxa_usb_extern_ops *ops;			\
++	int ret;					\
++	ops  = pxa_usb_get_extern_ops(id);		\
++	ret = (!ops ? 0 : ((ops->o.f) ?			\
++		1 : 0));				\
++	ret;						\
++} \
++)
++
++#define pxa_usb_extern_call(id, o, f, args...)	( \
++{ \
++	struct pxa_usb_extern_ops *ops;			\
++	int ret;					\
++	ops  = pxa_usb_get_extern_ops(id);		\
++	ret = (!ops ? -ENODEV : ((ops->o.f) ?		\
++		ops->o.f(args) : -ENOIOCTLCMD));	\
++	ret;						\
++} \
++)
++
++#define pxa_usb_set_extern_call(id, o, f, p) ( \
++{ \
++	struct pxa_usb_extern_ops *ops;		\
++	int ret;				\
++	ops = pxa_usb_get_extern_ops(id);	\
++	ret = !ops ? -ENODEV : ((ops->o.f) ?	\
++		-EINVAL : ({ops->o.f = p; 0; }));\
++	ret;					\
++} \
++)
++
++extern int mv_udc_register_client(struct notifier_block *nb);
++extern int mv_udc_unregister_client(struct notifier_block *nb);
++
++#ifdef CONFIG_MV_USB_CONNECTOR
++extern struct pxa_usb_extern_ops *pxa_usb_get_extern_ops(unsigned int id);
++extern int pxa_usb_register_notifier(unsigned int id,
++					struct notifier_block *nb);
++extern int pxa_usb_unregister_notifier(unsigned int id,
++					struct notifier_block *nb);
++extern int pxa_usb_notify(unsigned int id, unsigned long val, void *v);
++#else
++static inline struct pxa_usb_extern_ops *pxa_usb_get_extern_ops(unsigned int id) {return NULL;}
++static inline int pxa_usb_register_notifier(unsigned int id, struct notifier_block *nb) {return 0;}
++static inline int pxa_usb_unregister_notifier(unsigned int id, struct notifier_block *nb) {return 0;}
++static inline int pxa_usb_notify(unsigned int id, unsigned long val, void *v) {return 0;}
++/* end of usb middle layer support */
++#endif
++
++struct mv_usb_platform_data {
++	unsigned int		clknum;
++	char			**clkname;
++	/*
++	 * select from PXA_USB_DEV_OTG to PXA_USB_DEV_MAX.
++	 * It indicates the index of usb device.
++	 */
++	unsigned int		id;
++	unsigned int		extern_attr;
++
++	/* only valid for HCD. OTG or Host only*/
++	unsigned int		mode;
++
++	/* This flag is used for that needs id pin checked by otg */
++	unsigned int    disable_otg_clock_gating:1;
++	/* Force a_bus_req to be asserted */
++	unsigned int    otg_force_a_bus_req:1;
++};
++
++enum charger_type {
++	NULL_CHARGER    = 0,
++	DEFAULT_CHARGER,
++	DCP_CHARGER,            /* standard wall charger */
++	CDP_CHARGER,            /* Charging Downstream Port */
++	SDP_CHARGER,            /* standard PC charger */
++	NONE_STANDARD_CHARGER,  /* none-standard charger */
++	MAX_CHARGER
++};
++
++#endif

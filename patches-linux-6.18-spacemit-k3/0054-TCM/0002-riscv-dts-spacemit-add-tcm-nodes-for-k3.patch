@@ -1,0 +1,69 @@
+riscv: dts: spacemit: add TCM nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 52 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 52 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index da543dad549d2b30131440796e17d8ab640b6b0a..83f701880db426160580ceeaf17f206674203e4c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1482,6 +1482,58 @@ ircrx1: irc-rx1@d4017f00 {
+ 			status = "disabled";
+ 		};
+ 
++		tcm: tcm@00000000 {
++			compatible = "spacemit,k1-tcm";
++			reg = <0x0 0 0x0 0x4000000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++			ranges = <0x0 0x0 0 0x4000000>;
++			no-memory-wc;
++			/* the first range 0x00000~0x180000 */
++			cluster0_tcm@0 {
++				reg = <0x00000 0x60000>;
++				cpus = <&cpu_8>, <&cpu_9>;
++				pool;
++			};
++			cluster0_tcm@60000 {
++				reg = <0x60000 0x60000>;
++				cpus = <&cpu_8>, <&cpu_9>;
++				pool;
++			};
++			cluster0_tcm@c0000 {
++				reg = <0xc0000 0x60000>;
++				cpus = <&cpu_10>, <&cpu_11>;
++				pool;
++			};
++			cluster0_tcm@120000 {
++				reg = <0x120000 0x60000>;
++				cpus = <&cpu_10>, <&cpu_11>;
++				pool;
++			};
++
++			/* the second range 0x2000000~0x2180000 */
++			cluster1_tcm@2000000 {
++				reg = <0x2000000 0x60000>;
++				cpus = <&cpu_12>, <&cpu_13>;
++				pool;
++			};
++			cluster1_tcm@2060000 {
++				reg = <0x2060000 0x60000>;
++				cpus = <&cpu_12>, <&cpu_13>;
++				pool;
++			};
++			cluster1_tcm@20c0000 {
++				reg = <0x20c0000 0x60000>;
++				cpus = <&cpu_14>, <&cpu_15>;
++				pool;
++			};
++			cluster1_tcm@2120000 {
++				reg = <0x2120000 0x60000>;
++				cpus = <&cpu_14>, <&cpu_15>;
++				pool;
++			};
++		};
++
+ 		usb2_host_u2phy: phy@c0a20000 {
+ 			compatible = "spacemit,k3-usb2-phy";
+ 			reg = <0x0 0xc0a20000 0x0 0x200>;

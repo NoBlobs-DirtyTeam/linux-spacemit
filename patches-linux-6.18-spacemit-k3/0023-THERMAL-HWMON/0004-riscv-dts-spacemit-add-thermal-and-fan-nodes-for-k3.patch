@@ -1,0 +1,64 @@
+riscv: dts: spacemit: add thermal and fan nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 40 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 40 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 8610d7f7a4219ee28137195e10973fb07d21046a..2e3678dc0ca83c19ce05cd7cfe8f1b793949014c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -685,6 +685,29 @@ dummy: dummy@0 {
+ 			};
+ 		};
+ 
++		thermal: thermal@d4018000 {
++			compatible = "spacemit,k3-tsensor";
++			reg = <0x0 0xd4018000 0x0 0x100>;
++			interrupt-parent = <&saplic>;
++			interrupts = <61 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "tsensor";
++			clocks = <&syscon_apbc CLK_APBC_TSEN>,
++				<&syscon_apbc CLK_APBC_TSEN_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_TSEN>;
++			sensor_range = <0x0 0x7>;
++			tsensor_map = <1 0 1 1 1 1 1 1>;
++			temperature_offset = <274>;
++			nvmem-cells = <&soc_rtemp_trim>, <&soc_rtemp_trim1>;
++			nvmem-cell-names = "soc_rtemp_trim", "soc_rtemp_trim1";
++			#thermal-sensor-cells = <1>;
++			status = "okay";
++		};
++
++		thermal_zones: thermal-zones {
++
++		};
++
+ 		timer0: timer@d4016000 {
+ 			compatible = "spacemit,soc-timer";
+ 			reg = <0x0 0xd4016000 0x0 0xc8>;
+@@ -1018,6 +1041,23 @@ efuse: fuse@f0702800 {
+ 			ranges = <0 0x0 0xf0702800 0x400>;
+ 			status = "okay";
+ 
++			efuse_bank0: efuse_bank@0 {
++				compatible = "spacemit,efuse";
++				#address-cells = <1>;
++				#size-cells = <1>;
++				reg = <0x104 0x20>;
++				resets = <&syscon_apmu RESET_APMU_AES_WTM>;
++				reset-names = "aes_reset";
++				clocks = <&syscon_apmu CLK_APMU_AES_WTM>;
++				clock-names = "aes_core";
++				status = "okay";
++
++				soc_rtemp_trim1: bank0@1c,0 {
++					reg = <0x1C 1>;
++					bits = <0 8>;
++				};
++			};
++
+ 			efuse_bank7: efuse_bank@7 {
+ 				compatible = "spacemit,efuse";
+ 				#address-cells = <1>;

@@ -1,0 +1,203 @@
+riscv: add the K3 vector store erratum option and helpers
+
+---
+ arch/riscv/Kconfig.errata                      |   8 +++
+ arch/riscv/include/asm/errata_spacemit.h       |  41 +++++++++++++++
+ arch/riscv/include/asm/vec-store-safe-macros.h | 125 +++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 174 insertions(+)
+
+diff --git a/arch/riscv/Kconfig.errata b/arch/riscv/Kconfig.errata
+index 65d00fb9db9d7b599e7ec0843cfc24cb171f68a6..aff4bc15d61f041afe1578d656649667904d0c66 100644
+--- a/arch/riscv/Kconfig.errata
++++ b/arch/riscv/Kconfig.errata
+@@ -168,4 +168,12 @@ config ERRATA_THEAD_GHOSTWRITE
+ 
+ 	  If you don't know what to do here, say "Y".
+ 
++config RISCV_ERRATA_SPACEMIT_VSTORE
++	bool "Apply SpacemiT K3 vector store workaround"
++	depends on SOC_SPACEMIT_K3 && RISCV_ISA_V
++	default y
++	help
++	  Build the K3-safe variants of the vector helpers.  Say "N" to use
++	  the generic upstream implementations instead.
++
+ endmenu # "CPU errata selection"
+diff --git a/arch/riscv/include/asm/errata_spacemit.h b/arch/riscv/include/asm/errata_spacemit.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..94d17149e0b6bb2842cc6b248d95681b447952f4
+--- /dev/null
++++ b/arch/riscv/include/asm/errata_spacemit.h
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Copyright (c) 2025 SpacemiT
++ *
++ * Errata handling for SpacemiT SoCs.
++ */
++
++#ifndef _ASM_RISCV_ERRATA_SPACEMIT_H
++#define _ASM_RISCV_ERRATA_SPACEMIT_H
++
++#include <linux/kconfig.h>
++#include <linux/of.h>
++#include <linux/types.h>
++
++/*
++ * The vector store on the X100 and A100 cores issues the accesses of the
++ * whole store window (vlenb << log2(LMUL) bytes) and applies the vl mask
++ * only afterwards.  A loop that advances by less than the window therefore
++ * touches memory past the bytes it has processed.
++ *
++ * The answer is taken from the machine compatible rather than at build time,
++ * so a kernel that carries support for the affected SoC keeps using the
++ * vector paths when it boots on a machine that is not affected.
++ */
++static __always_inline bool spacemit_vstore_erratum(void)
++{
++	if (!IS_ENABLED(CONFIG_RISCV_ERRATA_SPACEMIT_VSTORE))
++		return false;
++
++	/*
++	 * Without a populated device tree there is no machine to match
++	 * against, so stay on the safe side instead of assuming an
++	 * unaffected machine.
++	 */
++	if (!of_have_populated_dt())
++		return true;
++
++	return of_machine_is_compatible("spacemit,k3");
++}
++
++#endif /* _ASM_RISCV_ERRATA_SPACEMIT_H */
+diff --git a/arch/riscv/include/asm/vec-store-safe-macros.h b/arch/riscv/include/asm/vec-store-safe-macros.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..81757cd74b2bc86128305c3b730b9e11b17dfabb
+--- /dev/null
++++ b/arch/riscv/include/asm/vec-store-safe-macros.h
+@@ -0,0 +1,125 @@
++/*
++ * Helpers for storing a partial vector with scalar instructions.
++ *
++ * On SpacemiT K3 (X100/A100) the vector unit performs the accesses of the
++ * whole store window (vlenb << log2(LMUL) bytes) and only then applies the vl
++ * mask, so a vector store with vl < VLMAX writes the masked-off elements as
++ * well.  Code that must not overrun the destination extracts the elements with
++ * vmv.x.s and stores them with scalar instructions instead.
++ *
++ * Extraction happens on the data register itself at the caller's live
++ * SEW/LMUL, so no scratch vector register group is needed.  A separate group
++ * would instead have to respect the ISA constraints on vector register
++ * groups: the first register number must be a multiple of LMUL, and the group
++ * must not extend past v31.  A group that breaks either rule -- for example
++ * one starting at v30 with LMUL=4, which would span v30..v33 -- is a reserved
++ * encoding and cannot be used as scratch space at all.
++ *
++ * vslidedown.vi shifts within the active vl, so after k shifts element 0 holds
++ * the k-th original element.  All call sites guarantee n <= vl.
++ *
++ * \v is CLOBBERED (shifted out).  Copy it first with vmv.v.v if needed later.
++ *
++ * Arguments:
++ *	\v	data vector register (clobbered)
++ *	\n element/byte count, <= vl, not modified
++ *	\addr	destination pointer
++ *	\gp	scratch GPR, destination pointer (clobbered)
++ *	\gc	scratch GPR, counter (clobbered)
++ *	\gd	scratch GPR, extracted element (clobbered)
++ */
++
++#ifndef __ASM_RISCV_VEC_STORE_SAFE_MACROS_H
++#define __ASM_RISCV_VEC_STORE_SAFE_MACROS_H
++
++/* 32-bit stores, immediate element count. */
++	.macro	vec_stw_ni v, ne, addr, gp, gc, gd
++	mv		\gp, \addr
++	li		\gc, \ne
++	beqz		\gc, .Lvswi_done\@
++.Lvswi_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	addi		\gp, \gp, 4
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvswi_loop\@
++.Lvswi_done\@:
++	.endm
++
++/* 32-bit stores, runtime element count in \ncnt (not modified). */
++	.macro	vec_stw_nr v, ncnt, addr, gp, gc, gd
++	mv		\gp, \addr
++	mv		\gc, \ncnt
++	beqz		\gc, .Lvswr_done\@
++.Lvswr_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	addi		\gp, \gp, 4
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvswr_loop\@
++.Lvswr_done\@:
++	.endm
++
++/* 32-bit stores, runtime count in \ncnt with signed byte stride in \stride. */
++	.macro	vec_stw_ns v, ncnt, addr, stride, gp, gc, gd
++	mv		\gp, \addr
++	mv		\gc, \ncnt
++	beqz		\gc, .Lvsws_done\@
++.Lvsws_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	add		\gp, \gp, \stride
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvsws_loop\@
++.Lvsws_done\@:
++	.endm
++
++/* 32-bit stores, immediate count with signed byte stride in \stride. */
++	.macro	vec_stw_nsi v, ne, addr, stride, gp, gc, gd
++	mv		\gp, \addr
++	li		\gc, \ne
++	beqz		\gc, .Lvswsi_done\@
++.Lvswsi_loop\@:
++	vmv.x.s		\gd, \v
++	sw		\gd, 0(\gp)
++	add		\gp, \gp, \stride
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvswsi_loop\@
++.Lvswsi_done\@:
++	.endm
++
++/* Byte stores, immediate count. */
++	.macro	vec_stb_ni v, nb, addr, gp, gc, gd
++	mv		\gp, \addr
++	li		\gc, \nb
++	beqz		\gc, .Lvsbi_done\@
++.Lvsbi_loop\@:
++	vmv.x.s		\gd, \v
++	sb		\gd, 0(\gp)
++	addi		\gp, \gp, 1
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvsbi_loop\@
++.Lvsbi_done\@:
++	.endm
++
++/* Byte stores, runtime count in \nb (not modified). */
++	.macro	vec_stb_nr v, nb, addr, gp, gc, gd
++	mv		\gp, \addr
++	mv		\gc, \nb
++	beqz		\gc, .Lvsbr_done\@
++.Lvsbr_loop\@:
++	vmv.x.s		\gd, \v
++	sb		\gd, 0(\gp)
++	addi		\gp, \gp, 1
++	vslidedown.vi	\v, \v, 1
++	addi		\gc, \gc, -1
++	bnez		\gc, .Lvsbr_loop\@
++.Lvsbr_done\@:
++	.endm
++
++#endif /* __ASM_RISCV_VEC_STORE_SAFE_MACROS_H */

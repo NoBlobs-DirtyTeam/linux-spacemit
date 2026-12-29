@@ -1,0 +1,2158 @@
+clk: spacemit: add common clock types
+
+PLL, DPLL, DDR, fractional divider and mux/divider/gate clocks.
+
+---
+ drivers/clk/spacemit/ccu_ddn.c  | 170 ++++++++++++++++++++
+ drivers/clk/spacemit/ccu_ddn.h  |  99 ++++++++++++
+ drivers/clk/spacemit/ccu_ddr.c  | 266 +++++++++++++++++++++++++++++++
+ drivers/clk/spacemit/ccu_ddr.h  |  48 ++++++
+ drivers/clk/spacemit/ccu_dpll.c | 125 +++++++++++++++
+ drivers/clk/spacemit/ccu_dpll.h |  80 ++++++++++
+ drivers/clk/spacemit/ccu_mix.c  | 516 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/clk/spacemit/ccu_mix.h  | 408 +++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/clk/spacemit/ccu_pll.c  | 285 +++++++++++++++++++++++++++++++++
+ drivers/clk/spacemit/ccu_pll.h  |  84 ++++++++++
+ 10 files changed, 2081 insertions(+)
+
+diff --git a/drivers/clk/spacemit/ccu_ddn.c b/drivers/clk/spacemit/ccu_ddn.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..5afbd462eb9b011f195944df22164fd0cfe863b8
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_ddn.c
+@@ -0,0 +1,170 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit clock type ddn
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++
++#include "ccu_ddn.h"
++/*
++ * It is M/N clock
++ *
++ * Fout from synthesizer can be given from two equations:
++ * numerator/denominator = Fin / (Fout * factor)
++ */
++
++static void ccu_ddn_disable(struct clk_hw *hw)
++{
++	struct ccu_ddn *ddn = hw_to_ccu_ddn(hw);
++	struct ccu_common * common = &ddn->common;
++	unsigned long flags;
++	u32 reg;
++
++	if (!ddn->gate)
++		return;
++
++	spin_lock_irqsave(common->lock, flags);
++
++	reg = readl(common->base + common->reg_sel);
++
++	writel(reg & ~ddn->gate, common->base + common->reg_sel);
++
++	spin_unlock_irqrestore(common->lock, flags);
++}
++
++static int ccu_ddn_enable(struct clk_hw *hw)
++{
++	struct ccu_ddn *ddn = hw_to_ccu_ddn(hw);
++	struct ccu_common * common = &ddn->common;
++	unsigned long flags;
++	u32 reg;
++
++	if (!ddn->gate)
++		return 0;
++
++	spin_lock_irqsave(common->lock, flags);
++
++	reg = readl(common->base + common->reg_sel);
++
++	writel(reg | ddn->gate, common->base + common->reg_sel);
++
++	spin_unlock_irqrestore(common->lock, flags);
++
++	return 0;
++}
++
++static int ccu_ddn_is_enabled(struct clk_hw *hw)
++{
++	struct ccu_ddn *ddn = hw_to_ccu_ddn(hw);
++	struct ccu_common * common = &ddn->common;
++
++	if (!ddn->gate)
++		return 1;
++
++	return readl(common->base + common->reg_sel) & ddn->gate;
++}
++
++static long clk_ddn_round_rate(struct clk_hw *hw, unsigned long drate,
++		unsigned long *prate)
++{
++	struct ccu_ddn *ddn = hw_to_ccu_ddn(hw);
++	struct ccu_ddn_config *params = &ddn->ddn;
++	unsigned long rate = 0, prev_rate;
++	unsigned long result;
++	int i;
++
++	for (i = 0; i < params->tbl_size; i++) {
++		prev_rate = rate;
++		rate = (((*prate / 10000) * params->tbl[i].den) /
++			(params->tbl[i].num * params->info->factor)) * 10000;
++		if (rate > drate)
++			break;
++	}
++	if ((i == 0) || (i == params->tbl_size)) {
++		result = rate;
++	} else {
++		if ((drate - prev_rate) > (rate - drate))
++			result = rate;
++		else
++			result = prev_rate;
++	}
++	return result;
++}
++
++static unsigned long clk_ddn_recalc_rate(struct clk_hw *hw,
++		unsigned long parent_rate)
++{
++	struct ccu_ddn *ddn = hw_to_ccu_ddn(hw);
++	struct ccu_ddn_config *params = &ddn->ddn;
++	unsigned int val, num, den;
++	unsigned long rate;
++
++	val = readl(ddn->common.base + ddn->common.reg_ctrl);
++
++	/* calculate numerator */
++	num = (val >> params->info->num_shift) & params->info->num_mask;
++
++	/* calculate denominator */
++	den = (val >> params->info->den_shift) & params->info->den_mask;
++
++	if (!den)
++		return 0;
++	rate = (((parent_rate / 10000)  * den) /
++			(num * params->info->factor)) * 10000;
++	return rate;
++}
++
++/* Configures new clock rate*/
++static int clk_ddn_set_rate(struct clk_hw *hw, unsigned long drate,
++				unsigned long prate)
++{
++	struct ccu_ddn *ddn = hw_to_ccu_ddn(hw);
++	struct ccu_ddn_config *params = &ddn->ddn;
++	int i;
++	unsigned long val;
++	unsigned long prev_rate, rate = 0;
++	unsigned long flags = 0;
++
++	for (i = 0; i < params->tbl_size; i++) {
++		prev_rate = rate;
++		rate = (((prate / 10000) * params->tbl[i].den) /
++			(params->tbl[i].num * params->info->factor)) * 10000;
++		if (rate > drate)
++			break;
++	}
++
++	if (i > 0)
++		i--;
++
++	if (ddn->common.lock)
++		spin_lock_irqsave(ddn->common.lock, flags);
++
++	val = readl(ddn->common.base + ddn->common.reg_ctrl);
++
++	val &= ~(params->info->num_mask << params->info->num_shift);
++	val |= (params->tbl[i].num & params->info->num_mask) << params->info->num_shift;
++
++	val &= ~(params->info->den_mask << params->info->den_shift);
++	val |= (params->tbl[i].den & params->info->den_mask) << params->info->den_shift;
++
++	writel(val, ddn->common.base + ddn->common.reg_ctrl);
++
++	if (ddn->common.lock)
++		spin_unlock_irqrestore(ddn->common.lock, flags);
++
++	return 0;
++}
++
++const struct clk_ops ccu_ddn_ops = {
++    .disable	 = ccu_ddn_disable,
++	.enable		 = ccu_ddn_enable,
++	.is_enabled	 = ccu_ddn_is_enabled,
++	.recalc_rate = clk_ddn_recalc_rate,
++	.round_rate = clk_ddn_round_rate,
++	.set_rate = clk_ddn_set_rate,
++};
++
+diff --git a/drivers/clk/spacemit/ccu_ddn.h b/drivers/clk/spacemit/ccu_ddn.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..44fddfc52a717020c55eb1165af0334f7f3df891
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_ddn.h
+@@ -0,0 +1,99 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#ifndef _CCU_DDN_H_
++#define _CCU_DDN_H_
++
++
++#include <linux/spinlock_types.h>
++#include <linux/clk-provider.h>
++
++#include "ccu-spacemit-k1x.h"
++
++struct ccu_ddn_tbl {
++	unsigned int num;
++	unsigned int den;
++};
++
++struct ccu_ddn_info {
++	unsigned int factor;
++	unsigned int num_mask;
++	unsigned int den_mask;
++	unsigned int num_shift;
++	unsigned int den_shift;
++};
++
++struct ccu_ddn_config {
++	struct ccu_ddn_info * info;
++	struct ccu_ddn_tbl * tbl;
++	u32 tbl_size;
++};
++
++#define PLL_DDN_TBL(_num, _den)		\
++	{						\
++		.num	=	(_num),		\
++		.den	=	(_den),			\
++	}
++
++struct ccu_ddn {
++	u32 gate;
++	struct ccu_ddn_config  ddn;
++	struct ccu_common	common;
++};
++
++#define _SPACEMIT_CCU_DDN_CONFIG(_info, _table, _size)	\
++	{						\
++		.info	= (struct ccu_ddn_info *)_info,			\
++		.tbl	= (struct ccu_ddn_tbl *)_table,			\
++		.tbl_size	= _size,			\
++	}
++
++#define SPACEMIT_CCU_DDN(_struct, _name, _parent, _info, _table, _size,	\
++						 _base_type, _reg_ctrl, 	\
++						 _flags)				\
++	struct ccu_ddn _struct = {					\
++		.ddn	= _SPACEMIT_CCU_DDN_CONFIG(_info, _table, _size),	\
++		.common = { 					\
++			.reg_ctrl		= _reg_ctrl, 			\
++			.base_type		= _base_type,		\
++			.name			= _name,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++								  _parent, \
++								  &ccu_ddn_ops, \
++								  _flags),	\
++		}							\
++	}
++
++#define SPACEMIT_CCU_DDN_GATE(_struct, _name, _parent, _info, _table, _size,	\
++							 _base_type, _reg_ddn, __reg_gate, _gate_mask, \
++							 _flags)				\
++	struct ccu_ddn _struct = {					\
++		.gate	= _gate_mask,	 \
++		.ddn	= _SPACEMIT_CCU_DDN_CONFIG(_info, _table, _size),	\
++		.common = { 					\
++			.reg_ctrl		= _reg_ddn,			\
++			.reg_sel		= __reg_gate,			\
++			.base_type		= _base_type,		\
++			.name			= _name,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++								  _parent, \
++								  &ccu_ddn_ops, \
++								  _flags),	\
++		}							\
++	}
++
++
++static inline struct ccu_ddn *hw_to_ccu_ddn(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	return container_of(common, struct ccu_ddn, common);
++}
++
++extern const struct clk_ops ccu_ddn_ops;
++
++
++#endif
+diff --git a/drivers/clk/spacemit/ccu_ddr.c b/drivers/clk/spacemit/ccu_ddr.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..64ece5826643cfb586d018a4d5eb9c36b7df6a74
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_ddr.c
+@@ -0,0 +1,266 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit clock type ddr
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/delay.h>
++#include <linux/slab.h>
++#include <linux/err.h>
++#include <linux/clk.h>
++#include "ccu_ddr.h"
++
++#define PMU_AP_IMR			(0x098)
++#define AP_DCLK_FC_DONE_INT_MSK		BIT(15)
++#define DCLK_FC_DONE_INT_MSK		BIT(4)
++
++#define PMU_AP_ISR			(0x0a0)
++#define AP_DCLK_FC_DONE_INT_STS		BIT(15)
++#define DCLK_FC_DONE_INT_STS		BIT(4)
++#define AP_FC_STS			BIT(1)
++
++#define DFC_AP				(0x180)
++#define DFC_FREQ_LV			0x1
++#define DFC_REQ				BIT(0)
++
++#define DFC_STATUS			(0x188)
++#define DFC_CAUSE_SHIFT			0x7
++#define DFC_STS				BIT(0)
++
++/* enable/disable ddr frequency change done interrupt */
++static void ccu_ddr_enable_dfc_int(struct ccu_common * common, bool enable)
++{
++	u32 val;
++	unsigned long flags;
++
++	spin_lock_irqsave(common->lock, flags);
++	val = readl(common->base + PMU_AP_IMR);
++	if (enable) {
++		val |= AP_DCLK_FC_DONE_INT_MSK;
++	} else {
++		val &= ~AP_DCLK_FC_DONE_INT_MSK;
++	}
++	writel(val, common->base + PMU_AP_IMR);
++	spin_unlock_irqrestore(common->lock, flags);
++}
++
++/* clear ddr frequency change done interrupt status*/
++static void ccu_ddr_clear_dfc_int_status(struct ccu_common * common)
++{
++	u32 val;
++	unsigned long flags;
++
++	spin_lock_irqsave(common->lock, flags);
++	val = readl(common->base + PMU_AP_ISR);
++	val &= ~(AP_DCLK_FC_DONE_INT_STS | AP_FC_STS);
++	writel(val, common->base + PMU_AP_ISR);
++	spin_unlock_irqrestore(common->lock, flags);
++}
++
++static int ccu_ddr_wait_freq_change_done(struct ccu_common * common)
++{
++	int timeout = 100;
++	u32 val;
++
++	while (--timeout) {
++		udelay(10);
++		val = readl(common->base + PMU_AP_ISR);
++		if (val & AP_DCLK_FC_DONE_INT_STS)
++			break;
++	}
++	if (!timeout) {
++		pr_err("%s: timeout! can not wait dfc done interrupt\n", __func__);
++		return -EBUSY;
++	}
++	return 0;
++}
++
++static int ccu_ddr_freq_chg(struct ccu_common * common, struct ccu_mux_config *mux, u8 level)
++{
++	u32 reg;
++	u32 timeout;
++	unsigned long flags;
++
++	if (level > MAX_FREQ_LV) {
++		pr_err("%s: invalid %d freq level\n", __func__, level);
++		return -EINVAL;
++	}
++
++	/* check if dfc in progress */
++	timeout = 1000;
++	while (--timeout) {
++		if (!(readl(common->base + DFC_STATUS) & DFC_STS))
++				break;
++		udelay(10);
++	}
++
++	if (!timeout) {
++		pr_err("%s: another dfc is in pregress. status:0x%x\n", __func__, readl(common->base + DFC_STATUS));
++		return -EBUSY;
++	}
++
++	spin_lock_irqsave(common->lock, flags);
++	reg = readl(common->base + common->reg_sel);
++	reg &= ~GENMASK(mux->width + mux->shift - 1, mux->shift);
++	writel(reg | (level << mux->shift) | common->fc, common->base + common->reg_sel);
++	spin_unlock_irqrestore(common->lock, flags);
++
++	timeout = 1000;
++	while (--timeout) {
++		udelay(10);
++		if (!(readl(common->base + DFC_STATUS) & DFC_STS))
++			break;
++	}
++
++	if (!timeout) {
++		pr_err("dfc error! status:0x%x\n", readl(common->base + DFC_STATUS));
++		return -EBUSY;
++	}
++
++	return 0;
++}
++
++static unsigned long ccu_ddr_recalc_rate(struct clk_hw *hw,
++				unsigned long parent_rate)
++{
++	return parent_rate;
++}
++
++static long ccu_ddr_round_rate(struct clk_hw *hw, unsigned long rate,
++				unsigned long *prate)
++{
++	return rate;
++}
++
++unsigned long ccu_ddr_calc_best_rate(struct clk_hw *hw, unsigned long rate,
++				u32 *mux_val)
++{
++	struct ccu_ddr *ddr = hw_to_ccu_ddr(hw);
++	struct ccu_common * common = &ddr->common;
++	struct clk_hw *parent;
++	unsigned long parent_rate = 0, best_rate = 0;
++	u32 i;
++
++	for (i = 0; i < common->num_parents; i++) {
++		parent = clk_hw_get_parent_by_index(hw, i);
++		if (!parent)
++			continue;
++		parent_rate = clk_hw_get_rate(parent);
++		if (abs(parent_rate - rate) < abs(best_rate - rate)) {
++			best_rate = parent_rate;
++			*mux_val = i;
++		}
++	}
++	return best_rate;
++}
++
++static int ccu_ddr_set_rate(struct clk_hw *hw, unsigned long rate,
++			   unsigned long parent_rate)
++{
++	struct ccu_ddr *ddr = hw_to_ccu_ddr(hw);
++	struct ccu_common * common = &ddr->common;
++	struct ccu_mux_config *mux = ddr->mux? ddr->mux: NULL;
++	unsigned long best_rate = 0;
++	u32 cur_mux, mux_val = 0;
++	u32 reg = 0;
++
++	if (!mux) {
++		return 0;
++	}
++
++	best_rate = ccu_ddr_calc_best_rate(hw, rate, &mux_val);
++
++	reg = readl(common->base + common->reg_sel);
++	if (mux) {
++		cur_mux = reg >> mux->shift;
++		cur_mux &= (1 << mux->width) - 1;
++		if (cur_mux != mux_val)
++			clk_hw_set_parent(hw, clk_hw_get_parent_by_index(hw, mux_val));
++	}
++	return 0;
++}
++
++static u8 ccu_ddr_get_parent(struct clk_hw *hw)
++{
++	struct ccu_ddr *ddr = hw_to_ccu_ddr(hw);
++	struct ccu_common *common = &ddr->common;
++	struct ccu_mux_config *mux = ddr->mux;
++	u32 reg;
++	u8 parent;
++
++	if (!mux)
++		return 0;
++
++	reg = readl(common->base + common->reg_sel);
++
++	parent = reg >> mux->shift;
++	parent &= (1 << mux->width) - 1;
++
++	if (mux->table) {
++		int num_parents = clk_hw_get_num_parents(&common->hw);
++		int i;
++
++		for (i = 0; i < num_parents; i++)
++			if (mux->table[i] == parent)
++				return i;
++	}
++	return parent;
++}
++
++static int ccu_ddr_set_parent(struct clk_hw *hw, u8 index)
++{
++	struct ccu_ddr *ddr = hw_to_ccu_ddr(hw);
++	struct ccu_common * common = &ddr->common;
++	struct ccu_mux_config *mux = ddr->mux;
++	int ret = 0;
++
++	if (!mux)
++		return 0;
++
++	if (mux->table)
++		index = mux->table[index];
++
++	/* request change begin */
++	ccu_ddr_enable_dfc_int(common, true);
++
++	/* change parent*/
++	ret = ccu_ddr_freq_chg(common, mux, index);
++	if (ret < 0) {
++		pr_err("%s: ddr_freq_chg fail. ret = %d\n", __func__, ret);
++		return ret;
++	}
++
++	/* wait for frequency change done */
++	ret = ccu_ddr_wait_freq_change_done(common);
++	if (ret < 0) {
++		pr_err("%s: wait_freq_change_done timeout. ret = %d\n", __func__, ret);
++		return ret;
++	}
++	ccu_ddr_clear_dfc_int_status(common);
++	ccu_ddr_enable_dfc_int(common, false);
++
++	return 0;
++}
++
++static int ccu_ddr_determine_rate(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	unsigned long best_rate = req->rate;
++	u32 mux_val = 0;
++
++	best_rate = ccu_ddr_calc_best_rate(hw, req->rate, &mux_val);
++	req->rate = best_rate;
++	return 0;
++}
++
++const struct clk_ops ccu_ddr_ops = {
++	.get_parent	= ccu_ddr_get_parent,
++	.set_parent	= ccu_ddr_set_parent,
++	.determine_rate	= ccu_ddr_determine_rate,
++	.round_rate	= ccu_ddr_round_rate,
++	.recalc_rate	= ccu_ddr_recalc_rate,
++	.set_rate	= ccu_ddr_set_rate,
++};
++
+diff --git a/drivers/clk/spacemit/ccu_ddr.h b/drivers/clk/spacemit/ccu_ddr.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4fed50b1349ee6f462395904add7374893c6ee8
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_ddr.h
+@@ -0,0 +1,48 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#ifndef _CCU_DDR_H_
++#define _CCU_DDR_H_
++
++#include <linux/clk-provider.h>
++#include "ccu-spacemit-k1x.h"
++#include "ccu_mix.h"
++
++struct ccu_ddr {
++	struct ccu_mux_config *mux;
++	struct ccu_common common;
++};
++
++#define MAX_FREQ_LV			7  //level0~7
++
++#define SPACEMIT_CCU_DDR_FC(_struct, _name, _parents, _base_type, _reg,	_fc,\
++						  _shift, _width, _flags) \
++	struct ccu_ddr _struct = {					\
++		.mux	= CCU_MUX_INIT(_shift, _width, NULL, 0),	 \
++		.common = { 					\
++			.reg_sel		= _reg, 			\
++			.fc			= _fc,				\
++			.base_type		= _base_type,			\
++			.name			= _name,			\
++			.parent_names		= _parents,			\
++			.num_parents		= ARRAY_SIZE(_parents),		\
++			.hw.init		= CLK_HW_INIT_PARENTS(_name,	\
++							  _parents,		\
++							  &ccu_ddr_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		}							\
++	}
++
++static inline struct ccu_ddr *hw_to_ccu_ddr(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	return container_of(common, struct ccu_ddr, common);
++}
++
++extern const struct clk_ops ccu_ddr_ops;
++
++#endif /* _CCU_DDR_H_ */
+diff --git a/drivers/clk/spacemit/ccu_dpll.c b/drivers/clk/spacemit/ccu_dpll.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7fd840c5aca025d7848a70c8830ad163e12addd
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_dpll.c
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit clock type pll
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#include <linux/io.h>
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/clkdev.h>
++#include <linux/delay.h>
++
++#include "ccu_dpll.h"
++
++#define DPLL_MIN_FREQ 1700000000
++#define DPLL_MAX_FREQ 3400000000
++
++#define pll_readl(reg)			readl(reg)
++#define pll_readl_pll_swcr1(p)		pll_readl(p.base + p.reg_ctrl)
++#define pll_readl_pll_swcr2(p)		pll_readl(p.base + p.reg_sel)
++
++#define pll_writel(val, reg)		writel(val, reg)
++#define pll_writel_pll_swcr1(val, p)	pll_writel(val, p.base + p.reg_ctrl)
++#define pll_writel_pll_swcr2(val, p)	pll_writel(val, p.base + p.reg_sel)
++
++/* unified dpllx_swcr1 for dpll1~2 */
++union dpllx_swcr1 {
++	struct {
++		unsigned int reg0:8;
++		unsigned int reg1:8;
++		unsigned int reg2:8;
++		unsigned int reg3:8;
++	} b;
++	unsigned int v;
++};
++
++/* unified dpllx_swcr2 for dpll1~2 */
++union dpllx_swcr2 {
++	struct {
++		unsigned int reg4:8;
++		unsigned int reg5:8;
++		unsigned int reg6:8;
++		unsigned int reg7:8;
++	} b;
++	unsigned int v;
++};
++
++/* frequency unit Mhz, return pll vco freq */
++static unsigned long __get_vco_freq(struct clk_hw *hw)
++{
++	unsigned int reg0, reg1, reg2, reg3, reg4, reg5, reg6, reg7, size, i;
++	struct ccu_dpll_rate_tbl *freq_pll_regs_table;
++	struct ccu_dpll *p = hw_to_ccu_dpll(hw);
++	union dpllx_swcr1 swcr1;
++	union dpllx_swcr2 swcr2;
++
++	swcr1.v = pll_readl_pll_swcr1(p->common);
++	swcr2.v = pll_readl_pll_swcr2(p->common);
++
++	reg0 = swcr1.b.reg0;
++	reg1 = swcr1.b.reg1;
++	reg2 = swcr1.b.reg2;
++	reg3 = swcr1.b.reg3;
++	reg4 = swcr2.b.reg4;
++	reg5 = swcr2.b.reg5;
++	reg6 = swcr2.b.reg6;
++	reg7 = swcr2.b.reg7;
++
++	freq_pll_regs_table = p->dpll.rate_tbl;
++	size = p->dpll.tbl_size;
++
++	for (i = 0; i < size; i++) {
++		if ((freq_pll_regs_table[i].reg0 == reg0)
++			&& (freq_pll_regs_table[i].reg1 == reg1)
++			&& (freq_pll_regs_table[i].reg2 == reg2)
++			&& (freq_pll_regs_table[i].reg3 == reg3)
++			&& (freq_pll_regs_table[i].reg4 == reg4)
++			&& (freq_pll_regs_table[i].reg5 == reg5)
++			&& (freq_pll_regs_table[i].reg6 == reg6)
++			&& (freq_pll_regs_table[i].reg7 == reg7))
++				return freq_pll_regs_table[i].rate;
++	}
++	pr_err("Unknown rate for clock %s\n", __clk_get_name(hw->clk));
++	return 0;
++}
++
++static unsigned long ccu_dpll_recalc_rate(struct clk_hw *hw,
++				unsigned long parent_rate)
++{
++	return __get_vco_freq(hw);
++}
++
++static long ccu_dpll_round_rate(struct clk_hw *hw, unsigned long rate,
++				unsigned long *prate)
++{
++	struct ccu_dpll *p = hw_to_ccu_dpll(hw);
++	unsigned long max_rate = 0;
++	unsigned int i;
++	struct ccu_dpll_config *params = &p->dpll;
++
++	if (rate > DPLL_MAX_FREQ || rate < DPLL_MIN_FREQ) {
++		pr_err("%lu rate out of range!\n", rate);
++		return -EINVAL;
++	}
++
++	if (params->rate_tbl) {
++		for (i = 0; i < params->tbl_size; i++) {
++			if (params->rate_tbl[i].rate <= rate) {
++				if (max_rate < params->rate_tbl[i].rate)
++					max_rate = params->rate_tbl[i].rate;
++			}
++		}
++	} else {
++		pr_err("don't find freq table for pll\n");
++	}
++	return max_rate;
++}
++
++const struct clk_ops ccu_dpll_ops = {
++	.recalc_rate = ccu_dpll_recalc_rate,
++	.round_rate = ccu_dpll_round_rate,
++};
++
+diff --git a/drivers/clk/spacemit/ccu_dpll.h b/drivers/clk/spacemit/ccu_dpll.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..49a7fe504dcc0448bb654a823f37be54a58e8cf9
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_dpll.h
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#ifndef _CCU_DPLL_H_
++#define _CCU_DPLL_H_
++
++#include <linux/spinlock_types.h>
++#include <linux/clk-provider.h>
++#include "ccu-spacemit-k1x.h"
++
++struct ccu_dpll_rate_tbl {
++	unsigned long long rate;
++	u32 reg0;
++	u32 reg1;
++	u32 reg2;
++	u32 reg3;
++	u32 reg4;
++	u32 reg5;
++	u32 reg6;
++	u32 reg7;
++};
++
++struct ccu_dpll_config {
++	struct ccu_dpll_rate_tbl * rate_tbl;
++	u32 tbl_size;
++};
++
++#define DPLL_RATE(_rate, _reg0, _reg1, _reg2, _reg3, _reg4, _reg5, _reg6, _reg7)		\
++	{						\
++		.rate	=	(_rate),			\
++		.reg0	=	(_reg0),			\
++		.reg1	=	(_reg1),			\
++		.reg2	=	(_reg2),			\
++		.reg3	=	(_reg3),			\
++		.reg4	=	(_reg4),			\
++		.reg5	=	(_reg5),			\
++		.reg6	=	(_reg6),			\
++		.reg7	=	(_reg7),			\
++	}
++
++struct ccu_dpll {
++	struct ccu_dpll_config	dpll;
++	struct ccu_common	common;
++};
++
++#define _SPACEMIT_CCU_DPLL_CONFIG(_table, _size)	\
++	{						\
++		.rate_tbl	= (struct ccu_dpll_rate_tbl *)_table,	\
++		.tbl_size	= _size,			\
++	}
++
++#define SPACEMIT_CCU_DPLL(_struct, _name, _table, _size,	\
++						 _base_type, _reg_ctrl, _reg_sel, _is_pll,	\
++						 _flags)				\
++	struct ccu_dpll _struct = {					\
++		.dpll	= _SPACEMIT_CCU_DPLL_CONFIG(_table, _size),	\
++		.common = { 					\
++			.reg_ctrl		= _reg_ctrl,		\
++			.reg_sel		= _reg_sel,		\
++			.base_type		= _base_type,		\
++			.is_pll			= 0,			\
++			.hw.init		= CLK_HW_INIT_NO_PARENT(_name,	\
++							&ccu_dpll_ops,	\
++							_flags),	\
++		}							\
++	}
++
++static inline struct ccu_dpll *hw_to_ccu_dpll(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	return container_of(common, struct ccu_dpll, common);
++}
++
++extern const struct clk_ops ccu_dpll_ops;
++
++#endif
+diff --git a/drivers/clk/spacemit/ccu_mix.c b/drivers/clk/spacemit/ccu_mix.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..666aa7c1304cc50fdce734e8b39afcfe3a3c73bf
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_mix.c
+@@ -0,0 +1,516 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit clock type mix(div/mux/gate/factor)
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/delay.h>
++#include <linux/slab.h>
++#include <linux/err.h>
++#include <linux/clk.h>
++#include "ccu_mix.h"
++
++#define TIMEOUT_LIMIT (20000) /* max timeout 10000us */
++static int twsi8_reg_val = 0x04;
++const char * tswi8_clk_name = "twsi8_clk";
++static void ccu_mix_disable(struct clk_hw *hw)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_gate_config *gate = mix->gate;
++	unsigned long flags = 0;
++	unsigned long rate;
++	u32 tmp;
++
++	if (!gate)
++		return;
++
++	if (!strcmp(common->name, tswi8_clk_name)){
++		twsi8_reg_val &= ~gate->gate_mask;;
++		twsi8_reg_val |= gate->val_disable;
++		tmp = twsi8_reg_val;
++		if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++			|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++			writel(tmp, common->base + common->reg_sel);
++		else
++			writel(tmp, common->base + common->reg_ctrl);
++		return;
++	}
++
++	if (common->lock)
++		spin_lock_irqsave(common->lock, flags);
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		tmp = readl(common->base + common->reg_sel);
++	else
++		tmp = readl(common->base + common->reg_ctrl);
++
++	tmp &= ~gate->gate_mask;
++	tmp |= gate->val_disable;
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		writel(tmp, common->base + common->reg_sel);
++	else
++		writel(tmp, common->base + common->reg_ctrl);
++
++	if (common->lock)
++		spin_unlock_irqrestore(common->lock, flags);
++
++	if (gate->flags & SPACEMIT_CLK_GATE_NEED_DELAY) {
++		rate = clk_hw_get_rate(&common->hw);
++
++		if (rate == 0)
++			pr_err("clock rate of %s is 0.\n", clk_hw_get_name(&common->hw));
++		else
++			/* Need delay 2M cycles. */
++			udelay(DIV_ROUND_UP(2000000, rate));
++	}
++
++	return;
++}
++
++static int ccu_mix_enable(struct clk_hw *hw)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_gate_config *gate = mix->gate;
++	unsigned long flags = 0;
++	unsigned long rate;
++	u32 tmp;
++	u32 val = 0;
++	int timeout_power = 1;
++
++    if (!gate)
++		return 0;
++
++	if (!strcmp(common->name, tswi8_clk_name)){
++		twsi8_reg_val &= ~gate->gate_mask;;
++		twsi8_reg_val |= gate->val_enable;
++		tmp = twsi8_reg_val;
++		if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++			|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++			writel(tmp, common->base + common->reg_sel);
++		else
++			writel(tmp, common->base + common->reg_ctrl);
++		return 0;
++	}
++
++	if (common->lock)
++		spin_lock_irqsave(common->lock, flags);
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		tmp = readl(common->base + common->reg_sel);
++	else
++		tmp = readl(common->base + common->reg_ctrl);
++
++	tmp &= ~gate->gate_mask;
++	tmp |= gate->val_enable;
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		writel(tmp, common->base + common->reg_sel);
++	else
++		writel(tmp, common->base + common->reg_ctrl);
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		val = readl(common->base + common->reg_sel);
++	else
++		val = readl(common->base + common->reg_ctrl);
++
++	if (common->lock)
++		spin_unlock_irqrestore(common->lock, flags);
++
++	while ((val & gate->gate_mask) != gate->val_enable && (timeout_power < TIMEOUT_LIMIT)) {
++		udelay(timeout_power);
++		if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++			val = readl(common->base + common->reg_sel);
++		else
++			val = readl(common->base + common->reg_ctrl);
++		timeout_power *= 10;
++	}
++
++	if (timeout_power > 1) {
++		if (val == tmp)
++			pr_err("write clk_gate %s timeout occur, read pass after %d us delay\n",
++			clk_hw_get_name(&common->hw), timeout_power);
++		else
++			pr_err("write clk_gate  %s timeout after %d us!\n", clk_hw_get_name(&common->hw), timeout_power);
++	}
++
++	if (gate->flags & SPACEMIT_CLK_GATE_NEED_DELAY) {
++		rate = clk_hw_get_rate(&common->hw);
++
++		if (rate == 0)
++			pr_err("clock rate of %s is 0.\n", clk_hw_get_name(&common->hw));
++		else
++			/* Need delay 2M cycles. */
++			udelay(DIV_ROUND_UP(2000000, rate));
++	}
++
++	return 0;
++}
++
++static int ccu_mix_is_enabled(struct clk_hw *hw)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_gate_config *gate = mix->gate;
++	unsigned long flags = 0;
++	u32 tmp;
++
++	if (!gate)
++		return 1;
++
++	if (!strcmp(common->name, tswi8_clk_name)){
++		return (twsi8_reg_val & gate->gate_mask) == gate->val_enable;
++	}
++
++	if (common->lock)
++		spin_lock_irqsave(common->lock, flags);
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		tmp = readl(common->base + common->reg_sel);
++	else
++		tmp = readl(common->base + common->reg_ctrl);
++
++	if (common->lock)
++		spin_unlock_irqrestore(common->lock, flags);
++
++	return (tmp & gate->gate_mask) == gate->val_enable;
++}
++
++static unsigned long ccu_mix_recalc_rate(struct clk_hw *hw,
++					unsigned long parent_rate)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_div_config *div = mix->div;
++	struct ccu_mux_config *mux = mix->mux ? mix->mux : NULL;
++	unsigned long val;
++	u32 reg;
++
++	if (!div) {
++		if (mux && common->rate && common->rate != parent_rate)
++			parent_rate = common->rate;
++
++		if (mix->factor)
++			val = parent_rate * mix->factor->mul / mix->factor->div;
++		else
++			val = parent_rate;
++
++		goto end;
++	}
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		reg = readl(common->base + common->reg_sel);
++	else
++		reg = readl(common->base + common->reg_ctrl);
++
++	val = reg >> div->shift;
++	val &= (1 << div->width) - 1;
++
++	val = divider_recalc_rate(hw, parent_rate, val, div->table,
++				  div->flags, div->width);
++
++end:
++	common->rate = val;
++	return val;
++}
++
++
++static int ccu_mix_trigger_fc(struct clk_hw *hw)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	unsigned long val = 0;
++
++	int ret = 0, timeout = 50;
++
++	if (common->reg_type == CLK_DIV_TYPE_1REG_FC_V2
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4
++		|| common->reg_type == CLK_DIV_TYPE_1REG_FC_DIV_V5
++		|| common->reg_type == CLK_DIV_TYPE_1REG_FC_MUX_V6) {
++
++		timeout = 50;
++		val = readl(common->base + common->reg_ctrl);
++		val |= common->fc;
++		writel(val, common->base + common->reg_ctrl);
++
++		do {
++			val = readl(common->base + common->reg_ctrl);
++			timeout--;
++			if (!(val & (common->fc)))
++				break;
++		} while (timeout);
++
++		if (timeout == 0) {
++			timeout = 5000;
++			do {
++				val = readl(common->base + common->reg_ctrl);
++				timeout--;
++				if (!(val & (common->fc)))
++					break;
++			} while (timeout);
++			if (timeout != 0) {
++				ret = 0;
++
++			} else {
++				ret = -1;
++			}
++		}
++	}
++
++	return ret;
++
++}
++
++static long ccu_mix_round_rate(struct clk_hw *hw, unsigned long rate,
++				unsigned long *prate)
++{
++	return rate;
++}
++
++unsigned long ccu_mix_calc_best_rate(struct clk_hw *hw, unsigned long rate, u32 *mux_val, u32 *div_val)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_div_config *div = mix->div? mix->div: NULL;
++	struct clk_hw *parent;
++	unsigned long parent_rate = 0, best_rate = 0;
++	u32 i, j, d, div_max;
++
++	for (i = 0; i < common->num_parents; i++) {
++
++		parent = clk_hw_get_parent_by_index(hw, i);
++		if (!parent)
++			continue;
++		parent_rate = clk_hw_get_rate(parent);
++
++		if(div)
++			div_max = 1 << div->width;
++		else
++			div_max = 1;
++
++		for (j = 1; j <= div_max; j++) {
++			if (div && div->flags & CLK_DIVIDER_POWER_OF_TWO) {
++				if (div->flags & CLK_DIVIDER_ALLOW_ZERO)
++					d = j - 1;
++				if (abs(parent_rate / BIT(d) - rate) < abs(best_rate - rate)) {
++					best_rate = DIV_ROUND_UP_ULL(parent_rate, BIT(d));
++					*mux_val = i;
++					*div_val = d;
++				}
++				continue;
++			}
++
++			if(abs(parent_rate/j - rate) < abs(best_rate - rate)){
++				best_rate = DIV_ROUND_UP_ULL(parent_rate, j);
++				*mux_val = i;
++				*div_val = j - 1;
++			}
++		}
++	}
++
++	return best_rate;
++}
++
++static int ccu_mix_determine_rate(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	return 0;
++}
++
++static int ccu_mix_set_rate(struct clk_hw *hw, unsigned long rate,
++			   unsigned long parent_rate)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_div_config *div = mix->div? mix->div: NULL;
++	struct ccu_mux_config *mux = mix->mux? mix->mux: NULL;
++	unsigned long best_rate = 0;
++	unsigned long flags;
++	u32 cur_mux, cur_div, mux_val = 0, div_val = 0;
++	u32 reg = 0;
++	int ret = 0;
++
++	if(!div && !mux){
++		return 0;
++	}
++
++	best_rate = ccu_mix_calc_best_rate(hw, rate, &mux_val, &div_val);
++	common->rate = best_rate;
++
++	if (!strcmp(common->name, tswi8_clk_name)){
++		if(mux){
++		cur_mux = twsi8_reg_val >> mux->shift;
++		cur_mux &= (1 << mux->width) - 1;
++		if(cur_mux != mux_val)
++			clk_hw_set_parent(hw, clk_hw_get_parent_by_index(hw, mux_val));
++		}
++		return 0;
++	}
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		reg = readl(common->base + common->reg_sel);
++	else
++		reg = readl(common->base + common->reg_ctrl);
++
++	if(mux){
++		cur_mux = reg >> mux->shift;
++		cur_mux &= (1 << mux->width) - 1;
++		if(cur_mux != mux_val)
++			clk_hw_set_parent(hw, clk_hw_get_parent_by_index(hw, mux_val));
++	}
++	if(div){
++		cur_div = reg >> div->shift;
++		cur_div &= (1 << div->width) - 1;
++		if(cur_div == div_val)
++			return 0;
++	}else{
++		return 0;
++	}
++
++	spin_lock_irqsave(common->lock, flags);
++    if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		reg = readl(common->base + common->reg_sel);
++	else
++		reg = readl(common->base + common->reg_ctrl);
++
++	reg &= ~GENMASK(div->width + div->shift - 1, div->shift);
++
++    if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		writel(reg | (div_val << div->shift),
++	       common->base + common->reg_sel);
++	else
++		writel(reg | (div_val << div->shift),
++	       common->base + common->reg_ctrl);
++
++	if (common->reg_type == CLK_DIV_TYPE_1REG_FC_V2
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4
++		|| common->reg_type == CLK_DIV_TYPE_1REG_FC_DIV_V5) {
++
++		ret = ccu_mix_trigger_fc(hw);
++	}
++	spin_unlock_irqrestore(common->lock, flags);
++
++	if(ret)
++		pr_err("%s of %s timeout\n", __func__, clk_hw_get_name(&common->hw));
++	return 0;
++}
++
++static u8 ccu_mix_get_parent(struct clk_hw *hw)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_mux_config *mux = mix->mux;
++	u32 reg;
++	u8 parent;
++
++	if(!mux)
++		return 0;
++
++	if (!strcmp(common->name, tswi8_clk_name)){
++		parent = twsi8_reg_val >> mux->shift;
++		parent &= (1 << mux->width) - 1;
++		return parent;
++	}
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		reg = readl(common->base + common->reg_sel);
++	else
++		reg = readl(common->base + common->reg_ctrl);
++
++	parent = reg >> mux->shift;
++	parent &= (1 << mux->width) - 1;
++
++	if (mux->table) {
++		int num_parents = clk_hw_get_num_parents(&common->hw);
++		int i;
++
++		for (i = 0; i < num_parents; i++)
++			if (mux->table[i] == parent)
++				return i;
++	}
++	return parent;
++}
++
++static int ccu_mix_set_parent(struct clk_hw *hw, u8 index)
++{
++	struct ccu_mix *mix = hw_to_ccu_mix(hw);
++	struct ccu_common * common = &mix->common;
++	struct ccu_mux_config *mux = mix->mux;
++	unsigned long flags;
++	u32 reg = 0;
++	int ret = 0;
++
++	if(!mux)
++		return 0;
++
++	if (mux->table)
++		index = mux->table[index];
++
++	if (!strcmp(common->name, tswi8_clk_name)){
++		twsi8_reg_val &= ~GENMASK(mux->width + mux->shift - 1, mux->shift);
++		twsi8_reg_val |= (index << mux->shift);
++		reg = twsi8_reg_val;
++		if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++			|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++			writel(reg, common->base + common->reg_sel);
++		else
++			writel(reg, common->base + common->reg_ctrl);
++		return 0;
++	}
++
++	spin_lock_irqsave(common->lock, flags);
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		reg = readl(common->base + common->reg_sel);
++	else
++		reg = readl(common->base + common->reg_ctrl);
++
++	reg &= ~GENMASK(mux->width + mux->shift - 1, mux->shift);
++
++	if (common->reg_type == CLK_DIV_TYPE_2REG_NOFC_V3
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4)
++		writel(reg | (index << mux->shift), common->base + common->reg_sel);
++	else
++		writel(reg | (index << mux->shift), common->base + common->reg_ctrl);
++
++	if (common->reg_type == CLK_DIV_TYPE_1REG_FC_V2
++		|| common->reg_type == CLK_DIV_TYPE_2REG_FC_V4
++		|| common->reg_type == CLK_DIV_TYPE_1REG_FC_MUX_V6) {
++
++		ret = ccu_mix_trigger_fc(hw);
++	}
++	spin_unlock_irqrestore(common->lock, flags);
++
++	if(ret)
++		pr_err("%s of %s timeout\n", __func__, clk_hw_get_name(&common->hw));
++
++	return 0;
++}
++
++const struct clk_ops ccu_mix_ops = {
++	.disable	 = ccu_mix_disable,
++	.enable		 = ccu_mix_enable,
++	.is_enabled	 = ccu_mix_is_enabled,
++	.get_parent	 = ccu_mix_get_parent,
++	.set_parent	 = ccu_mix_set_parent,
++	.determine_rate = ccu_mix_determine_rate,
++	.round_rate  = ccu_mix_round_rate,
++	.recalc_rate = ccu_mix_recalc_rate,
++	.set_rate	 = ccu_mix_set_rate,
++};
++
+diff --git a/drivers/clk/spacemit/ccu_mix.h b/drivers/clk/spacemit/ccu_mix.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..73cca8d8c5ba54856e8556038f7c37b5e27e971b
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_mix.h
+@@ -0,0 +1,408 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#ifndef _CCU_MIX_H_
++#define _CCU_MIX_H_
++
++#include <linux/clk-provider.h>
++#include "ccu-spacemit-k1x.h"
++
++
++#define SPACEMIT_CLK_GATE_NEED_DELAY BIT(0)
++
++struct ccu_gate_config {
++	u32		gate_mask;
++	u32		val_enable;
++	u32		val_disable;
++	u32		flags;
++};
++
++struct ccu_factor_config {
++	u32		div;
++	u32		mul;
++};
++
++struct ccu_mux_config {
++	u8		shift;
++	u8		width;
++	const u8	*table;
++	u32		flags;
++};
++
++struct ccu_div_config {
++	u8			shift;
++	u8			width;
++	u32			max;
++	u32			offset;
++	u32			flags;
++	struct clk_div_table	*table;
++};
++
++struct ccu_mix {
++	struct ccu_gate_config  *gate;
++	struct ccu_factor_config  *factor;
++	struct ccu_div_config	*div;
++	struct ccu_mux_config	*mux;
++	struct ccu_common	common;
++};
++
++#define CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, _flags)		\
++	(&(struct ccu_gate_config) {				\
++		.gate_mask   = _gate_mask,			\
++		.val_enable  = _val_enable,			\
++		.val_disable = _val_disable,	\
++		.flags	= _flags,				\
++	})
++
++#define CCU_FACTOR_INIT(_div, _mul)		\
++	(&(struct ccu_factor_config) {				\
++		.div = _div,			\
++		.mul = _mul,			\
++	})
++
++
++#define CCU_MUX_INIT(_shift, _width, _table, _flags)		\
++	(&(struct ccu_mux_config) {				\
++		.shift	= _shift,			\
++		.width	= _width,			\
++		.table	= _table,			\
++		.flags	= _flags,				\
++	})
++
++#define CCU_DIV_INIT(_shift, _width, _table, _flags)		\
++	(&(struct ccu_div_config) {				\
++		.shift	= _shift,					\
++		.width	= _width,					\
++		.flags	= _flags,					\
++		.table	= _table,					\
++	})
++
++#define SPACEMIT_CCU_GATE(_struct, _name, _parent, _base_type, _reg,	\
++				      _gate_mask, _val_enable, _val_disable, _flags) \
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	 \
++		.common	= {						\
++			.reg_ctrl		= _reg,				\
++			.base_type 		= _base_type,       \
++			.name			= _name,       \
++			.num_parents	= 1,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++						      _parent,		\
++						      &ccu_mix_ops,	\
++						      _flags),		\
++		}							\
++	}
++#define SPACEMIT_CCU_GATE_NO_PARENT(_struct, _name, _parent, _base_type, _reg,	\
++						  _gate_mask, _val_enable, _val_disable, _flags) \
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	 \
++		.common = { 					\
++			.reg_ctrl		= _reg, 			\
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.num_parents	= 0,		\
++			.hw.init	= CLK_HW_INIT_NO_PARENT(_name,	\
++							  &ccu_mix_ops, \
++							  _flags),		\
++		}							\
++	}
++
++#define SPACEMIT_CCU_FACTOR(_struct, _name, _parent,	\
++						  _div, _mul) \
++	struct ccu_mix _struct = {					\
++		.factor	= CCU_FACTOR_INIT(_div, _mul),	 \
++		.common = { 					\
++			.name			= _name,    \
++			.num_parents	= 1,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++							  _parent,		\
++							  &ccu_mix_ops, \
++							  0),		\
++		}							\
++	}
++
++#define SPACEMIT_CCU_MUX(_struct, _name, _parents, _base_type, _reg,	\
++						  _shift, _width, _flags) \
++	struct ccu_mix _struct = {					\
++		.mux	= CCU_MUX_INIT(_shift, _width, NULL, 0),	 \
++		.common = { 					\
++			.reg_ctrl		= _reg, 			\
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.parent_names	= _parents,         \
++			.num_parents	= ARRAY_SIZE(_parents),		\
++			.hw.init	= CLK_HW_INIT_PARENTS(_name,	\
++							  _parents,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		}							\
++	}
++
++#define SPACEMIT_CCU_DIV(_struct, _name, _parent, _base_type, _reg,	\
++							  _shift, _width, _flags) \
++	struct ccu_mix _struct = {					\
++		.div	= CCU_DIV_INIT(_shift, _width, NULL, 0),	 \
++		.common = { 					\
++			.reg_ctrl		= _reg, 			\
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.num_parents	= 1,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++							  _parent,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		}							\
++	}
++
++#define SPACEMIT_CCU_DIV_FLAG(_struct, _name, _parent, _base_type, _reg,	\
++				_shift, _width, _div_flags, _flags) \
++	struct ccu_mix _struct = {					\
++		.div	= CCU_DIV_INIT(_shift, _width, NULL, _div_flags),	 \
++		.common = {\
++			.reg_ctrl		= _reg,				\
++			.base_type		= _base_type,		\
++			.name			= _name,	\
++			.num_parents	= 1,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++							_parent,		\
++							&ccu_mix_ops,		\
++							_flags | CLK_GET_RATE_NOCACHE),	\
++		}					\
++	}
++
++#define SPACEMIT_CCU_GATE_FACTOR(_struct, _name, _parent, _base_type, _reg,	\
++						  _gate_mask, _val_enable, _val_disable,  \
++						  _div, _mul, _flags) \
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	 \
++		.factor	= CCU_FACTOR_INIT(_div, _mul),	 \
++		.common = { 					\
++			.reg_ctrl		= _reg, 			\
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.num_parents	= 1,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++							  _parent,		\
++							  &ccu_mix_ops, \
++							  _flags),		\
++		}							\
++	}
++
++
++#define SPACEMIT_CCU_MUX_GATE(_struct, _name, _parents, _base_type, _reg,	\
++							  _shift, _width, _gate_mask, _val_enable, _val_disable, _flags) \
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	 \
++		.mux	= CCU_MUX_INIT(_shift, _width, NULL, 0),	 \
++		.common = { 					\
++			.reg_ctrl		= _reg, 			\
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.parent_names	= _parents,         \
++			.num_parents	= ARRAY_SIZE(_parents),		\
++			.hw.init	= CLK_HW_INIT_PARENTS(_name,	\
++							  _parents,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		}							\
++	}
++
++#define SPACEMIT_CCU_DIV_GATE(_struct, _name, _parent, _base_type, _reg,	\
++								 _shift, _width, _gate_mask, _val_enable, _val_disable, _flags) \
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	 \
++		.div	= CCU_DIV_INIT(_shift, _width, NULL, 0),	 \
++		.common = { 					\
++			.reg_ctrl		= _reg, 			\
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.num_parents	= 1,		\
++			.hw.init	= CLK_HW_INIT(_name,	\
++							  _parent,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		}							\
++	}
++
++
++#define SPACEMIT_CCU_DIV_MUX_GATE(_struct, _name, _parents,		\
++					_base_type, _reg_ctrl,				\
++					_mshift, _mwidth,		\
++					_muxshift, _muxwidth,		\
++					_gate_mask, _val_enable, _val_disable, _flags)			\
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),				\
++		.div	= CCU_DIV_INIT(_mshift, _mwidth, NULL, 0),		\
++		.mux	= CCU_MUX_INIT(_muxshift, _muxwidth, NULL, 0), \
++		.common	= {						\
++			.reg_ctrl		= _reg_ctrl,				\
++			.base_type 		= _base_type,       \
++			.name			= _name,       \
++			.parent_names	= _parents,         \
++			.num_parents	= ARRAY_SIZE(_parents),		\
++			.hw.init	= CLK_HW_INIT_PARENTS(_name,	\
++							      _parents, \
++							      &ccu_mix_ops, \
++							      _flags|CLK_GET_RATE_NOCACHE),	\
++		},							\
++	}
++
++#define SPACEMIT_CCU_DIV2_FC_MUX_GATE(_struct, _name, _parents, _base_type, _reg_ctrl, _reg_sel,	\
++						  _mshift, _mwidth, _fc, _muxshift, _muxwidth, _gate_mask, _val_enable, _val_disable, 		\
++						  _flags)					\
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	\
++		.div	= CCU_DIV_INIT(_mshift, _mwidth, NULL, 0),		\
++		.mux	= CCU_MUX_INIT(_muxshift, _muxwidth, NULL, 0), \
++		.common = { 					\
++		    .reg_type = CLK_DIV_TYPE_2REG_FC_V4,   \
++			.reg_ctrl		= _reg_ctrl,			\
++			.reg_sel		= _reg_sel, 	 \
++			.fc 			= _fc,		   \
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.parent_names	= _parents,         \
++			.num_parents	= ARRAY_SIZE(_parents),		\
++			.hw.init	= CLK_HW_INIT_PARENTS(_name,		\
++							  _parents,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		},							\
++	}
++
++
++#define SPACEMIT_CCU_DIV_FC_MUX_GATE(_struct, _name, _parents, _base_type, _reg_ctrl,	\
++						  _mshift, _mwidth, _fc, _muxshift, _muxwidth, _gate_mask, _val_enable, _val_disable, 		\
++						  _flags)					\
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	\
++		.div	= CCU_DIV_INIT(_mshift, _mwidth, NULL, 0),		\
++		.mux	= CCU_MUX_INIT(_muxshift, _muxwidth, NULL, 0), \
++		.common = { 					\
++		    .reg_type = CLK_DIV_TYPE_1REG_FC_V2,    \
++			.reg_ctrl		= _reg_ctrl,			\
++			.fc 			= _fc,		   \
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.parent_names	= _parents,         \
++			.num_parents	= ARRAY_SIZE(_parents),		\
++			.hw.init	= CLK_HW_INIT_PARENTS(_name,		\
++							  _parents,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		},							\
++	}
++
++#define SPACEMIT_CCU_DIV_MFC_MUX_GATE(_struct, _name, _parents, _base_type, _reg_ctrl,	\
++							  _mshift, _mwidth, _fc, _muxshift, _muxwidth, _gate_mask, _val_enable, _val_disable,		\
++							  _flags)					\
++		struct ccu_mix _struct = {					\
++			.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	\
++			.div	= CCU_DIV_INIT(_mshift, _mwidth, NULL, 0),		\
++			.mux	= CCU_MUX_INIT(_muxshift, _muxwidth, NULL, 0), \
++			.common = { 					\
++				.reg_type = CLK_DIV_TYPE_1REG_FC_MUX_V6,	\
++				.reg_ctrl		= _reg_ctrl,			\
++				.fc 			= _fc,		   \
++				.base_type		= _base_type,		\
++				.name			= _name,       \
++				.parent_names	= _parents, 		\
++				.num_parents	= ARRAY_SIZE(_parents), 	\
++				.hw.init	= CLK_HW_INIT_PARENTS(_name,		\
++								  _parents, 	\
++								  &ccu_mix_ops, \
++								  _flags|CLK_GET_RATE_NOCACHE), 	\
++			},							\
++		}
++
++
++#define SPACEMIT_CCU_DIV_FC_WITH_GATE(_struct, _name, _parent, _base_type, _reg_ctrl,		\
++					  _mshift, _mwidth, _fc, _gate_mask, _val_enable, _val_disable,			\
++					  _flags)					\
++	struct ccu_mix _struct = {					\
++		.gate	= CCU_GATE_INIT(_gate_mask, _val_enable, _val_disable, 0),	\
++		.div	= CCU_DIV_INIT(_mshift, _mwidth, NULL, 0),		\
++		.common = { 					\
++			.reg_type = CLK_DIV_TYPE_1REG_FC_V2,	\
++			.reg_ctrl		= _reg_ctrl, 			\
++			.fc 			= _fc,         \
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.num_parents	= 1,		\
++			.hw.init	= CLK_HW_INIT(_name,		\
++							  _parent,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		},							\
++	}
++
++#define SPACEMIT_CCU_DIV_MUX(_struct, _name, _parents, _base_type, _reg_ctrl,		\
++					  _mshift, _mwidth, _muxshift, _muxwidth, _flags)					\
++	struct ccu_mix _struct = {					\
++		.div	= CCU_DIV_INIT(_mshift, _mwidth, NULL, 0),		\
++		.mux	= CCU_MUX_INIT(_muxshift, _muxwidth, NULL, 0), \
++		.common = { 					\
++			.reg_ctrl		= _reg_ctrl,		\
++			.base_type		= _base_type,		\
++			.name			= _name,		\
++			.parent_names		= _parents,		\
++			.num_parents		= ARRAY_SIZE(_parents),		\
++			.hw.init		= CLK_HW_INIT_PARENTS(_name,	\
++							  _parents,		\
++							  &ccu_mix_ops,		\
++							  _flags|CLK_GET_RATE_NOCACHE),	\
++		},							\
++	}
++
++#define SPACEMIT_CCU_DIV_FC_MUX(_struct, _name, _parents, _base_type, _reg_ctrl,		\
++					  _mshift, _mwidth, _fc, _muxshift, _muxwidth, _flags)					\
++	struct ccu_mix _struct = {					\
++		.div	= CCU_DIV_INIT(_mshift, _mwidth, NULL, 0),		\
++		.mux	= CCU_MUX_INIT(_muxshift, _muxwidth, NULL, 0), \
++		.common = { 					\
++			.reg_type = CLK_DIV_TYPE_1REG_FC_V2,	\
++			.reg_ctrl		= _reg_ctrl, 			\
++			.fc 			= _fc,         \
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.parent_names	= _parents,         \
++			.num_parents	= ARRAY_SIZE(_parents),		\
++			.hw.init	= CLK_HW_INIT_PARENTS(_name,		\
++							  _parents,		\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE),		\
++		},							\
++	}
++
++#define SPACEMIT_CCU_MUX_FC(_struct, _name, _parents, _base_type, _reg_ctrl,		\
++						  _fc, _muxshift, _muxwidth, _flags)					\
++	struct ccu_mix _struct = {					\
++		.mux	= CCU_MUX_INIT(_muxshift, _muxwidth, NULL, 0), \
++		.common = { 					\
++			.reg_type = CLK_DIV_TYPE_1REG_FC_V2,	\
++			.reg_ctrl		= _reg_ctrl,			\
++			.fc 			= _fc,		   \
++			.base_type		= _base_type,		\
++			.name			= _name,       \
++			.parent_names	= _parents, 		\
++			.num_parents	= ARRAY_SIZE(_parents), 	\
++			.hw.init	= CLK_HW_INIT_PARENTS(_name,		\
++							  _parents, 	\
++							  &ccu_mix_ops, \
++							  _flags|CLK_GET_RATE_NOCACHE), 	\
++		},							\
++	}
++
++static inline struct ccu_mix *hw_to_ccu_mix(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	return container_of(common, struct ccu_mix, common);
++}
++
++extern const struct clk_ops ccu_mix_ops;
++
++#endif /* _CCU_DIV_H_ */
+diff --git a/drivers/clk/spacemit/ccu_pll.c b/drivers/clk/spacemit/ccu_pll.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ecf5f265e219d8378dffcc32119b6e8e4967266f
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_pll.c
+@@ -0,0 +1,285 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit clock type pll
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#include <linux/io.h>
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/clkdev.h>
++#include <linux/delay.h>
++
++#include "ccu_pll.h"
++
++#define PLL_MIN_FREQ 600000000
++#define PLL_MAX_FREQ 3400000000
++#define PLL_DELAYTIME 590 //(590*5)us
++
++#define pll_readl(reg)		readl(reg)
++#define pll_readl_pll_swcr1(p)	pll_readl(p.base + p.reg_ctrl)
++#define pll_readl_pll_swcr2(p)	pll_readl(p.base + p.reg_sel)
++#define pll_readl_pll_swcr3(p)	pll_readl(p.base + p.reg_xtc)
++
++#define pll_writel(val, reg)		writel(val, reg)
++#define pll_writel_pll_swcr1(val, p)	pll_writel(val, p.base + p.reg_ctrl)
++#define pll_writel_pll_swcr2(val, p)	pll_writel(val, p.base + p.reg_sel)
++#define pll_writel_pll_swcr3(val, p)	pll_writel(val, p.base + p.reg_xtc)
++
++/* unified pllx_swcr1 for pll1~3 */
++union pllx_swcr1 {
++	struct {
++		unsigned int reg5:8;
++		unsigned int reg6:8;
++		unsigned int reg7:8;
++		unsigned int reg8:8;
++	} b;
++	unsigned int v;
++};
++
++/* unified pllx_swcr2 for pll1~3 */
++union pllx_swcr2 {
++	struct {
++		unsigned int div1_en:1;
++		unsigned int div2_en:1;
++		unsigned int div3_en:1;
++		unsigned int div4_en:1;
++		unsigned int div5_en:1;
++		unsigned int div6_en:1;
++		unsigned int div7_en:1;
++		unsigned int div8_en:1;
++		unsigned int reserved1:4;
++		unsigned int atest_en:1;
++		unsigned int cktest_en:1;
++		unsigned int dtest_en:1;
++		unsigned int rdo:2;
++		unsigned int mon_cfg:4;
++		unsigned int reserved2:11;
++	} b;
++	unsigned int v;
++};
++
++/* unified pllx_swcr3 for pll1~3 */
++union pllx_swcr3{
++	struct {
++		unsigned int div_frc:24;
++		unsigned int div_int:7;
++		unsigned int pll_en:1;
++	} b;
++
++	unsigned int v;
++};
++
++static int ccu_pll_is_enabled(struct clk_hw *hw)
++{
++	struct ccu_pll *p = hw_to_ccu_pll(hw);
++	union pllx_swcr3 swcr3;
++	unsigned int enabled;
++
++	swcr3.v = pll_readl_pll_swcr3(p->common);
++	enabled = swcr3.b.pll_en;
++
++	return enabled;
++}
++
++/* frequency unit Mhz, return pll vco freq */
++static unsigned long __get_vco_freq(struct clk_hw *hw)
++{
++	unsigned int reg5, reg6, reg7, reg8, size, i;
++	unsigned int div_int, div_frc;
++	struct ccu_pll_rate_tbl *freq_pll_regs_table;
++	struct ccu_pll *p = hw_to_ccu_pll(hw);
++	union pllx_swcr1 swcr1;
++	union pllx_swcr3 swcr3;
++
++	swcr1.v = pll_readl_pll_swcr1(p->common);
++	swcr3.v = pll_readl_pll_swcr3(p->common);
++
++    reg5 = swcr1.b.reg5;
++    reg6 = swcr1.b.reg6;
++    reg7 = swcr1.b.reg7;
++    reg8 = swcr1.b.reg8;
++
++    div_int = swcr3.b.div_int;
++    div_frc = swcr3.b.div_frc;
++
++    freq_pll_regs_table = p->pll.rate_tbl;
++    size = p->pll.tbl_size;
++
++    for (i = 0; i < size; i++) {
++              if ((freq_pll_regs_table[i].reg5 == reg5)
++              && (freq_pll_regs_table[i].reg6 == reg6)
++              && (freq_pll_regs_table[i].reg7 == reg7)
++              && (freq_pll_regs_table[i].reg8 == reg8)
++	  && (freq_pll_regs_table[i].div_int == div_int)
++	  && (freq_pll_regs_table[i].div_frac == div_frc))
++                    return freq_pll_regs_table[i].rate;
++
++    }
++
++    pr_err("Unknown rate for clock %s\n", __clk_get_name(hw->clk));
++
++    return 0;
++}
++
++static int ccu_pll_enable(struct clk_hw *hw)
++{
++	unsigned int delaytime = PLL_DELAYTIME;
++	unsigned long flags;
++	struct ccu_pll *p = hw_to_ccu_pll(hw);
++	union pllx_swcr3 swcr3;
++
++	if (ccu_pll_is_enabled(hw))
++		return 0;
++
++	spin_lock_irqsave(p->common.lock, flags);
++	swcr3.v = pll_readl_pll_swcr3(p->common);
++	swcr3.b.pll_en = 1;
++	pll_writel_pll_swcr3(swcr3.v, p->common);
++	spin_unlock_irqrestore(p->common.lock, flags);
++
++	/* check lock status */
++	udelay(50);
++
++	while ((!(readl(p->pll.lock_base + p->pll.reg_lock) & p->pll.lock_enable_bit))
++	       && delaytime) {
++		udelay(5);
++		delaytime--;
++	}
++	if (unlikely(!delaytime)) {
++		pr_err("%s enabling didn't get stable within 3000us!!!\n", __clk_get_name(hw->clk));
++		//panic("pllx_r/w timeout!\n");
++	}
++
++	return 0;
++}
++
++static void ccu_pll_disable(struct clk_hw *hw)
++{
++	unsigned long flags;
++	struct ccu_pll *p = hw_to_ccu_pll(hw);
++	union pllx_swcr3 swcr3;
++
++	spin_lock_irqsave(p->common.lock, flags);
++	swcr3.v = pll_readl_pll_swcr3(p->common);
++	swcr3.b.pll_en = 0;
++	pll_writel_pll_swcr3(swcr3.v, p->common);
++	spin_unlock_irqrestore(p->common.lock, flags);
++}
++
++/*
++ * pll rate change requires sequence:
++ * clock off -> change rate setting -> clock on
++ * This function doesn't really change rate, but cache the config
++ */
++static int ccu_pll_set_rate(struct clk_hw *hw, unsigned long rate,
++			       unsigned long parent_rate)
++{
++	unsigned int i, reg5 = 0, reg6 = 0, reg7 = 0, reg8 = 0;
++	unsigned int div_int, div_frc;
++	unsigned long flags;
++	unsigned long new_rate = rate, old_rate;
++	struct ccu_pll *p = hw_to_ccu_pll(hw);
++	struct ccu_pll_config *params = &p->pll;
++	union pllx_swcr1 swcr1;
++	union pllx_swcr3 swcr3;
++	bool found = false;
++	bool pll_enabled = false;
++
++	if (ccu_pll_is_enabled(hw)) {
++		pll_enabled = true;
++		ccu_pll_disable(hw);
++	}
++
++	old_rate = __get_vco_freq(hw);
++	/* setp 1: calculate fbd frcd kvco and band */
++	if (params->rate_tbl) {
++		for (i = 0; i < params->tbl_size; i++) {
++			if (rate == params->rate_tbl[i].rate) {
++				found = true;
++
++				reg5 = params->rate_tbl[i].reg5;
++				reg6 = params->rate_tbl[i].reg6;
++				reg7 = params->rate_tbl[i].reg7;
++				reg8 = params->rate_tbl[i].reg8;
++				div_int = params->rate_tbl[i].div_int;
++				div_frc = params->rate_tbl[i].div_frac;
++				break;
++			}
++		}
++
++		BUG_ON(!found);
++	} else {
++		pr_err("don't find freq table for pll\n");
++		if (pll_enabled)
++			ccu_pll_enable(hw);
++		return -EINVAL;
++	}
++
++	spin_lock_irqsave(p->common.lock, flags);
++	/* setp 2: set pll kvco/band and fbd/frcd setting */
++	swcr1.v = pll_readl_pll_swcr1(p->common);
++	swcr1.b.reg5 = reg5;
++	swcr1.b.reg6 = reg6;
++	swcr1.b.reg7 = reg7;
++	swcr1.b.reg8 = reg8;
++	pll_writel_pll_swcr1(swcr1.v, p->common);
++
++	swcr3.v = pll_readl_pll_swcr3(p->common);
++	swcr3.b.div_int = div_int;
++	swcr3.b.div_frc = div_frc;
++	pll_writel_pll_swcr3(swcr3.v, p->common);
++
++	spin_unlock_irqrestore(p->common.lock, flags);
++
++	if (pll_enabled)
++		ccu_pll_enable(hw);
++
++	pr_debug("%s %s rate %lu->%lu!\n", __func__,
++		 __clk_get_name(hw->clk), old_rate, new_rate);
++	return 0;
++}
++
++static unsigned long ccu_pll_recalc_rate(struct clk_hw *hw,
++					 unsigned long parent_rate)
++{
++	return __get_vco_freq(hw);
++}
++
++static long ccu_pll_round_rate(struct clk_hw *hw, unsigned long rate,
++			       unsigned long *prate)
++{
++	struct ccu_pll *p = hw_to_ccu_pll(hw);
++	unsigned long max_rate = 0;
++	unsigned int i;
++	struct ccu_pll_config *params = &p->pll;
++
++	if (rate > PLL_MAX_FREQ || rate < PLL_MIN_FREQ) {
++		pr_err("%lu rate out of range!\n", rate);
++		return -EINVAL;
++	}
++
++	if (params->rate_tbl) {
++		for (i = 0; i < params->tbl_size; i++) {
++			if (params->rate_tbl[i].rate <= rate) {
++				if (max_rate < params->rate_tbl[i].rate)
++					max_rate = params->rate_tbl[i].rate;
++			}
++		}
++	} else {
++		pr_err("don't find freq table for pll\n");
++	}
++	return max_rate;
++}
++
++const struct clk_ops ccu_pll_ops = {
++	.enable = ccu_pll_enable,
++	.disable = ccu_pll_disable,
++	.set_rate = ccu_pll_set_rate,
++	.recalc_rate = ccu_pll_recalc_rate,
++	.round_rate = ccu_pll_round_rate,
++	.is_enabled = ccu_pll_is_enabled,
++};
++
+diff --git a/drivers/clk/spacemit/ccu_pll.h b/drivers/clk/spacemit/ccu_pll.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..95df6203e85f41c1e75c99a5032420555406c28d
+--- /dev/null
++++ b/drivers/clk/spacemit/ccu_pll.h
+@@ -0,0 +1,84 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2023, spacemit Corporation.
++ *
++ */
++
++#ifndef _CCU_PLL_H_
++#define _CCU_PLL_H_
++
++#include <linux/spinlock_types.h>
++#include <linux/clk-provider.h>
++#include "ccu-spacemit-k1x.h"
++
++struct ccu_pll_rate_tbl {
++	unsigned long long rate;
++	u32 reg5;
++	u32 reg6;
++	u32 reg7;
++	u32 reg8;
++	unsigned int div_int;
++	unsigned int div_frac;
++};
++
++struct ccu_pll_config {
++	struct ccu_pll_rate_tbl * rate_tbl;
++	u32 tbl_size;
++	void __iomem	*lock_base;
++	u32		reg_lock;
++	u32 lock_enable_bit;
++};
++
++#define PLL_RATE(_rate, _reg5, _reg6, _reg7, _reg8, _div_int, _div_frac)		\
++	{						\
++		.rate	=	(_rate),		\
++		.reg5	=	(_reg5),			\
++		.reg6	=	(_reg6),			\
++		.reg7	=	(_reg7),			\
++		.reg8	=	(_reg8),			\
++		.div_int	=	(_div_int),			\
++		.div_frac	=	(_div_frac),			\
++	}
++
++struct ccu_pll {
++	struct ccu_pll_config	pll;
++	struct ccu_common	common;
++};
++
++#define _SPACEMIT_CCU_PLL_CONFIG(_table, _size, _reg_lock, _lock_enable_bit)	\
++	{						\
++		.rate_tbl	= (struct ccu_pll_rate_tbl *)_table,			\
++		.tbl_size	= _size,			\
++		.reg_lock 	= _reg_lock,        \
++		.lock_enable_bit	= _lock_enable_bit,			\
++	}
++
++#define SPACEMIT_CCU_PLL(_struct, _name, _table, _size,	\
++						 _base_type, _reg_ctrl, _reg_sel, _reg_xtc,\
++						 _reg_lock, _lock_enable_bit, _is_pll,	\
++						 _flags)				\
++	struct ccu_pll _struct = {					\
++		.pll	= _SPACEMIT_CCU_PLL_CONFIG(_table, _size, _reg_lock, _lock_enable_bit),	\
++		.common = { 					\
++			.reg_ctrl		= _reg_ctrl, 			\
++			.reg_sel		= _reg_sel, 			\
++			.reg_xtc		= _reg_xtc, 			\
++			.base_type		= _base_type,	   \
++			.is_pll 		= _is_pll,       \
++			.hw.init	= CLK_HW_INIT_NO_PARENT(_name,	\
++								  &ccu_pll_ops, \
++								  _flags),	\
++		}							\
++	}
++
++
++static inline struct ccu_pll *hw_to_ccu_pll(struct clk_hw *hw)
++{
++	struct ccu_common *common = hw_to_ccu_common(hw);
++
++	return container_of(common, struct ccu_pll, common);
++}
++
++extern const struct clk_ops ccu_pll_ops;
++
++#endif

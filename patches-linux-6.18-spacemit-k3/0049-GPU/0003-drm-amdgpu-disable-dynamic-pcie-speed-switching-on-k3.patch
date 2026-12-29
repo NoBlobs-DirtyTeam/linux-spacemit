@@ -1,0 +1,33 @@
+drm/amdgpu: disable dynamic PCIe speed switching on K3
+
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_device.c | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
+index 101f5dfdb5036c103f54c88be2e6784322065018..6cd46447a9079777fb518c25a233244c3ee84aa1 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
+@@ -1906,9 +1906,20 @@ static bool amdgpu_device_pcie_dynamic_switching_supported(struct amdgpu_device
+ 	return true;
+ }
+ #else
+-static inline bool amdgpu_device_pcie_dynamic_switching_supported(struct amdgpu_device *adev)
++static bool amdgpu_device_pcie_dynamic_switching_supported(struct amdgpu_device *adev)
+ {
+-	return true;
++	static const struct pci_device_id broken_devids[] = {
++		/* SpacemiT K3 */
++		{ PCI_DEVICE(0x201f, 0x0002) },
++		{}
++	};
++	struct pci_dev *parent = adev->pdev;
++
++	/* skip upstream/downstream switches internal to dGPU */
++	while (parent && parent->vendor == PCI_VENDOR_ID_ATI)
++		parent = pci_upstream_bridge(parent);
++
++	return !parent || !pci_match_id(broken_devids, parent);
+ }
+ #endif
+ 

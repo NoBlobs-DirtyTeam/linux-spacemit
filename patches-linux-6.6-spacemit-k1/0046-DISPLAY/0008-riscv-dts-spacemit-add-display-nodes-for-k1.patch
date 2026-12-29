@@ -1,0 +1,22 @@
+riscv: dts: spacemit: add display nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 6ac6ebf13a61aebbcd30c1355f9ff36d2b581fa7..4c1a5a6730cc8ac01f18597fd5f31fa127f6c5ea 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -2445,6 +2445,11 @@ thermal_zones: thermal-zones {
+ 
+ 		};
+ 
++		pwm_bl: lcd_backlight {
++			compatible = "pwm-backlight";
++			status = "disabled";
++		};
++
+ 		spacemit_crypto_engine@d8600000 {
+ 			compatible = "spacemit,crypto_engine";
+ 			spacemit-crypto-engine-0 = <0xd8600000 0x00100000>;

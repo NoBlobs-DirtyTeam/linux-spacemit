@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] iio: light: cm32181: support CM32183
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (1):
+  8832664259e4 (lilijun) light: support light sensor cm32183
+---
+ drivers/iio/light/cm32181.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/iio/light/cm32181.c b/drivers/iio/light/cm32181.c
+index bb90f738312a324912e399815a12e20c3fa1c4e6..b5cba8fd48a8ca6064b223639716e0ca533162b6 100644
+--- a/drivers/iio/light/cm32181.c
++++ b/drivers/iio/light/cm32181.c
+@@ -201,6 +201,7 @@ static int cm32181_reg_init(struct cm32181_chip *cm32181)
+ 		break;
+ 	case 0x81: /* CM32181 */
+ 	case 0x82: /* CM32182, fully compat. with CM32181 */
++	case 0x83: /* CM32183 */
+ 		cm32181->num_als_it = ARRAY_SIZE(cm32181_als_it_bits);
+ 		cm32181->als_it_bits = cm32181_als_it_bits;
+ 		cm32181->als_it_values = cm32181_als_it_values;
+@@ -522,6 +523,7 @@ static DEFINE_SIMPLE_DEV_PM_OPS(cm32181_pm_ops, cm32181_suspend, cm32181_resume)
+ static const struct of_device_id cm32181_of_match[] = {
+ 	{ .compatible = "capella,cm3218" },
+ 	{ .compatible = "capella,cm32181" },
++	{ .compatible = "capella,cm32183" },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, cm32181_of_match);

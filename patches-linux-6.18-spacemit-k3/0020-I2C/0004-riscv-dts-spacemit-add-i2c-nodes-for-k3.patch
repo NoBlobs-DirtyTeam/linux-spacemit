@@ -1,0 +1,243 @@
+riscv: dts: spacemit: add I2C nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi |  32 ++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi         | 160 +++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 192 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index b236b19f5d60b83077d7f1dbbc89e231e1a44924..c1ba38d29c232e8e9d1ea6c04626ef2c12534243 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -5,6 +5,38 @@ &soc {
+ 	#address-cells = <2>;
+ 	#size-cells = <2>;
+ 
++	r_i2c0: ri2c@c0886000 {
++		compatible = "spacemit,k1-i2c";
++		reg = <0x0 0xc0886000 0x0 0x38>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		interrupt-parent = <&saplic>;
++		interrupts = <272 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_rcpu_i2cctrl CLK_RCPU_I2CCTRL_RI2C0>,
++			 <&syscon_rcpu_i2cctrl CLK_RCPU_I2CCTRL_RI2C0_BUS>;
++		clock-names = "func", "bus";
++		clock-frequency = <400000>;
++		resets = <&syscon_rcpu_i2cctrl RESET_RCPU_I2CCTRL_RI2C0>;
++		power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++	};
++
++	r_i2c1: ri2c@c0886100 {
++		compatible = "spacemit,k1-i2c";
++		reg = <0x0 0xc0886100 0x0 0x38>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		interrupt-parent = <&saplic>;
++		interrupts = <273 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_rcpu_i2cctrl CLK_RCPU_I2CCTRL_RI2C1>,
++			 <&syscon_rcpu_i2cctrl CLK_RCPU_I2CCTRL_RI2C1_BUS>;
++		clock-names = "func", "bus";
++		clock-frequency = <400000>;
++		resets = <&syscon_rcpu_i2cctrl RESET_RCPU_I2CCTRL_RI2C1>;
++		power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++	};
++
+ 	adma0: adma0@C0883000 {
+ 		compatible = "spacemit,k3-adma";
+ 		reg = <0x0 0xc0883000 0x0 0x100>,
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 6f49ca675dd94ce91bb2ddf4da4b4bf47d94e3b4..12218e88e688534605d5177a47efa5dd712ddfef 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -26,7 +26,14 @@ / {
+ 	#size-cells = <2>;
+ 
+ 	aliases {
++		i2c0 = &i2c0;
++		i2c1 = &i2c1;
++		i2c2 = &i2c2;
+ 		i2c3 = &i2c3;
++		i2c4 = &i2c4;
++		i2c5 = &i2c5;
++		i2c6 = &i2c6;
++		i2c8 = &i2c8;
+ 	};
+ 
+ 	clocks {
+@@ -484,6 +491,54 @@ udma: udma {
+ 			status = "okay";
+ 		};
+ 
++		i2c0: i2c@d4010800 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xd4010800 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <36 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_TWSI0>,
++				 <&syscon_apbc CLK_APBC_TWSI0_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc RESET_APBC_TWSI0>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
++		i2c1: i2c@d4011000 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xd4011000 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <37 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_TWSI1>,
++				 <&syscon_apbc CLK_APBC_TWSI1_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc RESET_APBC_TWSI1>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
++		i2c2: i2c@d4012000 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xd4012000 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <38 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_TWSI2>,
++				 <&syscon_apbc CLK_APBC_TWSI2_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc RESET_APBC_TWSI2>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
+ 		i2c3: i2c@f0614000 {
+ 			compatible = "spacemit,k1-i2c";
+ 			reg = <0x0 0xf0614000 0x0 0x38>;
+@@ -500,6 +555,70 @@ i2c3: i2c@f0614000 {
+ 			status = "disabled";
+ 		};
+ 
++		i2c4: i2c@d4012800 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xd4012800 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <40 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_TWSI4>,
++				 <&syscon_apbc CLK_APBC_TWSI4_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc RESET_APBC_TWSI4>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
++		i2c5: i2c@d4013800 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xd4013800 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <41 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_TWSI5>,
++				 <&syscon_apbc CLK_APBC_TWSI5_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc RESET_APBC_TWSI5>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
++		i2c6: i2c@d4018800 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xd4018800 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <70 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_TWSI6>,
++				 <&syscon_apbc CLK_APBC_TWSI6_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc RESET_APBC_TWSI6>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
++		i2c8: i2c@d401d800 {
++			compatible = "spacemit,k1-i2c";
++			reg = <0x0 0xd401d800 0x0 0x38>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <19 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_TWSI8>,
++				 <&syscon_apbc CLK_APBC_TWSI8_BUS>;
++			clock-names = "func", "bus";
++			clock-frequency = <400000>;
++			resets = <&syscon_apbc RESET_APBC_TWSI8>;
++			power-domains = <&power K3_PMU_DUMMY_PWR_DOMAIN>;
++			status = "disabled";
++		};
++
+ 		mpxy_mbox: mpxy_mbox@0 {
+ 			compatible = "riscv,sbi-mpxy-mbox";
+ 			#mbox-cells = <2>;
+@@ -593,6 +712,47 @@ rtc: rtc@d4010000 {
+ 			status = "okay";
+ 		};
+ 
++		usb3_porta_u2phy: phy@cad20000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0xcad20000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_porta_u3phy: phy@cad30000 {
++			compatible = "spacemit,k3-usb3-phy",
++				     "spacemit,k3-typec-switch";
++			spacemit,syscon-apmu = <&syscon_apmu>;
++			spacemit,syscon-apb-spare = <&pll>;
++			clocks = <&syscon_apmu CLK_APMU_USB3_PORTA_BUS>;
++			reg = <0x0 0xcad30000 0x0 0x200>,
++			      <0x0 0xcad40000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_porta: usb3@cad00000 {
++			compatible = "spacemit,k1-dwc3";
++			reg = <0x0 0xcad00000 0x0 0x10000>;
++			spacemit,syscon-apmu = <&syscon_apmu 0x3c4>;
++			interrupts = <118 IRQ_TYPE_LEVEL_HIGH>,
++				     <156 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "dwc3", "wakeup";
++			interrupt-parent = <&saplic>;
++			clocks = <&syscon_apmu CLK_APMU_USB3_PORTA_BUS>;
++			resets = <&syscon_apmu RESET_APMU_USB3_PORTA>;
++			phys = <&usb3_porta_u3phy>, <&usb3_porta_u2phy>;
++			phy-names = "usb3-phy", "usb2-phy";
++			phy_type = "utmi";
++			snps,dis_enblslpm_quirk;
++			snps,dis_u2_susphy_quirk;
++			snps,dis_u3_susphy_quirk;
++			snps,dis-del-phy-power-chg-quirk;
++			snps,dis-tx-ipgap-linecheck-quirk;
++			snps,parkmode-disable-ss-quirk;
++			status = "disabled";
++		};
++
+ 		gmac_axi_setup: stmmac-axi-config {
+ 			snps,wr_osr_lmt = <0xf>;
+ 			snps,rd_osr_lmt = <0xf>;

@@ -1,0 +1,450 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] riscv: core fixes and K3 specific changes
+
+cpuinfo, linear mapping checks, swiotlb setup, Zawrs, PCI write-combining
+and cacheability checks for vector user copies.
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (15):
+  c5cd7623dd0f (lijuan) Kconfig: disable ZONE_DMA32 for k2 dma preallocated failed
+  64b9756d6ec9 (Zhang Meng) riscv: kconfig: disable SWIOTLB, it's not support on k3
+  1cd0b73f1826 (liujing) cpu: add cpu model name showed in /proc/cpuinfo
+  9ecd8c29b445 (Chen Linfei) A100: fixed sometimes failed to wake up after entering wrs.nto
+  9168f7e0c6bf (Zhang Meng) riscv: uaccess: don't use vector if buffer is not cacheable
+  2545a8b28e3b (lijuan) A100: k3: fixed sometimes failed to wake up after entering wrs.nto
+  346d95b7e517 (Troy Mitchell) Revert "riscv: kconfig: disable SWIOTLB, it's not support on k3"
+  22d1fca86390 (Troy Mitchell) riscv: mm: fix SWIOTLB initialization for systems with DRAM above 4GB
+  ab20413fa021 (lijuan) k3: memcpy_from/to_user does not use vector
+  909858035eaa (goumin) riscv: allow ACPI platforms to select i8042
+  a35d9dfeba3c (lijuan) riscv: spacemit: avoid partial vector stores in the usercopy loop
+  ce19071c1b2d (Peixin Xie) riscv: cpu: Fix incorrect marchid initialization
+  8440dab108f9 (Peixin Xie) riscv: prevent overflow in is_linear_mapping when CONFIG_MMU is not enabled
+  17f35832202a (Peixin Xie) riscv: fix virt_addr_valid's wrong linear mapping check
+  586bd3f79252 (Troy Mitchell) riscv: pci: allow write-combining mmap of PCI BARs
+---
+ arch/riscv/include/asm/cmpxchg.h     | 24 ++++++++++++++++----
+ arch/riscv/include/asm/page.h        | 14 +++++++-----
+ arch/riscv/include/asm/pci.h         |  9 ++++++++
+ arch/riscv/include/asm/uaccess.h     |  5 +++++
+ arch/riscv/kernel/cpu.c              | 23 +++++++++----------
+ arch/riscv/lib/Makefile              |  1 +
+ arch/riscv/lib/uaccess.S             | 68 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/lib/uaccess_cache_check.c | 64 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/mm/init.c                 | 16 ++++++++-----
+ 9 files changed, 196 insertions(+), 28 deletions(-)
+
+diff --git a/arch/riscv/include/asm/cmpxchg.h b/arch/riscv/include/asm/cmpxchg.h
+index 122e1485d39a0ad44ec4357cb23148dc6e58dc6b..390c17df21250becc2e2e523dcb0cc52567532e0 100644
+--- a/arch/riscv/include/asm/cmpxchg.h
++++ b/arch/riscv/include/asm/cmpxchg.h
+@@ -389,7 +389,11 @@ static __always_inline void __cmpwait(volatile void *ptr,
+ 		"	and	%0, %0, %3\n"
+ 		"	xor	%0, %0, %2\n"
+ 		"	bnez	%0, 1f\n"
+-			ZAWRS_WRS_NTO "\n"
++#ifdef CONFIG_SOC_SPACEMIT_K3
++		ZAWRS_WRS_STO "\n"
++#else
++		ZAWRS_WRS_NTO "\n"
++#endif
+ 		"1:"
+ 		: "=&r" (tmp), "+A" (*(__ptr32b))
+ 		: "r" (__val), "r" (__mask)
+@@ -406,7 +410,11 @@ static __always_inline void __cmpwait(volatile void *ptr,
+ 		"	and	%0, %0, %3\n"
+ 		"	xor	%0, %0, %2\n"
+ 		"	bnez	%0, 1f\n"
+-			ZAWRS_WRS_NTO "\n"
++#ifdef CONFIG_SOC_SPACEMIT_K3
++		ZAWRS_WRS_STO "\n"
++#else
++		ZAWRS_WRS_NTO "\n"
++#endif
+ 		"1:"
+ 		: "=&r" (tmp), "+A" (*(__ptr32b))
+ 		: "r" (__val), "r" (__mask)
+@@ -417,7 +425,11 @@ static __always_inline void __cmpwait(volatile void *ptr,
+ 		"	lr.w	%0, %1\n"
+ 		"	xor	%0, %0, %2\n"
+ 		"	bnez	%0, 1f\n"
+-			ZAWRS_WRS_NTO "\n"
++#ifdef CONFIG_SOC_SPACEMIT_K3
++		ZAWRS_WRS_STO "\n"
++#else
++		ZAWRS_WRS_NTO "\n"
++#endif
+ 		"1:"
+ 		: "=&r" (tmp), "+A" (*(u32 *)ptr)
+ 		: "r" (val));
+@@ -428,7 +440,11 @@ static __always_inline void __cmpwait(volatile void *ptr,
+ 		"	lr.d	%0, %1\n"
+ 		"	xor	%0, %0, %2\n"
+ 		"	bnez	%0, 1f\n"
+-			ZAWRS_WRS_NTO "\n"
++#ifdef CONFIG_SOC_SPACEMIT_K3
++		ZAWRS_WRS_STO "\n"
++#else
++		ZAWRS_WRS_NTO "\n"
++#endif
+ 		"1:"
+ 		: "=&r" (tmp), "+A" (*(u64 *)ptr)
+ 		: "r" (val));
+diff --git a/arch/riscv/include/asm/page.h b/arch/riscv/include/asm/page.h
+index ffe213ad65a4eef1f9d69d55bb436af830cbc727..b8b8ffa2ef59b51c69902551b3c14a856dc461a5 100644
+--- a/arch/riscv/include/asm/page.h
++++ b/arch/riscv/include/asm/page.h
+@@ -125,7 +125,9 @@ extern unsigned long vmemmap_start_pfn;
+ 	((x) >= kernel_map.virt_addr && (x) < (kernel_map.virt_addr + kernel_map.size))
+ 
+ #define is_linear_mapping(x)	\
+-	((x) >= PAGE_OFFSET && (!IS_ENABLED(CONFIG_64BIT) || (x) < PAGE_OFFSET + KERN_VIRT_SIZE))
++	((x) >= PAGE_OFFSET && (!IS_ENABLED(CONFIG_64BIT) ||	\
++		!IS_ENABLED(CONFIG_MMU) ||			\
++		(x) < PAGE_OFFSET + KERN_VIRT_SIZE))
+ 
+ #ifndef CONFIG_DEBUG_VIRTUAL
+ #define linear_mapping_pa_to_va(x)	((void *)((unsigned long)(x) + kernel_map.va_pa_offset))
+@@ -199,13 +201,13 @@ static __always_inline void *pfn_to_kaddr(unsigned long pfn)
+ 	return __va(pfn << PAGE_SHIFT);
+ }
+ 
+-#endif /* __ASSEMBLER__ */
+-
+-#define virt_addr_valid(vaddr)	({						\
+-	unsigned long _addr = (unsigned long)vaddr;				\
+-	(unsigned long)(_addr) >= PAGE_OFFSET && pfn_valid(virt_to_pfn(_addr));	\
++#define virt_addr_valid(vaddr)	({					\
++	unsigned long _addr = (unsigned long)(vaddr);			\
++	is_linear_mapping(_addr) && pfn_valid(virt_to_pfn(_addr));	\
+ })
+ 
++#endif /* __ASSEMBLER__ */
++
+ #define VM_DATA_DEFAULT_FLAGS	VM_DATA_FLAGS_NON_EXEC
+ 
+ #include <asm-generic/memory_model.h>
+diff --git a/arch/riscv/include/asm/pci.h b/arch/riscv/include/asm/pci.h
+index cc2a184cfc2e1f96bbe445d203d26a0689deb51a..7f39ee16f7453f99839de9ba9628d962636ed14f 100644
+--- a/arch/riscv/include/asm/pci.h
++++ b/arch/riscv/include/asm/pci.h
+@@ -9,6 +9,7 @@
+ #include <linux/types.h>
+ #include <linux/slab.h>
+ #include <linux/dma-mapping.h>
++#include <linux/pgtable.h>
+ 
+ #include <asm/io.h>
+ 
+@@ -27,6 +28,14 @@ static inline int pcibus_to_node(struct pci_bus *bus)
+ #endif
+ #endif /* defined(CONFIG_PCI) && defined(CONFIG_NUMA) */
+ 
++/*
++ * resourceN_wc is mapped with pgprot_writecombine(), which gives the NC
++ * memory type only with Svpbmt or XTheadMae. With neither it changes
++ * nothing and resourceN_wc would be no different from resourceN, so only
++ * offer WC mmap when there is an NC type to use.
++ */
++#define arch_can_pci_mmap_wc()	(_PAGE_NOCACHE != 0)
++
+ /* Generic PCI */
+ #include <asm-generic/pci.h>
+ 
+diff --git a/arch/riscv/include/asm/uaccess.h b/arch/riscv/include/asm/uaccess.h
+index f5f4f7f85543f2a635b18e4bd1c6202b20e3b239..9ea79aae248354bcb9d04f65c34ab63bca4d7f11 100644
+--- a/arch/riscv/include/asm/uaccess.h
++++ b/arch/riscv/include/asm/uaccess.h
+@@ -477,6 +477,11 @@ static inline void user_access_restore(unsigned long enabled) { }
+ 	if (__asm_copy_from_user_sum_enabled(_dst, _src, _len))		\
+ 		goto label;
+ 
++/* Memory cacheability check for vector uaccess optimization */
++#ifdef CONFIG_RISCV_ISA_V
++int is_cacheable_safe(const void *addr);
++#endif
++
+ #else /* CONFIG_MMU */
+ #include <asm-generic/uaccess.h>
+ #endif /* CONFIG_MMU */
+diff --git a/arch/riscv/kernel/cpu.c b/arch/riscv/kernel/cpu.c
+index 3dbc8cc557dd1d71101959a003ea7195af3c92a0..f5500b8be9e62f2fd5c5e639e5b96c81c25035e9 100644
+--- a/arch/riscv/kernel/cpu.c
++++ b/arch/riscv/kernel/cpu.c
+@@ -197,16 +197,12 @@ static int riscv_cpuinfo_starting(unsigned int cpu)
+ 	struct riscv_cpuinfo *ci = this_cpu_ptr(&riscv_cpuinfo);
+ 
+ #if IS_ENABLED(CONFIG_RISCV_SBI)
+-	if (!ci->mvendorid)
+-		ci->mvendorid = sbi_spec_is_0_1() ? 0 : sbi_get_mvendorid();
+-	if (!ci->marchid)
+-		ci->marchid = sbi_spec_is_0_1() ? 0 : sbi_get_marchid();
++	ci->mvendorid = sbi_spec_is_0_1() ? 0 : sbi_get_mvendorid();
++	ci->marchid = sbi_spec_is_0_1() ? 0 : sbi_get_marchid();
+ 	ci->mimpid = sbi_spec_is_0_1() ? 0 : sbi_get_mimpid();
+ #elif IS_ENABLED(CONFIG_RISCV_M_MODE)
+-	if (!ci->mvendorid)
+-		ci->mvendorid = csr_read(CSR_MVENDORID);
+-	if (!ci->marchid)
+-		ci->marchid = csr_read(CSR_MARCHID);
++	ci->mvendorid = csr_read(CSR_MVENDORID);
++	ci->marchid = csr_read(CSR_MARCHID);
+ 	ci->mimpid = csr_read(CSR_MIMPID);
+ #else
+ 	ci->mvendorid = 0;
+@@ -330,12 +326,15 @@ static int c_show(struct seq_file *m, void *v)
+ {
+ 	unsigned long cpu_id = (unsigned long)v - 1;
+ 	struct riscv_cpuinfo *ci = per_cpu_ptr(&riscv_cpuinfo, cpu_id);
+-	struct device_node *node;
+-	const char *compat;
++	struct device_node *node = of_get_cpu_node(cpu_id, NULL);
++	const char *compat, *model;
+ 
+ 	seq_printf(m, "processor\t: %lu\n", cpu_id);
+ 	seq_printf(m, "hart\t\t: %lu\n", cpuid_to_hartid_map(cpu_id));
+ 
++	if (!of_property_read_string(node, "model", &model))
++		seq_printf(m, "model name\t: %s\n", model);
++
+ 	/*
+ 	 * For historical raisins, the isa: line is limited to the lowest common
+ 	 * denominator of extensions supported across all harts. A true list of
+@@ -347,13 +346,10 @@ static int c_show(struct seq_file *m, void *v)
+ 	print_mmu(m);
+ 
+ 	if (acpi_disabled) {
+-		node = of_get_cpu_node(cpu_id, NULL);
+-
+ 		if (!of_property_read_string(node, "compatible", &compat) &&
+ 		    strcmp(compat, "riscv"))
+ 			seq_printf(m, "uarch\t\t: %s\n", compat);
+ 
+-		of_node_put(node);
+ 	}
+ 
+ 	seq_printf(m, "mvendorid\t: 0x%lx\n", ci->mvendorid);
+@@ -367,6 +363,7 @@ static int c_show(struct seq_file *m, void *v)
+ 	seq_puts(m, "hart isa\t: ");
+ 	print_isa(m, hart_isa[cpu_id].isa, cpu_id);
+ 	seq_puts(m, "\n");
++	of_node_put(node);
+ 
+ 	return 0;
+ }
+diff --git a/arch/riscv/lib/Makefile b/arch/riscv/lib/Makefile
+index bbc031124974e9196a2aed2ff21c0349cfd32fa5..bac8e899f1a79c0d132ca2703ccf9100a638cbe5 100644
+--- a/arch/riscv/lib/Makefile
++++ b/arch/riscv/lib/Makefile
+@@ -11,6 +11,7 @@ endif
+ lib-y			+= csum.o
+ ifeq ($(CONFIG_MMU), y)
+ lib-$(CONFIG_RISCV_ISA_V)	+= uaccess_vector.o
++lib-$(CONFIG_RISCV_ISA_V)	+= uaccess_cache_check.o
+ endif
+ lib-$(CONFIG_MMU)	+= uaccess.o
+ lib-$(CONFIG_64BIT)	+= tishift.o
+diff --git a/arch/riscv/lib/uaccess.S b/arch/riscv/lib/uaccess.S
+index 4efea1b3326c8dd65fee9e0e626c72b975c2c17f..69a2d6f087b57cfa867477294008f9df3a297d03 100644
+--- a/arch/riscv/lib/uaccess.S
++++ b/arch/riscv/lib/uaccess.S
+@@ -17,8 +17,42 @@ SYM_FUNC_START(__asm_copy_to_user)
+ 	ALTERNATIVE("j fallback_scalar_usercopy", "nop", 0, RISCV_ISA_EXT_ZVE32X, CONFIG_RISCV_ISA_V)
+ 	REG_L	t0, riscv_v_usercopy_threshold
+ 	bltu	a2, t0, fallback_scalar_usercopy
++
++	/* Check if both src and dst buffers are cacheable */
++	/* Save caller-saved registers that we need to preserve */
++	addi	sp, sp, -32
++	REG_S	ra, 0(sp)
++	REG_S	a0, 8(sp)	/* dst */
++	REG_S	a1, 16(sp)	/* src */
++	REG_S	a2, 24(sp)	/* len */
++
++	/* Check dst buffer (a0) */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_1	/* if dst is non-cacheable, skip vector */
++
++	/* Check src buffer (a1 has original src) */
++	REG_L	a0, 16(sp)	/* load src to a0 */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_1	/* if src is non-cacheable, skip vector */
++
++	/* Both buffers are cacheable - restore registers and use vector */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
+ 	li	a3, 1
+ 	tail 	enter_vector_usercopy
++
++.Lnon_cacheable_1:
++	/* Non-cacheable buffer detected - restore and use scalar copy */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
++	/* Fall through to scalar copy */
++	tail	fallback_scalar_usercopy
+ #endif
+ SYM_FUNC_END(__asm_copy_to_user)
+ EXPORT_SYMBOL(__asm_copy_to_user)
+@@ -45,8 +79,42 @@ SYM_FUNC_START(__asm_copy_to_user_sum_enabled)
+ 	ALTERNATIVE("j fallback_scalar_usercopy_sum_enabled", "nop", 0, RISCV_ISA_EXT_ZVE32X, CONFIG_RISCV_ISA_V)
+ 	REG_L	t0, riscv_v_usercopy_threshold
+ 	bltu	a2, t0, fallback_scalar_usercopy_sum_enabled
++
++	/* Check if both src and dst buffers are cacheable */
++	/* Save caller-saved registers that we need to preserve */
++	addi	sp, sp, -32
++	REG_S	ra, 0(sp)
++	REG_S	a0, 8(sp)	/* dst */
++	REG_S	a1, 16(sp)	/* src */
++	REG_S	a2, 24(sp)	/* len */
++
++	/* Check dst buffer (a0) */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_2	/* if dst is non-cacheable, skip vector */
++
++	/* Check src buffer (a1 has original src) */
++	REG_L	a0, 16(sp)	/* load src to a0 */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_2	/* if src is non-cacheable, skip vector */
++
++	/* Both buffers are cacheable - restore registers and use vector */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
+ 	li	a3, 0
+ 	tail 	enter_vector_usercopy
++
++.Lnon_cacheable_2:
++	/* Non-cacheable buffer detected - restore and use scalar copy */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
++	/* Fall through to scalar copy */
++	tail	fallback_scalar_usercopy_sum_enabled
+ #endif
+ SYM_FUNC_END(__asm_copy_to_user_sum_enabled)
+ SYM_FUNC_ALIAS(__asm_copy_from_user_sum_enabled, __asm_copy_to_user_sum_enabled)
+diff --git a/arch/riscv/lib/uaccess_cache_check.c b/arch/riscv/lib/uaccess_cache_check.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f282be8724bf5493a86f959ff1dc54fa6f469fa0
+--- /dev/null
++++ b/arch/riscv/lib/uaccess_cache_check.c
+@@ -0,0 +1,64 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Memory cacheability check for RISC-V uaccess optimization
++ *
++ * This file provides a C function that can be called from assembly
++ * to determine if a buffer is cacheable before using vector instructions.
++ */
++
++#include <linux/mm.h>
++#include <linux/vmalloc.h>
++#include <linux/uaccess.h>
++
++/**
++ * is_cacheable_safe - Check if memory buffer is cacheable
++ * @addr: Virtual address to check (kernel or user space)
++ *
++ * Returns: 1 if cacheable, 0 if non-cacheable
++ *
++ * This function is designed to be called from assembly code in uaccess.S
++ * to determine if vector instructions are safe to use for memory copy.
++ *
++ * Non-cacheable memory (device IO, DMA coherent buffers) should not use
++ * vector instructions as they may cause cache coherency issues.
++ *
++ * Handles both kernel and user space addresses safely:
++ * - Kernel direct mapping: Always cacheable
++ * - Kernel vmalloc: Check VM flags
++ * - User space: Check page table (most are cacheable)
++ * - ioremap/DMA: Non-cacheable
++ */
++int is_cacheable_safe(const void *addr)
++{
++	unsigned long vaddr = (unsigned long)addr;
++
++	/* Kernel direct mapped memory - always cacheable */
++	if (virt_addr_valid(addr))
++		return 1;
++
++	if (vaddr < TASK_SIZE) {
++		/*
++		 * User space address, Determine it as a cacheable buffer,
++		 * maybe not safe!!
++		 */
++		return 1;
++	}
++
++	/* Check if it's a vmalloc region (kernel virtual address) */
++	if (is_vmalloc_addr(addr)) {
++		struct vm_struct *vm;
++
++		vm = find_vm_area(addr);
++		if (!vm)
++			return 0;
++
++		/* Exclude ioremap and DMA coherent buffers */
++		if (vm->flags & (VM_IOREMAP | VM_DMA_COHERENT))
++			return 0;
++
++		/* Normal vmalloc - cacheable */
++		return 1;
++	}
++	/* Unknown kernel region - assume non-cacheable for safety */
++	return 0;
++}
+diff --git a/arch/riscv/mm/init.c b/arch/riscv/mm/init.c
+index d85efe74a4b69d375ccd50be984f3b4d4493f32f..7c48ed4e8eb95fff219cada6719df52518ad51fb 100644
+--- a/arch/riscv/mm/init.c
++++ b/arch/riscv/mm/init.c
+@@ -172,7 +172,9 @@ static void print_vm_layout(void) { }
+ 
+ void __init arch_mm_preinit(void)
+ {
+-	bool swiotlb = max_pfn > PFN_DOWN(dma32_phys_limit);
++	bool swiotlb = max_pfn > PFN_DOWN(dma32_phys_limit) &&
++		       memblock_start_of_DRAM() < dma32_phys_limit;
++	unsigned swiotlb_flags = SWIOTLB_VERBOSE;
+ #ifdef CONFIG_FLATMEM
+ 	BUG_ON(!mem_map);
+ #endif /* CONFIG_FLATMEM */
+@@ -180,17 +182,21 @@ void __init arch_mm_preinit(void)
+ 	if (IS_ENABLED(CONFIG_DMA_BOUNCE_UNALIGNED_KMALLOC) && !swiotlb &&
+ 	    dma_cache_alignment != 1) {
+ 		/*
+-		 * If no bouncing needed for ZONE_DMA, allocate 1MB swiotlb
+-		 * buffer per 1GB of RAM for kmalloc() bouncing on
+-		 * non-coherent platforms.
++		 * No 32-bit DMA bouncing needed (either all DRAM is within
++		 * the 32-bit limit, or it all starts above it), but
++		 * non-coherent hardware still requires cache-line-aligned
++		 * bounce buffers for kmalloc().  Use SWIOTLB_ANY so that the
++		 * buffer can be allocated from high memory when DRAM starts
++		 * above dma32_phys_limit.  Allocate ~1 MB per 1 GB of RAM.
+ 		 */
+ 		unsigned long size =
+ 			DIV_ROUND_UP(memblock_phys_mem_size(), 1024);
+ 		swiotlb_adjust_size(min(swiotlb_size_or_default(), size));
+ 		swiotlb = true;
++		swiotlb_flags |= SWIOTLB_ANY;
+ 	}
+ 
+-	swiotlb_init(swiotlb, SWIOTLB_VERBOSE);
++	swiotlb_init(swiotlb, swiotlb_flags);
+ 
+ 	print_vm_layout();
+ }

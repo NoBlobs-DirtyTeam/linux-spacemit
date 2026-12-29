@@ -1,0 +1,210 @@
+riscv: dts: spacemit: add audio nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi |  34 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi         | 140 +++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 174 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index 15c8ef5cde1848669e8ef12f6394b2468b7b47db..7fe0e67d4b8f4301fff1ef79a00867220e0c8953 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -390,6 +390,40 @@ adma3: adma3@C0883C00 {
+ 		status = "disabled";
+ 	};
+ 
++	ri2s0: ri2s0@c0883100 {
++		compatible = "spacemit,k3-ri2s";
++		#sound-dai-cells = <0>;
++		reg = <0x0 0xc0883100 0x0 0x300>,
++		      <0x0 0xc08d0400 0x0 0x4000>;
++		clocks = <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S0>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S0_BUS>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RI2S0_SYSCLK>;
++		clock-names = "func", "bus", "sysclk";
++		resets = <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S0>,
++			 <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RI2S0_SYSCLK>;
++		reset-names = "reset", "reset-sys";
++		dmas = <&adma0 1>, <&adma0 0>;
++		dma-names = "rx", "tx";
++		status = "disabled";
++	};
++
++	ri2s1: ri2s1@c0883500 {
++		compatible = "spacemit,k3-ri2s";
++		#sound-dai-cells = <0>;
++		reg = <0x0 0xc0883500 0x0 0x300>,
++		      <0x0 0xc08d4400 0x0 0x4000>;
++		clocks = <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S1>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S1_BUS>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RI2S1_SYSCLK>;
++		clock-names = "func", "bus", "sysclk";
++		resets = <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S1>,
++			 <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RI2S1_SYSCLK>;
++		reset-names = "reset", "reset-sys";
++		dmas = <&adma1 1>, <&adma1 0>;
++		dma-names = "rx", "tx";
++		status = "disabled";
++	};
++
+ 	ri2s2: ri2s2@c0883900 {
+ 		compatible = "spacemit,k3-ri2s";
+ 		#sound-dai-cells = <0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 3790c2195fe9f150b85d834e96e5b60e12d2a1ea..014a29a05035d5da2910e816cd52f27c609a4bc4 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1837,6 +1837,34 @@ emmc: mmc@d4281000 {
+ 			status = "disabled";
+ 		};
+ 
++		i2s0: i2s0@d4026000 {
++			compatible = "spacemit,k1-i2s";
++			#sound-dai-cells = <0>;
++			reg = <0x0 0xD4026000 0x0 0x30>;
++			clocks = <&syscon_mpmu CLK_MPMU_I2S0_SYSCLK_DIV>,
++				 <&syscon_mpmu CLK_MPMU_I2S0_SYSCLK>,
++				 <&syscon_apbc CLK_APBC_I2S0_BCLK>,
++				 <&syscon_apbc CLK_APBC_I2S0_BUS>,
++				 <&syscon_apbc CLK_APBC_I2S0>,
++				 <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++				 <&syscon_mpmu CLK_MPMU_I2S_BCLK>;
++			clock-names = "sysclk_div", "sysclk",
++				      "bclk", "sspa_bus", "sspa", "c_sysclk", "c_bclk";
++			resets = <&syscon_apbc RESET_APBC_I2S0>;
++			assigned-clocks = <&syscon_mpmu CLK_MPMU_I2S_153P6_BASE>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK_SRC>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S_BCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S0_SYSCLK_SEL>;
++			assigned-clock-rates = <307200000>, <307200000>,
++					       <12288000>, <1536000>, <614400000>;
++			/* must set to same value when enable multi i2s: 8000/16000/48000Hz */
++			/* spacemit,fixed-sample-rate = <48000>; */
++			dmas = <&pdma 22>, <&pdma 21>;
++			dma-names = "rx", "tx";
++			status = "disabled";
++		};
++
+ 		i2s1: i2s1@d4026800 {
+ 			compatible = "spacemit,k1-i2s";
+ 			#sound-dai-cells = <0>;
+@@ -1863,6 +1891,118 @@ i2s1: i2s1@d4026800 {
+ 			status = "disabled";
+ 		};
+ 
++		i2s2: i2s2@d4027000 {
++			compatible = "spacemit,k1-i2s";
++			#sound-dai-cells = <0>;
++			reg = <0x0 0xD4027000 0x0 0x30>;
++			clocks = <&syscon_mpmu CLK_MPMU_I2S2_SYSCLK_DIV>,
++				 <&syscon_mpmu CLK_MPMU_I2S2_SYSCLK>,
++				 <&syscon_apbc CLK_APBC_I2S2_BCLK>,
++				 <&syscon_apbc CLK_APBC_I2S2_BUS>,
++				 <&syscon_apbc CLK_APBC_I2S2>,
++				 <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++				 <&syscon_mpmu CLK_MPMU_I2S_BCLK>;
++			clock-names = "sysclk_div", "sysclk",
++				      "bclk", "sspa_bus", "sspa", "c_sysclk", "c_bclk";
++			resets = <&syscon_apbc RESET_APBC_I2S2>;
++			assigned-clocks = <&syscon_mpmu CLK_MPMU_I2S_153P6_BASE>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK_SRC>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S_BCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S2_SYSCLK_SEL>;
++			assigned-clock-rates = <307200000>, <307200000>,
++					       <12288000>, <1536000>, <614400000>;
++			/* must set to same value when enable multi i2s: 8000/16000/48000Hz */
++			/* spacemit,fixed-sample-rate = <48000>; */
++			dmas = <&pdma 57>, <&pdma 56>;
++			dma-names = "rx", "tx";
++			status = "disabled";
++		};
++
++		i2s3: i2s3@d4027800 {
++			compatible = "spacemit,k1-i2s";
++			#sound-dai-cells = <0>;
++			reg = <0x0 0xD4027800 0x0 0x30>;
++			clocks = <&syscon_mpmu CLK_MPMU_I2S3_SYSCLK_DIV>,
++				 <&syscon_mpmu CLK_MPMU_I2S3_SYSCLK>,
++				 <&syscon_apbc CLK_APBC_I2S3_BCLK>,
++				 <&syscon_apbc CLK_APBC_I2S3_BUS>,
++				 <&syscon_apbc CLK_APBC_I2S3>,
++				 <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++				 <&syscon_mpmu CLK_MPMU_I2S_BCLK>;
++			clock-names = "sysclk_div", "sysclk",
++				      "bclk", "sspa_bus", "sspa", "c_sysclk", "c_bclk";
++			resets = <&syscon_apbc RESET_APBC_I2S3>;
++			assigned-clocks = <&syscon_mpmu CLK_MPMU_I2S_153P6_BASE>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK_SRC>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S_BCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S3_SYSCLK_SEL>;
++			assigned-clock-rates = <307200000>, <307200000>,
++					       <12288000>, <1536000>, <614400000>;
++			/* must set to same value when enable multi i2s: 8000/16000/48000Hz */
++			/* spacemit,fixed-sample-rate = <48000>; */
++			dmas = <&pdma 59>, <&pdma 58>;
++			dma-names = "rx", "tx";
++			status = "disabled";
++		};
++
++		i2s4: i2s4@d4041000 {
++			compatible = "spacemit,k1-i2s";
++			#sound-dai-cells = <0>;
++			reg = <0x0 0xD4041000 0x0 0x30>;
++			clocks = <&syscon_mpmu CLK_MPMU_I2S4_SYSCLK_DIV>,
++				 <&syscon_mpmu CLK_MPMU_I2S4_SYSCLK>,
++				 <&syscon_apbc CLK_APBC_I2S4_BCLK>,
++				 <&syscon_apbc CLK_APBC_I2S4_BUS>,
++				 <&syscon_apbc CLK_APBC_I2S4>,
++				 <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++				 <&syscon_mpmu CLK_MPMU_I2S_BCLK>;
++			clock-names = "sysclk_div", "sysclk",
++				      "bclk", "sspa_bus", "sspa", "c_sysclk", "c_bclk";
++			resets = <&syscon_apbc RESET_APBC_I2S4>;
++			assigned-clocks = <&syscon_mpmu CLK_MPMU_I2S_153P6_BASE>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK_SRC>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S_BCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S4_SYSCLK_SEL>;
++			assigned-clock-rates = <307200000>, <307200000>,
++					       <12288000>, <1536000>, <614400000>;
++			/* must set to same value when enable multi i2s: 8000/16000/48000Hz */
++			/* spacemit,fixed-sample-rate = <48000>; */
++			dmas = <&pdma 61>, <&pdma 60>;
++			dma-names = "rx", "tx";
++			status = "disabled";
++		};
++
++		i2s5: i2s5@d4041800 {
++			compatible = "spacemit,k1-i2s";
++			#sound-dai-cells = <0>;
++			reg = <0x0 0xD4041800 0x0 0x30>;
++			clocks = <&syscon_mpmu CLK_MPMU_I2S5_SYSCLK_DIV>,
++				 <&syscon_mpmu CLK_MPMU_I2S5_SYSCLK>,
++				 <&syscon_apbc CLK_APBC_I2S5_BCLK>,
++				 <&syscon_apbc CLK_APBC_I2S5_BUS>,
++				 <&syscon_apbc CLK_APBC_I2S5>,
++				 <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++				 <&syscon_mpmu CLK_MPMU_I2S_BCLK>;
++			clock-names = "sysclk_div", "sysclk",
++				      "bclk", "sspa_bus", "sspa", "c_sysclk", "c_bclk";
++			resets = <&syscon_apbc RESET_APBC_I2S5>;
++			assigned-clocks = <&syscon_mpmu CLK_MPMU_I2S_153P6_BASE>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK_SRC>,
++					  <&syscon_mpmu CLK_MPMU_I2S_SYSCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S_BCLK>,
++					  <&syscon_mpmu CLK_MPMU_I2S5_SYSCLK_SEL>;
++			assigned-clock-rates = <307200000>, <307200000>,
++					       <12288000>, <1536000>, <614400000>;
++			/* must set to same value when enable multi i2s: 8000/16000/48000Hz */
++			/* spacemit,fixed-sample-rate = <48000>; */
++			dmas = <&pdma 63>, <&pdma 62>;
++			dma-names = "rx", "tx";
++			status = "disabled";
++		};
++
+ 		sound_card0: sound-card@0 {
+ 			status = "disabled";
+ 			compatible = "simple-audio-card";

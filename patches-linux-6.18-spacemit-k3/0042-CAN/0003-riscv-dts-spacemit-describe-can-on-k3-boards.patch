@@ -1,0 +1,231 @@
+riscv: dts: spacemit: describe CAN on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi          | 36 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dts         |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts     |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts    | 42 ++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts  |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts | 42 ++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts      |  7 +++++++
+ 7 files changed, 148 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 4550a19983985b21f632f6869af8172d6aca61c6..b3efe2a5b04fb0f5f6ebc472e93e9c2818801ff4 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -1436,6 +1436,42 @@ &spi0 {
+ 	status = "okay";
+ };
+ 
++/* CAN1 (J2) */
++&flexcan1 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can1_0_cfg>;
++	status = "okay";
++};
++
++&r_flexcan0 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&rcan0_0_cfg>;
++	status = "okay";
++};
++
++&r_flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&rcan2_0_cfg>;
++	status = "okay";
++};
++
++&r_flexcan3 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&rcan3_0_cfg>;
++	status = "okay";
++};
++
++&r_flexcan4 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&rcan4_0_cfg>;
++	status = "okay";
++};
++
+ /* R-domain I2C / UART / PWM (J1) */
+ &r_i2c1 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dts b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+index 11c43d601b61fba19c7d83a4cb189abc9942334b..87a895af3b18d755f0cf02dd961f2ad12d591072 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+@@ -125,3 +125,10 @@ tcpc@25 {
+ 	};
+ };
+ 
++&flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can2_1_cfg>;
++	status = "okay";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+index ea9caa658fdeee9e72760d41fd250963ceae3f8a..59586d58598b19da10491ac11528522b823be63f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -123,6 +123,13 @@ ov5640@3c {
+ 	};
+ };
+ 
++&flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can2_1_cfg>;
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	edcdc2: edcdc2 {
+ 		regulator-max-microvolt = <1100000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index 8d529c7b82979e42e7d92245bd7b091776502266..763a9abbb51a296a35e37068d4894b62d7dc8a37 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -166,6 +166,48 @@ ov5640@3c {
+ 	};
+ };
+ 
++&flexcan0 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can0_1_cfg>;
++	status = "okay";
++};
++
++&flexcan1 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can1_0_cfg>;
++	status = "okay";
++};
++
++&flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can2_0_cfg>;
++	status = "okay";
++};
++
++&flexcan3 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can3_1_cfg>;
++	status = "okay";
++};
++
++&flexcan4 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can4_1_cfg>;
++	status = "okay";
++};
++
++&r_flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&rcan2_0_cfg>;
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	edcdc2: edcdc2 {
+ 		regulator-max-microvolt = <1100000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+index dcc804dd6ef46bb63a6eb3919c61f295c8b238b2..d60913fbe3b0d2d5918e9bccfd1ad2c6add4380f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+@@ -176,6 +176,13 @@ &i2c5 {
+ 	status = "disabled";
+ };
+ 
++&flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can2_1_cfg>;
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	edcdc2: edcdc2 {
+ 		regulator-max-microvolt = <1100000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index d70b12580c87cb122d17747e02bcced0c082b444..61fbf6ad79e675e706a4438527b71eff24dd9d79 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -153,6 +153,48 @@ cooling-maps {
+ 	};
+ };
+ 
++&flexcan0 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can0_1_cfg>;
++	status = "okay";
++};
++
++&flexcan1 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can1_0_cfg>;
++	status = "okay";
++};
++
++&flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can2_0_cfg>;
++	status = "okay";
++};
++
++&flexcan3 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can3_1_cfg>;
++	status = "okay";
++};
++
++&flexcan4 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can4_1_cfg>;
++	status = "okay";
++};
++
++&r_flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&rcan2_0_cfg>;
++	status = "okay";
++};
++
+ &usb2_host {
+ 	bluetooth@1 {
+ 		reset-gpios = <&gpio 1 28 GPIO_ACTIVE_HIGH>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+index 4d054fde3b1ddc3ef1ea6af34514c8de6f679ae2..fabbd4ea3dfff0bc6b0bc31da2e71bac869b7153 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -184,3 +184,10 @@ tcpc@25 {
+ 	};
+ };
+ 
++&flexcan2 {
++	clock-frequency = <80000000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&can2_1_cfg>;
++	status = "okay";
++};
++

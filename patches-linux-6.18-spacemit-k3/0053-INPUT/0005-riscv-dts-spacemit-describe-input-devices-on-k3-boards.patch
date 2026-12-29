@@ -1,0 +1,54 @@
+riscv: dts: spacemit: describe input devices on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi | 20 ++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi           |  4 ++++
+ 2 files changed, 24 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index fce9680487707beeb23d25370d40c6c437787958..20f4f11d7818d8f5ddcd12729a7e152529b1b86d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -163,7 +163,27 @@ vcc_lt8711: vcc-lt8711-regulator {
+ #endif
+ 
+ #ifdef FF_KEY
++	gpio_keys: gpio-keys {
++		compatible = "gpio-keys";
++		pinctrl-names = "default";
++		pinctrl-0 = <&boot_key_cfg>, <&power_key_cfg>;
++
++		button-boot {
++			label = "boot";
++			linux,code = <KEY_F12>;
++			gpios = <&gpio K3_GPIO(69) GPIO_ACTIVE_LOW>;
++			debounce-interval = <50>;
++		};
++
++		button-power {
++			label = "power";
++			linux,code = <KEY_POWER>;
++			gpios = <&gpio K3_GPIO(84) GPIO_ACTIVE_LOW>;
++			debounce-interval = <50>;
++		};
++	};
+ #endif
++
+ 	gpio_poweroff: gpio-poweroff {
+ 		compatible = "gpio-poweroff";
+ 		gpios = <&gpio K3_GPIO(88) GPIO_ACTIVE_LOW>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 8731e53146d0e95df63adb85d4e717d473df95c9..ad53540ecb7bb23c7220fac8e8021e1d91c7a9d7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -67,6 +67,10 @@ chosen {
+ 
+ };
+ 
++&rpmi_pwrkey {
++	status = "disabled";
++};
++
+ &pwrkey_monitor {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pwrkey_monitor_cfg>;

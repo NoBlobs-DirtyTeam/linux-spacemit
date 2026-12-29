@@ -1,0 +1,158 @@
+soc: spacemit: add lid control driver
+
+---
+ drivers/soc/spacemit/Kconfig        |   6 +++
+ drivers/soc/spacemit/Makefile       |   1 +
+ drivers/soc/spacemit/spacemit_lid.c | 117 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 124 insertions(+)
+
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+index 06055ce59f6b30199771bf1acd6ad673dc3744a1..8f317aeb928a81f31a8ad9dd21f26ecb3364dd9e 100644
+--- a/drivers/soc/spacemit/Kconfig
++++ b/drivers/soc/spacemit/Kconfig
+@@ -21,6 +21,12 @@ config SPACEMIT_REBOOT_CONTROL
+ 	help
+ 	  Spacemit reboot into fastboot mode
+ 
++config SPACEMIT_LID_CONTROL
++	tristate "Spacemit lid control"
++	depends on SOC_SPACEMIT_K1X
++	help
++	  Spacemit screen lid control
++
+ config SPACEMI_K1X_DMA_RANGE
+ 	tristate "Spacemit dram range driver for k1x"
+ 	depends on SOC_SPACEMIT_K1X
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+index 0f33d54e46a96191a82aab9a214c823a9a7c09fc..cac9938be4c7a76f1b6760850f587a199e20c146 100644
+--- a/drivers/soc/spacemit/Makefile
++++ b/drivers/soc/spacemit/Makefile
+@@ -1,4 +1,5 @@
+ obj-$(CONFIG_SPACEMI_K1X_DMA_RANGE) += k1x-dma-range.o
++obj-$(CONFIG_SPACEMIT_LID_CONTROL)	+= spacemit_lid.o
+ obj-$(CONFIG_SPACEMIT_REBOOT_CONTROL)	+= spacemit_reboot.o
+ obj-$(CONFIG_SPACEMI_SOCINFO) += spacemit-socinfo.o
+ obj-$(CONFIG_CHIP_MEDIA_JPU)    += jpu/
+diff --git a/drivers/soc/spacemit/spacemit_lid.c b/drivers/soc/spacemit/spacemit_lid.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..1fdc9e672bc6d3ec698a262c35edb068d14b4e67
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit_lid.c
+@@ -0,0 +1,117 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Driver for simulating a mouse on GPIO lines.
++ *
++ * Copyright (C) 2007 Atmel Corporation
++ * Copyright (C) 2017 Linus Walleij <linus.walleij@linaro.org>
++ */
++
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/input.h>
++#include <linux/interrupt.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/gpio/consumer.h>
++#include <linux/property.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/of.h>
++
++struct _hall {
++	struct device *dev;
++	struct input_dev *input;
++	struct gpio_desc *gpio;
++	int wakeup_irq, normal_irq;
++};
++
++static irqreturn_t hall_wakeup_detect(int irq, void *arg)
++{
++	unsigned char state = 0;
++	struct _hall *hall = (struct _hall *)arg;
++
++	state = gpiod_get_value(hall->gpio);
++
++	pm_wakeup_event(hall->dev, 0);
++
++	input_report_switch(hall->input, SW_LID, !state);
++ 	input_sync(hall->input);
++
++	return IRQ_HANDLED;
++}
++
++static int spacemit_lid_probe(struct platform_device *pdev)
++{
++	struct _hall *hall;
++	struct input_dev *input;
++	int error;
++
++	hall = devm_kzalloc(&pdev->dev, sizeof(*hall), GFP_KERNEL);
++	if (!hall)
++		return -ENOMEM;
++
++	hall->gpio = devm_gpiod_get(&pdev->dev, "lid", GPIOD_IN);
++	if (IS_ERR_OR_NULL(hall->gpio)) {
++		return PTR_ERR(hall->gpio);
++	}
++
++	hall->normal_irq = platform_get_irq(pdev, 0);
++	if (hall->normal_irq < 0)
++		return -EINVAL;
++
++	hall->wakeup_irq = platform_get_irq(pdev, 1);
++	if (hall->wakeup_irq < 0) {
++		return -EINVAL;
++	}
++
++	error = devm_request_irq(&pdev->dev, hall->normal_irq,
++			hall_wakeup_detect,
++			IRQF_NO_SUSPEND | IRQF_TRIGGER_FALLING | IRQF_TRIGGER_RISING,
++			"hall-detect", (void *)hall);
++	if (error) {
++		pr_err("request hall pinctrl dectect failed\n");
++		return -EINVAL;
++	}
++
++	input = devm_input_allocate_device(&pdev->dev);
++	if (!input)
++		return -ENOMEM;
++
++	input->name = pdev->name;
++	input->id.bustype = BUS_HOST;
++	input_set_capability(input, EV_SW, SW_LID);
++
++	input_set_drvdata(input, hall);
++
++	hall->dev = &pdev->dev;
++	hall->input = input;
++
++	error = input_register_device(input);
++	if (error) {
++		dev_err(&pdev->dev, "could not register input device\n");
++		return error;
++	}
++
++	dev_pm_set_dedicated_wake_irq_spacemit(&pdev->dev, hall->wakeup_irq, IRQ_TYPE_EDGE_RISING);
++ 	device_init_wakeup(&pdev->dev, true);
++
++	return 0;
++}
++
++static const struct of_device_id spacemit_lid_of_match[] = {
++	{ .compatible = "spacemit,k1x-lid", },
++	{ },
++};
++MODULE_DEVICE_TABLE(of, spacemit_lid_of_match);
++
++static struct platform_driver spacemit_lid_device_driver = {
++	.probe		= spacemit_lid_probe,
++	.driver		= {
++		.name	= "spacemit-lid",
++		.of_match_table = spacemit_lid_of_match,
++	}
++};
++module_platform_driver(spacemit_lid_device_driver);
++
++MODULE_AUTHOR("Hans-Christian Egtvedt <egtvedt@samfundet.no>");
++MODULE_DESCRIPTION("spacemit lid driver");
++MODULE_LICENSE("GPL");
++MODULE_ALIAS("platform:spacemit-lid"); /* work with hotplug and coldplug */

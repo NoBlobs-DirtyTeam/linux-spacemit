@@ -1,0 +1,1394 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] usb: gadget: UVC and FunctionFS changes
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (9):
+  64f5f8066ac9 (Al Viro) functionfs: don't abuse ffs_data_closed() on fs shutdown
+  53f4f6eaf378 (Al Viro) functionfs: don't bother with ffs->ref in ffs_data_{opened,closed}()
+  0a77a1f8a171 (Al Viro) functionfs: need to cancel ->reset_work in ->kill_sb()
+  2ccd70ddf2cc (Junzhong Pan) functionfs: fix cancel_work_sync caulse warning
+  38c5191078c9 (Xu Yang) usb: gadget: uvc: fix req_payload_size calculation
+  5f8744d69b34 (Xu Yang) usb: gadget: uvc: fix interval_duration calculation
+  799401c74a1c (Xu Yang) usb: gadget: uvc: return error from uvcg_queue_init()
+  1058348db438 (Xu Yang) usb: gadget: uvc: retry vb2_reqbufs() with vb_vmalloc_memops if use_sg fail
+  1632ae6a71cb (wanlong) usb: gadget: uvc: revert to support YUV 640x640@30fps
+---
+ drivers/usb/gadget/function/f_fs.c      |  28 +--
+ drivers/usb/gadget/function/f_uvc.c     |  30 +--
+ drivers/usb/gadget/function/f_uvc.h     |   2 +-
+ drivers/usb/gadget/function/uvc.h       |  32 +---
+ drivers/usb/gadget/function/uvc_queue.c |  31 +--
+ drivers/usb/gadget/function/uvc_queue.h |   2 -
+ drivers/usb/gadget/function/uvc_v4l2.c  | 120 ++----------
+ drivers/usb/gadget/function/uvc_video.c | 530 ++++++++++++----------------------------------------
+ drivers/usb/gadget/function/uvc_video.h |   3 +-
+ 9 files changed, 186 insertions(+), 592 deletions(-)
+
+diff --git a/drivers/usb/gadget/function/f_fs.c b/drivers/usb/gadget/function/f_fs.c
+index 69f6e3c0f7e00df4d529ac2a154b09cd1c25dac6..0f7744885476eddd5dfe76bc2cda36be4f2cd4c2 100644
+--- a/drivers/usb/gadget/function/f_fs.c
++++ b/drivers/usb/gadget/function/f_fs.c
+@@ -2099,12 +2099,22 @@ static int ffs_fs_init_fs_context(struct fs_context *fc)
+ 	return 0;
+ }
+ 
++static void ffs_data_reset(struct ffs_data *ffs);
++
+ static void
+ ffs_fs_kill_sb(struct super_block *sb)
+ {
+ 	kill_litter_super(sb);
+-	if (sb->s_fs_info)
+-		ffs_data_closed(sb->s_fs_info);
++	if (sb->s_fs_info) {
++		struct ffs_data *ffs = sb->s_fs_info;
++		ffs->state = FFS_CLOSING;
++		ffs_data_reset(ffs);
++		// no configfs accesses from that point on,
++		// so no further schedule_work() is possible
++		if (ffs->reset_work.func)
++			cancel_work_sync(&ffs->reset_work);
++		ffs_data_put(ffs);
++	}
+ }
+ 
+ static struct file_system_type ffs_fs_type = {
+@@ -2142,7 +2152,6 @@ static void functionfs_cleanup(void)
+ /* ffs_data and ffs_function construction and destruction code **************/
+ 
+ static void ffs_data_clear(struct ffs_data *ffs);
+-static void ffs_data_reset(struct ffs_data *ffs);
+ 
+ static void ffs_data_get(struct ffs_data *ffs)
+ {
+@@ -2151,7 +2160,6 @@ static void ffs_data_get(struct ffs_data *ffs)
+ 
+ static void ffs_data_opened(struct ffs_data *ffs)
+ {
+-	refcount_inc(&ffs->ref);
+ 	if (atomic_add_return(1, &ffs->opened) == 1 &&
+ 			ffs->state == FFS_DEACTIVATED) {
+ 		ffs->state = FFS_CLOSING;
+@@ -2176,11 +2184,11 @@ static void ffs_data_put(struct ffs_data *ffs)
+ 
+ static void ffs_data_closed(struct ffs_data *ffs)
+ {
+-	struct ffs_epfile *epfiles;
+-	unsigned long flags;
+-
+ 	if (atomic_dec_and_test(&ffs->opened)) {
+ 		if (ffs->no_disconnect) {
++			struct ffs_epfile *epfiles;
++			unsigned long flags;
++
+ 			ffs->state = FFS_DEACTIVATED;
+ 			spin_lock_irqsave(&ffs->eps_lock, flags);
+ 			epfiles = ffs->epfiles;
+@@ -2199,12 +2207,6 @@ static void ffs_data_closed(struct ffs_data *ffs)
+ 			ffs_data_reset(ffs);
+ 		}
+ 	}
+-	if (atomic_read(&ffs->opened) < 0) {
+-		ffs->state = FFS_CLOSING;
+-		ffs_data_reset(ffs);
+-	}
+-
+-	ffs_data_put(ffs);
+ }
+ 
+ static struct ffs_data *ffs_data_new(const char *dev_name)
+diff --git a/drivers/usb/gadget/function/f_uvc.c b/drivers/usb/gadget/function/f_uvc.c
+index aa6ab666741a9518690995ccdc04e742b4359a0e..2e6bafb2a55492c25bd15332969f8d081b2319fc 100644
+--- a/drivers/usb/gadget/function/f_uvc.c
++++ b/drivers/usb/gadget/function/f_uvc.c
+@@ -263,13 +263,10 @@ uvc_function_setup(struct usb_function *f, const struct usb_ctrlrequest *ctrl)
+ 	return 0;
+ }
+ 
+-void uvc_function_setup_continue(struct uvc_device *uvc, int disable_ep)
++void uvc_function_setup_continue(struct uvc_device *uvc)
+ {
+ 	struct usb_composite_dev *cdev = uvc->func.config->cdev;
+ 
+-	if (disable_ep && uvc->video.ep)
+-		usb_ep_disable(uvc->video.ep);
+-
+ 	usb_composite_setup_continue(cdev);
+ }
+ 
+@@ -340,11 +337,15 @@ uvc_function_set_alt(struct usb_function *f, unsigned interface, unsigned alt)
+ 		if (uvc->state != UVC_STATE_STREAMING)
+ 			return 0;
+ 
++		if (uvc->video.ep)
++			usb_ep_disable(uvc->video.ep);
++
+ 		memset(&v4l2_event, 0, sizeof(v4l2_event));
+ 		v4l2_event.type = UVC_EVENT_STREAMOFF;
+ 		v4l2_event_queue(&uvc->vdev, &v4l2_event);
+ 
+-		return USB_GADGET_DELAYED_STATUS;
++		uvc->state = UVC_STATE_CONNECTED;
++		return 0;
+ 
+ 	case 1:
+ 		if (uvc->state != UVC_STATE_CONNECTED)
+@@ -465,7 +466,7 @@ uvc_register_video(struct uvc_device *uvc)
+ 		memcpy(mem, desc, (desc)->bLength); \
+ 		*(dst)++ = mem; \
+ 		mem += (desc)->bLength; \
+-	} while (0)
++	} while (0);
+ 
+ #define UVC_COPY_DESCRIPTORS(mem, dst, src) \
+ 	do { \
+@@ -515,7 +516,6 @@ uvc_copy_descriptors(struct uvc_device *uvc, enum usb_device_speed speed)
+ 	void *mem;
+ 
+ 	switch (speed) {
+-	case USB_SPEED_SUPER_PLUS:
+ 	case USB_SPEED_SUPER:
+ 		uvc_control_desc = uvc->desc.ss_control;
+ 		uvc_streaming_cls = uvc->desc.ss_streaming;
+@@ -564,8 +564,7 @@ uvc_copy_descriptors(struct uvc_device *uvc, enum usb_device_speed speed)
+ 		bytes += uvc_interrupt_ep.bLength + uvc_interrupt_cs_ep.bLength;
+ 		n_desc += 2;
+ 
+-		if (speed == USB_SPEED_SUPER ||
+-		    speed == USB_SPEED_SUPER_PLUS) {
++		if (speed == USB_SPEED_SUPER) {
+ 			bytes += uvc_ss_interrupt_comp.bLength;
+ 			n_desc += 1;
+ 		}
+@@ -620,8 +619,7 @@ uvc_copy_descriptors(struct uvc_device *uvc, enum usb_device_speed speed)
+ 
+ 	if (uvc->enable_interrupt_ep) {
+ 		UVC_COPY_DESCRIPTOR(mem, dst, &uvc_interrupt_ep);
+-		if (speed == USB_SPEED_SUPER ||
+-		    speed == USB_SPEED_SUPER_PLUS)
++		if (speed == USB_SPEED_SUPER)
+ 			UVC_COPY_DESCRIPTOR(mem, dst, &uvc_ss_interrupt_comp);
+ 
+ 		UVC_COPY_DESCRIPTOR(mem, dst, &uvc_interrupt_cs_ep);
+@@ -813,13 +811,6 @@ uvc_function_bind(struct usb_configuration *c, struct usb_function *f)
+ 		goto error;
+ 	}
+ 
+-	f->ssp_descriptors = uvc_copy_descriptors(uvc, USB_SPEED_SUPER_PLUS);
+-	if (IS_ERR(f->ssp_descriptors)) {
+-		ret = PTR_ERR(f->ssp_descriptors);
+-		f->ssp_descriptors = NULL;
+-		goto error;
+-	}
+-
+ 	/* Preallocate control endpoint request. */
+ 	uvc->control_req = usb_ep_alloc_request(cdev->gadget->ep0, GFP_KERNEL);
+ 	uvc->control_buf = kmalloc(UVC_MAX_REQUEST_SIZE, GFP_KERNEL);
+@@ -991,8 +982,6 @@ static void uvc_function_unbind(struct usb_configuration *c,
+ 
+ 	uvcg_info(f, "%s()\n", __func__);
+ 
+-	kthread_cancel_work_sync(&video->hw_submit);
+-
+ 	if (video->async_wq)
+ 		destroy_workqueue(video->async_wq);
+ 
+@@ -1120,6 +1109,5 @@ err_config:
+ }
+ 
+ DECLARE_USB_FUNCTION_INIT(uvc, uvc_alloc_inst, uvc_alloc);
+-MODULE_DESCRIPTION("USB Video Class Gadget driver");
+ MODULE_LICENSE("GPL");
+ MODULE_AUTHOR("Laurent Pinchart");
+diff --git a/drivers/usb/gadget/function/f_uvc.h b/drivers/usb/gadget/function/f_uvc.h
+index 083aef0c65c6a6edcf12f4398c78d004978e9ab8..1db972d4beebe13875974a9708f41ae8d29ecd12 100644
+--- a/drivers/usb/gadget/function/f_uvc.h
++++ b/drivers/usb/gadget/function/f_uvc.h
+@@ -11,7 +11,7 @@
+ 
+ struct uvc_device;
+ 
+-void uvc_function_setup_continue(struct uvc_device *uvc, int disable_ep);
++void uvc_function_setup_continue(struct uvc_device *uvc);
+ 
+ void uvc_function_connect(struct uvc_device *uvc);
+ 
+diff --git a/drivers/usb/gadget/function/uvc.h b/drivers/usb/gadget/function/uvc.h
+index 9e79cbe50715791a7f7ddd3bc20e9a28d221db61..6751de8b63ad9437bbaa08ad47412048e8e79b29 100644
+--- a/drivers/usb/gadget/function/uvc.h
++++ b/drivers/usb/gadget/function/uvc.h
+@@ -71,11 +71,6 @@ extern unsigned int uvc_gadget_trace_param;
+ 
+ #define UVCG_REQUEST_HEADER_LEN			12
+ 
+-#define UVCG_REQ_MAX_INT_COUNT			16
+-#define UVCG_REQ_MAX_ZERO_COUNT			(2 * UVCG_REQ_MAX_INT_COUNT)
+-
+-#define UVCG_STREAMING_MIN_BUFFERS		2
+-
+ /* ------------------------------------------------------------------------
+  * Structures
+  */
+@@ -86,7 +81,6 @@ struct uvc_request {
+ 	struct sg_table sgt;
+ 	u8 header[UVCG_REQUEST_HEADER_LEN];
+ 	struct uvc_buffer *last_buf;
+-	struct list_head list;
+ };
+ 
+ struct uvc_video {
+@@ -96,37 +90,20 @@ struct uvc_video {
+ 	struct work_struct pump;
+ 	struct workqueue_struct *async_wq;
+ 
+-	struct kthread_worker   *kworker;
+-	struct kthread_work     hw_submit;
+-
+-	atomic_t queued;
+-
+ 	/* Frame parameters */
+ 	u8 bpp;
+ 	u32 fcc;
+ 	unsigned int width;
+ 	unsigned int height;
+ 	unsigned int imagesize;
+-	unsigned int interval;
+ 	struct mutex mutex;	/* protects frame parameters */
+ 
+ 	unsigned int uvc_num_requests;
+ 
+-	unsigned int reqs_per_frame;
+-
+ 	/* Requests */
+-	bool is_enabled; /* tracks whether video stream is enabled */
+ 	unsigned int req_size;
+-	struct list_head ureqs; /* all uvc_requests allocated by uvc_video */
+-
+-	/* USB requests that the video pump thread can encode into */
++	struct uvc_request *ureq;
+ 	struct list_head req_free;
+-
+-	/*
+-	 * USB requests video pump thread has already encoded into. These are
+-	 * ready to be queued to the endpoint.
+-	 */
+-	struct list_head req_ready;
+ 	spinlock_t req_lock;
+ 
+ 	unsigned int req_int_count;
+@@ -196,16 +173,11 @@ struct uvc_file_handle {
+ #define to_uvc_file_handle(handle) \
+ 	container_of(handle, struct uvc_file_handle, vfh)
+ 
+-static inline struct uvc_file_handle *file_to_uvc_file_handle(struct file *filp)
+-{
+-	return container_of(file_to_v4l2_fh(filp), struct uvc_file_handle, vfh);
+-}
+-
+ /* ------------------------------------------------------------------------
+  * Functions
+  */
+ 
+-extern void uvc_function_setup_continue(struct uvc_device *uvc, int disable_ep);
++extern void uvc_function_setup_continue(struct uvc_device *uvc);
+ extern void uvc_function_connect(struct uvc_device *uvc);
+ extern void uvc_function_disconnect(struct uvc_device *uvc);
+ 
+diff --git a/drivers/usb/gadget/function/uvc_queue.c b/drivers/usb/gadget/function/uvc_queue.c
+index 9a1bbd79ff5af945bdd5dcf0c1cb1b6dbdc12a9c..963a5ab35290df7ee5766e20e69548c9ac99c05a 100644
+--- a/drivers/usb/gadget/function/uvc_queue.c
++++ b/drivers/usb/gadget/function/uvc_queue.c
+@@ -21,7 +21,6 @@
+ #include <media/videobuf2-vmalloc.h>
+ 
+ #include "uvc.h"
+-#include "uvc_video.h"
+ 
+ /* ------------------------------------------------------------------------
+  * Video buffers queue management.
+@@ -45,23 +44,33 @@ static int uvc_queue_setup(struct vb2_queue *vq,
+ {
+ 	struct uvc_video_queue *queue = vb2_get_drv_priv(vq);
+ 	struct uvc_video *video = container_of(queue, struct uvc_video, queue);
++	unsigned int req_size;
++	unsigned int nreq;
+ 
+ 	if (*nbuffers > UVC_MAX_VIDEO_BUFFERS)
+ 		*nbuffers = UVC_MAX_VIDEO_BUFFERS;
+-	if (*nbuffers < UVCG_STREAMING_MIN_BUFFERS)
+-		*nbuffers = UVCG_STREAMING_MIN_BUFFERS;
+ 
+ 	*nplanes = 1;
+ 
+ 	sizes[0] = video->imagesize;
+ 
++	req_size = video->ep->maxpacket
++		 * max_t(unsigned int, video->ep->maxburst, 1)
++		 * (video->ep->mult);
++
++	/* We divide by two, to increase the chance to run
++	 * into fewer requests for smaller framesizes.
++	 */
++	nreq = DIV_ROUND_UP(DIV_ROUND_UP(sizes[0], 2), req_size);
++	nreq = clamp(nreq, 4U, 64U);
++	video->uvc_num_requests = nreq;
++
+ 	return 0;
+ }
+ 
+ static int uvc_buffer_prepare(struct vb2_buffer *vb)
+ {
+ 	struct uvc_video_queue *queue = vb2_get_drv_priv(vb->vb2_queue);
+-	struct uvc_video *video = container_of(queue, struct uvc_video, queue);
+ 	struct vb2_v4l2_buffer *vbuf = to_vb2_v4l2_buffer(vb);
+ 	struct uvc_buffer *buf = container_of(vbuf, struct uvc_buffer, buf);
+ 
+@@ -82,15 +91,10 @@ static int uvc_buffer_prepare(struct vb2_buffer *vb)
+ 		buf->mem = vb2_plane_vaddr(vb, 0);
+ 	}
+ 	buf->length = vb2_plane_size(vb, 0);
+-	if (vb->type == V4L2_BUF_TYPE_VIDEO_CAPTURE) {
++	if (vb->type == V4L2_BUF_TYPE_VIDEO_CAPTURE)
+ 		buf->bytesused = 0;
+-	} else {
++	else
+ 		buf->bytesused = vb2_get_plane_payload(vb, 0);
+-		buf->req_payload_size =
+-			  DIV_ROUND_UP(buf->bytesused +
+-				       (video->reqs_per_frame * UVCG_REQUEST_HEADER_LEN),
+-				       video->reqs_per_frame);
+-	}
+ 
+ 	return 0;
+ }
+@@ -122,6 +126,8 @@ static const struct vb2_ops uvc_queue_qops = {
+ 	.queue_setup = uvc_queue_setup,
+ 	.buf_prepare = uvc_buffer_prepare,
+ 	.buf_queue = uvc_buffer_queue,
++	.wait_prepare = vb2_ops_wait_prepare,
++	.wait_finish = vb2_ops_wait_finish,
+ };
+ 
+ int uvcg_queue_init(struct uvc_video_queue *queue, struct device *dev, enum v4l2_buf_type type,
+@@ -147,6 +153,9 @@ int uvcg_queue_init(struct uvc_video_queue *queue, struct device *dev, enum v4l2
+ 	queue->queue.timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY
+ 				     | V4L2_BUF_FLAG_TSTAMP_SRC_EOF;
+ 	queue->queue.dev = dev;
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++	queue->queue.gfp_flags |= GFP_DMA32;
++#endif
+ 
+ 	ret = vb2_queue_init(&queue->queue);
+ 	if (ret)
+diff --git a/drivers/usb/gadget/function/uvc_queue.h b/drivers/usb/gadget/function/uvc_queue.h
+index b54becc570a38e23d915b6e7c08c23ef7d44f99f..41f87b917f6bc1a0e60f6a0afccbc9b1e59700db 100644
+--- a/drivers/usb/gadget/function/uvc_queue.h
++++ b/drivers/usb/gadget/function/uvc_queue.h
+@@ -39,8 +39,6 @@ struct uvc_buffer {
+ 	unsigned int offset;
+ 	unsigned int length;
+ 	unsigned int bytesused;
+-	/* req_payload_size: only used with isoc */
+-	unsigned int req_payload_size;
+ };
+ 
+ #define UVC_QUEUE_DISCONNECTED		(1 << 0)
+diff --git a/drivers/usb/gadget/function/uvc_v4l2.c b/drivers/usb/gadget/function/uvc_v4l2.c
+index fd4b998ccd16058eb796dd317971c0869f6bdeb8..64805485861ffbdf08c46c427697c03e79f77164 100644
+--- a/drivers/usb/gadget/function/uvc_v4l2.c
++++ b/drivers/usb/gadget/function/uvc_v4l2.c
+@@ -31,22 +31,13 @@ static const struct uvc_format_desc *to_uvc_format(struct uvcg_format *uformat)
+ {
+ 	char guid[16] = UVC_GUID_FORMAT_MJPEG;
+ 	const struct uvc_format_desc *format;
++	struct uvcg_uncompressed *unc;
+ 
+ 	if (uformat->type == UVCG_UNCOMPRESSED) {
+-		struct uvcg_uncompressed *unc;
+-
+ 		unc = to_uvcg_uncompressed(&uformat->group.cg_item);
+ 		if (!unc)
+ 			return ERR_PTR(-EINVAL);
+ 
+-		memcpy(guid, unc->desc.guidFormat, sizeof(guid));
+-	} else if (uformat->type == UVCG_FRAMEBASED) {
+-		struct uvcg_framebased *unc;
+-
+-		unc = to_uvcg_framebased(&uformat->group.cg_item);
+-		if (!unc)
+-			return ERR_PTR(-EINVAL);
+-
+ 		memcpy(guid, unc->desc.guidFormat, sizeof(guid));
+ 	}
+ 
+@@ -130,9 +121,6 @@ static struct uvcg_format *find_format_by_pix(struct uvc_device *uvc,
+ 	list_for_each_entry(format, &uvc->header->formats, entry) {
+ 		const struct uvc_format_desc *fmtdesc = to_uvc_format(format->fmt);
+ 
+-		if (IS_ERR(fmtdesc))
+-			continue;
+-
+ 		if (fmtdesc->fcc == pixelformat) {
+ 			uformat = format->fmt;
+ 			break;
+@@ -252,7 +240,6 @@ uvc_v4l2_try_format(struct file *file, void *fh, struct v4l2_format *fmt)
+ 	struct uvc_video *video = &uvc->video;
+ 	struct uvcg_format *uformat;
+ 	struct uvcg_frame *uframe;
+-	const struct uvc_format_desc *fmtdesc;
+ 	u8 *fcc;
+ 
+ 	if (fmt->type != video->queue.queue.type)
+@@ -273,29 +260,12 @@ uvc_v4l2_try_format(struct file *file, void *fh, struct v4l2_format *fmt)
+ 	if (!uframe)
+ 		return -EINVAL;
+ 
+-	if (uformat->type == UVCG_UNCOMPRESSED) {
+-		struct uvcg_uncompressed *u =
+-			to_uvcg_uncompressed(&uformat->group.cg_item);
+-		if (!u)
+-			return 0;
+-
+-		v4l2_fill_pixfmt(&fmt->fmt.pix, fmt->fmt.pix.pixelformat,
+-				 uframe->frame.w_width, uframe->frame.w_height);
+-
+-		if (fmt->fmt.pix.sizeimage != (uvc_v4l2_get_bytesperline(uformat, uframe) *
+-						uframe->frame.w_height))
+-			return -EINVAL;
+-	} else {
+-		fmt->fmt.pix.width = uframe->frame.w_width;
+-		fmt->fmt.pix.height = uframe->frame.w_height;
+-		fmt->fmt.pix.bytesperline = uvc_v4l2_get_bytesperline(uformat, uframe);
+-		fmt->fmt.pix.sizeimage = uvc_get_frame_size(uformat, uframe);
+-		fmtdesc = to_uvc_format(uformat);
+-		if (IS_ERR(fmtdesc))
+-			return PTR_ERR(fmtdesc);
+-		fmt->fmt.pix.pixelformat = fmtdesc->fcc;
+-	}
++	fmt->fmt.pix.width = uframe->frame.w_width;
++	fmt->fmt.pix.height = uframe->frame.w_height;
+ 	fmt->fmt.pix.field = V4L2_FIELD_NONE;
++	fmt->fmt.pix.bytesperline = uvc_v4l2_get_bytesperline(uformat, uframe);
++	fmt->fmt.pix.sizeimage = uvc_get_frame_size(uformat, uframe);
++	fmt->fmt.pix.pixelformat = to_uvc_format(uformat)->fcc;
+ 	fmt->fmt.pix.colorspace = V4L2_COLORSPACE_SRGB;
+ 	fmt->fmt.pix.priv = 0;
+ 
+@@ -323,56 +293,6 @@ uvc_v4l2_set_format(struct file *file, void *fh, struct v4l2_format *fmt)
+ 	return ret;
+ }
+ 
+-static int uvc_v4l2_g_parm(struct file *file, void *fh,
+-			   struct v4l2_streamparm *parm)
+-{
+-	struct video_device *vdev = video_devdata(file);
+-	struct uvc_device *uvc = video_get_drvdata(vdev);
+-	struct uvc_video *video = &uvc->video;
+-	struct v4l2_fract timeperframe;
+-
+-	if (!V4L2_TYPE_IS_OUTPUT(parm->type))
+-		return -EINVAL;
+-
+-	/* Return the actual frame period. */
+-	timeperframe.numerator = video->interval;
+-	timeperframe.denominator = 10000000;
+-	v4l2_simplify_fraction(&timeperframe.numerator,
+-			       &timeperframe.denominator, 8, 333);
+-
+-	uvcg_dbg(&uvc->func, "Getting frame interval of %u/%u (%u)\n",
+-		 timeperframe.numerator, timeperframe.denominator,
+-		 video->interval);
+-
+-	parm->parm.output.timeperframe = timeperframe;
+-	parm->parm.output.capability = V4L2_CAP_TIMEPERFRAME;
+-
+-	return 0;
+-}
+-
+-static int uvc_v4l2_s_parm(struct file *file, void *fh,
+-			   struct v4l2_streamparm *parm)
+-{
+-	struct video_device *vdev = video_devdata(file);
+-	struct uvc_device *uvc = video_get_drvdata(vdev);
+-	struct uvc_video *video = &uvc->video;
+-	struct v4l2_fract timeperframe;
+-
+-	if (!V4L2_TYPE_IS_OUTPUT(parm->type))
+-		return -EINVAL;
+-
+-	timeperframe = parm->parm.output.timeperframe;
+-
+-	video->interval = v4l2_fraction_to_interval(timeperframe.numerator,
+-						    timeperframe.denominator);
+-
+-	uvcg_dbg(&uvc->func, "Setting frame interval to %u/%u (%u)\n",
+-		 timeperframe.numerator, timeperframe.denominator,
+-		 video->interval);
+-
+-	return 0;
+-}
+-
+ static int
+ uvc_v4l2_enum_frameintervals(struct file *file, void *fh,
+ 		struct v4l2_frmivalenum *fival)
+@@ -455,9 +375,6 @@ uvc_v4l2_enum_format(struct file *file, void *fh, struct v4l2_fmtdesc *f)
+ 		return -EINVAL;
+ 
+ 	fmtdesc = to_uvc_format(uformat);
+-	if (IS_ERR(fmtdesc))
+-		return PTR_ERR(fmtdesc);
+-
+ 	f->pixelformat = fmtdesc->fcc;
+ 
+ 	return 0;
+@@ -526,7 +443,7 @@ uvc_v4l2_streamon(struct file *file, void *fh, enum v4l2_buf_type type)
+ 		return -EINVAL;
+ 
+ 	/* Enable UVC video. */
+-	ret = uvcg_video_enable(video);
++	ret = uvcg_video_enable(video, 1);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -534,7 +451,7 @@ uvc_v4l2_streamon(struct file *file, void *fh, enum v4l2_buf_type type)
+ 	 * Complete the alternate setting selection setup phase now that
+ 	 * userspace is ready to provide video frames.
+ 	 */
+-	uvc_function_setup_continue(uvc, 0);
++	uvc_function_setup_continue(uvc);
+ 	uvc->state = UVC_STATE_STREAMING;
+ 
+ 	return 0;
+@@ -546,21 +463,11 @@ uvc_v4l2_streamoff(struct file *file, void *fh, enum v4l2_buf_type type)
+ 	struct video_device *vdev = video_devdata(file);
+ 	struct uvc_device *uvc = video_get_drvdata(vdev);
+ 	struct uvc_video *video = &uvc->video;
+-	int ret = 0;
+ 
+ 	if (type != video->queue.queue.type)
+ 		return -EINVAL;
+ 
+-	ret = uvcg_video_disable(video);
+-	if (ret < 0)
+-		return ret;
+-
+-	if (uvc->state != UVC_STATE_STREAMING)
+-		return 0;
+-
+-	uvc->state = UVC_STATE_CONNECTED;
+-	uvc_function_setup_continue(uvc, 1);
+-	return 0;
++	return uvcg_video_enable(video, 0);
+ }
+ 
+ static int
+@@ -593,7 +500,7 @@ uvc_v4l2_subscribe_event(struct v4l2_fh *fh,
+ static void uvc_v4l2_disable(struct uvc_device *uvc)
+ {
+ 	uvc_function_disconnect(uvc);
+-	uvcg_video_disable(&uvc->video);
++	uvcg_video_enable(&uvc->video, 0);
+ 	uvcg_free_buffers(&uvc->video.queue);
+ 	uvc->func_connected = false;
+ 	wake_up_interruptible(&uvc->func_connected_queue);
+@@ -649,8 +556,6 @@ const struct v4l2_ioctl_ops uvc_v4l2_ioctl_ops = {
+ 	.vidioc_dqbuf = uvc_v4l2_dqbuf,
+ 	.vidioc_streamon = uvc_v4l2_streamon,
+ 	.vidioc_streamoff = uvc_v4l2_streamoff,
+-	.vidioc_s_parm = uvc_v4l2_s_parm,
+-	.vidioc_g_parm = uvc_v4l2_g_parm,
+ 	.vidioc_subscribe_event = uvc_v4l2_subscribe_event,
+ 	.vidioc_unsubscribe_event = uvc_v4l2_unsubscribe_event,
+ 	.vidioc_default = uvc_v4l2_ioctl_default,
+@@ -675,6 +580,7 @@ uvc_v4l2_open(struct file *file)
+ 	v4l2_fh_add(&handle->vfh, file);
+ 
+ 	handle->device = &uvc->video;
++	file->private_data = &handle->vfh;
+ 
+ 	return 0;
+ }
+@@ -684,7 +590,7 @@ uvc_v4l2_release(struct file *file)
+ {
+ 	struct video_device *vdev = video_devdata(file);
+ 	struct uvc_device *uvc = video_get_drvdata(vdev);
+-	struct uvc_file_handle *handle = file_to_uvc_file_handle(file);
++	struct uvc_file_handle *handle = to_uvc_file_handle(file->private_data);
+ 	struct uvc_video *video = handle->device;
+ 
+ 	mutex_lock(&video->mutex);
+@@ -692,6 +598,7 @@ uvc_v4l2_release(struct file *file)
+ 		uvc_v4l2_disable(uvc);
+ 	mutex_unlock(&video->mutex);
+ 
++	file->private_data = NULL;
+ 	v4l2_fh_del(&handle->vfh, file);
+ 	v4l2_fh_exit(&handle->vfh);
+ 	kfree(handle);
+@@ -740,3 +647,4 @@ const struct v4l2_file_operations uvc_v4l2_fops = {
+ 	.get_unmapped_area = uvcg_v4l2_get_unmapped_area,
+ #endif
+ };
++
+diff --git a/drivers/usb/gadget/function/uvc_video.c b/drivers/usb/gadget/function/uvc_video.c
+index fb77b0b21790178751d36a23f07d5b1efff5c25f..9df91ac60bb8ed0939aaa0041502f14878fda9ee 100644
+--- a/drivers/usb/gadget/function/uvc_video.c
++++ b/drivers/usb/gadget/function/uvc_video.c
+@@ -19,7 +19,6 @@
+ #include "uvc.h"
+ #include "uvc_queue.h"
+ #include "uvc_video.h"
+-#include "uvc_trace.h"
+ 
+ /* --------------------------------------------------------------------------
+  * Video codecs
+@@ -79,7 +78,7 @@ uvc_video_encode_data(struct uvc_video *video, struct uvc_buffer *buf,
+ 
+ 	/* Copy video data to the USB buffer. */
+ 	mem = buf->mem + queue->buf_used;
+-	nbytes = min_t(unsigned int, len, buf->bytesused - queue->buf_used);
++	nbytes = min((unsigned int)len, buf->bytesused - queue->buf_used);
+ 
+ 	memcpy(data, mem, nbytes);
+ 	queue->buf_used += nbytes;
+@@ -105,7 +104,7 @@ uvc_video_encode_bulk(struct usb_request *req, struct uvc_video *video,
+ 	}
+ 
+ 	/* Process video data. */
+-	len = min_t(int, video->max_payload_size - video->payload_size, len);
++	len = min((int)(video->max_payload_size - video->payload_size), len);
+ 	ret = uvc_video_encode_data(video, buf, mem, len);
+ 
+ 	video->payload_size += ret;
+@@ -137,7 +136,7 @@ uvc_video_encode_isoc_sg(struct usb_request *req, struct uvc_video *video,
+ 	unsigned int pending = buf->bytesused - video->queue.buf_used;
+ 	struct uvc_request *ureq = req->context;
+ 	struct scatterlist *sg, *iter;
+-	unsigned int len = buf->req_payload_size;
++	unsigned int len = video->req_size;
+ 	unsigned int sg_left, part = 0;
+ 	unsigned int i;
+ 	int header_len;
+@@ -147,15 +146,15 @@ uvc_video_encode_isoc_sg(struct usb_request *req, struct uvc_video *video,
+ 
+ 	/* Init the header. */
+ 	header_len = uvc_video_encode_header(video, buf, ureq->header,
+-					     buf->req_payload_size);
++				      video->req_size);
+ 	sg_set_buf(sg, ureq->header, header_len);
+ 	len -= header_len;
+ 
+ 	if (pending <= len)
+ 		len = pending;
+ 
+-	req->length = (len == pending) ? len + header_len :
+-		buf->req_payload_size;
++	req->length = (len == pending) ?
++		len + header_len : video->req_size;
+ 
+ 	/* Init the pending sgs with payload */
+ 	sg = sg_next(sg);
+@@ -203,7 +202,7 @@ uvc_video_encode_isoc(struct usb_request *req, struct uvc_video *video,
+ {
+ 	void *mem = req->buf;
+ 	struct uvc_request *ureq = req->context;
+-	int len = buf->req_payload_size;
++	int len = video->req_size;
+ 	int ret;
+ 
+ 	/* Add the header. */
+@@ -215,7 +214,7 @@ uvc_video_encode_isoc(struct usb_request *req, struct uvc_video *video,
+ 	ret = uvc_video_encode_data(video, buf, mem, len);
+ 	len -= ret;
+ 
+-	req->length = buf->req_payload_size - len;
++	req->length = video->req_size - len;
+ 
+ 	if (buf->bytesused == video->queue.buf_used ||
+ 			video->queue.flags & UVC_QUEUE_DROP_INCOMPLETE) {
+@@ -231,28 +230,6 @@ uvc_video_encode_isoc(struct usb_request *req, struct uvc_video *video,
+  * Request handling
+  */
+ 
+-/*
+- * Callers must take care to hold req_lock when this function may be called
+- * from multiple threads. For example, when frames are streaming to the host.
+- */
+-static void
+-uvc_video_free_request(struct uvc_request *ureq, struct usb_ep *ep)
+-{
+-	sg_free_table(&ureq->sgt);
+-	if (ureq->req && ep) {
+-		usb_ep_free_request(ep, ureq->req);
+-		ureq->req = NULL;
+-	}
+-
+-	kfree(ureq->req_buffer);
+-	ureq->req_buffer = NULL;
+-
+-	if (!list_empty(&ureq->list))
+-		list_del_init(&ureq->list);
+-
+-	kfree(ureq);
+-}
+-
+ static int uvcg_video_ep_queue(struct uvc_video *video, struct usb_request *req)
+ {
+ 	int ret;
+@@ -270,98 +247,25 @@ static int uvcg_video_ep_queue(struct uvc_video *video, struct usb_request *req)
+ 		}
+ 	}
+ 
+-	atomic_inc(&video->queued);
+-
+-	trace_uvcg_video_queue(req, atomic_read(&video->queued));
+-
+ 	return ret;
+ }
+ 
+-/* This function must be called with video->req_lock held. */
+-static int uvcg_video_usb_req_queue(struct uvc_video *video,
+-	struct usb_request *req, bool queue_to_ep)
+-{
+-	bool is_bulk = video->max_payload_size;
+-	struct list_head *list = NULL;
+-
+-	if (!video->is_enabled)
+-		return -ENODEV;
+-
+-	if (queue_to_ep) {
+-		struct uvc_request *ureq = req->context;
+-		/*
+-		 * With USB3 handling more requests at a higher speed, we can't
+-		 * afford to generate an interrupt for every request. Decide to
+-		 * interrupt:
+-		 *
+-		 * - When no more requests are available in the free queue, as
+-		 *   this may be our last chance to refill the endpoint's
+-		 *   request queue.
+-		 *
+-		 * - When this is request is the last request for the video
+-		 *   buffer, as we want to start sending the next video buffer
+-		 *   ASAP in case it doesn't get started already in the next
+-		 *   iteration of this loop.
+-		 *
+-		 * - Four times over the length of the requests queue (as
+-		 *   indicated by video->uvc_num_requests), as a trade-off
+-		 *   between latency and interrupt load.
+-		 */
+-		if (list_empty(&video->req_free) || ureq->last_buf ||
+-			!(video->req_int_count %
+-			min(DIV_ROUND_UP(video->uvc_num_requests, 4), UVCG_REQ_MAX_INT_COUNT))) {
+-			video->req_int_count = 0;
+-			req->no_interrupt = 0;
+-		} else {
+-			req->no_interrupt = 1;
+-		}
+-		video->req_int_count++;
+-		return uvcg_video_ep_queue(video, req);
+-	}
+-	/*
+-	 * If we're not queuing to the ep, for isoc we're queuing
+-	 * to the req_ready list, otherwise req_free.
+-	 */
+-	list = is_bulk ? &video->req_free : &video->req_ready;
+-	list_add_tail(&req->list, list);
+-	return 0;
+-}
+-
+ static void
+ uvc_video_complete(struct usb_ep *ep, struct usb_request *req)
+ {
+ 	struct uvc_request *ureq = req->context;
+ 	struct uvc_video *video = ureq->video;
+ 	struct uvc_video_queue *queue = &video->queue;
+-	struct uvc_buffer *last_buf;
++	struct uvc_device *uvc = video->uvc;
+ 	unsigned long flags;
+ 
+-	spin_lock_irqsave(&video->req_lock, flags);
+-	atomic_dec(&video->queued);
+-	if (!video->is_enabled) {
+-		/*
+-		 * When is_enabled is false, uvcg_video_disable() ensures
+-		 * that in-flight uvc_buffers are returned, so we can
+-		 * safely call free_request without worrying about
+-		 * last_buf.
+-		 */
+-		uvc_video_free_request(ureq, ep);
+-		spin_unlock_irqrestore(&video->req_lock, flags);
+-		return;
+-	}
+-
+-	last_buf = ureq->last_buf;
+-	ureq->last_buf = NULL;
+-	spin_unlock_irqrestore(&video->req_lock, flags);
+-
+ 	switch (req->status) {
+ 	case 0:
+ 		break;
+ 
+ 	case -EXDEV:
+ 		uvcg_dbg(&video->uvc->func, "VS request missed xfer.\n");
+-		if (req->length != 0)
+-			queue->flags |= UVC_QUEUE_DROP_INCOMPLETE;
++		queue->flags |= UVC_QUEUE_DROP_INCOMPLETE;
+ 		break;
+ 
+ 	case -ESHUTDOWN:	/* disconnect from host. */
+@@ -376,218 +280,90 @@ uvc_video_complete(struct usb_ep *ep, struct usb_request *req)
+ 		uvcg_queue_cancel(queue, 0);
+ 	}
+ 
+-	if (last_buf) {
+-		spin_lock_irqsave(&queue->irqlock, flags);
+-		uvcg_complete_buffer(queue, last_buf);
+-		spin_unlock_irqrestore(&queue->irqlock, flags);
++	if (ureq->last_buf) {
++		uvcg_complete_buffer(&video->queue, ureq->last_buf);
++		ureq->last_buf = NULL;
+ 	}
+ 
+ 	spin_lock_irqsave(&video->req_lock, flags);
+-	/*
+-	 * Video stream might have been disabled while we were
+-	 * processing the current usb_request. So make sure
+-	 * we're still streaming before queueing the usb_request
+-	 * back to req_free
+-	 */
+-	if (!video->is_enabled) {
+-		uvc_video_free_request(ureq, ep);
+-		spin_unlock_irqrestore(&video->req_lock, flags);
+-		uvcg_queue_cancel(queue, 0);
+-
+-		return;
+-	}
+-
+ 	list_add_tail(&req->list, &video->req_free);
+-	/*
+-	 * Queue work to the wq as well since it is possible that a
+-	 * buffer may not have been completely encoded with the set of
+-	 * in-flight usb requests for whih the complete callbacks are
+-	 * firing.
+-	 * In that case, if we do not queue work to the worker thread,
+-	 * the buffer will never be marked as complete - and therefore
+-	 * not be returned to userpsace. As a result,
+-	 * dequeue -> queue -> dequeue flow of uvc buffers will not
+-	 * happen. Since there are is a new free request wake up the pump.
+-	 */
+-	queue_work(video->async_wq, &video->pump);
+-
+-	trace_uvcg_video_complete(req, atomic_read(&video->queued));
+-
+ 	spin_unlock_irqrestore(&video->req_lock, flags);
+ 
+-	kthread_queue_work(video->kworker, &video->hw_submit);
++	if (uvc->state == UVC_STATE_STREAMING)
++		queue_work(video->async_wq, &video->pump);
+ }
+ 
+-static void uvcg_video_hw_submit(struct kthread_work *work)
++static int
++uvc_video_free_requests(struct uvc_video *video)
+ {
+-	struct uvc_video *video = container_of(work, struct uvc_video, hw_submit);
+-	bool is_bulk = video->max_payload_size;
+-	unsigned long flags;
+-	struct usb_request *req;
+-	int ret = 0;
++	unsigned int i;
+ 
+-	while (true) {
+-		if (!video->ep->enabled)
+-			return;
+-		spin_lock_irqsave(&video->req_lock, flags);
+-		/*
+-		 * Here we check whether any request is available in the ready
+-		 * list. If it is, queue it to the ep and add the current
+-		 * usb_request to the req_free list - for video_pump to fill in.
+-		 * Otherwise, just use the current usb_request to queue a 0
+-		 * length request to the ep. Since we always add to the req_free
+-		 * list if we dequeue from the ready list, there will never
+-		 * be a situation where the req_free list is completely out of
+-		 * requests and cannot recover.
+-		 */
+-		if (!list_empty(&video->req_ready)) {
+-			req = list_first_entry(&video->req_ready,
+-					       struct usb_request, list);
+-		} else {
+-			if (list_empty(&video->req_free) ||
+-			    (atomic_read(&video->queued) > UVCG_REQ_MAX_ZERO_COUNT)) {
+-				spin_unlock_irqrestore(&video->req_lock, flags);
++	if (video->ureq) {
++		for (i = 0; i < video->uvc_num_requests; ++i) {
++			sg_free_table(&video->ureq[i].sgt);
+ 
+-				return;
++			if (video->ureq[i].req) {
++				usb_ep_free_request(video->ep, video->ureq[i].req);
++				video->ureq[i].req = NULL;
+ 			}
+-			req = list_first_entry(&video->req_free, struct usb_request,
+-					       list);
+-			req->length = 0;
+-		}
+-		list_del(&req->list);
+-
+-		/*
+-		 * Queue to the endpoint. The actual queueing to ep will
+-		 * only happen on one thread - the async_wq for bulk endpoints
+-		 * and this thread for isoc endpoints.
+-		 */
+-		ret = uvcg_video_usb_req_queue(video, req, !is_bulk);
+-		if (ret < 0) {
+-			/*
+-			 * Endpoint error, but the stream is still enabled.
+-			 * Put request back in req_free for it to be cleaned
+-			 * up later.
+-			 */
+-			list_add_tail(&req->list, &video->req_free);
+-			/*
+-			 * There is a new free request - wake up the pump.
+-			 */
+-			queue_work(video->async_wq, &video->pump);
+ 
++			if (video->ureq[i].req_buffer) {
++				kfree(video->ureq[i].req_buffer);
++				video->ureq[i].req_buffer = NULL;
++			}
+ 		}
+ 
+-		spin_unlock_irqrestore(&video->req_lock, flags);
++		kfree(video->ureq);
++		video->ureq = NULL;
+ 	}
+-}
+-
+-static int
+-uvc_video_free_requests(struct uvc_video *video)
+-{
+-	struct uvc_request *ureq, *temp;
+-
+-	list_for_each_entry_safe(ureq, temp, &video->ureqs, list)
+-		uvc_video_free_request(ureq, video->ep);
+ 
+-	INIT_LIST_HEAD(&video->ureqs);
+ 	INIT_LIST_HEAD(&video->req_free);
+-	INIT_LIST_HEAD(&video->req_ready);
++	video->req_size = 0;
+ 	return 0;
+ }
+ 
+-static void
+-uvc_video_prep_requests(struct uvc_video *video)
+-{
+-	struct uvc_device *uvc = container_of(video, struct uvc_device, video);
+-	struct usb_composite_dev *cdev = uvc->func.config->cdev;
+-	unsigned int interval_duration = video->ep->desc->bInterval * 1250;
+-	unsigned int max_req_size, req_size, header_size;
+-	unsigned int nreq;
+-
+-	max_req_size = video->ep->maxpacket
+-		 * max_t(unsigned int, video->ep->maxburst, 1)
+-		 * (video->ep->mult);
+-
+-	if (!usb_endpoint_xfer_isoc(video->ep->desc)) {
+-		video->req_size = max_req_size;
+-		video->reqs_per_frame = video->uvc_num_requests =
+-			DIV_ROUND_UP(video->imagesize, max_req_size);
+-
+-		return;
+-	}
+-
+-	if (cdev->gadget->speed < USB_SPEED_HIGH)
+-		interval_duration = video->ep->desc->bInterval * 10000;
+-
+-	nreq = DIV_ROUND_UP(video->interval, interval_duration);
+-
+-	header_size = nreq * UVCG_REQUEST_HEADER_LEN;
+-
+-	req_size = DIV_ROUND_UP(video->imagesize + header_size, nreq);
+-
+-	if (req_size > max_req_size) {
+-		/* The prepared interval length and expected buffer size
+-		 * is not possible to stream with the currently configured
+-		 * isoc bandwidth. Fallback to the maximum.
+-		 */
+-		req_size = max_req_size;
+-	}
+-	video->req_size = req_size;
+-
+-	/* We need to compensate the amount of requests to be
+-	 * allocated with the maximum amount of zero length requests.
+-	 * Since it is possible that hw_submit will initially
+-	 * enqueue some zero length requests and we then will not be
+-	 * able to fully encode one frame.
+-	 */
+-	video->uvc_num_requests = nreq + UVCG_REQ_MAX_ZERO_COUNT;
+-	video->reqs_per_frame = nreq;
+-}
+-
+ static int
+ uvc_video_alloc_requests(struct uvc_video *video)
+ {
+-	struct uvc_request *ureq;
++	unsigned int req_size;
+ 	unsigned int i;
+ 	int ret = -ENOMEM;
+ 
+-	/*
+-	 * calculate in uvc_video_prep_requests
+-	 * - video->uvc_num_requests
+-	 * - video->req_size
+-	 */
+-	uvc_video_prep_requests(video);
+-
+-	for (i = 0; i < video->uvc_num_requests; i++) {
+-		ureq = kzalloc(sizeof(struct uvc_request), GFP_KERNEL);
+-		if (ureq == NULL)
+-			goto error;
++	BUG_ON(video->req_size);
+ 
+-		INIT_LIST_HEAD(&ureq->list);
++	req_size = video->ep->maxpacket
++		 * max_t(unsigned int, video->ep->maxburst, 1)
++		 * (video->ep->mult);
+ 
+-		list_add_tail(&ureq->list, &video->ureqs);
++	video->ureq = kcalloc(video->uvc_num_requests, sizeof(struct uvc_request), GFP_KERNEL);
++	if (video->ureq == NULL)
++		return -ENOMEM;
+ 
+-		ureq->req_buffer = kmalloc(video->req_size, GFP_KERNEL);
+-		if (ureq->req_buffer == NULL)
++	for (i = 0; i < video->uvc_num_requests; ++i) {
++		video->ureq[i].req_buffer = kmalloc(req_size, GFP_KERNEL);
++		if (video->ureq[i].req_buffer == NULL)
+ 			goto error;
+ 
+-		ureq->req = usb_ep_alloc_request(video->ep, GFP_KERNEL);
+-		if (ureq->req == NULL)
++		video->ureq[i].req = usb_ep_alloc_request(video->ep, GFP_KERNEL);
++		if (video->ureq[i].req == NULL)
+ 			goto error;
+ 
+-		ureq->req->buf = ureq->req_buffer;
+-		ureq->req->length = 0;
+-		ureq->req->complete = uvc_video_complete;
+-		ureq->req->context = ureq;
+-		ureq->video = video;
+-		ureq->last_buf = NULL;
++		video->ureq[i].req->buf = video->ureq[i].req_buffer;
++		video->ureq[i].req->length = 0;
++		video->ureq[i].req->complete = uvc_video_complete;
++		video->ureq[i].req->context = &video->ureq[i];
++		video->ureq[i].video = video;
++		video->ureq[i].last_buf = NULL;
+ 
+-		list_add_tail(&ureq->req->list, &video->req_free);
++		list_add_tail(&video->ureq[i].req->list, &video->req_free);
+ 		/* req_size/PAGE_SIZE + 1 for overruns and + 1 for header */
+-		sg_alloc_table(&ureq->sgt,
+-			       DIV_ROUND_UP(video->req_size - UVCG_REQUEST_HEADER_LEN,
++		sg_alloc_table(&video->ureq[i].sgt,
++			       DIV_ROUND_UP(req_size - UVCG_REQUEST_HEADER_LEN,
+ 					    PAGE_SIZE) + 2, GFP_KERNEL);
+ 	}
+ 
++	video->req_size = req_size;
++
+ 	return 0;
+ 
+ error:
+@@ -614,18 +390,16 @@ static void uvcg_video_pump(struct work_struct *work)
+ 	struct usb_request *req = NULL;
+ 	struct uvc_buffer *buf;
+ 	unsigned long flags;
+-	int ret = 0;
+-
+-	while (true) {
+-		if (!video->ep->enabled)
+-			return;
++	bool buf_done;
++	int ret;
+ 
++	while (video->ep->enabled) {
+ 		/*
+-		 * Check is_enabled and retrieve the first available USB
+-		 * request, protected by the request lock.
++		 * Retrieve the first available USB request, protected by the
++		 * request lock.
+ 		 */
+ 		spin_lock_irqsave(&video->req_lock, flags);
+-		if (!video->is_enabled || list_empty(&video->req_free)) {
++		if (list_empty(&video->req_free)) {
+ 			spin_unlock_irqrestore(&video->req_lock, flags);
+ 			return;
+ 		}
+@@ -640,7 +414,19 @@ static void uvcg_video_pump(struct work_struct *work)
+ 		 */
+ 		spin_lock_irqsave(&queue->irqlock, flags);
+ 		buf = uvcg_queue_head(queue);
+-		if (!buf) {
++
++		if (buf != NULL) {
++			video->encode(req, video, buf);
++			buf_done = buf->state == UVC_BUF_STATE_DONE;
++		} else if (!(queue->flags & UVC_QUEUE_DISCONNECTED) && !is_bulk) {
++			/*
++			 * No video buffer available; the queue is still connected and
++			 * we're transferring over ISOC. Queue a 0 length request to
++			 * prevent missed ISOC transfers.
++			 */
++			req->length = 0;
++			buf_done = false;
++		} else {
+ 			/*
+ 			 * Either the queue has been disconnected or no video buffer
+ 			 * available for bulk transfer. Either way, stop processing
+@@ -650,117 +436,62 @@ static void uvcg_video_pump(struct work_struct *work)
+ 			break;
+ 		}
+ 
+-		video->encode(req, video, buf);
++		/*
++		 * With USB3 handling more requests at a higher speed, we can't
++		 * afford to generate an interrupt for every request. Decide to
++		 * interrupt:
++		 *
++		 * - When no more requests are available in the free queue, as
++		 *   this may be our last chance to refill the endpoint's
++		 *   request queue.
++		 *
++		 * - When this is request is the last request for the video
++		 *   buffer, as we want to start sending the next video buffer
++		 *   ASAP in case it doesn't get started already in the next
++		 *   iteration of this loop.
++		 *
++		 * - Four times over the length of the requests queue (as
++		 *   indicated by video->uvc_num_requests), as a trade-off
++		 *   between latency and interrupt load.
++		 */
++		if (list_empty(&video->req_free) || buf_done ||
++		    !(video->req_int_count %
++		       DIV_ROUND_UP(video->uvc_num_requests, 4))) {
++			video->req_int_count = 0;
++			req->no_interrupt = 0;
++		} else {
++			req->no_interrupt = 1;
++		}
+ 
++		/* Queue the USB request */
++		ret = uvcg_video_ep_queue(video, req);
+ 		spin_unlock_irqrestore(&queue->irqlock, flags);
+ 
+-		spin_lock_irqsave(&video->req_lock, flags);
+-		/* For bulk end points we queue from the worker thread
+-		 * since we would preferably not want to wait on requests
+-		 * to be ready, in the uvcg_video_complete() handler.
+-		 * For isoc endpoints we add the request to the ready list
+-		 * and only queue it to the endpoint from the complete handler.
+-		 */
+-		ret = uvcg_video_usb_req_queue(video, req, is_bulk);
+-		spin_unlock_irqrestore(&video->req_lock, flags);
+-
+ 		if (ret < 0) {
+ 			uvcg_queue_cancel(queue, 0);
+ 			break;
+ 		}
+-	}
+-	spin_lock_irqsave(&video->req_lock, flags);
+-	if (video->is_enabled)
+-		list_add_tail(&req->list, &video->req_free);
+-	else
+-		uvc_video_free_request(req->context, video->ep);
+-	spin_unlock_irqrestore(&video->req_lock, flags);
+-}
+ 
+-/*
+- * Disable the video stream
+- */
+-int
+-uvcg_video_disable(struct uvc_video *video)
+-{
+-	unsigned long flags;
+-	struct list_head inflight_bufs;
+-	struct usb_request *req, *temp;
+-	struct uvc_buffer *buf, *btemp;
+-	struct uvc_request *ureq, *utemp;
+-
+-	if (video->ep == NULL) {
+-		uvcg_info(&video->uvc->func,
+-			  "Video disable failed, device is uninitialized.\n");
+-		return -ENODEV;
+-	}
+-
+-	INIT_LIST_HEAD(&inflight_bufs);
+-	spin_lock_irqsave(&video->req_lock, flags);
+-	video->is_enabled = false;
+-
+-	/*
+-	 * Remove any in-flight buffers from the uvc_requests
+-	 * because we want to return them before cancelling the
+-	 * queue. This ensures that we aren't stuck waiting for
+-	 * all complete callbacks to come through before disabling
+-	 * vb2 queue.
+-	 */
+-	list_for_each_entry(ureq, &video->ureqs, list) {
+-		if (ureq->last_buf) {
+-			list_add_tail(&ureq->last_buf->queue, &inflight_bufs);
+-			ureq->last_buf = NULL;
+-		}
++		/* Endpoint now owns the request */
++		req = NULL;
++		video->req_int_count++;
+ 	}
+-	spin_unlock_irqrestore(&video->req_lock, flags);
+ 
+-	cancel_work_sync(&video->pump);
+-	uvcg_queue_cancel(&video->queue, 0);
++	if (!req)
++		return;
+ 
+ 	spin_lock_irqsave(&video->req_lock, flags);
+-	/*
+-	 * Remove all uvc_requests from ureqs with list_del_init
+-	 * This lets uvc_video_free_request correctly identify
+-	 * if the uvc_request is attached to a list or not when freeing
+-	 * memory.
+-	 */
+-	list_for_each_entry_safe(ureq, utemp, &video->ureqs, list)
+-		list_del_init(&ureq->list);
+-
+-	list_for_each_entry_safe(req, temp, &video->req_free, list) {
+-		list_del(&req->list);
+-		uvc_video_free_request(req->context, video->ep);
+-	}
+-
+-	list_for_each_entry_safe(req, temp, &video->req_ready, list) {
+-		list_del(&req->list);
+-		uvc_video_free_request(req->context, video->ep);
+-	}
+-
+-	INIT_LIST_HEAD(&video->ureqs);
+-	INIT_LIST_HEAD(&video->req_free);
+-	INIT_LIST_HEAD(&video->req_ready);
++	list_add_tail(&req->list, &video->req_free);
+ 	spin_unlock_irqrestore(&video->req_lock, flags);
+-
+-	/*
+-	 * Return all the video buffers before disabling the queue.
+-	 */
+-	spin_lock_irqsave(&video->queue.irqlock, flags);
+-	list_for_each_entry_safe(buf, btemp, &inflight_bufs, queue) {
+-		list_del(&buf->queue);
+-		uvcg_complete_buffer(&video->queue, buf);
+-	}
+-	spin_unlock_irqrestore(&video->queue.irqlock, flags);
+-
+-	uvcg_queue_enable(&video->queue, 0);
+-	return 0;
++	return;
+ }
+ 
+ /*
+- * Enable the video stream.
++ * Enable or disable the video stream.
+  */
+-int uvcg_video_enable(struct uvc_video *video)
++int uvcg_video_enable(struct uvc_video *video, int enable)
+ {
++	unsigned int i;
+ 	int ret;
+ 
+ 	if (video->ep == NULL) {
+@@ -769,13 +500,18 @@ int uvcg_video_enable(struct uvc_video *video)
+ 		return -ENODEV;
+ 	}
+ 
+-	/*
+-	 * Safe to access request related fields without req_lock because
+-	 * this is the only thread currently active, and no other
+-	 * request handling thread will become active until this function
+-	 * returns.
+-	 */
+-	video->is_enabled = true;
++	if (!enable) {
++		cancel_work_sync(&video->pump);
++		uvcg_queue_cancel(&video->queue, 0);
++
++		for (i = 0; i < video->uvc_num_requests; ++i)
++			if (video->ureq && video->ureq[i].req)
++				usb_ep_dequeue(video->ep, video->ureq[i].req);
++
++		uvc_video_free_requests(video);
++		uvcg_queue_enable(&video->queue, 0);
++		return 0;
++	}
+ 
+ 	if ((ret = uvcg_queue_enable(&video->queue, 1)) < 0)
+ 		return ret;
+@@ -792,9 +528,6 @@ int uvcg_video_enable(struct uvc_video *video)
+ 
+ 	video->req_int_count = 0;
+ 
+-	atomic_set(&video->queued, 0);
+-
+-	kthread_queue_work(video->kworker, &video->hw_submit);
+ 	queue_work(video->async_wq, &video->pump);
+ 
+ 	return ret;
+@@ -805,10 +538,7 @@ int uvcg_video_enable(struct uvc_video *video)
+  */
+ int uvcg_video_init(struct uvc_video *video, struct uvc_device *uvc)
+ {
+-	video->is_enabled = false;
+-	INIT_LIST_HEAD(&video->ureqs);
+ 	INIT_LIST_HEAD(&video->req_free);
+-	INIT_LIST_HEAD(&video->req_ready);
+ 	spin_lock_init(&video->req_lock);
+ 	INIT_WORK(&video->pump, uvcg_video_pump);
+ 
+@@ -817,24 +547,12 @@ int uvcg_video_init(struct uvc_video *video, struct uvc_device *uvc)
+ 	if (!video->async_wq)
+ 		return -EINVAL;
+ 
+-	/* Allocate a kthread for asynchronous hw submit handler. */
+-	video->kworker = kthread_run_worker(0, "UVCG");
+-	if (IS_ERR(video->kworker)) {
+-		uvcg_err(&video->uvc->func, "failed to create UVCG kworker\n");
+-		return PTR_ERR(video->kworker);
+-	}
+-
+-	kthread_init_work(&video->hw_submit, uvcg_video_hw_submit);
+-
+-	sched_set_fifo(video->kworker->task);
+-
+ 	video->uvc = uvc;
+ 	video->fcc = V4L2_PIX_FMT_YUYV;
+ 	video->bpp = 16;
+ 	video->width = 320;
+ 	video->height = 240;
+ 	video->imagesize = 320 * 240 * 2;
+-	video->interval = 666666;
+ 
+ 	/* Initialize the video buffers queue. */
+ 	uvcg_queue_init(&video->queue, uvc->v4l2_dev.dev->parent,
+diff --git a/drivers/usb/gadget/function/uvc_video.h b/drivers/usb/gadget/function/uvc_video.h
+index 8ef6259741f1313a88bd992e7be65241a65dd634..03adeefa343b71e2dcb15cb61d03834430000cc0 100644
+--- a/drivers/usb/gadget/function/uvc_video.h
++++ b/drivers/usb/gadget/function/uvc_video.h
+@@ -14,8 +14,7 @@
+ 
+ struct uvc_video;
+ 
+-int uvcg_video_enable(struct uvc_video *video);
+-int uvcg_video_disable(struct uvc_video *video);
++int uvcg_video_enable(struct uvc_video *video, int enable);
+ 
+ int uvcg_video_init(struct uvc_video *video, struct uvc_device *uvc);
+ 

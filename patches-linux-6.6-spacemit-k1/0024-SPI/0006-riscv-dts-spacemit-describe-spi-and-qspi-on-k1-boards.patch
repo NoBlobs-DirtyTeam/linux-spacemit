@@ -1,0 +1,945 @@
+riscv: dts: spacemit: describe SPI and QSPI on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi                 | 26 ++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts         | 32 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts         | 32 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts           | 32 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 33 +++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 21 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 22 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 23 +++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 23 +++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 18 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 21 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 21 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 21 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts                | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga.dts               | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 15 +++++++++++++++
+ 30 files changed, 577 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index eb18b07d858ef0d69b9415e6d58289def9556013..7810482af6b81acb259f5132c3129e84076217a3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -529,6 +529,32 @@ i2c4: i2c@2cef0000 {
+ 			status = "disabled";
+ 		};
+ 
++		qspi0: spi@2ce00000 {
++			compatible = "snps,dwc-ssi-1.02a";
++			reg = <0x0 0x2ce00000 0x0 0x4000>;
++			interrupt-parent = <&intc>;
++			interrupts = <96>;
++			clocks = <&pll_clk_qspi>;
++			resets = <&reset RESET_QSPI0>;
++			reg-io-width = <4>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		qspi1: spi@2ce04000 {
++			compatible = "snps,dwc-ssi-1.02a";
++			reg = <0x0 0x2ce04000 0x0 0x4000>;
++			interrupt-parent = <&intc>;
++			interrupts = <97>;
++			clocks = <&pll_clk_qspi>;
++			resets = <&reset RESET_QSPI1>;
++			reg-io-width = <4>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
+ 		esos_rproc: esos_rproc@0 {
+ 			compatible = "spacemit,k1-pro-rproc";
+ 			reg = <0x0 0x2f804100 0x0 0x1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+index b46b3e7d44c08b485327bb51d3ca50002e880acd..b26176256506287e739458b6bdfcabf406bff1da 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -62,6 +62,38 @@ esos_dram: riscv_memreserve {
+ 	};
+ };
+ 
++&qspi0 {
++       pinctrl-names = "default";
++       pinctrl-0 = <&pinctrl_qspi0>;
++       num-cs = <4>;
++       status = "okay";
++
++       flash@0 {
++               compatible = "jedec,spi-nor";
++               reg = <0>;
++               spi-max-frequency = <6250000>;
++               m25p,fast-read;
++               spi-tx-bus-width = <1>;
++               spi-rx-bus-width = <4>;
++               broken-flash-reset;
++               status = "disabled";
++       };
++};
++
++&qspi1 {
++	num-cs = <4>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "spi-nand";
++		reg = <0>;
++		spi-max-frequency = <6250000>;
++		spi-tx-bus-width = <4>;
++		spi-rx-bus-width = <4>;
++		status = "disabled";
++	};
++};
++
+ &esos_rproc {
+ 	memory-region = <&esos_dram>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+index b31661a064c0b29b6a82f7225772aa847c69323c..d58a26d24fe69119d25fc7948f502d938259149a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -63,6 +63,38 @@ esos_dram: riscv_memreserve {
+ 	};
+ };
+ 
++&qspi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi0>;
++	num-cs = <4>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <6250000>;
++		m25p,fast-read;
++		spi-tx-bus-width = <1>;
++		spi-rx-bus-width = <4>;
++		broken-flash-reset;
++		status = "disabled";
++	};
++};
++
++&qspi1 {
++	num-cs = <4>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "spi-nand";
++		reg = <0>;
++		spi-max-frequency = <6250000>;
++		spi-tx-bus-width = <4>;
++		spi-rx-bus-width = <4>;
++		status = "disabled";
++	};
++};
++
+ &esos_rproc {
+ 	memory-region = <&esos_dram>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+index 986669c3f378bd57cb2c9c1e2c389da2259daf36..83707f7b2497504f6e8fc29c990f6ee65d979189 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -34,6 +34,38 @@ esos_dram: riscv_memreserve {
+ 	};
+ };
+ 
++&qspi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi0>;
++	num-cs = <4>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <6250000>;
++		m25p,fast-read;
++		spi-tx-bus-width = <1>;
++		spi-rx-bus-width = <4>;
++		broken-flash-reset;
++		status = "disabled";
++	};
++};
++
++&qspi1 {
++	num-cs = <4>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "spi-nand";
++		reg = <0>;
++		spi-max-frequency = <6250000>;
++		spi-tx-bus-width = <4>;
++		spi-rx-bus-width = <4>;
++		status = "disabled";
++	};
++};
++
+ &esos_rproc {
+ 	memory-region = <&esos_dram>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 83f5343a4e6c12b87c34a09b644e5575e245ba7f..28342af88d2536185593162af99fd0819e4134f8 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -529,6 +529,21 @@ &pinctrl 127 GPIO_127 1
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index f59f73ed4168e43e1dec4025fd1a9a409c9bb9b0..63935148df2f28a8d46348364a4222818d70ee25 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -577,9 +577,42 @@ &pinctrl 123 GPIO_123 5
+ };
+ 
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	status = "disabled";
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+ 	status = "okay";
+ };
+ 
++&spi3 {
++	status = "disabled";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++
++	spi_dev0: spi@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index fcbab1f66d74c6fd561fa601e921460ce4362026..3e6221988c8bbee604379e6dfe6f614fe39b6f7a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -550,6 +550,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 4ac9d2f241fb4693feba13ae743bf52197614aad..4ace3edfc69abb2426b0c60d0cba934d7a27f3bf 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -498,6 +498,21 @@ ext_rtc: rtc {
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index c187235063eab25f737ac17631d8088431d9dc8a..5e29738c386007cf1a44ef4e0f7de91f432ae61d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -496,6 +496,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index e999a50bb2d4693a82f3cddc8727d6cf505b239d..8f8147cfe78a1b26c78159fd2b973e9990559118 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -519,6 +519,27 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	status = "disabled";
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 4bd65e1be12fe2af09c12a3fb691e1c5b797390f..f919541343341e10e3e54ab92c206adef88cb7f0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -426,6 +426,21 @@ &pinctrl 127 GPIO_127 1
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 47be07fa651b8325060c89b0b6af4d8ce235adb9..627f8a27417c10aa78be8d9ce1f6ca1a053a4319 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -656,6 +656,21 @@ otg_role_switch: endpoint {
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ 
+ &rcpu {
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 20922f0564bc863149108979116d0980195d45a7..b5c6e45b083069ba61062ce7b317cb437bfb8f67 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -791,6 +791,28 @@ dwc3_role_switch: endpoint {
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_1>;
++	status = "okay";
++
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index 7bfb710bca292dc8385c0dffbb3b75a1e384cbd9..4eff04f6b42274da03aea9dc134390d739cbf0e7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -583,6 +583,29 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	k1x,ssp-disable-dma;
++	status = "okay";
++	k1x,ssp-clock-rate = <25600000>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index c7201056b1a574208ce835586dda42fa6150e35c..cd14ce1ccc168c903848b974b1af425a972ecd70 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -553,6 +553,29 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	k1x,ssp-disable-dma;
++	status = "okay";
++	k1x,ssp-clock-rate = <25600000>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 84c88c83e538aac27d76afc431424aa03c6b761d..8b05a29b336ef0bfddf302d25be14d8de031c72b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -468,9 +468,27 @@ &pinctrl 123 GPIO_123 5
+ };
+ 
+ 
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	status = "disabled";
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+ 	status = "disabled";
+ };
+ 
++&spi3 {
++	status = "disabled";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++
++	spi_dev0: spi@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 93c2d369882b800805d27bddb179ffc5528d8772..3a3664547d7198321a78d5e09b192cf61750b9b0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -555,6 +555,27 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	status = "disabled";
++};
++
+ &rcpu {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 192cdb93880a7d2879b1a2458e9d4cb2f65f53e3..7e6a6793c1fbed6442bb4cb4a1ea6bff8446886e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -561,6 +561,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ 
+ &rcpu {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index f233eeb7de6bdfa284ede8c67d66fa0ee689cdd3..1c6a004a68f3a26b6bdfc3f3ef3d166b3d9b75e1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -630,6 +630,21 @@ otg_role_switch: endpoint {
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "disabled";
++	};
++};
++
+ 
+ &rcpu {
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 105b89aaeab59db3ae6ad5e27e623d73ecdc9188..eb2cacdbb37de044c90575c1f4bfdf57053ced4f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -520,6 +520,27 @@ &pinctrl 123 GPIO_123 5
+ };
+ 
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "disabled";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	status = "disabled";
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 64d2a0691cd77cda381e9ecf3bd1f75457172598..46535c4fb6ad00febc72617640ae62f003256633 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -547,6 +547,27 @@ &pinctrl 127 GPIO_127 1
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_ssp3_0>;
++	status = "disabled";
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index c8e6b6ad428eb4d1b44c0959d5690873a912be65..cfb55b3dbc3abf78c3dbe3a5f996f64129fbb030 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -541,6 +541,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index b05c26d110fbdf1d3498906928226562d96ffae5..60018eca726cd12d6bd14a8636b90f431d3b42d4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -486,6 +486,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &cpu_0 {
+ 	clst-supply = <&edcdc_1>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index 750a2d132fe59bf55cdf523a6b9d9bd21323872e..9ecf3f41ed45ffe9769429a572f0664d20530e40 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -463,6 +463,21 @@ &pinctrl 121  GPIO_121  2
+ 	>;
+ };
+ 
++&qspi {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+index c48dcd6c09899e7511ceb68d5b74eba207aadaa0..3e581bfc12ae496964b20ba6127c04a5c694a0eb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+@@ -98,3 +98,15 @@ chosen {
+ };
+ 
+ 
++&qspi {
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 7feda3f67fc043e280bf61a559e91d401973fe37..584f5ea0d0648547c737777262584ada78c30027 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -617,6 +617,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index ce50bd594f4cded2a1af37793758627b329a12c0..6cebb13c8429f1e1c8de52572ee2fc78cea6e559 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -563,6 +563,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index 7e48bc91b9bb0d2244c07067938ec46350c6e327..ada7fa657d7efadf64e73872b96d8c29e3c98f56 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -460,6 +460,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 0ec2238e376aacca2f272ee29ca78ea694a5b3a9..a9b1a3ba1ce84939879155f4418c577596259aa7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -591,6 +591,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "disabled";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index add5af3d63f7f3db2694ed347044841648a43c12..03080f14364ad7f85bf1ff869095fea6efd1eb56 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -562,6 +562,21 @@ &pinctrl 123 GPIO_123 5
+ 	>;
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_qspi>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;

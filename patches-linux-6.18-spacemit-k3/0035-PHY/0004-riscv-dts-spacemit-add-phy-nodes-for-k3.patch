@@ -1,0 +1,149 @@
+riscv: dts: spacemit: add PHY nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 118 +++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 118 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index af0ffb450b6a1e6da0071633188cbd0d60eb78bf..c0d1de1ed4a5d2b5174da142775d75a04f85391f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1373,6 +1373,13 @@ rtc: rtc@d4010000 {
+ 			status = "okay";
+ 		};
+ 
++		usb2_host_u2phy: phy@c0a20000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0xc0a20000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
+ 		usb3_porta_u2phy: phy@cad20000 {
+ 			compatible = "spacemit,k3-usb2-phy";
+ 			reg = <0x0 0xcad20000 0x0 0x200>;
+@@ -1414,6 +1421,57 @@ usb3_porta: usb3@cad00000 {
+ 			status = "disabled";
+ 		};
+ 
++		usb3_portb_u2phy: phy@81500000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0x81500000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portb_u3phy: phy@81f00000{
++			compatible = "spacemit,k3-usb3-phy";
++			spacemit,syscon-apmu = <&syscon_apmu>;
++			spacemit,syscon-apb-spare = <&pll>;
++			reg = <0x0 0x81f00000 0x0 0x200>;
++			combo-usb-bit = <2>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portc_u2phy: phy@81800000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0x81800000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portc_u3phy: phy@82000000{
++			compatible = "spacemit,k3-usb3-phy";
++			spacemit,syscon-apmu = <&syscon_apmu>;
++			spacemit,syscon-apb-spare = <&pll>;
++			reg = <0x0 0x82000000 0x0 0x200>;
++			combo-usb-bit = <1>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portd_u2phy: phy@81b00000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0x81b00000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portd_u3phy: phy@82100000{
++			compatible = "spacemit,k3-usb3-phy";
++			spacemit,syscon-apmu = <&syscon_apmu>;
++			spacemit,syscon-apb-spare = <&pll>;
++			reg = <0x0 0x82100000 0x0 0x200>;
++			combo-usb-bit = <0>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
+ 		gmac_axi_setup: stmmac-axi-config {
+ 			snps,wr_osr_lmt = <0xf>;
+ 			snps,rd_osr_lmt = <0xf>;
+@@ -1636,6 +1694,66 @@ ai_dmadev: aidma-dev@0 {
+ 			status = "okay";
+ 		};
+ 
++		phy0: phy-pcie@81d00000 {
++			compatible = "spacemit,k3-pcie-phy";
++			reg = <0x0 0x81d00000 0x0 0x1000>;
++			spacemit,syscon-apb-spare = <&pll>;
++			num-lanes = <2>;
++			spacemit,phy-id = <0>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		phy1: phy-pcie@81e00000 {
++			compatible = "spacemit,k3-pcie-phy";
++			reg = <0x0 0x81e00000 0x0 0x1000>;
++			spacemit,syscon-apb-spare = <&pll>;
++			num-lanes = <2>;
++			spacemit,phy-id = <1>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		phy2: phy-pcie@81f00000 {
++			compatible = "spacemit,k3-pcie-phy";
++			reg = <0x0 0x81f00000 0x0 0x1000>;
++			spacemit,syscon-apb-spare = <&pll>;
++			num-lanes = <1>;
++			spacemit,phy-id = <2>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		phy3: phy-pcie@82000000 {
++			compatible = "spacemit,k3-pcie-phy";
++			reg = <0x0 0x82000000 0x0 0x1000>;
++			spacemit,syscon-apb-spare = <&pll>;
++			num-lanes = <1>;
++			spacemit,phy-id = <3>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		phy4: phy-pcie@82100000 {
++			compatible = "spacemit,k3-pcie-phy";
++			reg = <0x0 0x82100000 0x0 0x1000>;
++			spacemit,syscon-apb-spare = <&pll>;
++			num-lanes = <1>;
++			spacemit,phy-id = <4>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		phy5: phy-pcie@82200000 {
++			compatible = "spacemit,k3-pcie-phy";
++			reg = <0x0 0x82200000 0x0 0x1000>;
++			spacemit,syscon-apb-spare = <&pll>;
++			num-lanes = <1>;
++			spacemit,phy-id = <5>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
+ 		iommu: iommu@c0f00000 {
+ 			compatible = "spacemit,k3-iommu";
+ 			reg = <0x0 0xc0f00000 0x0 0x1000>;

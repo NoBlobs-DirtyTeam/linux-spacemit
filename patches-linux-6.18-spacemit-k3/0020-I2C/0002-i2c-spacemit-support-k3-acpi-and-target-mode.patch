@@ -1,0 +1,781 @@
+i2c: spacemit: support K3, ACPI and target mode
+
+---
+ drivers/i2c/busses/Kconfig  |   2 +-
+ drivers/i2c/busses/i2c-k1.c | 536 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 2 files changed, 506 insertions(+), 32 deletions(-)
+
+diff --git a/drivers/i2c/busses/Kconfig b/drivers/i2c/busses/Kconfig
+index 4515ded4338c56b7ca24bc100c24331fa1a78878..49f4c0320df15c951d9f19b02fa12cafd449c268 100644
+--- a/drivers/i2c/busses/Kconfig
++++ b/drivers/i2c/busses/Kconfig
+@@ -798,7 +798,7 @@ config I2C_JZ4780
+ config I2C_K1
+ 	tristate "SpacemiT K1 I2C adapter"
+ 	depends on ARCH_SPACEMIT || COMPILE_TEST
+-	depends on OF
++	depends on (OF || ACPI) && COMMON_CLK
+ 	help
+ 	  This option enables support for the I2C interface on the SpacemiT K1
+ 	  platform.
+diff --git a/drivers/i2c/busses/i2c-k1.c b/drivers/i2c/busses/i2c-k1.c
+index f2bb04a1b4935e55a1f98e00e31cd9afc0506b07..8c50ebae0328926aee87b7999d6d5f6de263196a 100644
+--- a/drivers/i2c/busses/i2c-k1.c
++++ b/drivers/i2c/busses/i2c-k1.c
+@@ -4,17 +4,25 @@
+  */
+ 
+ #include <linux/bitfield.h>
+- #include <linux/clk.h>
+- #include <linux/i2c.h>
+- #include <linux/iopoll.h>
+- #include <linux/module.h>
+- #include <linux/of_address.h>
+- #include <linux/platform_device.h>
++#include <linux/bits.h>
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/i2c.h>
++#include <linux/iopoll.h>
++#include <linux/module.h>
++#include <linux/acpi.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <linux/pm_runtime.h>
+ 
+ /* spacemit i2c registers */
+ #define SPACEMIT_ICR		 0x0		/* Control register */
+ #define SPACEMIT_ISR		 0x4		/* Status register */
+ #define SPACEMIT_IDBR		 0xc		/* Data buffer register */
++#define SPACEMIT_ILCR		 0x10		/* Load Count Register */
++#define SPACEMIT_IWCR		 0x14		/* Wait Count Register */
+ #define SPACEMIT_IRCR		 0x18		/* Reset cycle counter */
+ #define SPACEMIT_IBMR		 0x1c		/* Bus monitor register */
+ 
+@@ -87,6 +95,13 @@
+ #define SPACEMIT_BMR_SDA         BIT(0)		/* SDA line level */
+ #define SPACEMIT_BMR_SCL         BIT(1)		/* SCL line level */
+ 
++#define SPACEMIT_LCR_LV_STANDARD_SHIFT		0
++#define SPACEMIT_LCR_LV_FAST_SHIFT		9
++#define SPACEMIT_LCR_LV_STANDARD_MASK		GENMASK(8, 0)
++#define SPACEMIT_LCR_LV_FAST_MASK		GENMASK(17, 9)
++#define SPACEMIT_LCR_LV_STANDARD_MAX_VALUE	FIELD_MAX(SPACEMIT_LCR_LV_STANDARD_MASK)
++#define SPACEMIT_LCR_LV_FAST_MAX_VALUE		FIELD_MAX(SPACEMIT_LCR_LV_FAST_MASK)
++
+ /* i2c bus recover timeout: us */
+ #define SPACEMIT_I2C_BUS_BUSY_TIMEOUT		100000
+ 
+@@ -97,6 +112,19 @@
+ 
+ #define SPACEMIT_BUS_RESET_CLK_CNT_MAX		9
+ 
++/* slave-related registers */
++#define SPACEMIT_SAR				0x8	   /* Slave Address Register */
++
++#define SPACEMIT_CR_SADIE			BIT(23)	   /* slave address detected int enable */
++#define SPACEMIT_CR_SSDIE			BIT(24)	   /* slave STOP detected int enable */
++
++#define SPACEMIT_SR_RWM				BIT(13)	   /* read/write mode */
++
++#define SPACEMIT_I2C_SLAVE_CRINIT		(SPACEMIT_CR_IUE | SPACEMIT_CR_ALDIE | \
++						 SPACEMIT_CR_DTEIE | SPACEMIT_CR_DRFIE | \
++						 SPACEMIT_CR_GCD | SPACEMIT_CR_BEIE | \
++						 SPACEMIT_CR_SADIE | SPACEMIT_CR_SSDIE)
++
+ enum spacemit_i2c_state {
+ 	SPACEMIT_STATE_IDLE,
+ 	SPACEMIT_STATE_START,
+@@ -104,15 +132,27 @@ enum spacemit_i2c_state {
+ 	SPACEMIT_STATE_WRITE,
+ };
+ 
++enum spacemit_i2c_mode {
++	SPACEMIT_MODE_STANDARD,
++	SPACEMIT_MODE_FAST
++};
++
+ /* i2c-spacemit driver's main struct */
+ struct spacemit_i2c_dev {
+ 	struct device *dev;
+ 	struct i2c_adapter adapt;
+ 
++	struct clk_hw scl_clk_hw;
++	struct clk *scl_clk;
++	struct clk *func_clk;
++	struct clk *bus_clk;
++	enum spacemit_i2c_mode mode;
++
+ 	/* hardware resources */
+ 	void __iomem *base;
+ 	int irq;
+ 	u32 clock_freq;
++	struct reset_control *resets;
+ 
+ 	struct i2c_msg *msgs;
+ 	u32 msg_num;
+@@ -127,6 +167,132 @@ struct spacemit_i2c_dev {
+ 	bool read;
+ 	struct completion complete;
+ 	u32 status;
++
++	/* Controls whether to bypass the controller's SDA glitch fix logic. */
++	bool sda_glitch_nofix;
++
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	struct i2c_client *slave;
++	bool is_slave_xfer;
++#endif
++};
++
++static int spacemit_i2c_prepare_enable_clks(struct spacemit_i2c_dev *i2c)
++{
++	int ret;
++
++	ret = clk_prepare_enable(i2c->func_clk);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(i2c->bus_clk);
++	if (ret) {
++		clk_disable_unprepare(i2c->func_clk);
++		return ret;
++	}
++
++	return 0;
++}
++
++static void spacemit_i2c_disable_unprepare_clks(struct spacemit_i2c_dev *i2c)
++{
++	clk_disable_unprepare(i2c->bus_clk);
++	clk_disable_unprepare(i2c->func_clk);
++}
++
++static int spacemit_i2c_clk_set_rate(struct clk_hw *hw, unsigned long rate,
++				     unsigned long parent_rate)
++{
++	struct spacemit_i2c_dev *i2c = container_of(hw, struct spacemit_i2c_dev, scl_clk_hw);
++	u32 lv, lcr, mask, shift, max_lv;
++	u32 denom;
++
++	/*
++	 * Controller timing (from vendor formula):
++	 * - standard mode: SCL = FCLK / (2 * SLV + 0x8)
++	 * - fast mode:     SCL = FCLK / (2 * (FLV + 1) + 8)
++	 */
++	denom = DIV_ROUND_UP(parent_rate, rate);
++
++	if (i2c->mode == SPACEMIT_MODE_STANDARD) {
++		mask = SPACEMIT_LCR_LV_STANDARD_MASK;
++		shift = SPACEMIT_LCR_LV_STANDARD_SHIFT;
++		max_lv = SPACEMIT_LCR_LV_STANDARD_MAX_VALUE;
++		/*
++		 * SLV >= (denom - 8) / 2
++		 * Allow SLV=0 (max SCL = FCLK/8).
++		 */
++		lv = (denom <= 8) ? 0 : DIV_ROUND_UP(denom - 8, 2);
++	} else if (i2c->mode == SPACEMIT_MODE_FAST) {
++		mask = SPACEMIT_LCR_LV_FAST_MASK;
++		shift = SPACEMIT_LCR_LV_FAST_SHIFT;
++		max_lv = SPACEMIT_LCR_LV_FAST_MAX_VALUE;
++		/*
++		 * FLV >= (denom - 10) / 2
++		 * Allow FLV=0 (max SCL = FCLK/10).
++		 */
++		lv = (denom <= 10) ? 0 : DIV_ROUND_UP(denom - 10, 2);
++	} else {
++		return -EINVAL;
++	}
++
++	if (lv > max_lv) {
++		dev_err(i2c->dev, "set scl clock failed: lv 0x%x", lv);
++		return -EINVAL;
++	}
++
++	lcr = readl(i2c->base + SPACEMIT_ILCR);
++	lcr &= ~mask;
++	lcr |= lv << shift;
++	writel(lcr, i2c->base + SPACEMIT_ILCR);
++
++	return 0;
++}
++
++static long spacemit_i2c_clk_round_rate(struct clk_hw *hw, unsigned long rate,
++					unsigned long *parent_rate)
++{
++	struct spacemit_i2c_dev *i2c = container_of(hw, struct spacemit_i2c_dev, scl_clk_hw);
++	u32 lv, freq, denom;
++
++	denom = DIV_ROUND_UP(*parent_rate, rate);
++	if (i2c->mode == SPACEMIT_MODE_STANDARD) {
++		lv = (denom <= 8) ? 0 : DIV_ROUND_UP(denom - 8, 2);
++		freq = DIV_ROUND_UP(*parent_rate, lv * 2 + 8);
++	} else if (i2c->mode == SPACEMIT_MODE_FAST) {
++		lv = (denom <= 10) ? 0 : DIV_ROUND_UP(denom - 10, 2);
++		freq = DIV_ROUND_UP(*parent_rate, lv * 2 + 10);
++	} else {
++		return 0;
++	}
++
++	return freq;
++}
++
++static unsigned long spacemit_i2c_clk_recalc_rate(struct clk_hw *hw,
++						  unsigned long parent_rate)
++{
++	struct spacemit_i2c_dev *i2c = container_of(hw, struct spacemit_i2c_dev, scl_clk_hw);
++	u32 lcr, lv = 0;
++
++	lcr = readl(i2c->base + SPACEMIT_ILCR);
++
++	if (i2c->mode == SPACEMIT_MODE_STANDARD) {
++		lv = FIELD_GET(SPACEMIT_LCR_LV_STANDARD_MASK, lcr);
++		return DIV_ROUND_UP(parent_rate, lv * 2 + 8);
++	} else if (i2c->mode == SPACEMIT_MODE_FAST) {
++		lv = FIELD_GET(SPACEMIT_LCR_LV_FAST_MASK, lcr);
++		return DIV_ROUND_UP(parent_rate, lv * 2 + 10);
++	} else {
++		return 0;
++	}
++
++}
++
++static const struct clk_ops spacemit_i2c_clk_ops = {
++	.set_rate = spacemit_i2c_clk_set_rate,
++	.round_rate = spacemit_i2c_clk_round_rate,
++	.recalc_rate = spacemit_i2c_clk_recalc_rate,
+ };
+ 
+ static void spacemit_i2c_enable(struct spacemit_i2c_dev *i2c)
+@@ -147,11 +313,77 @@ static void spacemit_i2c_disable(struct spacemit_i2c_dev *i2c)
+ 	writel(val, i2c->base + SPACEMIT_ICR);
+ }
+ 
++static struct clk *spacemit_i2c_register_scl_clk(struct spacemit_i2c_dev *i2c,
++						 struct clk *parent)
++{
++	struct clk_init_data init = {};
++	char name[32];
++
++	if (!parent)
++		return ERR_PTR(-EINVAL);
++
++	snprintf(name, sizeof(name), "%s_scl_clk", dev_name(i2c->dev));
++
++	init.name = name;
++	init.ops = &spacemit_i2c_clk_ops;
++	init.parent_hws = (const struct clk_hw *[]) {
++		__clk_get_hw(parent),
++	};
++	init.num_parents = 1;
++
++	i2c->scl_clk_hw.init = &init;
++
++	return devm_clk_register(i2c->dev, &i2c->scl_clk_hw);
++}
++
++static struct clk *spacemit_i2c_get_func_clk(struct spacemit_i2c_dev *i2c)
++{
++	struct device *dev = i2c->dev;
++	struct clk_hw *hw;
++	struct clk *clk;
++	char name[32];
++	u32 rate;
++	int ret;
++
++	clk = devm_clk_get_optional(dev, "func");
++	if (IS_ERR(clk) || clk)
++		return clk;
++
++	if (!has_acpi_companion(dev))
++		return ERR_PTR(-ENOENT);
++
++	ret = device_property_read_u32(dev, "spacemit,func-clock-frequency",
++				       &rate);
++	if (ret)
++		return ERR_PTR(ret);
++
++	snprintf(name, sizeof(name), "%s_func_clk", dev_name(dev));
++	hw = devm_clk_hw_register_fixed_rate(dev, name, NULL, 0, rate);
++	if (IS_ERR(hw))
++		return ERR_CAST(hw);
++
++	return devm_clk_hw_get_clk(dev, hw, "func");
++}
++
+ static void spacemit_i2c_reset(struct spacemit_i2c_dev *i2c)
+ {
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	u32 slave_value;
++#endif
+ 	writel(SPACEMIT_CR_UR, i2c->base + SPACEMIT_ICR);
+ 	udelay(5);
+ 	writel(0, i2c->base + SPACEMIT_ICR);
++
++	writel(0x0000142A, i2c->base + SPACEMIT_IWCR);
++
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	if (i2c->slave) {
++		slave_value = SPACEMIT_I2C_SLAVE_CRINIT;
++		if (i2c->mode == SPACEMIT_MODE_FAST)
++			slave_value |= SPACEMIT_CR_MODE_FAST;
++		writel(slave_value, i2c->base + SPACEMIT_ICR);
++	}
++#endif
+ }
+ 
+ static int spacemit_i2c_handle_err(struct spacemit_i2c_dev *i2c)
+@@ -257,7 +489,7 @@ static void spacemit_i2c_init(struct spacemit_i2c_dev *i2c)
+ 	 */
+ 	val |= SPACEMIT_CR_DRFIE;
+ 
+-	if (i2c->clock_freq == SPACEMIT_I2C_MAX_FAST_MODE_FREQ)
++	if (i2c->mode == SPACEMIT_MODE_FAST)
+ 		val |= SPACEMIT_CR_MODE_FAST;
+ 
+ 	/* disable response to general call */
+@@ -272,11 +504,13 @@ static void spacemit_i2c_init(struct spacemit_i2c_dev *i2c)
+ 	writel(val, i2c->base + SPACEMIT_ICR);
+ 
+ 	/*
+-	 * The glitch fix in the K1 I2C controller introduces a delay
+-	 * on restart signals, so we disable the fix here.
++	 * The K1 I2C controller has an SDA glitch fix which can suppress short
++	 * pulses on SDA, but it may also introduce a small delay on restart
++	 * (repeated-start) signals on some systems.
+ 	 */
+ 	val = readl(i2c->base + SPACEMIT_IRCR);
+-	val |= SPACEMIT_RCR_SDA_GLITCH_NOFIX;
++	if (i2c->sda_glitch_nofix)
++		val |= SPACEMIT_RCR_SDA_GLITCH_NOFIX;
+ 	writel(val, i2c->base + SPACEMIT_IRCR);
+ 
+ 	spacemit_i2c_clear_int_status(i2c, SPACEMIT_I2C_INT_STATUS_MASK);
+@@ -348,6 +582,19 @@ static bool spacemit_i2c_is_last_msg(struct spacemit_i2c_dev *i2c)
+ 
+ static void spacemit_i2c_handle_write(struct spacemit_i2c_dev *i2c)
+ {
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	u8 slave_value;
++	if (i2c->is_slave_xfer) {
++		/* to confirm its not NACK */
++		if (i2c->status & SPACEMIT_SR_ACKNAK)
++			return;
++
++		i2c_slave_event(i2c->slave, I2C_SLAVE_READ_PROCESSED, &slave_value);
++		writel(slave_value, i2c->base + SPACEMIT_IDBR);
++		return;
++	}
++#endif
++
+ 	/* if transfer completes, SPACEMIT_ISR will handle it */
+ 	if (i2c->status & SPACEMIT_SR_MSD)
+ 		return;
+@@ -365,6 +612,18 @@ static void spacemit_i2c_handle_write(struct spacemit_i2c_dev *i2c)
+ 
+ static void spacemit_i2c_handle_read(struct spacemit_i2c_dev *i2c)
+ {
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	u8 slave_value;
++	if (i2c->is_slave_xfer) {
++		/* to confirm that it's triggered by IRF */
++		if (i2c->status & SPACEMIT_SR_IRF) {
++			slave_value = readl(i2c->base + SPACEMIT_IDBR);
++			i2c_slave_event(i2c->slave, I2C_SLAVE_WRITE_RECEIVED, &slave_value);
++		}
++		return;
++	}
++#endif
++
+ 	if (i2c->unprocessed) {
+ 		*i2c->msg_buf++ = readl(i2c->base + SPACEMIT_IDBR);
+ 		i2c->unprocessed--;
+@@ -385,6 +644,20 @@ static void spacemit_i2c_handle_read(struct spacemit_i2c_dev *i2c)
+ 
+ static void spacemit_i2c_handle_start(struct spacemit_i2c_dev *i2c)
+ {
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	u8 value;
++	if (i2c->is_slave_xfer) {
++		if (i2c->status & SPACEMIT_SR_RWM) {
++			i2c->state = SPACEMIT_STATE_WRITE;
++			i2c_slave_event(i2c->slave, I2C_SLAVE_READ_REQUESTED, &value);
++			writel(value, i2c->base + SPACEMIT_IDBR);
++		} else {
++			i2c->state = SPACEMIT_STATE_READ;
++			i2c_slave_event(i2c->slave, I2C_SLAVE_WRITE_REQUESTED, &value);
++		}
++		return;
++	}
++#endif
+ 	i2c->state = i2c->read ? SPACEMIT_STATE_READ : SPACEMIT_STATE_WRITE;
+ 	if (i2c->state == SPACEMIT_STATE_WRITE)
+ 		spacemit_i2c_handle_write(i2c);
+@@ -415,13 +688,69 @@ static void spacemit_i2c_err_check(struct spacemit_i2c_dev *i2c)
+ 	spacemit_i2c_clear_int_status(i2c, SPACEMIT_I2C_INT_STATUS_MASK);
+ 
+ 	i2c->state = SPACEMIT_STATE_IDLE;
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	i2c->is_slave_xfer = false;
++#endif
+ 	complete(&i2c->complete);
+ }
+ 
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++static int spacemit_i2c_reg_slave(struct i2c_client *slave)
++{
++	struct spacemit_i2c_dev *i2c = i2c_get_adapdata(slave->adapter);
++	u32 val;
++	int ret;
++
++	if (i2c->slave)
++		return -EBUSY;
++
++	if (slave->flags & I2C_CLIENT_TEN)
++		return -EAFNOSUPPORT;
++
++	ret = pm_runtime_resume_and_get(i2c->dev);
++	if (ret < 0)
++		return ret;
++
++	i2c->slave = slave;
++
++	writel(slave->addr, i2c->base + SPACEMIT_SAR);
++
++	val = SPACEMIT_I2C_SLAVE_CRINIT;
++	if (i2c->mode == SPACEMIT_MODE_FAST)
++		val |= SPACEMIT_CR_MODE_FAST;
++
++	writel(val, i2c->base + SPACEMIT_ICR);
++
++	return 0;
++}
++
++static int spacemit_i2c_unreg_slave(struct i2c_client *slave)
++{
++	struct spacemit_i2c_dev *i2c = i2c_get_adapdata(slave->adapter);
++	int ret = 0;
++
++	if (!i2c->slave) {
++		dev_err(i2c->dev, "no slave registered\n");
++		ret = -EINVAL;
++	}
++
++	writel(0, i2c->base + SPACEMIT_ICR);
++	writel(0, i2c->base + SPACEMIT_SAR);
++
++	i2c->slave = NULL;
++	pm_runtime_put_autosuspend(i2c->dev);
++
++	return ret;
++}
++#endif
++
+ static irqreturn_t spacemit_i2c_irq_handler(int irq, void *devid)
+ {
+ 	struct spacemit_i2c_dev *i2c = devid;
+ 	u32 status, val;
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	u8 slave_value;
++#endif
+ 
+ 	status = readl(i2c->base + SPACEMIT_ISR);
+ 	if (!status)
+@@ -437,6 +766,14 @@ static irqreturn_t spacemit_i2c_irq_handler(int irq, void *devid)
+ 	val = readl(i2c->base + SPACEMIT_ICR);
+ 	val &= ~(SPACEMIT_CR_TB | SPACEMIT_CR_ACKNAK | SPACEMIT_CR_STOP | SPACEMIT_CR_START);
+ 
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	if (i2c->slave && (status & SPACEMIT_SR_SAD)) {
++		/* slave address detected */
++		i2c->is_slave_xfer = true;
++		i2c->state = SPACEMIT_STATE_START;
++	}
++#endif
++
+ 	switch (i2c->state) {
+ 	case SPACEMIT_STATE_START:
+ 		spacemit_i2c_handle_start(i2c);
+@@ -451,10 +788,23 @@ static irqreturn_t spacemit_i2c_irq_handler(int irq, void *devid)
+ 		break;
+ 	}
+ 
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	if (i2c->slave && (status & SPACEMIT_SR_SSD)) {
++		i2c_slave_event(i2c->slave, I2C_SLAVE_STOP, &slave_value);
++		i2c->state = SPACEMIT_STATE_IDLE;
++		i2c->is_slave_xfer = false;
++	}
++#endif
++
+ 	if (i2c->state != SPACEMIT_STATE_IDLE) {
+ 		val |= SPACEMIT_CR_TB | SPACEMIT_CR_ALDIE;
+ 
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++		/* Do not trigger master STOP generation if we are in a slave transfer */
++		if (!i2c->is_slave_xfer && spacemit_i2c_is_last_msg(i2c)) {
++#else
+ 		if (spacemit_i2c_is_last_msg(i2c)) {
++#endif
+ 			/* trigger next byte with stop */
+ 			val |= SPACEMIT_CR_STOP;
+ 
+@@ -489,8 +839,52 @@ static void spacemit_i2c_calc_timeout(struct spacemit_i2c_dev *i2c)
+ static int spacemit_i2c_xfer(struct i2c_adapter *adapt, struct i2c_msg *msgs, int num)
+ {
+ 	struct spacemit_i2c_dev *i2c = i2c_get_adapdata(adapt);
++	bool clk_directly = false;
+ 	int ret;
+ 
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	if (i2c->slave) {
++		dev_err(i2c->dev, "working as slave mode here\n");
++		return -EBUSY;
++	}
++#endif
++
++	ret = pm_runtime_get_sync(i2c->dev);
++	if (ret < 0) {
++		/*
++		 * During system suspend_late to system resume_early stage,
++		 * if PM runtime is suspended, we will get -EACCES return
++		 * value, so we need to enable clock directly, and disable after
++		 * i2c transfer is finished. During this stage, pmic onkey ISR
++		 * that invoked in an irq thread may use i2c interface if we have
++		 * onkey press action.
++		 */
++		if (ret == -EACCES) {
++			ret = clk_prepare_enable(i2c->func_clk);
++			if (ret) {
++				dev_err(i2c->dev,
++					"failed to enable func clock directly: %d\n",
++					ret);
++				pm_runtime_put_noidle(i2c->dev);
++				return ret;
++			}
++			ret = clk_prepare_enable(i2c->bus_clk);
++			if (ret) {
++				dev_err(i2c->dev,
++					"failed to enable bus clock directly: %d\n",
++					ret);
++				clk_disable_unprepare(i2c->func_clk);
++				pm_runtime_put_noidle(i2c->dev);
++				return ret;
++			}
++			clk_directly = true;
++		} else {
++			dev_err(i2c->dev, "pm runtime sync error: %d\n", ret);
++			pm_runtime_put_noidle(i2c->dev);
++			return ret;
++		}
++	}
++
+ 	i2c->msgs = msgs;
+ 	i2c->msg_num = num;
+ 
+@@ -515,24 +909,41 @@ static int spacemit_i2c_xfer(struct i2c_adapter *adapt, struct i2c_msg *msgs, in
+ 		dev_err(i2c->dev, "i2c transfer failed, ret %d err 0x%lx\n",
+ 			  ret, i2c->status & SPACEMIT_SR_ERR);
+ 
++	if (clk_directly) {
++		/* If clocks are enabled directly, here disable them */
++		clk_disable_unprepare(i2c->bus_clk);
++		clk_disable_unprepare(i2c->func_clk);
++	}
++
++	pm_runtime_mark_last_busy(i2c->dev);
++	pm_runtime_put_autosuspend(i2c->dev);
++
+ 	return ret < 0 ? ret : num;
+ }
+ 
+ static u32 spacemit_i2c_func(struct i2c_adapter *adap)
+ {
+-	return I2C_FUNC_I2C | (I2C_FUNC_SMBUS_EMUL & ~I2C_FUNC_SMBUS_QUICK);
++	u32 flags = I2C_FUNC_I2C | (I2C_FUNC_SMBUS_EMUL & ~I2C_FUNC_SMBUS_QUICK);
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	flags |= I2C_FUNC_SLAVE;
++#endif
++	return flags;
+ }
+ 
+ static const struct i2c_algorithm spacemit_i2c_algo = {
+ 	.xfer = spacemit_i2c_xfer,
+ 	.functionality = spacemit_i2c_func,
++
++#if IS_ENABLED(CONFIG_I2C_SLAVE)
++	.reg_slave = spacemit_i2c_reg_slave,
++	.unreg_slave = spacemit_i2c_unreg_slave,
++#endif
+ };
+ 
+ static int spacemit_i2c_probe(struct platform_device *pdev)
+ {
+ 	struct clk *clk;
+ 	struct device *dev = &pdev->dev;
+-	struct device_node *of_node = pdev->dev.of_node;
+ 	struct spacemit_i2c_dev *i2c;
+ 	int ret;
+ 
+@@ -540,23 +951,28 @@ static int spacemit_i2c_probe(struct platform_device *pdev)
+ 	if (!i2c)
+ 		return -ENOMEM;
+ 
+-	ret = of_property_read_u32(of_node, "clock-frequency", &i2c->clock_freq);
+-	if (ret && ret != -EINVAL)
+-		dev_warn(dev, "failed to read clock-frequency property: %d\n", ret);
++	i2c->dev = &pdev->dev;
++	i2c->adapt.nr = pdev->id;
++
++	i2c->clock_freq = i2c_acpi_find_bus_speed(dev);
++	if (!i2c->clock_freq)
++		device_property_read_u32(dev, "clock-frequency", &i2c->clock_freq);
+ 
++	i2c->sda_glitch_nofix = device_property_read_bool(dev, "spacemit,sda-glitch-nofix");
++
++	i2c->dev = &pdev->dev;
+ 	/* For now, this driver doesn't support high-speed. */
+-	if (!i2c->clock_freq || i2c->clock_freq > SPACEMIT_I2C_MAX_FAST_MODE_FREQ) {
+-		dev_warn(dev, "unsupported clock frequency %u; using %u\n",
+-			 i2c->clock_freq, SPACEMIT_I2C_MAX_FAST_MODE_FREQ);
++	if (i2c->clock_freq > SPACEMIT_I2C_MAX_STANDARD_MODE_FREQ &&
++	    i2c->clock_freq <= SPACEMIT_I2C_MAX_FAST_MODE_FREQ) {
++		i2c->mode = SPACEMIT_MODE_FAST;
++	} else if (i2c->clock_freq && i2c->clock_freq <= SPACEMIT_I2C_MAX_STANDARD_MODE_FREQ) {
++		i2c->mode = SPACEMIT_MODE_STANDARD;
++	} else {
++		dev_warn(i2c->dev, "invalid clock-frequency, fallback to fast mode");
++		i2c->mode = SPACEMIT_MODE_FAST;
+ 		i2c->clock_freq = SPACEMIT_I2C_MAX_FAST_MODE_FREQ;
+-	} else if (i2c->clock_freq < SPACEMIT_I2C_MAX_STANDARD_MODE_FREQ) {
+-		dev_warn(dev, "unsupported clock frequency %u; using %u\n",
+-			 i2c->clock_freq,  SPACEMIT_I2C_MAX_STANDARD_MODE_FREQ);
+-		i2c->clock_freq = SPACEMIT_I2C_MAX_STANDARD_MODE_FREQ;
+ 	}
+ 
+-	i2c->dev = &pdev->dev;
+-
+ 	i2c->base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(i2c->base))
+ 		return dev_err_probe(dev, PTR_ERR(i2c->base), "failed to do ioremap");
+@@ -565,13 +981,47 @@ static int spacemit_i2c_probe(struct platform_device *pdev)
+ 	if (i2c->irq < 0)
+ 		return dev_err_probe(dev, i2c->irq, "failed to get irq resource");
+ 
+-	clk = devm_clk_get_enabled(dev, "func");
++	clk = spacemit_i2c_get_func_clk(i2c);
+ 	if (IS_ERR(clk))
+-		return dev_err_probe(dev, PTR_ERR(clk), "failed to enable func clock");
++		return dev_err_probe(dev, PTR_ERR(clk), "failed to get func clock");
++
++	i2c->func_clk = clk;
+ 
+-	clk = devm_clk_get_enabled(dev, "bus");
++	i2c->scl_clk = spacemit_i2c_register_scl_clk(i2c, clk);
++	if (IS_ERR(i2c->scl_clk))
++		return dev_err_probe(dev, PTR_ERR(i2c->scl_clk),
++				     "failed to register scl clock\n");
++
++	clk = devm_clk_get_optional(dev, "bus");
+ 	if (IS_ERR(clk))
+-		return dev_err_probe(dev, PTR_ERR(clk), "failed to enable bus clock");
++		return dev_err_probe(dev, PTR_ERR(clk), "failed to get bus clock");
++
++	i2c->bus_clk = clk;
++
++	ret = spacemit_i2c_prepare_enable_clks(i2c);
++	if (ret)
++		return dev_err_probe(&pdev->dev, ret,
++				     "failed to prepare and enable controller clocks");
++
++	/* Get reset control */
++	i2c->resets = devm_reset_control_get_optional(dev, NULL);
++	if (IS_ERR(i2c->resets)) {
++		spacemit_i2c_disable_unprepare_clks(i2c);
++		return dev_err_probe(dev, PTR_ERR(i2c->resets), "failed to get reset control");
++	}
++
++	/* Reset the I2C controller */
++	if (i2c->resets) {
++		reset_control_assert(i2c->resets);
++		udelay(200);
++		reset_control_deassert(i2c->resets);
++	}
++
++	ret = clk_set_rate(i2c->scl_clk, i2c->clock_freq);
++	if (ret) {
++		spacemit_i2c_disable_unprepare_clks(i2c);
++		return dev_err_probe(dev, ret, "failed to set rate for SCL clock");
++	}
+ 
+ 	spacemit_i2c_reset(i2c);
+ 
+@@ -579,9 +1029,9 @@ static int spacemit_i2c_probe(struct platform_device *pdev)
+ 	i2c->adapt.owner = THIS_MODULE;
+ 	i2c->adapt.algo = &spacemit_i2c_algo;
+ 	i2c->adapt.dev.parent = i2c->dev;
+-	i2c->adapt.nr = pdev->id;
+ 
+-	i2c->adapt.dev.of_node = of_node;
++	i2c->adapt.dev.of_node = dev->of_node;
++	ACPI_COMPANION_SET(&i2c->adapt.dev, ACPI_COMPANION(dev));
+ 
+ 	strscpy(i2c->adapt.name, "spacemit-i2c-adapter", sizeof(i2c->adapt.name));
+ 
+@@ -594,9 +1044,19 @@ static int spacemit_i2c_probe(struct platform_device *pdev)
+ 
+ 	platform_set_drvdata(pdev, i2c);
+ 
++	spacemit_i2c_disable_unprepare_clks(i2c);
++
++	pm_runtime_set_autosuspend_delay(dev, MSEC_PER_SEC);
++	pm_runtime_use_autosuspend(dev);
++	pm_runtime_set_suspended(dev);
++	pm_suspend_ignore_children(dev, 1);
++	pm_runtime_enable(dev);
++
+ 	ret = i2c_add_numbered_adapter(&i2c->adapt);
+-	if (ret)
++	if (ret) {
++		pm_runtime_disable(dev);
+ 		return dev_err_probe(&pdev->dev, ret, "failed to add i2c adapter");
++	}
+ 
+ 	return 0;
+ }
+@@ -606,6 +1066,11 @@ static void spacemit_i2c_remove(struct platform_device *pdev)
+ 	struct spacemit_i2c_dev *i2c = platform_get_drvdata(pdev);
+ 
+ 	i2c_del_adapter(&i2c->adapt);
++
++	pm_runtime_force_suspend(i2c->dev);
++
++	if (i2c->resets)
++		reset_control_assert(i2c->resets);
+ }
+ 
+ static const struct of_device_id spacemit_i2c_of_match[] = {
+@@ -614,12 +1079,21 @@ static const struct of_device_id spacemit_i2c_of_match[] = {
+ };
+ MODULE_DEVICE_TABLE(of, spacemit_i2c_of_match);
+ 
++#ifdef CONFIG_ACPI
++static const struct acpi_device_id spacemit_i2c_acpi_match[] = {
++	{ "SPMT0002" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(acpi, spacemit_i2c_acpi_match);
++#endif
++
+ static struct platform_driver spacemit_i2c_driver = {
+ 	.probe = spacemit_i2c_probe,
+ 	.remove = spacemit_i2c_remove,
+ 	.driver = {
+ 		.name = "i2c-k1",
+ 		.of_match_table = spacemit_i2c_of_match,
++		.acpi_match_table = ACPI_PTR(spacemit_i2c_acpi_match),
+ 	},
+ };
+ module_platform_driver(spacemit_i2c_driver);

@@ -1,0 +1,74 @@
+soc: spacemit: add DRAM range driver
+
+Shell driver whose only purpose is making the dma-ranges of its node effective.
+
+---
+ drivers/soc/spacemit/Kconfig         |  7 +++++++
+ drivers/soc/spacemit/Makefile        |  1 +
+ drivers/soc/spacemit/k1x-dma-range.c | 32 ++++++++++++++++++++++++++++++++
+ 3 files changed, 40 insertions(+)
+
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+index 5671dfb69836906d4174e3c6f42a35215715a2fc..86fa9ea12e5502d0f4f54c2e3552307f0ccdf3c7 100644
+--- a/drivers/soc/spacemit/Kconfig
++++ b/drivers/soc/spacemit/Kconfig
+@@ -12,6 +12,13 @@ config SPACEMIT_REBOOT_CONTROL
+ 	help
+ 	  Spacemit reboot into fastboot mode
+ 
++config SPACEMI_K1X_DMA_RANGE
++	tristate "Spacemit dram range driver for k1x"
++	depends on SOC_SPACEMIT_K1X
++	help
++	  This driver is an empty shell, in order to make the dma-ranges function
++          effective
++
+ config SPACEMI_SOCINFO
+ 	tristate "Socinfo driver for spacemit SoCs"
+ 	depends on SOC_SPACEMIT && NVMEM_SPACEMIT_EFUSE
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+index ef66168018cc93296e8ff70fbc9bc86714e1b500..80c6458d515b37332696fd499af5ce86790a02e3 100644
+--- a/drivers/soc/spacemit/Makefile
++++ b/drivers/soc/spacemit/Makefile
+@@ -1,2 +1,3 @@
++obj-$(CONFIG_SPACEMI_K1X_DMA_RANGE) += k1x-dma-range.o
+ obj-$(CONFIG_SPACEMIT_REBOOT_CONTROL)	+= spacemit_reboot.o
+ obj-$(CONFIG_SPACEMI_SOCINFO) += spacemit-socinfo.o
+diff --git a/drivers/soc/spacemit/k1x-dma-range.c b/drivers/soc/spacemit/k1x-dma-range.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..78960746a3590fc90b62f4bc3a88ef1c645cf7de
+--- /dev/null
++++ b/drivers/soc/spacemit/k1x-dma-range.c
+@@ -0,0 +1,32 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include <linux/init.h>
++#include <linux/of_address.h>
++#include <linux/of_clk.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
++#include <linux/mod_devicetable.h>
++
++static const struct of_device_id spacemit_dma_range_dt_match[] = {
++	{ .compatible = "spacemit-dram-bus", },
++	{ },
++};
++
++static int spacemit_dma_range_probe(struct platform_device *pdev)
++{
++	return 0;
++}
++
++static struct platform_driver spacemit_dma_range_driver = {
++	.probe = spacemit_dma_range_probe,
++	.driver = {
++		.name   = "spacemit-dma-range",
++		.of_match_table = spacemit_dma_range_dt_match,
++	},
++};
++
++static int __init spacemit_dma_range_drv_register(void)
++{
++	return platform_driver_register(&spacemit_dma_range_driver);
++}
++
++core_initcall(spacemit_dma_range_drv_register);

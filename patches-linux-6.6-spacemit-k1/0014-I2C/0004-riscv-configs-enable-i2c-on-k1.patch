@@ -1,0 +1,83 @@
+riscv: configs: enable I2C on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 1 +
+ arch/riscv/configs/k1-x_fpga_defconfig   | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 6 files changed, 6 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 33f81bedc7a7a17d7f0de3c1f221ba2b2b080af6..8672e4cc8730b3f6e948a78b6446c814a8c28023 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -182,6 +182,7 @@ CONFIG_SERIAL_PXA_CONSOLE=y
+ CONFIG_VIRTIO_CONSOLE=y
+ # CONFIG_HW_RANDOM is not set
+ CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+diff --git a/arch/riscv/configs/k1-x_fpga_defconfig b/arch/riscv/configs/k1-x_fpga_defconfig
+index 516b15085d662cf960963e3bea33c0aab331a5f1..e795a4672c997dd0649b608e198345c7e5cd4966 100644
+--- a/arch/riscv/configs/k1-x_fpga_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_defconfig
+@@ -129,6 +129,7 @@ CONFIG_VIRTIO_CONSOLE=y
+ # CONFIG_HW_RANDOM is not set
+ CONFIG_I2C=y
+ CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+ # CONFIG_PTP_1588_CLOCK is not set
+ # CONFIG_HWMON is not set
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index baa1a513c91eb18c9ee0e7a9d7d3aaae2217f67f..d40d5cdda863e084952d0802927a0b56961e8e8c 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -679,6 +679,7 @@ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_VIRTIO_CONSOLE=y
+ CONFIG_HW_RANDOM=y
+ CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index a02a1777ddd78c21b0a200139710502418573a01..8c92466748a572a25b263f1dd3889a85776ff502 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -683,6 +683,7 @@ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_VIRTIO_CONSOLE=y
+ CONFIG_HW_RANDOM=y
+ CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index b5a636f720bc27d0f911ca59f7017a1579d52fc8..d5af94e3aa9066a990fad08fecb281ed61a10e83 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -680,6 +680,7 @@ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_VIRTIO_CONSOLE=y
+ CONFIG_HW_RANDOM=y
+ CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index eddb8e0db7e1e127041e547be91eab80dc44e094..3f9c5543b50847e2bdeb59ce55bb6ad36a5ddcdb 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -673,6 +673,7 @@ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_VIRTIO_CONSOLE=y
+ # CONFIG_HW_RANDOM is not set
+ CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y

@@ -1,0 +1,1340 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.6 squash" <squash@spacemit.invalid>
+Date: Tue, 27 Oct 2026 10:50:30 +0800
+Subject: [PATCH] iio/misc: K1 ADC, stk3310 and ICM42607 sensors
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.6
+@ 0faf1c69bee4), relative to v6.6.63.
+
+Original commits touching these files (3):
+  4825da5639fd (zengyu) Add support for ICM42607 sensor
+  3fd0c3e13f70 (yanhaodong) MUSE-Paper-mini support some sensor
+  d6bbc3f057fd (Nell) k1x:adc:p1: supprt adc driver for k1x
+---
+ drivers/iio/adc/Kconfig      |   6 +
+ drivers/iio/adc/Makefile     |   1 +
+ drivers/iio/adc/k1x_adc.c    | 226 +++++++++++++++++++++
+ drivers/iio/light/stk3310.c  |  11 +
+ drivers/misc/Kconfig         |   6 +
+ drivers/misc/Makefile        |   1 +
+ drivers/misc/icm42607.c      | 697 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/misc/icm42607.h      |  48 +++++
+ drivers/misc/input-polldev.c | 182 +++++++++++++++++
+ drivers/misc/input-polldev.h |  46 +++++
+ 10 files changed, 1224 insertions(+)
+
+diff --git a/drivers/iio/adc/Kconfig b/drivers/iio/adc/Kconfig
+index 6dee3b686effdce5723dd4308659c2f930177d3e..0f165efdba8a75ca8f1d620561f1c52f34180976 100644
+--- a/drivers/iio/adc/Kconfig
++++ b/drivers/iio/adc/Kconfig
+@@ -1448,4 +1448,10 @@ config XILINX_AMS
+ 	  The driver can also be built as a module. If so, the module will be called
+ 	  xilinx-ams.
+ 
++config SPACEMIT_P1_ADC
++	tristate "Spacemit P1 adc driver"
++	depends on MFD_SPACEMIT_PMIC
++	help
++	  Say yes here to support for Spacemit P1 analog-to-digital converter.
++
+ endmenu
+diff --git a/drivers/iio/adc/Makefile b/drivers/iio/adc/Makefile
+index 2facf979327d754959309c00b79d80ea353a924a..dbb2d26ece2b36253ab4cb8b839bea31ab928243 100644
+--- a/drivers/iio/adc/Makefile
++++ b/drivers/iio/adc/Makefile
+@@ -129,3 +129,4 @@ xilinx-xadc-y := xilinx-xadc-core.o xilinx-xadc-events.o
+ obj-$(CONFIG_XILINX_XADC) += xilinx-xadc.o
+ obj-$(CONFIG_XILINX_AMS) += xilinx-ams.o
+ obj-$(CONFIG_SD_ADC_MODULATOR) += sd_adc_modulator.o
++obj-$(CONFIG_SPACEMIT_P1_ADC) += k1x_adc.o
+diff --git a/drivers/iio/adc/k1x_adc.c b/drivers/iio/adc/k1x_adc.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..1094d1759c5b3cda57800bd546145433b45587c9
+--- /dev/null
++++ b/drivers/iio/adc/k1x_adc.c
+@@ -0,0 +1,226 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++#include <linux/of.h>
++#include <linux/errno.h>
++#include <linux/init.h>
++#include <linux/interrupt.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/iio/iio.h>
++#include <linux/iio/types.h>
++#include <linux/of_device.h>
++#include <linux/iio/driver.h>
++#include <linux/mfd/spacemit/spacemit_pmic.h>
++
++struct spacemit_adc_info {
++	int irq;
++	struct regmap *regmap;
++	struct mutex lock;
++	struct completion completion;
++};
++
++static struct adc_match_data *match_data;
++
++SPM8821_ADC_IIO_DESC;
++SPM8821_ADC_MATCH_DATA;
++
++static const struct of_device_id spacemit_adc_id_table[] = {
++	{ .compatible = "pmic,adc,spm8821", .data = (void *)&spm8821_adc_match_data },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, spacemit_adc_id_table);
++
++static int spacemit_spm8821_adc_raw(struct iio_dev *indio_dev, struct iio_chan_spec const *chan, int *val)
++{
++	unsigned int value;
++	unsigned int adc_val_h, adc_val_l;
++	struct spacemit_adc_info *info;
++
++	info = iio_priv(indio_dev);
++
++	mutex_lock(&info->lock);
++
++	/* reset the ADC auto register */
++	regmap_update_bits(info->regmap, SPM8821_ADC_AUTO_REG,
++			SPM8821_ADC_AUTO_BIT_MSK, 0);
++
++	/* enable the ADC : ADC_CTRL[0] */
++	regmap_update_bits(info->regmap, SPM8821_ADC_CTRL_REG,
++			SPM8821_ADC_CTRL_BIT_MSK, (1 << SPM8821_ADC_CTRL_EN_BIT_OFFSET));
++
++	/* choose the channel of adc : ADC_CFG[1] */
++	regmap_update_bits(info->regmap, SPM8821_ADC_CFG1_REG,
++			SPM8821_ADC_CFG1_ADC_CHNNL_SEL_BIT_MSK,
++			(chan->channel + SPM8821_ADC_EXTERNAL_CHANNEL_OFFSET) <<
++			 SPM8821_ADC_CFG1_ADC_CHNNL_SEL_BIT_OFFSET);
++
++	/* ADC go */
++	regmap_update_bits(info->regmap, SPM8821_ADC_CTRL_REG,
++			SPM8821_ADC_CTRL_BIT_MSK, (1 << SPM8821_ADC_CTRL_GO_BIT_OFFSET)  |
++						(1 << SPM8821_ADC_CTRL_EN_BIT_OFFSET));
++
++	/* then wait the completion */
++	wait_for_completion(&info->completion);
++
++	regmap_read(info->regmap, SPM8821_ADCIN0_RES_H_REG + chan->channel * 2, &adc_val_h);
++	regmap_read(info->regmap, SPM8821_ADCIN0_RES_L_REG + chan->channel * 2, &adc_val_l);
++
++	regmap_read(info->regmap, SPM8821_VERSION_ID_REG, &value);
++
++	*val = (adc_val_h << (ffs(SPM8821_ADCIN0_REG_L_BIT_MSK) - 1)) | (
++			(adc_val_l & SPM8821_ADCIN0_REG_L_BIT_MSK) >>
++			(ffs(SPM8821_ADCIN0_REG_L_BIT_MSK) - 1));
++
++	if (value == 0) {
++		/**
++		 * if the version of P1 is A, the data read from the register is the inverse of the real data
++		 * and the conversion accuracy of P1 is 12 bits
++		 */
++		*val = 4095 - *val;
++	}
++
++	pr_debug("%s:%d, read channel:%d, val:%u\n", __func__, __LINE__, chan->channel,
++			*val);
++
++	mutex_unlock(&info->lock);
++
++	return IIO_VAL_INT;
++}
++
++static int spacemit_spm8821_adc_scale(struct iio_chan_spec const *chan, int *val, int *val2)
++{
++	switch (chan->type) {
++	case IIO_VOLTAGE:
++		*val = 0;
++		/* 3000 % 4095 ~ 0.7326mv */
++		*val2 = 732600;
++		return IIO_VAL_INT_PLUS_MICRO;
++
++	default:
++		return -EINVAL;
++	}
++
++	return -EINVAL;
++}
++
++static int spacemit_adc_read_raw(struct iio_dev *indio_dev,
++			struct iio_chan_spec const *chan,
++			int *val, int *val2, long mask)
++{
++	switch (mask) {
++		case IIO_CHAN_INFO_RAW:
++			return spacemit_spm8821_adc_raw(indio_dev, chan, val);
++
++		case IIO_CHAN_INFO_SCALE:
++			return spacemit_spm8821_adc_scale(chan, val, val2);
++
++		default:
++			return -EINVAL;
++	}
++
++	return -EINVAL;
++}
++
++static const struct iio_info spacemit_adc_iio_info = {
++	.read_raw = &spacemit_adc_read_raw,
++};
++
++static irqreturn_t adc_complete_irq(int irq, void *_adc)
++{
++	struct spacemit_adc_info *info;
++	struct iio_dev *indio_dev = (struct iio_dev *)_adc;
++
++	info = iio_priv(indio_dev);
++
++	complete(&info->completion);
++
++	return IRQ_HANDLED;
++}
++
++static void spacemit_adc_init(struct iio_dev *indio_dev)
++{
++	struct spacemit_adc_info *info = iio_priv(indio_dev);
++
++	/* enable chop */
++	regmap_update_bits(info->regmap, SPM8821_ADC_CFG1_REG,
++			SPM8821_ADC_CFG1_ADC_CHOP_EN_BIT_MSK, 1 << SPM8821_ADC_CFG1_ADC_CHOP_EN_BIT_OFFSET);
++
++	/* set the vref: 3v3 */
++	regmap_update_bits(info->regmap, SPM8821_ADC_CFG2_REG,
++			SPM8821_ADC_CFG2_REF_SEL_BIT_MSK, SPM8821_ADC_CFG2_3V3_REF <<
++					SPM8821_ADC_CFG2_REF_SEL_BIT_OFFSET);
++	/* set adc deb num: 7 */
++	regmap_update_bits(info->regmap, SPM8821_ADC_CFG2_REG,
++			SPM8821_ADC_CFG2_DEB_NUM_BIT_MSK, SPM8821_ADC_CFG2_7_DEB_NUM <<
++					SPM8821_ADC_CFG2_DEB_NUM_BIT_OFFSET);
++}
++
++static int spacemit_adc_probe(struct platform_device *pdev)
++{
++	int ret;
++	struct iio_dev *indio_dev;
++	struct spacemit_adc_info *info;
++	const struct of_device_id *of_id;
++	struct spacemit_pmic *pmic = dev_get_drvdata(pdev->dev.parent);
++
++	indio_dev = devm_iio_device_alloc(&pdev->dev, sizeof(*info));
++	if (!indio_dev)
++		return -ENOMEM;
++
++	info = iio_priv(indio_dev);
++	info->irq = platform_get_irq(pdev, 0);
++	if (info->irq < 0) {
++		dev_err(&pdev->dev, "get irq failed\n");
++		return info->irq;
++	}
++
++	ret = devm_request_any_context_irq(&pdev->dev, info->irq,
++				adc_complete_irq, IRQF_TRIGGER_NONE | IRQF_ONESHOT,
++				"p1-adc", indio_dev);
++	if (ret < 0) {
++		dev_err(&pdev->dev, "Can't register adc irq: %d\n", ret);
++		return ret;
++	}
++
++	info->regmap = pmic->regmap;
++
++	mutex_init(&info->lock);
++	init_completion(&info->completion);
++
++	of_id = of_match_device(spacemit_adc_id_table, &pdev->dev);
++	if (!of_id) {
++		dev_err(&pdev->dev, "Unable to match OF ID\n");
++		return -ENODEV;
++	}
++
++	/* adc init */
++	spacemit_adc_init(indio_dev);
++
++	match_data = (struct adc_match_data *)of_id->data;
++
++	indio_dev->name = pdev->name;
++	indio_dev->channels = match_data->iio_desc;
++	indio_dev->num_channels = match_data->nr_desc;
++	indio_dev->info = &spacemit_adc_iio_info;
++	indio_dev->modes = INDIO_DIRECT_MODE;
++
++	ret = devm_iio_map_array_register(&pdev->dev, indio_dev, NULL);
++	if (ret < 0)
++		return ret;
++
++	return devm_iio_device_register(&pdev->dev, indio_dev);
++}
++
++static struct platform_driver spacemit_adc_driver = {
++	.probe = spacemit_adc_probe,
++	.driver = {
++		.name = "spacemit-pmic-adc",
++		.of_match_table = of_match_ptr(spacemit_adc_id_table),
++	},
++};
++module_platform_driver(spacemit_adc_driver);
++
++MODULE_DESCRIPTION("SPACEMIT adc driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/iio/light/stk3310.c b/drivers/iio/light/stk3310.c
+index 72b08d870d337b9ca583e2449f0b8a02a8e5dc19..b44c9081fc5adef8822d167fdf4c765b3e50ef49 100644
+--- a/drivers/iio/light/stk3310.c
++++ b/drivers/iio/light/stk3310.c
+@@ -16,6 +16,7 @@
+ #include <linux/iio/events.h>
+ #include <linux/iio/iio.h>
+ #include <linux/iio/sysfs.h>
++#include <linux/gpio.h>
+ 
+ #define STK3310_REG_STATE			0x00
+ #define STK3310_REG_PSCTRL			0x01
+@@ -591,6 +592,9 @@ static int stk3310_probe(struct i2c_client *client)
+ 	int ret;
+ 	struct iio_dev *indio_dev;
+ 	struct stk3310_data *data;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	struct gpio_desc *pwr;
++#endif
+ 
+ 	indio_dev = devm_iio_device_alloc(&client->dev, sizeof(*data));
+ 	if (!indio_dev) {
+@@ -605,6 +609,13 @@ static int stk3310_probe(struct i2c_client *client)
+ 	device_property_read_u32(&client->dev, "proximity-near-level",
+ 				 &data->ps_near_level);
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	pwr = devm_gpiod_get(&client->dev, "pwr", GPIOD_OUT_LOW);
++	if(IS_ERR(pwr))
++		return PTR_ERR(pwr);
++	gpiod_set_value(pwr, 1);
++#endif
++
+ 	mutex_init(&data->lock);
+ 
+ 	ret = stk3310_regmap_init(data);
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index cadd4a820c03364ae1c3afd32278dcdcace8cb61..efbe265ae5bfff7fece34616d3bca9e6f788fd9d 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -562,6 +562,12 @@ config TPS6594_PFSM
+ 	  This driver can also be built as a module.  If so, the module
+ 	  will be called tps6594-pfsm.
+ 
++config ICM42607
++        tristate "ICM42607 sensor support"
++        depends on I2C
++        help
++          Enable support for the ICM42607 sensor.
++
+ source "drivers/misc/c2port/Kconfig"
+ source "drivers/misc/eeprom/Kconfig"
+ source "drivers/misc/cb710/Kconfig"
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index f2a4d1ff65d46a2a014b6e40ed737d26a68a25d0..a77858f312d793d57b2463ee204cd6f8292b3766 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -67,3 +67,4 @@ obj-$(CONFIG_TMR_MANAGER)      += xilinx_tmr_manager.o
+ obj-$(CONFIG_TMR_INJECT)	+= xilinx_tmr_inject.o
+ obj-$(CONFIG_TPS6594_ESM)	+= tps6594-esm.o
+ obj-$(CONFIG_TPS6594_PFSM)	+= tps6594-pfsm.o
++obj-$(CONFIG_ICM42607)		+= icm42607.o input-polldev.o
+diff --git a/drivers/misc/icm42607.c b/drivers/misc/icm42607.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ac65320759a690baef34abe06d8303702cf17fb
+--- /dev/null
++++ b/drivers/misc/icm42607.c
+@@ -0,0 +1,697 @@
++/* drivers/misc/icm42607.c - icm42607  driver
++ *
++ * Copyright (C) 2003-2015 Invensense Corporation.
++ * Author: Mingyang Li <myli@invensense.com>
++ *
++ * This software is licensed under the terms of the GNU General Public
++ * License version 2, as published by the Free Software Foundation, and
++ * may be copied, distributed, and modified under those terms.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ */
++
++#include "icm42607.h"
++
++#define MPU_DEVICE_NAME             "icm42607"
++#define ICM42607_POLL_INTERVAL      100
++#define ICM42607_POLL_INTERVAL_MIN  5
++#define ICM42607_POLL_INTERVAL_MAX 	500
++#define ICM42607_CAPTURE_TIMES      10
++#define ICM42607_ACCEL_SENSITIVE    16384
++
++int inv_debug = 0;
++#define inv_info(fmt, arg...)   \
++    do{  \
++        if (inv_debug) \
++            printk("%s "fmt, MPU_DEVICE_NAME, ##arg);  \
++    }while(0)
++
++static int icm42607_read_accel_xyz(struct icm42607_device *dev);
++static int icm42607_read_gyro_xyz(struct icm42607_device *dev);
++
++static int icm42607_read(struct i2c_client *client, unsigned char addr)
++{
++	int ret = 0;
++
++	ret = i2c_smbus_read_byte_data(client, addr);
++	if (ret < 0) {
++		printk("failed to read register 0x%02x, error %d\n", addr, ret);
++    }
++
++	return ret;
++}
++
++static int icm42607_write(struct i2c_client *client, unsigned char addr, unsigned char data)
++{
++	int ret = 0;
++
++	ret = i2c_smbus_write_byte_data(client, addr, data);
++	if (ret < 0) {
++		printk("failed to write register 0x%02x, error %d\n", addr, ret);
++		return ret;
++	}
++
++	return 0;
++}
++
++static void icm42607_accel_enable(struct icm42607_device *dev)
++{
++    struct i2c_client *client = dev->client;
++	unsigned char data = 0;
++	int res = 0;
++
++    data = icm42607_read(client, ICM42607_PWR_MGMT0);
++	data &= 0xFC;
++    data |= 0x03;
++
++	res = icm42607_write(client, ICM42607_PWR_MGMT0, data);
++	if (res) {
++	    printk("icm42607_accel_enable error res=%d\n", res);
++	}
++    msleep(10);
++}
++
++static void icm42607_accel_disable(struct icm42607_device *dev)
++{
++    struct i2c_client *client = dev->client;
++	unsigned char data = 0;
++	int res = 0;
++
++    data = icm42607_read(client, ICM42607_PWR_MGMT0);
++	data &= 0xFC;
++
++	res = icm42607_write(client, ICM42607_PWR_MGMT0, data);
++	if (res) {
++	    printk("icm42607_accel_disable error res=%d\n", res);
++	}
++    msleep(1);
++}
++
++static void icm42607_gyro_enable(struct icm42607_device *dev)
++{
++    struct i2c_client *client = dev->client;
++	unsigned char data = 0;
++	int res = 0;
++
++    data = icm42607_read(client, ICM42607_PWR_MGMT0);
++	data &= 0xF3;
++    data |= 0x0C;
++
++	res = icm42607_write(client, ICM42607_PWR_MGMT0, data);
++	if (res) {
++	    printk("icm42607_gyro_enable error res=%d\n", res);
++	}
++    msleep(80);
++}
++
++static void icm42607_gyro_disable(struct icm42607_device *dev)
++{
++    struct i2c_client *client = dev->client;
++	unsigned char data = 0;
++	int res = 0;
++
++    data = icm42607_read(client, ICM42607_PWR_MGMT0);
++	data &= 0xF3;
++
++	res = icm42607_write(client, ICM42607_PWR_MGMT0, data);
++	if (res) {
++	    printk("icm42607_gyro_disable error res=%d\n", res);
++	}
++    msleep(10);
++}
++
++static void icm42607_reset_delay(struct icm42607_device *dev)
++{
++	struct icm42607_device *mpu =dev;
++
++	mutex_lock(&mpu->mutex);
++	mpu->poll_time = (mpu->accel_poll) < (mpu->gyro_poll) ? (mpu->accel_poll) : (mpu->gyro_poll);
++	mpu->input_dev->poll_interval = mpu->poll_time;
++	mutex_unlock(&mpu->mutex);
++}
++
++static void icm42607_accel_gyro_calibration(struct icm42607_device *dev)
++{
++	int i = 0;
++	int err = 0;
++	long int sum_accel[3] = {0, 0, 0};
++	long int sum_gyro[3] = {0, 0, 0};
++
++	for (i = 0; i < ICM42607_CAPTURE_TIMES; i++) {
++		err = icm42607_read_accel_xyz(dev);
++		if (err < 0) {
++			printk("in %s read accel data error\n", __func__);
++        }
++
++		err = icm42607_read_gyro_xyz(dev);
++		if (err < 0) {
++			printk("in %s read gyro data error\n", __func__);
++        }
++
++		sum_accel[0] += dev->accel_data[0];
++		sum_accel[1] += dev->accel_data[1];
++		sum_accel[2] += dev->accel_data[2];
++
++		sum_gyro[0] += dev->gyro_data[0];
++		sum_gyro[1] += dev->gyro_data[1];
++		sum_gyro[2] += dev->gyro_data[2];
++
++		inv_info("%d times, read accel data is %d %d %d, gyro data is %d %d %d \n",
++			i,  dev->accel_data[0],  dev->accel_data[1],  dev->accel_data[2],
++			dev->gyro_data[0], dev->gyro_data[1], dev->gyro_data[2]);
++	}
++
++	dev->accel_offset[0] = sum_accel[0]/ICM42607_CAPTURE_TIMES;
++	dev->accel_offset[1] = sum_accel[1]/ICM42607_CAPTURE_TIMES;
++	dev->accel_offset[2] = ICM42607_ACCEL_SENSITIVE - sum_accel[2]/ICM42607_CAPTURE_TIMES;
++
++	dev->gyro_offset[0] = sum_gyro[0]/ICM42607_CAPTURE_TIMES;
++	dev->gyro_offset[1] = sum_gyro[1]/ICM42607_CAPTURE_TIMES;
++	dev->gyro_offset[2] = sum_gyro[2]/ICM42607_CAPTURE_TIMES;
++
++	inv_info("accel offset is %d %d %d, gyro offset is %d %d %d \n",
++		dev->accel_offset[0],  dev->accel_offset[1],  dev->accel_offset[2],
++		dev->gyro_offset[0], dev->gyro_offset[1], dev->gyro_offset[2]);
++}
++
++static ssize_t icm42607_accel_enable_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++
++	inv_info("%s: called\n", __func__);
++	return sprintf(buf, "%d\n", mpu->accel_status);
++}
++
++static ssize_t icm42607_accel_enable_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++
++	int changed = 0;
++	unsigned long val;
++
++    val = simple_strtoul(buf, NULL, 10);
++
++	inv_info("in %s: data is %ld\n", __func__, val);
++
++	changed = (val == mpu->accel_status) ? 0 : 1;
++
++	if (changed) {
++		printk("accel status changed, now state is %s\n", (val > 0) ? "active" : "disable");
++		if (val) {
++			icm42607_accel_enable(mpu);
++			mpu->accel_status = 1;
++		} else {
++			icm42607_accel_disable(mpu);
++			mpu->accel_status = 0;
++		}
++	}
++
++	return count;
++}
++
++static ssize_t icm42607_accel_delay_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++
++	inv_info("%s: called\n", __func__);
++	return sprintf(buf, "%d\n", mpu->accel_poll);
++}
++
++static ssize_t icm42607_accel_delay_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++	unsigned long val;
++
++    val = simple_strtoul(buf, NULL, 10);
++	inv_info("in %s: data is %ld\n", __func__, val);
++
++	mpu->accel_poll = val;
++	icm42607_reset_delay(mpu);
++	return count;
++}
++
++static ssize_t icm42607_gyro_enable_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++
++	inv_info("%s : called name %s\n", __func__, mpu->input_dev->input->name);
++	return sprintf(buf, "%d\n", mpu->gyro_status);
++}
++
++static ssize_t icm42607_gyro_enable_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++	int changed = 0;
++	unsigned long val;
++
++	val = simple_strtoul(buf, NULL, 10);
++	inv_info("in %s: data is %ld\n", __func__, val);
++
++	changed = (val == mpu->gyro_status) ? 0 : 1;
++
++	if (changed) {
++		printk("gyro status changed, now state is %s\n", (val > 0) ? "active" : "disable");
++		if (val) {
++			icm42607_gyro_enable(mpu);
++			mpu->gyro_status = 1;
++		} else {
++			icm42607_gyro_disable(mpu);
++			mpu->gyro_status = 0;
++		}
++	}
++
++	return count;
++}
++
++static ssize_t icm42607_gyro_delay_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++
++	inv_info("%s : called name %s\n", __func__, mpu->input_dev->input->name);
++	return sprintf(buf, "%d\n", mpu->gyro_poll);
++}
++
++static ssize_t icm42607_gyro_delay_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++	unsigned long val;
++
++	val = simple_strtoul(buf, NULL, 10);
++	inv_info("in %s: data is %ld\n",__func__,val);
++	mpu->gyro_poll = val;
++	icm42607_reset_delay(mpu);
++	return count;
++}
++
++static ssize_t icm42607_device_delay_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++
++	inv_info("%s : called name %s (delay: %d)\n", __func__, mpu->input_dev->input->name, mpu->poll_time);
++	return sprintf(buf, "%d\n", mpu->input_dev->poll_interval);
++}
++
++static ssize_t icm42607_device_delay_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++	unsigned long val;
++
++	val = simple_strtoul(buf, NULL, 10);
++	inv_info("in %s: data is %ld\n",__func__,val);
++	mpu->poll_time = val;
++	mpu->input_dev->poll_interval = mpu->poll_time;
++	return count;
++}
++
++static ssize_t icm42607_calibration_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++
++	inv_info("%s : called name %s\n", __func__, mpu->input_dev->input->name);
++
++	return sprintf(buf, "AX%d AY%d AZ%d GX%d GY%d GZ%d\n", mpu->accel_offset[0], mpu->accel_offset[1], mpu->accel_offset[2],
++				mpu->gyro_offset[0], mpu->gyro_offset[1], mpu->gyro_offset[2]);
++
++}
++
++static ssize_t icm42607_calibration_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct input_polled_dev *polldev = dev_get_drvdata(dev);
++	struct icm42607_device *mpu = (struct icm42607_device *)polldev->private;
++	unsigned long val;
++
++	//before calibration, save accel and gyro status
++	int pre_accel = mpu->accel_status;
++	int pre_gyro = mpu->gyro_status;
++
++	val = simple_strtoul(buf, NULL, 10);
++	if (val != 1) {
++		return count;
++    }
++
++	//close accel and gyro to calibration
++	mpu->accel_status = 0;
++	mpu->gyro_status = 0;
++
++	if (pre_accel == 0) {
++		icm42607_accel_enable(mpu);
++	}
++
++	if (pre_gyro == 0) {
++		icm42607_gyro_enable(mpu);
++	}
++
++	icm42607_accel_gyro_calibration(mpu);
++
++	//after calibration restore previous accel and gyro status
++	mpu->accel_status = pre_accel;
++	mpu->gyro_status = pre_gyro;
++
++	if (pre_accel == 0) {
++		icm42607_accel_disable(mpu);
++	}
++
++	if (pre_gyro == 0) {
++		icm42607_gyro_disable(mpu);
++	}
++
++	return count;
++}
++
++
++static ssize_t icm42607_debug_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	inv_info("%s : called inv_debug is %d\n", __func__, inv_debug);
++	return sprintf(buf, "%d\n", inv_debug);
++}
++
++static ssize_t icm42607_debug_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	unsigned long val;
++
++	val = simple_strtoul(buf, NULL, 10);
++	inv_info("in %s: data is %ld\n",__func__, val);
++	inv_debug = val;
++	return count;
++}
++
++/* S_IWUGO | S_IRUGO -> 0644 */
++static DEVICE_ATTR(accel_enable, 0644, icm42607_accel_enable_show, icm42607_accel_enable_store);
++static DEVICE_ATTR(accel_delay, 0644, icm42607_accel_delay_show, icm42607_accel_delay_store);
++static DEVICE_ATTR(gyro_enable, 0644, icm42607_gyro_enable_show, icm42607_gyro_enable_store);
++static DEVICE_ATTR(gyro_delay, 0644, icm42607_gyro_delay_show, icm42607_gyro_delay_store);
++static DEVICE_ATTR(device_delay, 0644, icm42607_device_delay_show, icm42607_device_delay_store);
++static DEVICE_ATTR(calibration, 0644, icm42607_calibration_show, icm42607_calibration_store);
++static DEVICE_ATTR(debug, 0644, icm42607_debug_show, icm42607_debug_store);
++
++static int icm42607_read_accel_xyz(struct icm42607_device *dev)
++{
++	struct i2c_client *client = dev->client;
++	u8 buff[6];
++	int err = 0;
++
++	err = i2c_smbus_read_i2c_block_data(client, ICM42607_ACCEL_DATA_X1, 6, buff);
++	if (err < 0) {
++		printk("failed to read acc data, err=%d\n", err);
++		return err;
++	}
++
++	dev->accel_data[0] = (short)(buff[0]<<8 | buff[1]);
++	dev->accel_data[1] = (short)(buff[2]<<8 | buff[3]);
++	dev->accel_data[2] = (short)(buff[4]<<8 | buff[5]);
++
++	return 0;
++}
++
++static int icm42607_read_gyro_xyz(struct icm42607_device *dev)
++{
++	struct i2c_client *client = dev->client;
++	u8 buff[6];
++	int err = 0;
++
++	err = i2c_smbus_read_i2c_block_data(client, ICM42607_GYRO_DATA_X1, 6, buff);
++	if (err < 0) {
++		printk("failed to read gyro data error=%d\n", err);
++		return err;
++	}
++
++	dev->gyro_data[0] = (short)(buff[0]<<8 | buff[1]);
++	dev->gyro_data[1] = (short)(buff[2]<<8 | buff[3]);
++	dev->gyro_data[2] = (short)(buff[4]<<8 | buff[5]);
++
++	return 0;
++}
++
++static void icm42607_read_sensors_data(struct icm42607_device *device)
++{
++	struct icm42607_device *dev = device;
++
++	if (dev->accel_status) {
++		icm42607_read_accel_xyz(dev);
++		inv_info("accel data is read finished, %d  %d  %d\n", dev->accel_data[0],
++			dev->accel_data[1], dev->accel_data[2]);
++	}
++
++	if (dev->gyro_status) {
++		icm42607_read_gyro_xyz(dev);
++		inv_info("gyro data is read finished,  %d  %d  %d\n", dev->gyro_data[0],
++			dev->gyro_data[1], dev->gyro_data[2]);
++	}
++}
++
++static void icm42607_report_value(struct icm42607_device *device)
++{
++	struct icm42607_device *dev = device;
++
++	if (dev->accel_status) {
++		input_report_abs(dev->input_dev->input,ABS_X, dev->accel_data[0]);
++		input_report_abs(dev->input_dev->input,ABS_Y, dev->accel_data[1]);
++		input_report_abs(dev->input_dev->input,ABS_Z, dev->accel_data[2]);
++		input_sync(dev->input_dev->input);
++	}
++
++	if (dev->gyro_status) {
++		input_report_abs(dev->input_dev->input,ABS_RX, dev->gyro_data[0]);
++		input_report_abs(dev->input_dev->input,ABS_RY, dev->gyro_data[1]);
++		input_report_abs(dev->input_dev->input,ABS_RZ, dev->gyro_data[2]);
++		input_sync(dev->input_dev->input);
++	}
++}
++
++static void icm42607_poll(struct input_polled_dev *dev)
++{
++	struct icm42607_device *mpu = (struct icm42607_device *)dev->private;
++
++	icm42607_read_sensors_data(mpu);
++	icm42607_report_value(mpu);
++}
++
++static int icm42607_device_init(struct i2c_client *client)
++{
++	int res = 0;
++    int val = 0;
++
++	res = icm42607_write(client, ICM42607_SIGNAL_PATH_RESET, 0x10);
++	if (res) {
++	    printk("ICM42607 soft reset error res=%d\n", res);
++		return res;
++	}
++	msleep(100);
++
++    val = icm42607_read(client, ICM42607_INT_STATUS);
++    printk("ICM42607_INT_STATUS=%d\n", val);
++
++    val = icm42607_read(client, ICM42607_WHO_AM_I);
++    printk("ICM42607 whoami=%d\n", val);
++
++	res = icm42607_write(client, ICM42607_INTF_CONFIG1, 0x01); //disable i3c sdr/ddr
++	if (res) {
++		printk("ICM42607 config gyro error res=%d!\n", res);
++		return res;
++	}
++
++	res = icm42607_write(client, ICM42607_GYRO_CONFIG0, 0x0B); //config gyro for 2000dps 25Hz
++	if (res) {
++		printk("ICM42607 config gyro error res=%d!\n", res);
++		return res;
++	}
++
++	res = icm42607_write(client, ICM42607_ACCEL_CONFIG0, 0x6B); //config Accel for 2g 25Hz
++	if (res) {
++		printk("ICM42607 config accel error res=%d!\n", res);
++		return res;
++	}
++
++    val = icm42607_read(client, ICM42607_GYRO_CONFIG0);
++    printk("ICM42607_GYRO_CONFIG0=%d\n", val);
++    val = icm42607_read(client, ICM42607_ACCEL_CONFIG0);
++    printk("ICM42607_ACCEL_CONFIG0=%d\n", val);
++	return 0;
++}
++
++static struct attribute *icm42607_sysfs_attrs[] = {
++	&dev_attr_accel_enable.attr,
++	&dev_attr_accel_delay.attr,
++	&dev_attr_gyro_enable.attr,
++	&dev_attr_gyro_delay.attr,
++	&dev_attr_device_delay.attr,
++	&dev_attr_calibration.attr,
++	&dev_attr_debug.attr,
++	NULL
++};
++
++struct attribute_group icm42607_attrs = {
++	.attrs = icm42607_sysfs_attrs,
++};
++
++int icm42607_probe(struct i2c_client *client, const struct i2c_device_id *devid)
++{
++	struct icm42607_device *mpu;
++	int err;
++    printk("icm42607_probe start\n");
++
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C)) {
++		printk("platform data is NULL. exiting.\n");
++		err = -ENODEV;
++		goto exit_check_functionality_failed;
++	}
++
++	mpu = kzalloc(sizeof(struct icm42607_device), GFP_KERNEL);
++	if (!mpu) {
++		printk("failed to allocate memory for module data\n");
++		err = -ENOMEM;
++		goto exit_alloc_data_failed;
++	}
++
++	mutex_init(&mpu->mutex);
++	i2c_set_clientdata(client, mpu);
++
++	err  = icm42607_device_init(client);
++	if (err) {
++		printk("icm42607_device_init fail\n");
++		goto exit_input_dev_alloc_failed;
++	}
++	mpu->client = client;
++	mpu->input_dev = input_allocate_polled_device();
++	if (!mpu->input_dev) {
++		err = -ENOMEM;
++		printk("input_allocate_polled_device failed\n");
++		goto exit_input_dev_alloc_failed;
++	}
++
++	set_bit(EV_ABS, mpu->input_dev->input->evbit);
++
++	/* x-axis acceleration */
++	input_set_abs_params(mpu->input_dev->input, ABS_X, -32768, 32767, 0, 0);
++	/* y-axis acceleration */
++	input_set_abs_params(mpu->input_dev->input, ABS_Y, -32768, 32767, 0, 0);
++	/* z-axis acceleration */
++	input_set_abs_params(mpu->input_dev->input, ABS_Z, -32768, 32767, 0, 0);
++
++	/* Gyro X-axis */
++	input_set_abs_params(mpu->input_dev->input, ABS_RX, -32768, 32767, 0, 0);
++	/* Gyro Y-axis */
++	input_set_abs_params(mpu->input_dev->input, ABS_RY, -32768, 32767, 0, 0);
++	/* Gyro Z-axis */
++	input_set_abs_params(mpu->input_dev->input, ABS_RZ, -32768, 32767, 0, 0);
++	mpu->input_dev->private = mpu;
++	mpu->input_dev->input->name	= MPU_DEVICE_NAME;
++	mpu->input_dev->input->id.bustype = BUS_I2C;
++	mpu->input_dev->poll = icm42607_poll;
++	mpu->input_dev->poll_interval = ICM42607_POLL_INTERVAL;
++	/* diff */
++	/*
++	mpu->input_dev->poll_interval_max = ICM42607_POLL_INTERVAL_MAX;
++	mpu->input_dev->poll_interval_min = ICM42607_POLL_INTERVAL_MIN;*/
++
++	mpu->input_dev->poll_interval = ICM42607_POLL_INTERVAL;
++
++	mpu->accel_poll = ICM42607_POLL_INTERVAL;
++	mpu->gyro_poll = ICM42607_POLL_INTERVAL;
++
++	err = input_register_polled_device(mpu->input_dev);
++	if (err) {
++		printk("icm42607_probe: Unable to register input device: %s\n",
++					 mpu->input_dev->input->name);
++		goto exit_input_register_device_failed;
++	}
++
++    //mpu->input_dev->private = mpu;
++    //mpu->input_dev->close(mpu->input_dev);
++	if (sysfs_create_group(&mpu->input_dev->input->dev.kobj, &icm42607_attrs)) {
++		printk("icm42607_probe create sysfile error\n");
++		goto exit_input_register_device_failed;
++	}
++
++	printk("icm42607 probe successfully\n");
++	return 0;
++
++exit_input_register_device_failed:
++	input_unregister_polled_device(mpu->input_dev);
++exit_input_dev_alloc_failed:
++	kfree(mpu);
++exit_alloc_data_failed:
++exit_check_functionality_failed:
++	return err;
++}
++
++/* diff */
++static void icm42607_remove(struct i2c_client *client)
++{
++	struct icm42607_device *mpu = i2c_get_clientdata(client);
++	input_unregister_polled_device(mpu->input_dev);
++	kfree(mpu);
++}
++
++static const struct i2c_device_id icm42607_id[] = {
++	{"icm42607",0},
++	{}
++};
++
++MODULE_DEVICE_TABLE(i2c, icm42607_id);
++
++static const struct of_device_id icm42607_match[] = {
++    {.compatible = "invn,icm42607",},
++	{}
++};
++MODULE_DEVICE_TABLE(of, icm42607_match);
++
++static struct i2c_driver icm42607_driver = {
++	.probe = icm42607_probe,
++	.remove = icm42607_remove,
++	.id_table = icm42607_id,
++	.driver = {
++		.owner = THIS_MODULE,
++		.of_match_table = icm42607_match,
++		.name = "icm42607",
++	},
++};
++
++static int __init icm42607_init(void)
++{
++	printk("icm42607 driver: init\n");
++	return i2c_add_driver(&icm42607_driver);
++}
++
++static void __exit icm42607_exit(void)
++{
++	printk("icm42607 driver: exit\n");
++	i2c_del_driver(&icm42607_driver);
++}
++
++module_init(icm42607_init);
++module_exit(icm42607_exit);
++
++MODULE_AUTHOR("Invensense Corporation");
++MODULE_DESCRIPTION("Invensense I2C device driver");
++MODULE_LICENSE("GPL");
++
+diff --git a/drivers/misc/icm42607.h b/drivers/misc/icm42607.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..3afe1023aba0a8f62f063f6247771061eedfb254
+--- /dev/null
++++ b/drivers/misc/icm42607.h
+@@ -0,0 +1,48 @@
++#ifndef ICM42607_H
++#define ICM42607_H
++
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/i2c.h>
++#include <linux/slab.h>
++#include <linux/irq.h>
++#include <linux/miscdevice.h>
++#include <linux/gpio.h>
++#include <linux/uaccess.h>
++#include <linux/delay.h>
++#include <linux/input.h>
++#include <linux/workqueue.h>
++#include <linux/freezer.h>
++#include "input-polldev.h"
++#include <linux/mutex.h>
++
++#define ICM42607_DEVICE_CONFIG		0x01
++#define ICM42607_SIGNAL_PATH_RESET	0x02
++#define ICM42607_ACCEL_DATA_X1		0x0B
++#define ICM42607_GYRO_DATA_X1		0x11
++#define ICM42607_PWR_MGMT0			0x1F
++#define ICM42607_GYRO_CONFIG0		0x20
++#define ICM42607_ACCEL_CONFIG0		0x21
++#define ICM42607_INTF_CONFIG0		0x35
++#define ICM42607_INTF_CONFIG1		0x36
++#define ICM42607_INT_STATUS			0x3A
++#define ICM42607_WHO_AM_I			0x75
++
++struct icm42607_device
++{
++	struct i2c_client *client;
++	struct input_polled_dev *input_dev;
++	struct mutex mutex;
++	short  accel_status;
++	short  gyro_status;
++	unsigned int accel_poll;
++	unsigned int gyro_poll;
++	unsigned int poll_time;
++	short accel_data[3];
++	short gyro_data[3];
++	short accel_offset[3];
++	short gyro_offset[3];
++};
++
++#endif
++
+diff --git a/drivers/misc/input-polldev.c b/drivers/misc/input-polldev.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f294a8a431ba0dbce152023f9ccb3b46d26d0b4c
+--- /dev/null
++++ b/drivers/misc/input-polldev.c
+@@ -0,0 +1,182 @@
++/*
++ * Generic implementation of a polled input device
++
++ * Copyright (c) 2007 Dmitry Torokhov
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 as published by
++ * the Free Software Foundation.
++ */
++
++#include <linux/jiffies.h>
++#include <linux/mutex.h>
++#include "input-polldev.h"
++
++MODULE_AUTHOR("Dmitry Torokhov <dtor@mail.ru>");
++MODULE_DESCRIPTION("Generic implementation of a polled input device");
++MODULE_LICENSE("GPL v2");
++MODULE_VERSION("0.1");
++
++static DEFINE_MUTEX(polldev_mutex);
++static int polldev_users;
++static struct workqueue_struct *polldev_wq;
++
++static int input_polldev_start_workqueue(void)
++{
++	int retval;
++
++	retval = mutex_lock_interruptible(&polldev_mutex);
++	if (retval)
++		return retval;
++
++	if (!polldev_users) {
++		polldev_wq = create_singlethread_workqueue("ipolldevd");
++		if (!polldev_wq) {
++			printk(KERN_ERR "input-polldev: failed to create "
++				"ipolldevd workqueue\n");
++			retval = -ENOMEM;
++			goto out;
++		}
++	}
++
++	polldev_users++;
++
++ out:
++	mutex_unlock(&polldev_mutex);
++	return retval;
++}
++
++static void input_polldev_stop_workqueue(void)
++{
++	mutex_lock(&polldev_mutex);
++
++	if (!--polldev_users)
++		destroy_workqueue(polldev_wq);
++
++	mutex_unlock(&polldev_mutex);
++}
++
++static void input_polled_device_work(struct work_struct *work)
++{
++
++	struct input_polled_dev *dev =
++		container_of(work, struct input_polled_dev, work.work);
++	unsigned long delay;
++
++	dev->poll(dev);
++
++	delay = msecs_to_jiffies(dev->poll_interval);
++	if (delay >= HZ)
++		delay = round_jiffies_relative(delay);
++
++	queue_delayed_work(polldev_wq, &dev->work, delay);
++}
++
++static int input_open_polled_device(struct input_dev *input)
++{
++
++	struct input_polled_dev *dev = input_get_drvdata(input);
++	int error;
++
++	error = input_polldev_start_workqueue();
++	if (error)
++		return error;
++
++	if (dev->flush)
++		dev->flush(dev);
++
++	queue_delayed_work(polldev_wq, &dev->work,
++			   msecs_to_jiffies(dev->poll_interval));
++
++	return 0;
++}
++
++static void input_close_polled_device(struct input_dev *input)
++{
++	struct input_polled_dev *dev = input_get_drvdata(input);
++
++	cancel_delayed_work_sync(&dev->work);
++	input_polldev_stop_workqueue();
++}
++
++/**
++ * input_allocate_polled_device - allocated memory polled device
++ *
++ * The function allocates memory for a polled device and also
++ * for an input device associated with this polled device.
++ */
++struct input_polled_dev *input_allocate_polled_device(void)
++{
++	struct input_polled_dev *dev;
++
++	dev = kzalloc(sizeof(struct input_polled_dev), GFP_KERNEL);
++	if (!dev)
++		return NULL;
++
++	dev->input = input_allocate_device();
++	if (!dev->input) {
++		kfree(dev);
++		return NULL;
++	}
++
++	return dev;
++}
++EXPORT_SYMBOL(input_allocate_polled_device);
++
++/**
++ * input_free_polled_device - free memory allocated for polled device
++ * @dev: device to free
++ *
++ * The function frees memory allocated for polling device and drops
++ * reference to the associated input device (if present).
++ */
++void input_free_polled_device(struct input_polled_dev *dev)
++{
++	if (dev) {
++		input_free_device(dev->input);
++		kfree(dev);
++	}
++}
++EXPORT_SYMBOL(input_free_polled_device);
++
++/**
++ * input_register_polled_device - register polled device
++ * @dev: device to register
++ *
++ * The function registers previously initialized polled input device
++ * with input layer. The device should be allocated with call to
++ * input_allocate_polled_device(). Callers should also set up poll()
++ * method and set up capabilities (id, name, phys, bits) of the
++ * corresponing input_dev structure.
++ */
++int input_register_polled_device(struct input_polled_dev *dev)
++{
++	struct input_dev *input = dev->input;
++
++	input_set_drvdata(input, dev);
++	INIT_DELAYED_WORK(&dev->work, input_polled_device_work);
++	if (!dev->poll_interval)
++		dev->poll_interval = 500;
++	input->open = input_open_polled_device;
++	input->close = input_close_polled_device;
++
++	return input_register_device(input);
++}
++EXPORT_SYMBOL(input_register_polled_device);
++
++/**
++ * input_unregister_polled_device - unregister polled device
++ * @dev: device to unregister
++ *
++ * The function unregisters previously registered polled input
++ * device from input layer. Polling is stopped and device is
++ * ready to be freed with call to input_free_polled_device().
++ * Callers should not attempt to access dev->input pointer
++ * after calling this function.
++ */
++void input_unregister_polled_device(struct input_polled_dev *dev)
++{
++	input_unregister_device(dev->input);
++	dev->input = NULL;
++}
++EXPORT_SYMBOL(input_unregister_polled_device);
+diff --git a/drivers/misc/input-polldev.h b/drivers/misc/input-polldev.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..597a0077b3c5406becd7b27f789860b6f3ef0c28
+--- /dev/null
++++ b/drivers/misc/input-polldev.h
+@@ -0,0 +1,46 @@
++#ifndef _INPUT_POLLDEV_H
++#define _INPUT_POLLDEV_H
++
++/*
++ * Copyright (c) 2007 Dmitry Torokhov
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 as published by
++ * the Free Software Foundation.
++ */
++
++#include <linux/input.h>
++#include <linux/workqueue.h>
++
++/**
++ * struct input_polled_dev - simple polled input device
++ * @private: private driver data
++ * @flush: driver-supplied method that flushes device's state upon
++ *	opening (optional)
++ * @poll: driver-supplied method that polls the device and posts
++ *	input events (mandatory).
++ * @poll_interval: specifies how often the poll() method shoudl be called.
++ * @input: input device structire associated with the polled device.
++ *	Must be properly initialized by the driver (id, name, phys, bits).
++ *
++ * Polled input device provides a skeleton for supporting simple input
++ * devices that do not raise interrupts but have to be periodically
++ * scanned or polled to detect changes in their state.
++ */
++struct input_polled_dev {
++	void *private;
++
++	void (*flush)(struct input_polled_dev *dev);
++	void (*poll)(struct input_polled_dev *dev);
++	unsigned int poll_interval; /* msec */
++
++	struct input_dev *input;
++	struct delayed_work work;
++};
++
++struct input_polled_dev *input_allocate_polled_device(void);
++void input_free_polled_device(struct input_polled_dev *dev);
++int input_register_polled_device(struct input_polled_dev *dev);
++void input_unregister_polled_device(struct input_polled_dev *dev);
++
++#endif

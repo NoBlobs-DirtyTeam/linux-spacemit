@@ -1,0 +1,2076 @@
+riscv: dts: spacemit: describe camera on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x-camera-reserved-mm.dtsi |  10 ++
+ arch/riscv/boot/dts/spacemit/k1-x-camera-sdk.dtsi         | 184 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x-camera-sensor.dtsi      |  63 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts           |   8 ++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts        |  87 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts           |  84 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts  |  98 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts         |  88 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts         |  84 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts             |  96 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts        |  39 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts                |  83 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts              |  89 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts          |  98 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts        |  83 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts           |  76 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts                |  77 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts                |  78 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts                 |  67 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts               |  77 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts       |  77 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                 |  77 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts       |  76 ++++++++++++++
+ 23 files changed, 1799 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x-camera-reserved-mm.dtsi b/arch/riscv/boot/dts/spacemit/k1-x-camera-reserved-mm.dtsi
+index 578f8985fc8df6edc54c83c0a4d6b8a9a8fab83d..06b6ea8fa83eb134699606cb24588eef17471232 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x-camera-reserved-mm.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x-camera-reserved-mm.dtsi
+@@ -4,4 +4,14 @@
+  */
+ 
+ / {
++	reserved-memory {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		spacemitzreserved: spacemit-mmz-@50000000 {
++			no-map;
++			reg = <0x0 0x50000000 0x0 0x28000000>;
++		};
++	};
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x-camera-sdk.dtsi b/arch/riscv/boot/dts/spacemit/k1-x-camera-sdk.dtsi
+index 709808840958a0b967331d80da44f987ab242b28..81a35b49113179f79f66e1bc1026823f0d00c5a3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x-camera-sdk.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x-camera-sdk.dtsi
+@@ -6,3 +6,187 @@
+ //#include "k1-x-camera-reserved-mm.dtsi"
+ #include "k1-x-camera-sensor.dtsi"
+ 
++&soc {
++	plat-cam {
++		compatible = "spacemit,plat-cam", "simple-bus";
++		#address-cells = <2>;
++		#size-cells = <2>;
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	csiphy0: csiphy@d420a000 {
++		compatible = "spacemit,csi-dphy";
++		cell-index = <0>;
++		reg = <0x0 0xd420a000 0x0 0x13f>;
++		reg-names = "csiphy-regs";
++		clocks = <&ccu CLK_CCIC1PHY>;
++		clock-names = "csi_dphy";
++		resets = <&reset RESET_CCIC1_PHY>;
++		reset-names = "cphy_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	csiphy1: csiphy@d420a800 {
++		compatible = "spacemit,csi-dphy";
++		cell-index = <1>;
++		reg = <0x0 0xd420a800 0x0 0x13f>;
++		reg-names = "csiphy-regs";
++		clocks = <&ccu CLK_CCIC2PHY>;
++		clock-names = "csi_dphy";
++		resets = <&reset RESET_CCIC2_PHY>;
++		reset-names = "cphy_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	csiphy2: csiphy@d4206000 {
++		compatible = "spacemit,csi-dphy";
++		cell-index = <2>;
++		reg = <0x0 0xd4206000 0x0 0x13f>;
++		reg-names = "csiphy-regs";
++		clocks = <&ccu CLK_CCIC3PHY>;
++		clock-names = "csi_dphy";
++		resets = <&reset RESET_CCIC3_PHY>;
++		reset-names = "cphy_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	ccic0: ccic@d420a000 {
++		compatible = "spacemit,k1xccic";
++		cell-index = <0>;
++		spacemit,csiphy = <&csiphy0>;
++		reg = <0x0 0xd420a000 0x0 0x3ff>;
++		reg-names = "ccic-regs";
++		interrupt-parent = <&intc>;
++		interrupts = <81>;
++		interrupt-names = "ipe-irq";
++		clocks = <&ccu CLK_CSI>,
++				<&ccu CLK_CCIC_4X>,
++				<&ccu CLK_ISP_BUS>,
++				<&ccu CLK_DPU_MCLK>;
++		clock-names = "csi_func", "ccic_func", "isp_axi", "dpu_mclk";
++		resets = <&reset RESET_ISP_AHB>, <&reset RESET_CSI>,
++				<&reset RESET_CCIC_4X>, <&reset RESET_ISP_CI>,
++				<&reset RESET_LCD_MCLK>;
++		reset-names = "isp_ahb_reset", "csi_reset",
++				"ccic_4x_reset", "isp_ci_reset", "mclk_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	ccic1: ccic@d420a800 {
++		compatible = "spacemit,k1xccic";
++		cell-index = <1>;
++		spacemit,csiphy = <&csiphy2>;
++		reg = <0x0 0xd420a800 0x0 0x3ff>;
++		reg-names = "ccic-regs";
++		interrupt-parent = <&intc>;
++		interrupts = <82>;
++		interrupt-names = "ipe-irq";
++		clocks = <&ccu CLK_CSI>,
++				<&ccu CLK_CCIC_4X>,
++				<&ccu CLK_ISP_BUS>,
++				<&ccu CLK_DPU_MCLK>;
++		clock-names = "csi_func", "ccic_func", "isp_axi", "dpu_mclk";
++		resets = <&reset RESET_ISP_AHB>, <&reset RESET_CSI>,
++				<&reset RESET_CCIC_4X>, <&reset RESET_ISP_CI>,
++				<&reset RESET_LCD_MCLK>;
++		reset-names = "isp_ahb_reset", "csi_reset",
++				"ccic_4x_reset", "isp_ci_reset", "mclk_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	ccic2: ccic@d4206000 {
++		compatible = "spacemit,k1xccic";
++		cell-index = <2>;
++		spacemit,csiphy = <&csiphy2>;
++		reg = <0x0 0xd4206000 0x0 0x3ff>;
++		reg-names = "ccic-regs";
++		interrupt-parent = <&intc>;
++		interrupts = <83>;
++		interrupt-names = "ipe-irq";
++		clocks = <&ccu CLK_CSI>,
++				<&ccu CLK_CCIC_4X>,
++				<&ccu CLK_ISP_BUS>,
++				<&ccu CLK_DPU_MCLK>;
++		clock-names = "csi_func", "ccic_func", "isp_axi", "dpu_mclk";
++		resets = <&reset RESET_ISP_AHB>, <&reset RESET_CSI>,
++				<&reset RESET_CCIC_4X>, <&reset RESET_ISP_CI>,
++				<&reset RESET_LCD_MCLK>;
++		reset-names = "isp_ahb_reset", "csi_reset",
++				"ccic_4x_reset", "isp_ci_reset", "mclk_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	isp: isp@C0230000 {
++		compatible = "spacemit,k1xisp";
++		reg = <0x0 0xC0230000 0x0 0x12700>;
++		reg-names = "isp";
++		interrupt-parent = <&intc>;
++		interrupts = <79>, <85>;
++		interrupt-names = "feisp-irq", "feisp-dma-irq";
++		clocks = <&ccu CLK_ISP>,
++				<&ccu CLK_ISP_BUS>,
++				<&ccu CLK_DPU_MCLK>;
++		clock-names = "isp_func", "isp_axi", "dpu_mclk";
++		resets = <&reset RESET_ISP_AHB>, <&reset RESET_ISP>,
++				<&reset RESET_ISP_CI>, <&reset RESET_LCD_MCLK>;
++		reset-names = "isp_ahb_reset", "isp_reset",
++				"isp_ci_reset", "lcd_mclk_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	vi: vi@C0230000 {
++		compatible = "spacemit,k1xvi";
++		reg = <0x0 0xc0230000 0x0 0x14000>;
++		reg-names = "vi";
++		interrupt-parent = <&intc>;
++		interrupts = <79>, <85>;
++		interrupt-names = "feisp-irq", "feisp-dma-irq";
++		clocks = <&ccu CLK_ISP>, <&ccu CLK_ISP_BUS>,
++				<&ccu CLK_DPU_MCLK>;
++		clock-names = "isp_func", "isp_axi",
++				"dpu_mclk";
++		resets = <&reset RESET_ISP_AHB>, <&reset RESET_ISP>,
++				<&reset RESET_ISP_CI>, <&reset RESET_LCD_MCLK>;
++		reset-names = "isp_ahb_reset", "isp_reset",
++				"isp_ci_reset", "lcd_mclk_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	cpp: cpp@C02f0000 {
++		compatible = "spacemit,k1xcpp";
++		reg = <0x0 0xC02f0000 0x0 0x7fff>;
++		reg-names = "cpp";
++		interrupt-parent = <&intc>;
++		interrupts = <84>;
++		interrupt-names = "cpp";
++		clocks = <&ccu CLK_ISP_CPP>, <&ccu CLK_ISP_BUS>,
++				<&ccu CLK_DPU_MCLK>;
++		clock-names = "cpp_func", "isp_axi",
++				"dpu_mclk";
++		resets = <&reset RESET_ISP_AHB>, <&reset RESET_ISP_CPP>,
++				<&reset RESET_ISP_CI>, <&reset RESET_LCD_MCLK>;
++		reset-names = "isp_ahb_reset", "isp_cpp_reset",
++				"isp_ci_reset", "lcd_mclk_reset";
++		interconnects = <&dram_range3>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++}; /* soc */
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x-camera-sensor.dtsi b/arch/riscv/boot/dts/spacemit/k1-x-camera-sensor.dtsi
+index f6ec21fbbb86deb85e693fee81777bf5066698eb..8bda35aa8765e30395c138a04e727ca590b0dc21 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x-camera-sensor.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x-camera-sensor.dtsi
+@@ -5,3 +5,66 @@
+ #include <dt-bindings/gpio/gpio.h>
+ #include "k1-x_pinctrl.dtsi"
+ 
++&soc {
++	backsensor: cam_sensor@0 {
++		cell-index = <0>;
++		twsi-index = <0>;
++		dphy-index = <0>;
++		compatible = "spacemit,cam-sensor";
++		clocks = <&ccu CLK_CAMM0>;
++		clock-names = "cam_mclk0";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&pinctrl_camera0>;
++		//pwdn-gpios = <&gpio 113 GPIO_ACTIVE_HIGH>;
++		//reset-gpios = <&gpio 111 GPIO_ACTIVE_HIGH>;
++		//dphy-entries = <5>;
++		//dphy-settings = <0x00000001 0xa2848888 0x00001500 0x000000ff 0x1001>;
++		/*
++		afvdd28-supply = <&ldo_12>;
++		avdd28-supply = <&ldo_10>;
++		dvdd12-supply = <&ldo_20>;
++		iovdd18-supply = <&ldo_11>;
++		cam-supply-names = "afvdd28", "avdd28", "dvdd12", "iovdd18";
++		*/
++		interconnects = <&dram_range1>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	backsensor_aux: cam_sensor@1 {
++		cell-index = <1>;
++		twsi-index = <1>;
++		dphy-index = <2>;
++		compatible = "spacemit,cam-sensor";
++		clocks = <&ccu CLK_CAMM1>;
++		clock-names = "cam_mclk1";
++		pinctrl-names = "default";
++		pinctrl-0 = <&pinctrl_camera1>;
++		//dphy-entries = <5>;
++		//dphy-settings = <0x00000001 0xa2848888 0x00001500 0x000000ff 0x1001>;
++		//pwdn-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		//reset-gpios = <&gpio 112 GPIO_ACTIVE_HIGH>;
++		interconnects = <&dram_range1>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++
++	frontsensor: cam_sensor@2 {
++		cell-index = <2>;
++		twsi-index = <1>;
++		dphy-index = <2>;
++		compatible = "spacemit,cam-sensor";
++		clocks = <&ccu CLK_CAMM2>;
++		clock-names = "cam_mclk2";
++		pinctrl-names = "default";
++		pinctrl-0 = <&pinctrl_camera2>;
++		//dphy-entries = <5>;
++		//dphy-settings = <0x00000001 0xa2848888 0x00001500 0x000000ff 0x1001>;
++		//pwdn-gpios = <&gpio 122 GPIO_ACTIVE_HIGH>;
++		//reset-gpios = <&gpio 121 GPIO_ACTIVE_HIGH>;
++		interconnects = <&dram_range1>;
++		interconnect-names = "dma-mem";
++		status = "okay";
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 34a6d4401df00fea9dfb4a4afabc3c12e695cc46..dcdc1ddeed636e88a121dced0d9d96df6eb38584 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -858,10 +858,18 @@ flash@0 {
+ 	};
+ };
+ 
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+ 	status = "okay";
+ };
+ 
++&frontsensor {
++	status = "disabled";
++};
++
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 91101fdb96df3c29f7054b9320b6dc51d265c29e..df1fa4d86a6daf3e0b9fa795373941669616f5f2 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -964,6 +964,93 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1 */
++&backsensor {
++	//af_2v8-supply = <&ldo_3>;
++	//avdd_2v8-supply = <&ldo_2>;
++	//dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 124 0>;
++	reset-gpios = <&gpio 97 0>;
++
++	twsi-index = <0>;
++	clocks = <&ccu CLK_CAMM0>;
++	clock-names = "cam_mclk0";
++
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3 */
++&frontsensor {
++	//af_2v8-supply = <&ldo_3>;
++	//avdd_2v8-supply = <&ldo_2>;
++	//dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 97 0>;
++
++	twsi-index = <1>;
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 6f4aeb657ade3ea6db1d031ead80c3cbd9dc10a9..2f386449ec7293a7c8e5e8f990504ecbfeb74756 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -792,6 +792,90 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	twsi-index = <0>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3 */
++&frontsensor {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 122 0>;
++	reset-gpios = <&gpio 121 0>;
++
++	twsi-index = <7>;
++
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index cb39b0fc9b114aa727827b56c4b0eff0e50847b1..1bd4b90a0f30c044ac35b3333b34bfcf10337317 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -928,6 +928,104 @@ flash@0 {
+ 	};
+ };
+ 
++/* MIPI CSI1, clk lane1, Fixme: frontsensor gc2375h */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	twsi-index = <0>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3, Fixme: backsensor gc5035 */
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	//pwm-enable;
++	//pwms = <&pwm16 10000>;
++
++	status = "okay";
++};
++
++&csiphy0 {
++
++	status = "okay";
++};
++
++&csiphy1 {
++
++	status = "disabled";
++};
++
++&csiphy2 {
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ 
+ &pwm_bl {
+ 	pwms = <&pwm14 2000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 80105cf2feb871cd84bddd4dc0d50ba066d64b7c..697b41b6b538716c701962a9b65b0e0c44c03016 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -1073,6 +1073,94 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1, Fixme: frontsensor gc08a8 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	twsi-index = <0>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3, Fixme: backsensor gc13a0 */
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index e269d8805edb2bf1b432ecb4ca5547674d489096..c10a73a0300fb3a45ded9f78dffdb27ed2068bd4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -975,6 +975,90 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1 */
++&backsensor {
++	pwdn-gpios = <&gpio 113 0>;
++	dvdd-powen-gpios = <&gpio 115 0>;
++
++	mclk-disable;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 124 0>;
++	reset-gpios = <&gpio 97 0>;
++
++	pinmulti-enable;
++	twsi-index = <0>;
++	clocks = <&ccu CLK_CAMM0>;
++	clock-names = "cam_mclk0";
++	pinctrl-names = "mclk_multi";
++	pinctrl-0 = <&pinctrl_camera0>;
++
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3 */
++&frontsensor {
++	pwdn-gpios = <&gpio 114 0>;
++	dvdd-powen-gpios = <&gpio 115 0>;
++
++	twsi-index = <1>;
++
++	//mclk can disable
++	mclk-disable;
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index e1765bb4fcb63c24ca5acb703f2323496467b308..b544b785c652c7bf9d1d957a08f378fe7ab78b15 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -948,6 +948,102 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pinmulti-enable;
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	pinctrl-names = "mclk_multi";
++	pinctrl-0 = <&pinctrl_camera0>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 124 0>;
++	reset-gpios = <&gpio 97 0>;
++
++	pinmulti-enable;
++	twsi-index = <0>;
++	clocks = <&ccu CLK_CAMM0>;
++	clock-names = "cam_mclk0";
++	pinctrl-names = "mclk_multi";
++	pinctrl-0 = <&pinctrl_camera0>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3 */
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pinmulti-enable;
++	pwdn-gpios = <&gpio 124 0>;
++	reset-gpios = <&gpio 97 0>;
++
++	twsi-index = <0>;
++	clocks = <&ccu CLK_CAMM0>;
++	clock-names = "cam_mclk0";
++	pinctrl-names = "mclk_multi";
++	pinctrl-0 = <&pinctrl_camera0>;
++
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 3bc9691c1eb95ddf57f6e79c82e99e9330546104..af6b7d40fabcf35a13ee172523af3f145611dfd6 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -698,6 +698,45 @@ &spi3 {
+ 	status = "disabled";
+ };
+ 
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 24a8eac0858b90dd7baec07e991645d11e43cf30..b16beb34bede2f7b0d64bd40ca5679637628d006 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -985,6 +985,89 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1 */
++&backsensor {
++	pwdn-gpios = <&gpio 113 0>;
++	dvdd-powen-gpios = <&gpio 115 0>;
++
++	mclk-disable;
++
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	//af_2v8-supply = <&ldo_3>;
++	//avdd_2v8-supply = <&ldo_2>;
++	//dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 111 0>;
++	//reset-gpios = <&gpio 97 0>;
++
++	//pinmulti-enable;
++	mclk-disable;
++	twsi-index = <1>;
++	/* pinctrl-names = "default"; */
++	/* pinctrl-0 = <&pinctrl_camera1>; */
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3 */
++&frontsensor {
++	pwdn-gpios = <&gpio 114 0>;
++	dvdd-powen-gpios = <&gpio 115 0>;
++
++	twsi-index = <1>;
++
++	//mclk can disable
++	mclk-disable;
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 98e8b360c16f9ed0ad6a14a4265ca685abbbb141..f8ed2d409ff1a8bd414fadb8816b7472dfff95cd 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -811,6 +811,95 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1, Fixme: frontsensor gc08a8 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	twsi-index = <0>;
++
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	//pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	status = "okay";
++};
++
++
++/* MIPI CSI3 data line0,1 clk lane3, Fixme: backsensor gc13a0 */
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
+ 
+ &rcpu {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index db31a7ccaebf4152a30a465d7d2c2e7430d2d96e..956d210d44783a42a09745a0a95531f4b2c420eb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -850,6 +850,104 @@ flash@0 {
+ 	};
+ };
+ 
++/* MIPI CSI1, clk lane1, Fixme: frontsensor gc2375h */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	twsi-index = <0>;
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3, Fixme: backsensor gc5035 */
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	twsi-index = <1>;
++
++	//pwm-enable;
++	//pwms = <&pwm16 10000>;
++
++	status = "okay";
++};
++
++&csiphy0 {
++
++	status = "okay";
++};
++
++&csiphy1 {
++
++	status = "disabled";
++};
++
++&csiphy2 {
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ 
+ &pwm_bl {
+ 	pwms = <&pwm14 2000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index d743f0b62e2e40b2f6035680553c9119be33251f..ffb04f3241d6777ca7899f3ce11cbc445a7d1fc3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -792,6 +792,89 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* MIPI CSI1, clk lane1 */
++&backsensor {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 63 0>;
++	clocks = <&ccu CLK_CAMM0>;
++	clock-names = "cam_mclk0";
++
++	status = "okay";
++};
++
++/* MIPI CSI3 data line2,3 clk lane2 */
++&backsensor_aux {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	//dvdd_1v2-supply = <&ldo_6>;
++	//pwdn-gpios = <&gpio 114 0>;
++	//reset-gpios = <&gpio 112 0>;
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	status = "disabled";
++};
++
++/* MIPI CSI3 data line0,1 clk lane3 */
++&frontsensor {
++	//af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++	//pwdn-gpios = <&gpio 122 0>;
++	//reset-gpios = <&gpio 121 0>;
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index dc7fa5e6eb5e3f4d39c941825b3f695d87e4ca0a..afa73c7401bb41dc407a73c17da1804f50f5c27b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -918,6 +918,82 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* ov16a10 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++
++	status = "disabled";
++};
++
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 42ff736801d284d81973a39d60256ee842dc310c..793303920ce7ed11cf356c6239a7553e7723add0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -930,6 +930,83 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* ov16a10 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++
++	status = "disabled";
++};
++
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 32e7410f44bf0d698cb0ca83d95d0f9772ff89d4..07794271f128eb749eef3fb7831d38f35ed885db 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -870,6 +870,84 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* ov16a10 */
++&backsensor {
++	af_2v8-supply = <&ldo_12>;
++	avdd_2v8-supply = <&ldo_10>;
++	dovdd_1v8-supply = <&ldo_11>;	//VCCIO18
++	dvdd_1v2-supply = <&ldo_20>;	//DVDD12
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_10>;
++	dovdd_1v8-supply = <&ldo_11>;
++
++	status = "disabled";
++};
++
++&frontsensor {
++	af_2v8-supply = <&ldo_12>;
++	avdd_2v8-supply = <&ldo_10>;
++	dovdd_1v8-supply = <&ldo_11>;
++	dvdd_1v2-supply = <&ldo_20>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &cpu_0 {
+ 	clst-supply = <&edcdc_1>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index edf41d17e700186172d4e18603b1f2b955a63975..5c2f6b9dd5e3fd3bbfe1c5fa3929caf566e7fb8f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -800,6 +800,73 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* imx315 */
++&backsensor {
++	af_2v8-supply = <&ldo_12>;
++	avdd_2v8-supply = <&ldo_10>;
++	dovdd_1v8-supply = <&ldo_11>;
++	dvdd_1v2-supply = <&ldo_20>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++/* gc2375h */
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_10>;
++	dovdd_1v8-supply = <&ldo_11>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	status = "okay";
++};
++/* S5K5E3 */
++&frontsensor {
++	avdd_2v8-supply = <&ldo_10>;
++	dovdd_1v8-supply = <&ldo_11>;
++	dvdd_1v2-supply = <&ldo_20>;
++
++	pwdn-gpios = <&gpio 122 0>;
++	reset-gpios = <&gpio 121 0>;
++
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "okay";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++
++	status = "okay";
++};
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 77cc0b13f14ca089a7dffdd950531f7ac762ac41..4aa319425345896e0a4b78c6365641c277389f3e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -1003,6 +1003,83 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* ov16a10 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&ioexp1 2 GPIO_ACTIVE_LOW>;
++
++	status = "okay";
++};
++
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++
++	status = "disabled";
++};
++
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&ioexp1 1 GPIO_ACTIVE_LOW>;
++
++	status = "okay";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 314de1e4af00f2964e92484ff7bb4d1f59036e26..b4af5212ea5c16c7e67b35127b950202a9212c8c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -952,6 +952,83 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* ov16a10 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++
++	status = "disabled";
++};
++
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 1a2bc2ff94ab9a54029b66c53e818cbd02daf359..3d7ac82e6b4fcdc46bc51c066f8c383817313c50 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -1004,6 +1004,83 @@ &pwm_bl {
+ 	status = "disabled";
+ };
+ 
++/* ov16a10 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++
++	status = "disabled";
++};
++
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++	spacemit,bifmode-enable;
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_rcpu>; */
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index 58918f462910a386eab0fdabccb626ece52a1f52..d080b18251b7142a0021f255237e89f70d55e49e 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -950,6 +950,82 @@ &pwm_bl {
+ 	status = "okay";
+ };
+ 
++/* ov16a10 */
++&backsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	pwdn-gpios = <&gpio 113 0>;
++	reset-gpios = <&gpio 111 0>;
++
++	status = "okay";
++};
++
++&backsensor_aux {
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++
++	status = "disabled";
++};
++
++&frontsensor {
++	af_2v8-supply = <&ldo_3>;
++	avdd_2v8-supply = <&ldo_2>;
++	dovdd_1v8-supply = <&ldo_7>;
++	dvdd_1v2-supply = <&ldo_6>;
++
++	clocks = <&ccu CLK_CAMM1>;
++	clock-names = "cam_mclk1";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_camera1>;
++
++	pwdn-gpios = <&gpio 114 0>;
++	reset-gpios = <&gpio 112 0>;
++
++	status = "disabled";
++};
++&csiphy0 {
++
++	status = "okay";
++};
++&csiphy1 {
++
++	status = "disabled";
++};
++&csiphy2 {
++
++	status = "okay";
++};
++
++&ccic0 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic1 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&ccic2 {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++
++	status = "okay";
++};
++&isp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&cpp {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
++&vi {
++	power-domains = <&power K1X_PMU_ISP_PWR_DOMAIN>;
++};
++
+ &rcpu {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rcpu>;

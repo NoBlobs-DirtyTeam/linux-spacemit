@@ -1,0 +1,25 @@
+drm/radeon: disable MSI on SpacemiT K1
+
+GCN1 and older chips cannot get MSI to work on the K1; fall back to legacy
+interrupts.
+
+---
+ drivers/gpu/drm/radeon/radeon_irq_kms.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/drivers/gpu/drm/radeon/radeon_irq_kms.c b/drivers/gpu/drm/radeon/radeon_irq_kms.c
+index 9961251b44ba0624c94fe3481aa7d84ac31f8687..6b6305a2fc0aca280100260a74b3927f0f946212 100644
+--- a/drivers/gpu/drm/radeon/radeon_irq_kms.c
++++ b/drivers/gpu/drm/radeon/radeon_irq_kms.c
+@@ -245,6 +245,11 @@ static bool radeon_msi_ok(struct radeon_device *rdev)
+ 	if (rdev->flags & RADEON_IS_AGP)
+ 		return false;
+ 
++#if IS_ENABLED(CONFIG_SOC_SPACEMIT_K1X)
++	/* Chips <= GCN1 cannot get MSI to work on K1 */
++	return false;
++#endif
++
+ 	/*
+ 	 * Older chips have a HW limitation, they can only generate 40 bits
+ 	 * of address for "64-bit" MSIs which breaks on some platforms, notably

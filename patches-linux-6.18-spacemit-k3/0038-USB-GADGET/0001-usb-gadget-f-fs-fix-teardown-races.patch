@@ -1,0 +1,21 @@
+usb: gadget: f_fs: fix teardown races
+
+---
+ drivers/usb/gadget/function/f_fs.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/usb/gadget/function/f_fs.c b/drivers/usb/gadget/function/f_fs.c
+index fbab783369f6e29ab4245bd410bf2ce7ec2f00cf..91e6a23d3da8e5341311b70359ff5b3d8716bbe2 100644
+--- a/drivers/usb/gadget/function/f_fs.c
++++ b/drivers/usb/gadget/function/f_fs.c
+@@ -2130,6 +2130,10 @@ ffs_fs_kill_sb(struct super_block *sb)
+ 		struct ffs_data *ffs = sb->s_fs_info;
+ 		ffs->state = FFS_CLOSING;
+ 		ffs_data_reset(ffs);
++		// no configfs accesses from that point on,
++		// so no further schedule_work() is possible
++		if (ffs->reset_work.func)
++			cancel_work_sync(&ffs->reset_work);
+ 		ffs_data_put(ffs);
+ 	}
+ }

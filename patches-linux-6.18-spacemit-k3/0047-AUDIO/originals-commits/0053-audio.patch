@@ -1,0 +1,3181 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] ASoC: spacemit: add K1/K3 I2S support and es8326 changes
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (42):
+  955f7b46873e (Troy Mitchell) ASoC: spacemit: add i2s support for K1 SoC
+  4759d5477e3e (Troy Mitchell) ASoC: spacemit: add failure check for spacemit_i2s_init_dai()
+  22d4e72435c9 (Troy Mitchell) ASoC: spacemit: use `depends on` instead of `select`
+  45c4f09b33b9 (weijinmei) i2s: fix i2s driver issues, and compatible with K3 SoC
+  af67a78d2657 (weijinmei) sound: add RI2S controller driver
+  9da63f05bec0 (weijinmei) Revert "ASoC: codecs: ES8326: Changing members of private structure"
+  defc1b06ebd4 (“weijinmei”) es8326: add PA ctrl and config sysclk
+  694eb00d99ad (“weijinmei”) es8326: config default ADC src
+  6a687beea2ff (“weijinmei”) aud: fix codec es8326 pop noise when reset
+  3a6bc160e102 (weijinmei) es8326: remove mclk limit
+  5592baa1370b (weijinmei) es8326: add separate hp/mic detect func
+  615e235670a1 (weijinmei) es8326: fix codec not work after suspend/resume
+  06b4e95b4d82 (weijinmei) es8326: fix hp detect abnormal issue
+  f3c5bf1aa38a (weijinmei) es8326: improve headset mic noise issue
+  5a7ab529f7c1 (weijinmei) es8326: fix ADC source config when hp remove
+  5d96c71fc8c3 (xuhaodong) es8326:support headphone notifier call chain
+  84cb674fcb43 (weijinmei) es8326: fix es8326 no sound due to data-length setting do not take effect
+  f5e99410b63c (weijinmei) es8326: fix no sound issue after suspend/resume
+  ace84d908f18 (weijinmei) es8326: cleanup unused code
+  e92685a28b6f (weijinmei) es8326: reset jack status when suspend
+  820a9e73cb5d (weijinmei) es8326: disable spk when suspend
+  26cc6b09af70 (weijinmei) es8326: support suspend to disk
+  a4ed31edca4e (Nell) k1:es8326: enable async suspend
+  fac767b77d22 (weijinmei) k3:ri2s: fix issue ri2s not work after pause
+  85330b75c356 (xuhaodong) es8326: add jack init
+  1d1b265cd735 (Zhang Meng) sound: change file mode to 0644
+  3ac47a99a2c7 (weijinmei) k3:i2s: support suspend/resume
+  21e44a0aab39 (weijinmei) k3:ri2s: support suspend/resume
+  67d47548fced (weijinmei) k3:es8326: reduce es8326 init delay duration
+  b3e946af5ccb (zhangmeng) i2s: clean compile warnings
+  5c9004a553da (zhangmeng) ri2s: clean compile warnings
+  7034d3351de3 (weijinmei) k3:i2s: add common clk for support more sample rate
+  022dce977dbb (weijinmei) k3:i2s: fix i2s common sysclk may change issue
+  662961b1d815 (Wang Yang) ASoC: es8326: Fix pop noise by optimizing power-up sequence
+  f4e55449abf5 (Wang Yang) ASoC: es8326: Fix output/input mode switching failure during headphone insertion
+  311d0f9d594c (Troy Mitchell) ASoC: soc-dai: add shared BCLK clock for cross-DAI rate constraints
+  0c0ad81ed3e8 (Troy Mitchell) ASoC: soc-pcm: add DEFINE_GUARD for snd_soc_card_mutex
+  5eec210f466f (Troy Mitchell) ASoC: soc-pcm: constrain hw_params when DAIs share the same BCLK
+  e87db9505230 (lijiajian) ASoC: spacemit: add ACPI support for K1 I2S
+  8c04067e422f (lijiajian) ASoC: spacemit: add K3 ACPI audio card
+  1dc553a0f3a0 (lijiajian) ASoC: spacemit: add ACPI support for K3 RI2S
+  8f7f3f9c88e0 (lijiajian) ASoC: spacemit: drop I2S ACPI _DSM clock control
+---
+ include/sound/soc-dai.h               |   7 +
+ sound/soc/Kconfig                     |   1 +
+ sound/soc/Makefile                    |   1 +
+ sound/soc/codecs/es8326.c             | 543 +++++++++++++++++++++++++++++++++++--
+ sound/soc/codecs/es8326.h             |  21 ++
+ sound/soc/soc-dai.c                   |  18 ++
+ sound/soc/soc-pcm.c                   | 119 +++++++++
+ sound/soc/spacemit/Kconfig            |  30 +++
+ sound/soc/spacemit/Makefile           |   9 +
+ sound/soc/spacemit/k1_i2s.c           | 743 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ sound/soc/spacemit/k3_ri2s.c          | 788 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ sound/soc/spacemit/snd-card-k3-acpi.c | 403 ++++++++++++++++++++++++++++
+ 12 files changed, 2655 insertions(+), 28 deletions(-)
+
+diff --git a/include/sound/soc-dai.h b/include/sound/soc-dai.h
+index 224396927aef35f66c653bb4d57127f7fecd6741..6d3a0ce02fd884b0fcbb96b68032e864d587db97 100644
+--- a/include/sound/soc-dai.h
++++ b/include/sound/soc-dai.h
+@@ -17,6 +17,7 @@
+ struct snd_pcm_substream;
+ struct snd_soc_dapm_widget;
+ struct snd_compr_stream;
++struct clk;
+ 
+ /*
+  * DAI hardware audio formats.
+@@ -173,6 +174,8 @@ int snd_soc_dai_set_pll(struct snd_soc_dai *dai,
+ 
+ int snd_soc_dai_set_bclk_ratio(struct snd_soc_dai *dai, unsigned int ratio);
+ 
++void snd_soc_dai_set_bclk_clk(struct snd_soc_dai *dai, struct clk *bclk);
++
+ /* Digital Audio interface formatting */
+ int snd_soc_dai_get_fmt_max_priority(const struct snd_soc_pcm_runtime *rtd);
+ u64 snd_soc_dai_get_fmt(const struct snd_soc_dai *dai, int priority);
+@@ -451,6 +454,10 @@ struct snd_soc_dai {
+ 	unsigned int symmetric_channels;
+ 	unsigned int symmetric_sample_bits;
+ 
++	/* shared BCLK clock for cross-DAI rate constraints */
++	struct clk *bclk;
++	unsigned int bclk_ratio; /* BCLK = rate * bclk_ratio (0 = use channels * sample_bits) */
++
+ 	/* parent platform/codec */
+ 	struct snd_soc_component *component;
+ 
+diff --git a/sound/soc/Kconfig b/sound/soc/Kconfig
+index ce74818bd7152dbe110b9fff7d908b0ddf34a9f5..36e0d443ba0ebe584ffe797c378c838f448ffcb9 100644
+--- a/sound/soc/Kconfig
++++ b/sound/soc/Kconfig
+@@ -127,6 +127,7 @@ source "sound/soc/renesas/Kconfig"
+ source "sound/soc/rockchip/Kconfig"
+ source "sound/soc/samsung/Kconfig"
+ source "sound/soc/sdca/Kconfig"
++source "sound/soc/spacemit/Kconfig"
+ source "sound/soc/spear/Kconfig"
+ source "sound/soc/sprd/Kconfig"
+ source "sound/soc/starfive/Kconfig"
+diff --git a/sound/soc/Makefile b/sound/soc/Makefile
+index 462322c38aa42d4c394736239de0317d5918d5a7..8c0480e6484e75eb0b6db306630ba77d259ba8e3 100644
+--- a/sound/soc/Makefile
++++ b/sound/soc/Makefile
+@@ -70,6 +70,7 @@ obj-$(CONFIG_SND_SOC)	+= rockchip/
+ obj-$(CONFIG_SND_SOC)	+= samsung/
+ obj-$(CONFIG_SND_SOC)	+= sdca/
+ obj-$(CONFIG_SND_SOC)	+= sof/
++obj-$(CONFIG_SND_SOC)	+= spacemit/
+ obj-$(CONFIG_SND_SOC)	+= spear/
+ obj-$(CONFIG_SND_SOC)	+= sprd/
+ obj-$(CONFIG_SND_SOC)	+= starfive/
+diff --git a/sound/soc/codecs/es8326.c b/sound/soc/codecs/es8326.c
+index 78c4e68f600249d9f9345a8fbb8e2f48e78d6c22..b0a5cdd58d6b68ce62ef32a0a8ee14d3f56b2569 100644
+--- a/sound/soc/codecs/es8326.c
++++ b/sound/soc/codecs/es8326.c
+@@ -11,12 +11,18 @@
+ #include <linux/interrupt.h>
+ #include <linux/irq.h>
+ #include <linux/module.h>
++#include <linux/input.h>
+ #include <sound/jack.h>
+ #include <sound/pcm_params.h>
+ #include <sound/soc.h>
+ #include <sound/soc-dapm.h>
+ #include <sound/tlv.h>
+ #include "es8326.h"
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++#include <linux/gpio.h>
++#include <linux/of_gpio.h>
++#include <linux/pm.h>
++#endif
+ 
+ struct es8326_priv {
+ 	struct clk *mclk;
+@@ -31,6 +37,8 @@ struct es8326_priv {
+ 	 * while enabling or disabling or during an irq.
+ 	 */
+ 	struct mutex lock;
++	u8 mic1_src;
++	u8 mic2_src;
+ 	u8 jack_pol;
+ 	u8 interrupt_src;
+ 	u8 interrupt_clk;
+@@ -43,8 +51,22 @@ struct es8326_priv {
+ 	int version;
+ 	int hp;
+ 	int jack_remove_retry;
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	int spk_ctl_gpio;
++	int hp_gpio;
++	int hp_irq;
++	int mic_gpio;
++	int mic_irq;
++	int typec_hp;
++	struct delayed_work hpmic_detect_work;
++	unsigned int coeff;
++#endif
+ };
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static struct es8326_priv *es8326_priv_ptr;
++#endif
++
+ static int es8326_crosstalk1_get(struct snd_kcontrol *kcontrol,
+ 		struct snd_ctl_elem_value *ucontrol)
+ {
+@@ -466,6 +488,9 @@ static const struct _coeff_div coeff_div_v3[] = {
+ 	{3072, 8000, 24576000, 0x60, 0x02, 0x10, 0x35, 0x8A, 0x1B, 0x1F, 0x7F},
+ 	{3250, 8000, 26000000, 0x0C, 0x18, 0x0F, 0x2D, 0x8A, 0x0A, 0x27, 0x27},
+ };
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static void es8326_enable_spk(struct es8326_priv *es8326, bool enable);
++#endif
+ 
+ static inline int get_coeff(int mclk, int rate, int array,
+ 				const struct _coeff_div *coeff_div)
+@@ -503,6 +528,10 @@ static int es8326_set_dai_fmt(struct snd_soc_dai *codec_dai, unsigned int fmt)
+ 		break;
+ 	case SND_SOC_DAIFMT_CBC_CFC:
+ 		break;
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	case SND_SOC_DAIFMT_CBP_CFP:
++		break;
++#endif
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -549,7 +578,11 @@ static int es8326_pcm_hw_params(struct snd_pcm_substream *substream,
+ 		coeff_div =  coeff_div_v3;
+ 		array = ARRAY_SIZE(coeff_div_v3);
+ 	}
++
+ 	coeff = get_coeff(es8326->sysclk, params_rate(params), array, coeff_div);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	es8326->coeff = coeff;
++#endif
+ 	/* bit size */
+ 	switch (params_format(params)) {
+ 	case SNDRV_PCM_FORMAT_S16_LE:
+@@ -598,11 +631,53 @@ static int es8326_pcm_hw_params(struct snd_pcm_substream *substream,
+ 	return 0;
+ }
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static int es8326_reset_clk(struct snd_soc_component *component)
++{
++	const struct _coeff_div *coeff_div;
++	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
++	int coeff;
++
++	if (es8326->version == 0) {
++		coeff_div =  coeff_div_v0;
++	} else {
++		coeff_div =  coeff_div_v3;
++	}
++	coeff = es8326->coeff;
++	if (coeff >= 0) {
++		regmap_write(es8326->regmap,  ES8326_CLK_DIV1,
++			     coeff_div[coeff].reg4);
++		regmap_write(es8326->regmap,  ES8326_CLK_DIV2,
++			     coeff_div[coeff].reg5);
++		regmap_write(es8326->regmap,  ES8326_CLK_DLL,
++			     coeff_div[coeff].reg6);
++		regmap_write(es8326->regmap,  ES8326_CLK_MUX,
++			     coeff_div[coeff].reg7);
++		regmap_write(es8326->regmap,  ES8326_CLK_ADC_SEL,
++			     coeff_div[coeff].reg8);
++		regmap_write(es8326->regmap,  ES8326_CLK_DAC_SEL,
++			     coeff_div[coeff].reg9);
++		regmap_write(es8326->regmap,  ES8326_CLK_ADC_OSR,
++			     coeff_div[coeff].rega);
++		regmap_write(es8326->regmap,  ES8326_CLK_DAC_OSR,
++			     coeff_div[coeff].regb);
++	} else {
++		dev_warn(component->dev, "Clock coefficients do not match");
++	}
++
++	return 0;
++}
++#endif
++
+ static int es8326_mute(struct snd_soc_dai *dai, int mute, int direction)
+ {
+ 	struct snd_soc_component *component = dai->component;
+ 	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
++	#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	unsigned int offset_l, offset_r, hp_state;
++	#else
+ 	unsigned int offset_l, offset_r;
++	#endif
+ 
+ 	if (mute) {
+ 		if (direction == SNDRV_PCM_STREAM_PLAYBACK) {
+@@ -611,6 +686,11 @@ static int es8326_mute(struct snd_soc_dai *dai, int mute, int direction)
+ 					ES8326_MUTE_MASK, ES8326_MUTE);
+ 			regmap_update_bits(es8326->regmap, ES8326_HP_DRIVER_REF,
+ 					0x30, 0x00);
++			#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++			if (!es8326->hp && !es8326->typec_hp) {
++				es8326_enable_spk(es8326, false);
++			}
++			#endif
+ 		} else {
+ 			regmap_update_bits(es8326->regmap,  ES8326_ADC_MUTE,
+ 					0x0F, 0x0F);
+@@ -631,9 +711,12 @@ static int es8326_mute(struct snd_soc_dai *dai, int mute, int direction)
+ 			regmap_write(es8326->regmap, ES8326_HPR_OFFSET_INI, offset_r);
+ 			es8326->calibrated = true;
+ 		}
++#ifndef SPACEMIT_CONFIG_CODEC_ES8326
+ 		regmap_update_bits(es8326->regmap, ES8326_CLK_INV, 0xc0, 0x00);
+                 regmap_update_bits(es8326->regmap, ES8326_CLK_MUX, 0x80, 0x00);
++#endif
+ 		if (direction == SNDRV_PCM_STREAM_PLAYBACK) {
++			#ifndef SPACEMIT_CONFIG_CODEC_ES8326
+ 			regmap_update_bits(es8326->regmap, ES8326_DAC_DSM, 0x01, 0x01);
+ 			usleep_range(1000, 5000);
+ 			regmap_update_bits(es8326->regmap, ES8326_DAC_DSM, 0x01, 0x00);
+@@ -642,6 +725,25 @@ static int es8326_mute(struct snd_soc_dai *dai, int mute, int direction)
+ 			regmap_update_bits(es8326->regmap, ES8326_HP_DRIVER_REF, 0x30, 0x30);
+ 			regmap_write(es8326->regmap, ES8326_HP_DRIVER, 0xa1);
+ 			regmap_write(es8326->regmap, ES8326_HP_CAL, ES8326_HP_ON);
++			#else
++			regmap_read(es8326->regmap, ES8326_HP_CAL, &hp_state);
++			if (hp_state != ES8326_HP_ON) {
++				regmap_update_bits(es8326->regmap, ES8326_CLK_INV, 0xc0, 0x00);
++				regmap_update_bits(es8326->regmap, ES8326_CLK_MUX, 0x80, 0x00);
++				regmap_update_bits(es8326->regmap, ES8326_DAC_DSM, 0x01, 0x01);
++				usleep_range(1000, 5000);
++				regmap_update_bits(es8326->regmap, ES8326_DAC_DSM, 0x01, 0x00);
++				usleep_range(1000, 5000);
++				regmap_update_bits(es8326->regmap, ES8326_HP_DRIVER_REF, 0x30, 0x20);
++				regmap_update_bits(es8326->regmap, ES8326_HP_DRIVER_REF, 0x30, 0x30);
++				regmap_write(es8326->regmap, ES8326_HP_DRIVER, 0xa1);
++				regmap_write(es8326->regmap, ES8326_HP_CAL, ES8326_HP_ON);
++				if (!es8326->hp && !es8326->typec_hp) {
++					msleep(800);
++					es8326_enable_spk(es8326, true);
++				}
++			}
++			#endif
+ 			regmap_update_bits(es8326->regmap, ES8326_DAC_MUTE,
+ 					ES8326_MUTE_MASK, ~(ES8326_MUTE));
+ 		} else {
+@@ -757,6 +859,14 @@ static void es8326_disable_micbias(struct snd_soc_component *component)
+ 	snd_soc_dapm_mutex_unlock(dapm);
+ }
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static void es8326_enable_spk(struct es8326_priv *es8326, bool enable)
++{
++	if (es8326->spk_ctl_gpio < 0)
++		return;
++	gpio_set_value(es8326->spk_ctl_gpio, enable);
++}
++#endif
+ /*
+  *	For button detection, set the following in soundcard
+  *	snd_jack_set_key(jack->jack, SND_JACK_BTN_0, KEY_PLAYPAUSE);
+@@ -781,6 +891,7 @@ static void es8326_jack_button_handler(struct work_struct *work)
+ 	case 0x93:
+ 		/* pause button detected */
+ 		cur_button = SND_JACK_BTN_0;
++		dev_dbg(comp->dev, "%s 0x%x pause \n", __func__, iface);
+ 		break;
+ 	case 0x6f:
+ 	case 0x4b:
+@@ -789,10 +900,12 @@ static void es8326_jack_button_handler(struct work_struct *work)
+ 			cur_button = SND_JACK_BTN_0;
+ 		else
+ 			cur_button = SND_JACK_BTN_1;
++		dev_dbg(comp->dev, "%s 0x%x volume+ \n", __func__, iface);
+ 		break;
+ 	case 0x27:
+ 		/* button volume down */
+ 		cur_button = SND_JACK_BTN_2;
++		dev_dbg(comp->dev, "%s 0x%x volume- \n", __func__, iface);
+ 		break;
+ 	case 0x1e:
+ 	case 0xe2:
+@@ -864,6 +977,9 @@ static void es8326_jack_detect_handler(struct work_struct *work)
+ 	if ((iface & ES8326_HPINSERT_FLAG) == 0) {
+ 		/* Jack unplugged or spurious IRQ */
+ 		dev_dbg(comp->dev, "No headset detected\n");
++		#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++		spacemit_headphone_notifier_call_chain(HEADSET_EVENT_DISCONNECTED, "headset");
++		#else
+ 		es8326_disable_micbias(es8326->component);
+ 		if (es8326->jack->status & SND_JACK_HEADPHONE) {
+ 			dev_dbg(comp->dev, "Report hp remove event\n");
+@@ -879,6 +995,7 @@ static void es8326_jack_detect_handler(struct work_struct *work)
+ 		regmap_write(es8326->regmap, ES8326_SYS_BIAS, 0x0a);
+ 		regmap_update_bits(es8326->regmap, ES8326_HP_DRIVER_REF, 0x0f, 0x03);
+ 		regmap_write(es8326->regmap, ES8326_INT_SOURCE, ES8326_INT_SRC_PIN9);
++		#endif
+ 		/*
+ 		 * Inverted HPJACK_POL bit to trigger one IRQ to double check HP Removal event
+ 		 */
+@@ -915,9 +1032,16 @@ static void es8326_jack_detect_handler(struct work_struct *work)
+ 			queue_delayed_work(system_wq, &es8326->jack_detect_work,
+ 					msecs_to_jiffies(400));
+ 			es8326->hp = 1;
++			#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++			es8326_enable_spk(es8326, false);
++			#endif
+ 			goto exit;
+ 		}
++		#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++		if ((es8326->jack->status & SND_JACK_HEADSET) == SND_JACK_HEADSET) {
++		#else
+ 		if (es8326->jack->status & SND_JACK_HEADSET) {
++		#endif
+ 			/* detect button */
+ 			dev_dbg(comp->dev, "button pressed\n");
+ 			regmap_write(es8326->regmap, ES8326_INT_SOURCE,
+@@ -928,10 +1052,17 @@ static void es8326_jack_detect_handler(struct work_struct *work)
+ 		}
+ 		if ((iface & ES8326_HPBUTTON_FLAG) == 0x01) {
+ 			dev_dbg(comp->dev, "Headphone detected\n");
++			#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++			spacemit_headphone_notifier_call_chain(HEADPHONE_EVENT_CONNECTED, "headphone");
++			#else
+ 			snd_soc_jack_report(es8326->jack,
+ 					SND_JACK_HEADPHONE, SND_JACK_HEADSET);
++			#endif
+ 		} else {
+ 			dev_dbg(comp->dev, "Headset detected\n");
++			#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++			spacemit_headphone_notifier_call_chain(HEADSET_EVENT_CONNECTED, "headset");
++			#else
+ 			snd_soc_jack_report(es8326->jack,
+ 					SND_JACK_HEADSET, SND_JACK_HEADSET);
+ 
+@@ -944,6 +1075,7 @@ static void es8326_jack_detect_handler(struct work_struct *work)
+ 			regmap_update_bits(es8326->regmap, ES8326_PGA_PDN,
+ 					0x08, 0x00);
+ 			usleep_range(10000, 15000);
++			#endif
+ 		}
+ 	}
+ exit:
+@@ -968,6 +1100,50 @@ out:
+ 	return IRQ_HANDLED;
+ }
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static void es8326_hpmic_detect_handler(struct work_struct *work)
++{
++	struct es8326_priv *es8326 =
++		container_of(work, struct es8326_priv, hpmic_detect_work.work);
++	struct snd_soc_component *comp = es8326->component;
++	bool hp_status = 0, mic_status = 0;
++	u8 jack_status;
++
++	if (es8326->hp_gpio >= 0) {
++		hp_status = !gpio_get_value(es8326->hp_gpio);
++	}
++	if (es8326->mic_gpio >= 0) {
++		mic_status = !gpio_get_value(es8326->mic_gpio);
++	}
++	jack_status = hp_status | (mic_status << 1);
++	dev_dbg(comp->dev, "jack_status:%d\n", jack_status);
++	if ((jack_status & SND_JACK_HEADSET) == 0) {
++		/* Jack unplugged or spurious IRQ */
++		spacemit_headphone_notifier_call_chain(HPMIC_EVENT_DISCONNECTED, "hpmic");
++	} else {
++		if (es8326->hp == 0) {
++			spacemit_headphone_notifier_call_chain(HPMIC_EVENT_CONNECTED, "hpmic");
++		}
++	}
++	snd_soc_jack_report(es8326->jack,
++		jack_status,
++		SND_JACK_HEADSET);
++	return;
++}
++
++static irqreturn_t es8326_irq_hpmic(int irq, void *dev_id)
++{
++	struct es8326_priv *es8326 = dev_id;
++
++	if (!es8326->jack)
++		goto out;
++	queue_delayed_work(system_wq, &es8326->hpmic_detect_work,
++		msecs_to_jiffies(100));
++out:
++	return IRQ_HANDLED;
++}
++#endif
++
+ static int es8326_calibrate(struct snd_soc_component *component)
+ {
+ 	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
+@@ -1001,9 +1177,17 @@ static int es8326_calibrate(struct snd_soc_component *component)
+ 			msleep(50);
+ 
+ 		regmap_write(es8326->regmap, ES8326_HP_CAL, 0xd4);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++		msleep(50);
++#else
+ 		msleep(200);
++#endif
+ 		regmap_write(es8326->regmap, ES8326_HP_CAL, 0x4d);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++		msleep(50);
++#else
+ 		msleep(200);
++#endif
+ 		regmap_write(es8326->regmap, ES8326_HP_CAL, ES8326_HP_OFF);
+ 		regmap_read(es8326->regmap, ES8326_HPL_OFFSET_INI, &offset_l);
+ 		regmap_read(es8326->regmap, ES8326_HPR_OFFSET_INI, &offset_r);
+@@ -1022,6 +1206,10 @@ static void es8326_init(struct snd_soc_component *component)
+ {
+ 	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
+ 
++	#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	es8326_priv_ptr = es8326;
++	#endif
++
+ 	regmap_write(es8326->regmap, ES8326_RESET, 0x1f);
+ 	regmap_write(es8326->regmap, ES8326_VMIDSEL, 0x3E);
+ 	regmap_write(es8326->regmap, ES8326_ANA_LP, 0xf0);
+@@ -1092,21 +1280,43 @@ static void es8326_init(struct snd_soc_component *component)
+ 
+ 	regmap_write(es8326->regmap, ES8326_ADC_MUTE, 0x0f);
+ 	regmap_write(es8326->regmap, ES8326_CLK_DIV_LRCK, 0xff);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	regmap_write(es8326->regmap, ES8326_ADC1_SRC, es8326->mic1_src);
++	regmap_write(es8326->regmap, ES8326_ADC2_SRC, es8326->mic2_src);
++#else
+ 	regmap_write(es8326->regmap, ES8326_ADC1_SRC, 0x44);
+ 	regmap_write(es8326->regmap, ES8326_ADC2_SRC, 0x66);
++#endif
+ 	es8326_disable_micbias(es8326->component);
+ 	if (es8326->version > ES8326_VERSION_B) {
+ 		regmap_update_bits(es8326->regmap, ES8326_ANA_MICBIAS, 0x73, 0x10);
+ 		regmap_update_bits(es8326->regmap, ES8326_VMIDSEL, 0x40, 0x40);
+ 	}
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	msleep(50);
++#else
+ 	msleep(200);
++#endif
+ 	regmap_write(es8326->regmap, ES8326_INT_SOURCE, ES8326_INT_SRC_PIN9);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	regmap_write(es8326->regmap, ES8326_FMT, 0x0c);
++	es8326->jack_remove_retry = 0;
++	es8326->hp = 0;
++	es8326->typec_hp = 0;
++#endif
+ }
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static int es8326_resume(struct device *dev)
++{
++	struct es8326_priv *es8326 = dev_get_drvdata(dev);
++	struct snd_soc_component *component = es8326->component;
++#else
+ static int es8326_resume(struct snd_soc_component *component)
+ {
+ 	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
++#endif
+ 	unsigned int reg;
+ 
+ 	regcache_cache_only(es8326->regmap, false);
+@@ -1119,17 +1329,45 @@ static int es8326_resume(struct snd_soc_component *component)
+ 	else
+ 		es8326_init(component);
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	es8326_reset_clk(component);
++	if (es8326->jack) {
++		snd_soc_jack_report(es8326->jack, 0, SND_JACK_HEADSET);
++		if (es8326->jd_inverted) {
++			snd_soc_component_update_bits(component, ES8326_HPDET_TYPE,
++						      ES8326_HP_DET_JACK_POL, ~es8326->jack_pol);
++		}
++	}
++#endif
+ 	regcache_sync(es8326->regmap);
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	if (es8326->irq > 0)
++		es8326_irq(es8326->irq, es8326);
++	else
++		es8326_irq_hpmic(es8326->irq, es8326);
++#else
+ 	es8326_irq(es8326->irq, es8326);
++#endif
+ 	return 0;
+ }
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static int es8326_suspend(struct device *dev)
++{
++	struct es8326_priv *es8326 = dev_get_drvdata(dev);
++	struct snd_soc_component *component = es8326->component;
++#else
+ static int es8326_suspend(struct snd_soc_component *component)
+ {
+ 	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
++#endif
+ 
+ 	cancel_delayed_work_sync(&es8326->jack_detect_work);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	snd_soc_jack_report(es8326->jack, 0, SND_JACK_HEADSET);
++	es8326_enable_spk(es8326, false);
++#endif
+ 	es8326_disable_micbias(component);
+ 	es8326->calibrated = false;
+ 	regmap_write(es8326->regmap, ES8326_CLK_MUX, 0x2d);
+@@ -1147,42 +1385,130 @@ static int es8326_suspend(struct snd_soc_component *component)
+ 	return 0;
+ }
+ 
+-static int es8326_probe(struct snd_soc_component *component)
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static BLOCKING_NOTIFIER_HEAD(headphone_notifier_list);
++
++/* spacemit_headphone_register_client - register a client notifier */
++int spacemit_headphone_register_client(struct notifier_block *nb)
+ {
+-	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
+-	int ret;
++	return blocking_notifier_chain_register(&headphone_notifier_list, nb);
++}
++EXPORT_SYMBOL(spacemit_headphone_register_client);
+ 
+-	es8326->component = component;
+-	es8326->jd_inverted = device_property_read_bool(component->dev,
+-							"everest,jack-detect-inverted");
++/* spacemit_headphone_unregister_client - unregister a client notifier */
++int spacemit_headphone_unregister_client(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_unregister(&headphone_notifier_list, nb);
++}
++EXPORT_SYMBOL(spacemit_headphone_unregister_client);
+ 
+-	ret = device_property_read_u8(component->dev, "everest,jack-pol", &es8326->jack_pol);
+-	if (ret != 0) {
+-		dev_dbg(component->dev, "jack-pol return %d", ret);
+-		es8326->jack_pol = ES8326_HP_TYPE_AUTO;
+-	}
+-	dev_dbg(component->dev, "jack-pol %x", es8326->jack_pol);
++/* spacemit_headphone_notifier_call_chain - notify clients of headphone status events */
++int spacemit_headphone_notifier_call_chain(__alsa_codec_event_e val, char *v)
++{
++	return blocking_notifier_call_chain(&headphone_notifier_list, val, v);
++}
++EXPORT_SYMBOL_GPL(spacemit_headphone_notifier_call_chain);
+ 
+-	ret = device_property_read_u8(component->dev, "everest,interrupt-src",
+-				      &es8326->interrupt_src);
+-	if (ret != 0) {
+-		dev_dbg(component->dev, "interrupt-src return %d", ret);
+-		es8326->interrupt_src = ES8326_HP_DET_SRC_PIN9;
+-	}
+-	dev_dbg(component->dev, "interrupt-src %x", es8326->interrupt_src);
++int headphone_connect_event(struct notifier_block *nb, unsigned long event,
++    void *v)
++{
++	unsigned int dac_mute_state = 0;
+ 
+-	ret = device_property_read_u8(component->dev, "everest,interrupt-clk",
+-				      &es8326->interrupt_clk);
+-	if (ret != 0) {
+-		dev_dbg(component->dev, "interrupt-clk return %d", ret);
+-		es8326->interrupt_clk = 0x00;
+-	}
+-	dev_dbg(component->dev, "interrupt-clk %x", es8326->interrupt_clk);
++	switch(event){
++	case HEADSET_EVENT_CONNECTED:
++		pr_info("codec got the chain event: HEADSET_EVENT_CONNECTED\n");
++		if (strcmp(v, "typec") == 0) {
++			es8326_priv_ptr->typec_hp = 1;
++		}
++		snd_soc_jack_report(es8326_priv_ptr->jack,
++			SND_JACK_HEADSET, SND_JACK_HEADSET);
++		es8326_enable_spk(es8326_priv_ptr, false);
++		es8326_enable_micbias(es8326_priv_ptr->component);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_PGA_PDN,
++				0x08, 0x08);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_PGAGAIN,
++				0x80, 0x80);
++		regmap_write(es8326_priv_ptr->regmap, ES8326_ADC1_SRC, 0x00);
++		regmap_write(es8326_priv_ptr->regmap, ES8326_ADC2_SRC, 0x00);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_PGA_PDN,
++				0x08, 0x00);
++		usleep_range(10000, 15000);
++		break;
+ 
+-	es8326_init(component);
+-	return 0;
++	case HEADSET_EVENT_DISCONNECTED:
++		pr_info("codec got the chain event: HEADSET_EVENT_DISCONNECTED\n");
++		if (strcmp(v, "headset") == 0 || strcmp(v, "headphone") == 0) {
++			es8326_priv_ptr->hp = 0;
++		}
++		if (strcmp(v, "typec") == 0) {
++			es8326_priv_ptr->typec_hp = 0;
++		}
++		if (es8326_priv_ptr->hp == 0 && es8326_priv_ptr->typec_hp == 0) {
++			es8326_disable_micbias(es8326_priv_ptr->component);
++			dev_dbg(es8326_priv_ptr->component->dev, "Report hp remove event\n");
++
++			regmap_read(es8326_priv_ptr->regmap, ES8326_DAC_MUTE, &dac_mute_state);
++			if ((dac_mute_state & ES8326_MUTE_MASK) != ES8326_MUTE)
++				es8326_enable_spk(es8326_priv_ptr, true);
++
++			snd_soc_jack_report(es8326_priv_ptr->jack, 0, SND_JACK_HEADSET);
++			/* mute adc when mic path switch */
++			regmap_write(es8326_priv_ptr->regmap, ES8326_ADC1_SRC, es8326_priv_ptr->mic1_src);
++			regmap_write(es8326_priv_ptr->regmap, ES8326_ADC2_SRC, es8326_priv_ptr->mic2_src);
++			regmap_update_bits(es8326_priv_ptr->regmap, ES8326_HPDET_TYPE, 0x03, 0x01);
++			regmap_write(es8326_priv_ptr->regmap, ES8326_SYS_BIAS, 0x0a);
++			regmap_update_bits(es8326_priv_ptr->regmap, ES8326_HP_DRIVER_REF, 0x0f, 0x03);
++			regmap_write(es8326_priv_ptr->regmap, ES8326_INT_SOURCE, ES8326_INT_SRC_PIN9);
++		}
++		break;
++
++	case HEADPHONE_EVENT_CONNECTED:
++		snd_soc_jack_report(es8326_priv_ptr->jack, SND_JACK_HEADPHONE, SND_JACK_HEADPHONE);
++		break;
++
++	case HEADPHONE_EVENT_DISCONNECTED:
++		snd_soc_jack_report(es8326_priv_ptr->jack, 0, SND_JACK_HEADPHONE);
++		break;
++
++	case HPMIC_EVENT_CONNECTED:
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_HPDET_TYPE, 0x03, 0x01);
++		usleep_range(50000, 70000);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_HPDET_TYPE, 0x03, 0x00);
++		regmap_write(es8326_priv_ptr->regmap, ES8326_SYS_BIAS, 0x1f);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_HP_DRIVER_REF, 0x0f, 0x08);
++		usleep_range(10000, 15000);
++		es8326_priv_ptr->hp = 1;
++		regmap_write(es8326_priv_ptr->regmap, ES8326_ADC_SCALE, 0x33);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_PGA_PDN,
++				0x08, 0x08);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_PGAGAIN,
++				0x80, 0x80);
++		regmap_write(es8326_priv_ptr->regmap, ES8326_ADC1_SRC, 0x00);
++		regmap_write(es8326_priv_ptr->regmap, ES8326_ADC2_SRC, 0x00);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_PGA_PDN,
++				0x08, 0x00);
++		usleep_range(10000, 15000);
++		break;
++
++	case HPMIC_EVENT_DISCONNECTED:
++		es8326_disable_micbias(es8326_priv_ptr->component);
++		es8326_priv_ptr->hp = 0;
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_HPDET_TYPE, 0x03, 0x01);
++		regmap_write(es8326_priv_ptr->regmap, ES8326_SYS_BIAS, 0x0a);
++		regmap_update_bits(es8326_priv_ptr->regmap, ES8326_HP_DRIVER_REF, 0x0f, 0x03);
++		break;
++
++	default:
++		break;
++	}
++	return NOTIFY_DONE;
+ }
+ 
++static struct notifier_block headphone_init_notifier = {
++	.notifier_call = headphone_connect_event,
++};
++#endif
++
+ static void es8326_enable_jack_detect(struct snd_soc_component *component,
+ 				struct snd_soc_jack *jack)
+ {
+@@ -1195,7 +1521,15 @@ static void es8326_enable_jack_detect(struct snd_soc_component *component,
+ 	es8326->jack = jack;
+ 
+ 	mutex_unlock(&es8326->lock);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++
++	if (es8326->irq > 0)
++		es8326_irq(es8326->irq, es8326);
++	else
++		es8326_irq_hpmic(es8326->irq, es8326);
++#else
+ 	es8326_irq(es8326->irq, es8326);
++#endif
+ }
+ 
+ static void es8326_disable_jack_detect(struct snd_soc_component *component)
+@@ -1227,6 +1561,91 @@ static int es8326_set_jack(struct snd_soc_component *component,
+ 	return 0;
+ }
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static int es8326_init_jack(struct snd_soc_component *component)
++{
++	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
++	int ret;
++
++	es8326->jack = devm_kzalloc(component->dev, sizeof(*es8326->jack), GFP_KERNEL);
++	if (!es8326->jack)
++		return -ENOMEM;
++
++	ret = snd_soc_card_jack_new(component->card, "Headset Jack",
++		SND_JACK_HEADSET | SND_JACK_BTN_0 |
++		SND_JACK_BTN_1 | SND_JACK_BTN_2,
++		es8326->jack);
++	if (ret < 0) {
++		dev_err(component->dev, "Cannot create jack\n");
++		return ret;
++	}
++	snd_jack_set_key(es8326->jack->jack, SND_JACK_BTN_0, KEY_PLAYPAUSE);
++	snd_jack_set_key(es8326->jack->jack, SND_JACK_BTN_1, KEY_VOLUMEUP);
++	snd_jack_set_key(es8326->jack->jack, SND_JACK_BTN_2, KEY_VOLUMEDOWN);
++
++	es8326_enable_jack_detect(component, es8326->jack);
++
++	return 0;
++}
++#endif
++
++static int es8326_probe(struct snd_soc_component *component)
++{
++	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
++	int ret;
++	es8326->component = component;
++	es8326->jd_inverted = device_property_read_bool(component->dev,
++							"everest,jack-detect-inverted");
++
++	ret = device_property_read_u8(component->dev, "everest,mic1-src", &es8326->mic1_src);
++	if (ret != 0) {
++		dev_dbg(component->dev, "mic1-src return %d", ret);
++		es8326->mic1_src = ES8326_ADC_AMIC;
++	}
++	dev_dbg(component->dev, "mic1-src %x", es8326->mic1_src);
++
++	ret = device_property_read_u8(component->dev, "everest,mic2-src", &es8326->mic2_src);
++	if (ret != 0) {
++		dev_dbg(component->dev, "mic2-src return %d", ret);
++		es8326->mic2_src = ES8326_ADC_DMIC;
++	}
++	dev_dbg(component->dev, "mic2-src %x", es8326->mic2_src);
++
++	ret = device_property_read_u8(component->dev, "everest,jack-pol", &es8326->jack_pol);
++	if (ret != 0) {
++		dev_dbg(component->dev, "jack-pol return %d", ret);
++		es8326->jack_pol = ES8326_HP_TYPE_AUTO;
++	}
++	dev_dbg(component->dev, "jack-pol %x", es8326->jack_pol);
++
++	ret = device_property_read_u8(component->dev, "everest,interrupt-src",
++				      &es8326->interrupt_src);
++	if (ret != 0) {
++		dev_dbg(component->dev, "interrupt-src return %d", ret);
++		es8326->interrupt_src = ES8326_HP_DET_SRC_PIN9;
++	}
++	dev_dbg(component->dev, "interrupt-src %x", es8326->interrupt_src);
++
++	ret = device_property_read_u8(component->dev, "everest,interrupt-clk",
++				      &es8326->interrupt_clk);
++	if (ret != 0) {
++		dev_dbg(component->dev, "interrupt-clk return %d", ret);
++		es8326->interrupt_clk = 0x00;
++	}
++	dev_dbg(component->dev, "interrupt-clk %x", es8326->interrupt_clk);
++
++	es8326_init(component);
++	#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	spacemit_headphone_register_client(&headphone_init_notifier);
++
++	ret = es8326_init_jack(component);
++	if (ret != 0) {
++		dev_dbg(component->dev, "jack init return %d", ret);
++	}
++	#endif
++	return 0;
++}
++
+ static void es8326_remove(struct snd_soc_component *component)
+ {
+ 	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
+@@ -1241,8 +1660,10 @@ static void es8326_remove(struct snd_soc_component *component)
+ static const struct snd_soc_component_driver soc_component_dev_es8326 = {
+ 	.probe		= es8326_probe,
+ 	.remove		= es8326_remove,
++	#ifndef SPACEMIT_CONFIG_CODEC_ES8326
+ 	.resume		= es8326_resume,
+ 	.suspend	= es8326_suspend,
++	#endif
+ 	.set_bias_level = es8326_set_bias_level,
+ 	.set_jack	= es8326_set_jack,
+ 	.dapm_widgets	= es8326_dapm_widgets,
+@@ -1255,6 +1676,17 @@ static const struct snd_soc_component_driver soc_component_dev_es8326 = {
+ 	.endianness		= 1,
+ };
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++static const struct dev_pm_ops es8326_pm_ops = {
++	#ifdef CONFIG_PM_SLEEP
++	SET_SYSTEM_SLEEP_PM_OPS(es8326_suspend, es8326_resume)
++	#else
++	.suspend = es8326_suspend,
++	.resume = es8326_resume,
++	#endif
++};
++#endif
++
+ static int es8326_i2c_probe(struct i2c_client *i2c)
+ {
+ 	struct es8326_priv *es8326;
+@@ -1283,6 +1715,10 @@ static int es8326_i2c_probe(struct i2c_client *i2c)
+ 			  es8326_jack_detect_handler);
+ 	INIT_DELAYED_WORK(&es8326->button_press_work,
+ 			  es8326_jack_button_handler);
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	INIT_DELAYED_WORK(&es8326->hpmic_detect_work,
++			  es8326_hpmic_detect_handler);
++#endif
+ 	/* ES8316 is level-based while ES8326 is edge-based */
+ 	ret = devm_request_threaded_irq(&i2c->dev, es8326->irq, NULL, es8326_irq,
+ 					IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+@@ -1293,6 +1729,53 @@ static int es8326_i2c_probe(struct i2c_client *i2c)
+ 		es8326->irq = -ENXIO;
+ 	}
+ 
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++	es8326->spk_ctl_gpio = of_get_named_gpio(i2c->dev.of_node,
++						       "spk-ctl-gpio",
++						       0);
++	if (es8326->spk_ctl_gpio < 0) {
++		dev_info(&i2c->dev, "Can not read property spk_ctl_gpio\n");
++		es8326->spk_ctl_gpio = -1;
++	} else {
++		ret = devm_gpio_request_one(&i2c->dev, es8326->spk_ctl_gpio,
++					    GPIOF_OUT_INIT_LOW, NULL);
++		if (ret) {
++			dev_err(&i2c->dev, "Failed to request spk_ctl_gpio\n");
++			return ret;
++		}
++		es8326_enable_spk(es8326, false);
++	}
++	es8326->hp_gpio = of_get_named_gpio(i2c->dev.of_node,
++					"hp-detect-gpio", 0);
++	if (es8326->hp_gpio < 0) {
++		dev_info(&i2c->dev, "Can not read property hp-detect-gpio\n");
++		es8326->hp_gpio = -1;
++	} else {
++		es8326->hp_irq = gpio_to_irq(es8326->hp_gpio);
++		ret = request_irq(es8326->hp_irq, es8326_irq_hpmic,
++					IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
++					"es8326-hp-irq", es8326);
++		if (ret) {
++			dev_err(&i2c->dev, "Failed to request hp-irq\n");
++			return ret;
++		}
++	}
++	es8326->mic_gpio = of_get_named_gpio(i2c->dev.of_node,
++					"mic-detect-gpio", 0);
++	if (es8326->mic_gpio < 0) {
++		dev_info(&i2c->dev, "Can not read property mic-detect-gpio\n");
++		es8326->mic_gpio = -1;
++	} else {
++		es8326->mic_irq = gpio_to_irq(es8326->mic_gpio);
++		ret = request_irq(es8326->mic_irq, es8326_irq_hpmic,
++					IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
++					"es8326-mic-irq", es8326);
++		if (ret) {
++			dev_err(&i2c->dev, "Failed to request mic-irq\n");
++			return ret;
++		}
++	}
++#endif
+ 	es8326->mclk = devm_clk_get_optional(&i2c->dev, "mclk");
+ 	if (IS_ERR(es8326->mclk)) {
+ 		dev_err(&i2c->dev, "unable to get mclk\n");
+@@ -1306,6 +1789,7 @@ static int es8326_i2c_probe(struct i2c_client *i2c)
+ 		dev_err(&i2c->dev, "unable to enable mclk\n");
+ 		return ret;
+ 	}
++	device_enable_async_suspend(&i2c->dev);
+ 	return devm_snd_soc_register_component(&i2c->dev,
+ 					&soc_component_dev_es8326,
+ 					&es8326_dai, 1);
+@@ -1361,6 +1845,9 @@ static struct i2c_driver es8326_i2c_driver = {
+ 		.name = "es8326",
+ 		.acpi_match_table = ACPI_PTR(es8326_acpi_match),
+ 		.of_match_table = of_match_ptr(es8326_of_match),
++		#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++		.pm = &es8326_pm_ops,
++		#endif
+ 	},
+ 	.probe = es8326_i2c_probe,
+ 	.shutdown = es8326_i2c_shutdown,
+diff --git a/sound/soc/codecs/es8326.h b/sound/soc/codecs/es8326.h
+index c3e52e7bdef57de0377cb7b467bf6fd8fd62b8c9..6830412118fbf10f31ee9c73126296ff2696bc42 100644
+--- a/sound/soc/codecs/es8326.h
++++ b/sound/soc/codecs/es8326.h
+@@ -197,4 +197,25 @@
+ #define ES8326_VERSION (1 << 0)
+ #define ES8326_VERSION_B (3 << 0)
+ 
++#if IS_ENABLED(CONFIG_SOC_SPACEMIT)
++#define SPACEMIT_CONFIG_CODEC_ES8326 1
++#endif
++
++#ifdef SPACEMIT_CONFIG_CODEC_ES8326
++#include <linux/notifier.h>
++
++typedef enum{
++	HEADSET_EVENT_CONNECTED = 0,
++	HEADSET_EVENT_DISCONNECTED,
++	HEADPHONE_EVENT_CONNECTED,
++	HEADPHONE_EVENT_DISCONNECTED,
++	HPMIC_EVENT_CONNECTED,
++	HPMIC_EVENT_DISCONNECTED,
++} __alsa_codec_event_e;
++
++int spacemit_headphone_register_client(struct notifier_block *nb);
++int spacemit_headphone_unregister_client(struct notifier_block *nb);
++int spacemit_headphone_notifier_call_chain(__alsa_codec_event_e val, char *v);
++int headphone_connect_event(struct notifier_block *nb, unsigned long event, void *v);
++#endif
+ #endif
+diff --git a/sound/soc/soc-dai.c b/sound/soc/soc-dai.c
+index f231b4174b5fcbfd9b723e7a9d3fee237f3c5b68..a32501d017f6634e23d9df572ddb83412cea2cd7 100644
+--- a/sound/soc/soc-dai.c
++++ b/sound/soc/soc-dai.c
+@@ -116,10 +116,28 @@ int snd_soc_dai_set_bclk_ratio(struct snd_soc_dai *dai, unsigned int ratio)
+ 	    dai->driver->ops->set_bclk_ratio)
+ 		ret = dai->driver->ops->set_bclk_ratio(dai, ratio);
+ 
++	if (!ret)
++		dai->bclk_ratio = ratio;
++
+ 	return soc_dai_ret(dai, ret);
+ }
+ EXPORT_SYMBOL_GPL(snd_soc_dai_set_bclk_ratio);
+ 
++/**
++ * snd_soc_dai_set_bclk_clk - set the BCLK clock for shared clock detection
++ * @dai: DAI
++ * @bclk: BCLK clock pointer (or NULL to clear)
++ *
++ * When multiple DAIs share the same physical BCLK (detected via
++ * clk_is_match()), the ASoC core will automatically constrain their
++ * hw_params so that the resulting BCLK rates are compatible.
++ */
++void snd_soc_dai_set_bclk_clk(struct snd_soc_dai *dai, struct clk *bclk)
++{
++	dai->bclk = bclk;
++}
++EXPORT_SYMBOL_GPL(snd_soc_dai_set_bclk_clk);
++
+ int snd_soc_dai_get_fmt_max_priority(const struct snd_soc_pcm_runtime *rtd)
+ {
+ 	struct snd_soc_dai *dai;
+diff --git a/sound/soc/soc-pcm.c b/sound/soc/soc-pcm.c
+index 2c21fd528afd0fb7188f4bffadc477149aaae18b..ab5fee022eecb22a0bdb4ac43552e12d0de31647 100644
+--- a/sound/soc/soc-pcm.c
++++ b/sound/soc/soc-pcm.c
+@@ -12,6 +12,7 @@
+ 
+ #include <linux/kernel.h>
+ #include <linux/init.h>
++#include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/pinctrl/consumer.h>
+ #include <linux/slab.h>
+@@ -26,6 +27,9 @@
+ #include <sound/soc-link.h>
+ #include <sound/initval.h>
+ 
++
++DEFINE_GUARD(snd_soc_card_mutex, struct snd_soc_card *,
++	     snd_soc_card_mutex_lock(_T), snd_soc_card_mutex_unlock(_T))
+ #define soc_pcm_ret(rtd, ret) _soc_pcm_ret(rtd, __func__, ret)
+ static inline int _soc_pcm_ret(struct snd_soc_pcm_runtime *rtd,
+ 			       const char *func, int ret)
+@@ -467,6 +471,114 @@ static int soc_pcm_apply_symmetry(struct snd_pcm_substream *substream,
+ 	return 0;
+ }
+ 
++/*
++ * Shared BCLK constraint: when multiple DAIs share the same physical BCLK,
++ * constrain hw_params so that the BCLK rate (rate * channels * sample_bits,
++ * or rate * slots * slot_width for TDM) remains consistent.
++ */
++
++static int soc_pcm_shared_bclk_rule_rate(struct snd_pcm_hw_params *params,
++					 struct snd_pcm_hw_rule *rule)
++{
++	struct snd_soc_dai *dai = rule->private;
++	struct snd_soc_card *card = dai->component->card;
++	struct snd_soc_pcm_runtime *rtd;
++	struct snd_soc_dai *other_dai;
++	unsigned long active_bclk_rate = 0;
++	struct snd_interval *rate = hw_param_interval(params, SNDRV_PCM_HW_PARAM_RATE);
++	struct snd_interval constraint = { .empty = 1 };
++	unsigned int target_rate;
++	int i;
++
++	/* Protect the rtd list traversal with the ASoC card mutex helper. */
++	guard(snd_soc_card_mutex)(card);
++
++	/* Scan all DAIs on the card for an active peer sharing the same BCLK */
++	for_each_card_rtds(card, rtd) {
++		for_each_rtd_cpu_dais(rtd, i, other_dai) {
++			if (other_dai == dai)
++				continue;
++			if (!other_dai->bclk)
++				continue;
++			if (!snd_soc_dai_active(other_dai))
++				continue;
++			/*
++			 * Skip peers whose hw_params hasn't run yet.
++			 * symmetric_rate is set by soc_pcm_set_dai_params()
++			 * after snd_soc_dai_hw_params(), so non-zero means
++			 * the DAI's clk_set_rate() has already executed.
++			 */
++			if (!other_dai->symmetric_rate)
++				continue;
++			if (!clk_is_match(dai->bclk, other_dai->bclk))
++				continue;
++
++			active_bclk_rate = clk_get_rate(other_dai->bclk);
++			if (active_bclk_rate)
++				goto found;
++		}
++	}
++
++	return 0;
++
++found:
++	if (dai->bclk_ratio) {
++		/*
++		 * Driver has set an explicit BCLK ratio (e.g. for TDM where
++		 * BCLK = rate * slots * slot_width). The only valid rate is
++		 * active_bclk_rate / bclk_ratio.
++		 */
++		target_rate = active_bclk_rate / dai->bclk_ratio;
++
++		constraint.min = target_rate;
++		constraint.max = target_rate;
++	} else {
++		struct snd_interval *channels = hw_param_interval(params,
++						SNDRV_PCM_HW_PARAM_CHANNELS);
++		struct snd_interval *sample_bits = hw_param_interval(params,
++						SNDRV_PCM_HW_PARAM_SAMPLE_BITS);
++
++		/*
++		 * Default: BCLK = rate * channels * sample_bits.
++		 * Calculate the range of valid rates given the current
++		 * channel and sample_bits intervals.
++		 */
++		if (!channels->min || !sample_bits->min)
++			return 0;
++
++		constraint.max = active_bclk_rate /
++				 ((unsigned long)channels->min * sample_bits->min);
++
++		if (channels->max && sample_bits->max)
++			constraint.min = active_bclk_rate /
++					 ((unsigned long)channels->max * sample_bits->max);
++		else
++			constraint.min = constraint.max;
++	}
++
++	constraint.integer = 1;
++	constraint.empty = 0;
++
++	return snd_interval_refine(rate, &constraint);
++}
++
++static int soc_pcm_apply_shared_bclk(struct snd_pcm_substream *substream,
++				     struct snd_soc_dai *dai)
++{
++	if (!dai->bclk)
++		return 0;
++
++	dev_dbg(dai->dev,
++		"ASoC: registering shared BCLK rate constraint\n");
++
++	return snd_pcm_hw_rule_add(substream->runtime, 0,
++		SNDRV_PCM_HW_PARAM_RATE,
++		soc_pcm_shared_bclk_rule_rate, dai,
++		SNDRV_PCM_HW_PARAM_CHANNELS,
++		SNDRV_PCM_HW_PARAM_SAMPLE_BITS,
++		-1);
++}
++
+ static int soc_pcm_params_symmetry(struct snd_pcm_substream *substream,
+ 				struct snd_pcm_hw_params *params)
+ {
+@@ -891,6 +1003,13 @@ static int __soc_pcm_open(struct snd_soc_pcm_runtime *rtd,
+ 		if (ret != 0)
+ 			goto err;
+ 	}
++
++	/* Shared BCLK constraint across DAIs on the same card */
++	for_each_rtd_cpu_dais(rtd, i, dai) {
++		ret = soc_pcm_apply_shared_bclk(substream, dai);
++		if (ret != 0)
++			goto err;
++	}
+ dynamic:
+ 	snd_soc_runtime_activate(rtd, substream->stream);
+ 	ret = 0;
+diff --git a/sound/soc/spacemit/Kconfig b/sound/soc/spacemit/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6c412bee17814c7b5853d4dcb26189dfb3a062b
+--- /dev/null
++++ b/sound/soc/spacemit/Kconfig
+@@ -0,0 +1,30 @@
++# SPDX-License-Identifier: GPL-2.0-only
++menu "SpacemiT"
++	depends on COMPILE_TEST || ARCH_SPACEMIT
++	depends on HAVE_CLK
++
++config SND_SOC_K1_I2S
++	tristate "K1 I2S Device Driver"
++	select SND_SOC_GENERIC_DMAENGINE_PCM
++	depends on DMA_CMA
++	help
++	  Say Y or M if you want to add support for I2S driver for
++	  K1 I2S controller. The device supports up to maximum of
++	  2 channels each for play and record.
++
++config SND_SOC_K3_RI2S
++	tristate "K3 RI2S Device Driver"
++	select SND_SOC_GENERIC_DMAENGINE_PCM
++	select SPACEMIT_ADMA
++	help
++	  Say Y or M if you want to add support RI2S driver for
++	  K3 RI2S controller.
++
++config SND_SOC_K3_ACPI_CARD
++	tristate "K3 ACPI audio card"
++	depends on ACPI
++	help
++	  Say Y or M if you want to add support for the SpacemiT
++	  ACPI audio card.
++
++endmenu
+diff --git a/sound/soc/spacemit/Makefile b/sound/soc/spacemit/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3a3b666e46919fcfde74ccc83154eccd8a1d36a
+--- /dev/null
++++ b/sound/soc/spacemit/Makefile
+@@ -0,0 +1,9 @@
++# SPDX-License-Identifier: GPL-2.0
++# K1 Platform Support
++snd-soc-k1-i2s-y := k1_i2s.o
++# K3 Platform Support
++snd-soc-k3-ri2s-y := k3_ri2s.o
++
++obj-$(CONFIG_SND_SOC_K1_I2S) += snd-soc-k1-i2s.o
++obj-$(CONFIG_SND_SOC_K3_RI2S) += snd-soc-k3-ri2s.o
++obj-$(CONFIG_SND_SOC_K3_ACPI_CARD) += snd-card-k3-acpi.o
+diff --git a/sound/soc/spacemit/k1_i2s.c b/sound/soc/spacemit/k1_i2s.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4359cfae62a177576ea0385e7d0aa75058efd2f
+--- /dev/null
++++ b/sound/soc/spacemit/k1_i2s.c
+@@ -0,0 +1,743 @@
++// SPDX-License-Identifier: GPL-2.0
++/* Copyright (c) 2025 Troy Mitchell <troy.mitchell@linux.spacemit.com> */
++
++#include <linux/acpi.h>
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/property.h>
++#include <linux/errno.h>
++#include <linux/reset.h>
++#include <sound/dmaengine_pcm.h>
++#include <sound/pcm.h>
++#include <sound/pcm_params.h>
++
++#define SSCR			0x00	/* SPI/I2S top control register */
++#define SSFCR			0x04	/* SPI/I2S FIFO control register */
++#define SSINTEN			0x08	/* SPI/I2S interrupt enable register */
++#define SSDATR			0x10	/* SPI/I2S data register */
++#define SSSTAT			0x14	/* SPI/I2S status register */
++#define SSPSP			0x18	/* SPI/I2S programmable serial protocol control register */
++#define SSRWT			0x24	/* SPI/I2S root control register */
++
++/* SPI/I2S Work data size, register bits value 0~31 indicated data size 1~32 bits */
++#define SSCR_FIELD_DSS		GENMASK(9, 5)
++#define SSCR_DW_8BYTE		FIELD_PREP(SSCR_FIELD_DSS, 0x7)
++#define SSCR_DW_16BYTE		FIELD_PREP(SSCR_FIELD_DSS, 0xf)
++#define SSCR_DW_18BYTE		FIELD_PREP(SSCR_FIELD_DSS, 0x11)
++#define SSCR_DW_32BYTE		FIELD_PREP(SSCR_FIELD_DSS, 0x1f)
++
++#define SSCR_SSE		BIT(0)		/* SPI/I2S Enable */
++#define SSCR_FRF_PSP		GENMASK(2, 1)	/* Frame Format*/
++#define SSCR_TRAIL		BIT(13)		/* Trailing Byte */
++
++#define SSFCR_FIELD_TFT		GENMASK(3, 0)   /* TXFIFO Trigger Threshold */
++#define SSFCR_FIELD_RFT		GENMASK(8, 5)   /* RXFIFO Trigger Threshold */
++#define SSFCR_TSRE		BIT(10)		/* Transmit Service Request Enable */
++#define SSFCR_RSRE		BIT(11)		/* Receive Service Request Enable */
++
++#define SSPSP_FSRT		BIT(3)		/* Frame Sync Relative Timing Bit */
++#define SSPSP_SFRMP		BIT(4)		/* Serial Frame Polarity */
++#define SSPSP_FIELD_SFRMWDTH	GENMASK(17, 12)	/* Serial Frame Width field  */
++
++#define SSRWT_RWOT		BIT(0)		/* Receive Without Transmit */
++
++#define SPACEMIT_PCM_RATES	(SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_16000 | \
++				SNDRV_PCM_RATE_48000)
++#define SPACEMIT_PCM_FORMATS	(SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S32_LE)
++
++#define SPACEMIT_I2S_PERIOD_SIZE 1024
++
++#define SPACEMIT_I2S_CLK_SYSCLK	0
++#define SPACEMIT_I2S_CLK_BCLK		1
++#define SPACEMIT_I2S_CLK_SSPA_BUS	2
++#define SPACEMIT_I2S_CLK_SSPA		3
++#define SPACEMIT_I2S_CLK_C_SYSCLK	4
++#define SPACEMIT_I2S_CLK_C_BCLK	5
++
++struct spacemit_i2s_dev {
++	struct device *dev;
++
++	void __iomem *base;
++
++	struct reset_control *reset;
++
++	struct clk *sysclk_div;
++	struct clk *sysclk;
++	struct clk *bclk;
++	struct clk *sspa_bus;
++	struct clk *sspa_clk;
++	struct clk *c_sysclk;
++	struct clk *c_bclk;
++
++	unsigned int fixed_sample_rate;
++
++	struct snd_dmaengine_dai_dma_data capture_dma_data;
++	struct snd_dmaengine_dai_dma_data playback_dma_data;
++
++	bool has_capture;
++	bool has_playback;
++
++	int dai_fmt;
++	unsigned long sysclk_freq;
++
++	int started_count;
++};
++
++static struct clk *spacemit_i2s_clk(struct spacemit_i2s_dev *i2s,
++				     unsigned int clk_id)
++{
++	switch (clk_id) {
++	case SPACEMIT_I2S_CLK_SYSCLK: return i2s->sysclk;
++	case SPACEMIT_I2S_CLK_BCLK: return i2s->bclk;
++	case SPACEMIT_I2S_CLK_SSPA_BUS: return i2s->sspa_bus;
++	case SPACEMIT_I2S_CLK_SSPA: return i2s->sspa_clk;
++	case SPACEMIT_I2S_CLK_C_SYSCLK: return i2s->c_sysclk;
++	case SPACEMIT_I2S_CLK_C_BCLK: return i2s->c_bclk;
++	default: return NULL;
++	}
++}
++
++static int spacemit_i2s_clk_set_rate(struct spacemit_i2s_dev *i2s,
++				     unsigned int clk_id, unsigned long rate)
++{
++	struct clk *clk;
++
++	if (clk_id > SPACEMIT_I2S_CLK_C_BCLK)
++		return -EINVAL;
++
++	clk = spacemit_i2s_clk(i2s, clk_id);
++	if (!clk)
++		return 0;	/* firmware-owned fixed clock */
++
++	return clk_set_rate(clk, rate);
++}
++
++static int spacemit_i2s_clk_enable(struct spacemit_i2s_dev *i2s,
++				   unsigned int clk_id)
++{
++	struct clk *clk;
++
++	if (clk_id > SPACEMIT_I2S_CLK_C_BCLK)
++		return -EINVAL;
++
++	clk = spacemit_i2s_clk(i2s, clk_id);
++	if (!clk)
++		return 0;	/* firmware-owned fixed clock */
++
++	return clk_prepare_enable(clk);
++}
++
++static int spacemit_i2s_clk_disable(struct spacemit_i2s_dev *i2s,
++				    unsigned int clk_id)
++{
++	struct clk *clk;
++
++	if (clk_id > SPACEMIT_I2S_CLK_C_BCLK)
++		return -EINVAL;
++
++	clk = spacemit_i2s_clk(i2s, clk_id);
++	if (!clk)
++		return 0;	/* firmware-owned fixed clock */
++
++	clk_disable_unprepare(clk);
++	return 0;
++}
++
++static int spacemit_i2s_reset(struct spacemit_i2s_dev *i2s, bool assert)
++{
++	if (!i2s->reset)
++		return 0;	/* firmware-owned reset */
++
++	return assert ? reset_control_assert(i2s->reset) :
++		reset_control_deassert(i2s->reset);
++}
++
++
++static const struct snd_pcm_hardware spacemit_pcm_hardware = {
++	.info		  = SNDRV_PCM_INFO_INTERLEAVED |
++			    SNDRV_PCM_INFO_BATCH,
++	.formats          = SPACEMIT_PCM_FORMATS,
++	.rates		  = SPACEMIT_PCM_RATES,
++	.rate_min         = SNDRV_PCM_RATE_8000,
++	.rate_max         = SNDRV_PCM_RATE_192000,
++	.channels_min     = 1,
++	.channels_max     = 2,
++	.buffer_bytes_max = SPACEMIT_I2S_PERIOD_SIZE * 4 * 4,
++	.period_bytes_min = SPACEMIT_I2S_PERIOD_SIZE * 2,
++	.period_bytes_max = SPACEMIT_I2S_PERIOD_SIZE * 4,
++	.periods_min	  = 2,
++	.periods_max	  = 4,
++};
++
++static const struct snd_dmaengine_pcm_config spacemit_dmaengine_pcm_config = {
++	.pcm_hardware = &spacemit_pcm_hardware,
++	.prepare_slave_config = snd_dmaengine_pcm_prepare_slave_config,
++	.chan_names = {"tx", "rx"},
++	.prealloc_buffer_size = 32 * 1024,
++};
++
++static void spacemit_i2s_init(struct spacemit_i2s_dev *i2s)
++{
++	u32 sscr_val, sspsp_val, ssfcr_val, ssrwt_val;
++
++	sscr_val = SSCR_TRAIL | SSCR_FRF_PSP;
++	ssfcr_val = FIELD_PREP(SSFCR_FIELD_TFT, 0xF) |
++		    FIELD_PREP(SSFCR_FIELD_RFT, 0xF) |
++		    SSFCR_RSRE | SSFCR_TSRE;
++	ssrwt_val = SSRWT_RWOT;
++	sspsp_val = SSPSP_SFRMP;
++
++	writel(sscr_val, i2s->base + SSCR);
++	writel(ssfcr_val, i2s->base + SSFCR);
++	writel(sspsp_val, i2s->base + SSPSP);
++	writel(ssrwt_val, i2s->base + SSRWT);
++	writel(0, i2s->base + SSINTEN);
++}
++
++static int spacemit_i2s_startup(struct snd_pcm_substream *substream,
++	struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++
++	switch (i2s->dai_fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
++	case SND_SOC_DAIFMT_I2S:
++		snd_pcm_hw_constraint_minmax(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_CHANNELS,
++					     2, 2);
++		snd_pcm_hw_constraint_mask64(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_FORMAT,
++					     SNDRV_PCM_FMTBIT_S16_LE);
++		break;
++	case SND_SOC_DAIFMT_DSP_A:
++	case SND_SOC_DAIFMT_DSP_B:
++		snd_pcm_hw_constraint_minmax(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_CHANNELS,
++					     1, 1);
++		snd_pcm_hw_constraint_mask64(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_FORMAT,
++					     SNDRV_PCM_FMTBIT_S32_LE);
++		break;
++	default:
++		dev_dbg(i2s->dev, "unexpected format type");
++		return -EINVAL;
++
++	}
++
++	return 0;
++}
++
++static int spacemit_i2s_hw_params(struct snd_pcm_substream *substream,
++				  struct snd_pcm_hw_params *params,
++				  struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++	struct snd_dmaengine_dai_dma_data *dma_data;
++	u32 data_width, data_bits;
++	unsigned long bclk_rate;
++	u32 val;
++	int ret;
++
++	dma_data = &i2s->playback_dma_data;
++
++	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE)
++		dma_data = &i2s->capture_dma_data;
++
++	switch (params_format(params)) {
++	case SNDRV_PCM_FORMAT_S8:
++		data_bits = 8;
++		data_width = SSCR_DW_8BYTE;
++		dma_data->maxburst = 8;
++		dma_data->addr_width = DMA_SLAVE_BUSWIDTH_1_BYTE;
++		break;
++	case SNDRV_PCM_FORMAT_S16_LE:
++		data_bits = 16;
++		data_width = SSCR_DW_16BYTE;
++		dma_data->maxburst = 16;
++		dma_data->addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++		break;
++	case SNDRV_PCM_FORMAT_S32_LE:
++		data_bits = 32;
++		data_width = SSCR_DW_32BYTE;
++		dma_data->maxburst = 32;
++		dma_data->addr_width = DMA_SLAVE_BUSWIDTH_4_BYTES;
++		break;
++	default:
++		dev_dbg(i2s->dev, "unexpected data width type");
++		return -EINVAL;
++	}
++
++	switch (i2s->dai_fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
++	case SND_SOC_DAIFMT_I2S:
++		if (data_bits == 16) {
++			data_width = SSCR_DW_32BYTE;
++			dma_data->maxburst = 32;
++			dma_data->addr_width = DMA_SLAVE_BUSWIDTH_4_BYTES;
++		}
++		break;
++	case SND_SOC_DAIFMT_DSP_A:
++	case SND_SOC_DAIFMT_DSP_B:
++		break;
++	default:
++		dev_dbg(i2s->dev, "unexpected format type");
++		return -EINVAL;
++
++	}
++
++	val = readl(i2s->base + SSCR);
++	if (val & SSCR_SSE)
++		return 0;
++
++	val = readl(i2s->base + SSCR);
++	val &= ~SSCR_DW_32BYTE;
++	val |= data_width;
++	writel(val, i2s->base + SSCR);
++
++	bclk_rate = params_channels(params) *
++		    params_rate(params) *
++		    data_bits;
++
++	ret = spacemit_i2s_clk_set_rate(i2s, SPACEMIT_I2S_CLK_C_SYSCLK, bclk_rate * 2);
++	if (ret)
++		return ret;
++
++	ret = spacemit_i2s_clk_set_rate(i2s, SPACEMIT_I2S_CLK_C_BCLK, bclk_rate);
++	if (ret)
++		return ret;
++
++	ret = spacemit_i2s_clk_set_rate(i2s, SPACEMIT_I2S_CLK_BCLK, bclk_rate);
++	if (ret)
++		return ret;
++
++	return spacemit_i2s_clk_set_rate(i2s, SPACEMIT_I2S_CLK_SSPA, bclk_rate);
++}
++
++static int spacemit_i2s_set_sysclk(struct snd_soc_dai *cpu_dai, int clk_id,
++				   unsigned int freq, int dir)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(cpu_dai->dev);
++	int ret;
++
++	if (freq == 0)
++		return 0;
++
++	i2s->sysclk_freq = freq;
++
++	if (i2s->sysclk_div) {
++		ret = clk_set_rate(i2s->sysclk_div, freq);
++		if (ret)
++			return ret;
++	}
++
++	return spacemit_i2s_clk_set_rate(i2s, SPACEMIT_I2S_CLK_SYSCLK, freq);
++}
++
++static int spacemit_i2s_fmt_setting(struct spacemit_i2s_dev *i2s,
++				unsigned int fmt)
++{
++	u32 sspsp_val;
++
++	sspsp_val = readl(i2s->base + SSPSP);
++	sspsp_val &= ~SSPSP_FIELD_SFRMWDTH;
++	sspsp_val |= SSPSP_FSRT;
++
++	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
++	case SND_SOC_DAIFMT_I2S:
++		sspsp_val |= FIELD_PREP(SSPSP_FIELD_SFRMWDTH, 0x10);
++		break;
++	case SND_SOC_DAIFMT_DSP_B:
++		/* DSP_B: next frame asserted after previous frame end, so clear FSRT */
++		sspsp_val &= ~SSPSP_FSRT;
++		fallthrough;
++	case SND_SOC_DAIFMT_DSP_A:
++		sspsp_val |= FIELD_PREP(SSPSP_FIELD_SFRMWDTH, 0x1);
++		break;
++	default:
++		dev_err(i2s->dev, "unexpected format type");
++		return -EINVAL;
++	}
++
++	writel(sspsp_val, i2s->base + SSPSP);
++
++	return 0;
++}
++
++static int spacemit_i2s_set_fmt(struct snd_soc_dai *cpu_dai,
++				unsigned int fmt)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(cpu_dai->dev);
++
++	i2s->dai_fmt = fmt;
++
++	return spacemit_i2s_fmt_setting(i2s, fmt);
++}
++
++static int spacemit_i2s_trigger(struct snd_pcm_substream *substream,
++				int cmd, struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++	u32 val;
++
++	switch (cmd) {
++	case SNDRV_PCM_TRIGGER_START:
++	case SNDRV_PCM_TRIGGER_RESUME:
++	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		if (!i2s->started_count) {
++			val = readl(i2s->base + SSCR);
++			val |= SSCR_SSE;
++			writel(val, i2s->base + SSCR);
++		}
++		i2s->started_count++;
++
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSCR));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSFCR));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSINTEN));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSDATR));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSSTAT));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSPSP));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSRWT));
++		break;
++	case SNDRV_PCM_TRIGGER_STOP:
++	case SNDRV_PCM_TRIGGER_SUSPEND:
++	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		if (i2s->started_count)
++			i2s->started_count--;
++
++		if (!i2s->started_count) {
++			val = readl(i2s->base + SSCR);
++			val &= ~SSCR_SSE;
++			writel(val, i2s->base + SSCR);
++		}
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSCR));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSFCR));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSINTEN));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSDATR));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSSTAT));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSPSP));
++		dev_dbg(i2s->dev, "0x%08x", readl(i2s->base + SSRWT));
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	return 0;
++}
++
++static int spacemit_i2s_dai_probe(struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++	int ret;
++
++	snd_soc_dai_init_dma_data(dai,
++				  i2s->has_playback ? &i2s->playback_dma_data : NULL,
++				  i2s->has_capture ? &i2s->capture_dma_data : NULL);
++
++	ret = spacemit_i2s_reset(i2s, false);
++	if (ret)
++		return ret;
++
++	spacemit_i2s_init(i2s);
++
++	return 0;
++}
++
++static int spacemit_i2s_dai_remove(struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++
++	return spacemit_i2s_reset(i2s, true);
++}
++
++static const struct snd_soc_dai_ops spacemit_i2s_dai_ops = {
++	.probe = spacemit_i2s_dai_probe,
++	.remove = spacemit_i2s_dai_remove,
++	.startup = spacemit_i2s_startup,
++	.hw_params = spacemit_i2s_hw_params,
++	.set_sysclk = spacemit_i2s_set_sysclk,
++	.set_fmt = spacemit_i2s_set_fmt,
++	.trigger = spacemit_i2s_trigger,
++};
++
++static struct snd_soc_dai_driver spacemit_i2s_dai = {
++	.ops = &spacemit_i2s_dai_ops,
++	.playback = {
++		.channels_min = 1,
++		.channels_max = 2,
++		.rates = SPACEMIT_PCM_RATES,
++		.rate_min = SNDRV_PCM_RATE_8000,
++		.rate_max = SNDRV_PCM_RATE_48000,
++		.formats = SPACEMIT_PCM_FORMATS,
++	},
++	.capture = {
++		.channels_min = 1,
++		.channels_max = 2,
++		.rates = SPACEMIT_PCM_RATES,
++		.rate_min = SNDRV_PCM_RATE_8000,
++		.rate_max = SNDRV_PCM_RATE_48000,
++		.formats = SPACEMIT_PCM_FORMATS,
++	},
++	.symmetric_rate = 1,
++};
++
++static int spacemit_i2s_init_dai(struct spacemit_i2s_dev *i2s,
++				 struct snd_soc_dai_driver **dp,
++				 dma_addr_t addr)
++{
++	struct snd_soc_dai_driver *dai;
++	int ret;
++
++	ret = device_property_match_string(i2s->dev, "dma-names", "tx");
++	if (ret < 0 && ret != -ENODATA) {
++		dev_err(i2s->dev, "failed to match string dma-names tx\n");
++		return ret;
++	} else if (ret >= 0)
++		i2s->has_playback = true;
++	else
++		i2s->has_playback = false;
++
++	ret = device_property_match_string(i2s->dev, "dma-names", "rx");
++	if (ret < 0 && ret != -ENODATA) {
++		dev_err(i2s->dev, "failed to match string dma-names rx\n");
++			return ret;
++	} else if (ret >= 0)
++		i2s->has_capture = true;
++	else
++		i2s->has_capture = false;
++
++	dai = devm_kmemdup(i2s->dev, &spacemit_i2s_dai,
++			   sizeof(*dai), GFP_KERNEL);
++	if (!dai)
++		return -ENOMEM;
++
++	if (i2s->has_playback) {
++		dai->playback.stream_name = "Playback";
++		dai->playback.channels_min = 1;
++		dai->playback.channels_max = 2;
++		dai->playback.rates = SPACEMIT_PCM_RATES;
++		dai->playback.formats = SPACEMIT_PCM_FORMATS;
++
++		i2s->playback_dma_data.addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++		i2s->playback_dma_data.maxburst = 32;
++		i2s->playback_dma_data.addr = addr;
++	}
++
++	if (i2s->has_capture) {
++		dai->capture.stream_name = "Capture";
++		dai->capture.channels_min = 1;
++		dai->capture.channels_max = 2;
++		dai->capture.rates = SPACEMIT_PCM_RATES;
++		dai->capture.formats = SPACEMIT_PCM_FORMATS;
++
++		i2s->capture_dma_data.addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++		i2s->capture_dma_data.maxburst = 32;
++		i2s->capture_dma_data.addr = addr;
++	}
++
++	/* Fixed firmware clock: advertise the single supported rate. */
++	if (i2s->fixed_sample_rate) {
++		unsigned int rate_mask =
++			snd_pcm_rate_to_rate_bit(i2s->fixed_sample_rate);
++
++		if (i2s->has_playback) {
++			dai->playback.rates = rate_mask;
++			dai->playback.rate_min = i2s->fixed_sample_rate;
++			dai->playback.rate_max = i2s->fixed_sample_rate;
++		}
++		if (i2s->has_capture) {
++			dai->capture.rates = rate_mask;
++			dai->capture.rate_min = i2s->fixed_sample_rate;
++			dai->capture.rate_max = i2s->fixed_sample_rate;
++		}
++	}
++
++	if (dp)
++		*dp = dai;
++
++	return 0;
++}
++
++static const struct snd_soc_component_driver spacemit_i2s_component = {
++	.name = "i2s-k1",
++	.legacy_dai_naming = 1,
++};
++
++static int spacemit_i2s_probe(struct platform_device *pdev)
++{
++	struct snd_soc_dai_driver *dai;
++	struct spacemit_i2s_dev *i2s;
++	struct resource *res;
++	int ret;
++
++	i2s = devm_kzalloc(&pdev->dev, sizeof(*i2s), GFP_KERNEL);
++	if (!i2s)
++		return -ENOMEM;
++
++	i2s->dev = &pdev->dev;
++
++	if (!ACPI_HANDLE(i2s->dev)) {
++		i2s->sysclk_div = devm_clk_get_optional_enabled(i2s->dev, "sysclk_div");
++		if (IS_ERR(i2s->sysclk_div))
++			return dev_err_probe(i2s->dev, PTR_ERR(i2s->sysclk_div),
++					     "failed to enable sysbase clock-div\n");
++#define GET_REQUIRED_CLK(_member, _name) \
++		i2s->_member = devm_clk_get_enabled(i2s->dev, _name); \
++		if (IS_ERR(i2s->_member)) \
++			return dev_err_probe(i2s->dev, PTR_ERR(i2s->_member), \
++					     "failed to enable %s clock\n", _name)
++		GET_REQUIRED_CLK(sysclk, "sysclk");
++		GET_REQUIRED_CLK(bclk, "bclk");
++		GET_REQUIRED_CLK(sspa_bus, "sspa_bus");
++		GET_REQUIRED_CLK(sspa_clk, "sspa");
++		GET_REQUIRED_CLK(c_sysclk, "c_sysclk");
++		GET_REQUIRED_CLK(c_bclk, "c_bclk");
++#undef GET_REQUIRED_CLK
++		i2s->reset = devm_reset_control_get_exclusive(i2s->dev, NULL);
++		if (IS_ERR(i2s->reset))
++			return dev_err_probe(i2s->dev, PTR_ERR(i2s->reset),
++					     "failed to get required reset\n");
++	} else {
++		i2s->sysclk_div = devm_clk_get_optional_enabled(i2s->dev,
++								"sysclk_div");
++		if (IS_ERR(i2s->sysclk_div))
++			return dev_err_probe(i2s->dev, PTR_ERR(i2s->sysclk_div),
++					     "failed to enable clock-div\n");
++#define GET_OPTIONAL_CLK(_member, _name) \
++		i2s->_member = devm_clk_get_optional(i2s->dev, _name); \
++		if (IS_ERR(i2s->_member)) \
++			return dev_err_probe(i2s->dev, PTR_ERR(i2s->_member), \
++					     "failed to get optional %s clock\n", _name)
++		GET_OPTIONAL_CLK(sysclk, "sysclk");
++		GET_OPTIONAL_CLK(bclk, "bclk");
++		GET_OPTIONAL_CLK(sspa_bus, "sspa_bus");
++		GET_OPTIONAL_CLK(sspa_clk, "sspa");
++		GET_OPTIONAL_CLK(c_sysclk, "c_sysclk");
++		GET_OPTIONAL_CLK(c_bclk, "c_bclk");
++#undef GET_OPTIONAL_CLK
++		i2s->reset = devm_reset_control_get_optional_exclusive(i2s->dev, NULL);
++		if (IS_ERR(i2s->reset))
++			return dev_err_probe(i2s->dev, PTR_ERR(i2s->reset),
++					     "failed to get optional reset\n");
++	}
++
++	i2s->base = devm_platform_get_and_ioremap_resource(pdev, 0, &res);
++	if (IS_ERR(i2s->base)) {
++		ret = dev_err_probe(i2s->dev, PTR_ERR(i2s->base),
++				    "failed to map registers\n");
++		goto err_disable_clocks;
++	}
++
++	device_property_read_u32(i2s->dev, "spacemit,fixed-sample-rate",
++			     &i2s->fixed_sample_rate);
++
++	dev_set_drvdata(i2s->dev, i2s);
++
++	ret = spacemit_i2s_init_dai(i2s, &dai, res->start + SSDATR);
++	if (ret)
++		goto err_disable_clocks;
++
++	ret = devm_snd_soc_register_component(i2s->dev,
++					      &spacemit_i2s_component,
++					      dai, 1);
++	if (ret) {
++		ret = dev_err_probe(i2s->dev, ret, "failed to register component");
++		goto err_disable_clocks;
++	}
++
++	ret = devm_snd_dmaengine_pcm_register(&pdev->dev,
++					       &spacemit_dmaengine_pcm_config, 0);
++	if (ret)
++		goto err_disable_clocks;
++
++	return 0;
++
++err_disable_clocks:
++	return ret;
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_i2s_suspend(struct device *dev)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(dev);
++
++	int clk_id;
++	int ret;
++
++	for (clk_id = SPACEMIT_I2S_CLK_C_BCLK;
++	     clk_id >= SPACEMIT_I2S_CLK_SYSCLK; clk_id--) {
++		ret = spacemit_i2s_clk_disable(i2s, clk_id);
++		if (ret)
++			return ret;
++	}
++	if (i2s->sysclk_div) {
++		ret = clk_set_rate(i2s->sysclk_div, 0);
++		if (ret)
++			return ret;
++		clk_disable_unprepare(i2s->sysclk_div);
++	}
++
++	return spacemit_i2s_reset(i2s, true);
++}
++
++static int spacemit_i2s_resume(struct device *dev)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(dev);
++
++	int clk_id;
++	int ret;
++
++	ret = spacemit_i2s_reset(i2s, false);
++	if (ret)
++		return ret;
++	for (clk_id = SPACEMIT_I2S_CLK_SYSCLK;
++	     clk_id <= SPACEMIT_I2S_CLK_C_BCLK; clk_id++) {
++		ret = spacemit_i2s_clk_enable(i2s, clk_id);
++		if (ret)
++			return ret;
++	}
++	if (i2s->sysclk_div) {
++		ret = clk_prepare_enable(i2s->sysclk_div);
++		if (ret)
++			return ret;
++		ret = clk_set_rate(i2s->sysclk_div, i2s->sysclk_freq);
++		if (ret)
++			return ret;
++	}
++	ret = spacemit_i2s_clk_set_rate(i2s, SPACEMIT_I2S_CLK_SYSCLK,
++					i2s->sysclk_freq);
++	if (ret)
++		return ret;
++	spacemit_i2s_init(i2s);
++	return spacemit_i2s_fmt_setting(i2s, i2s->dai_fmt);
++}
++
++static const struct dev_pm_ops spacemit_i2s_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_i2s_suspend, spacemit_i2s_resume)
++};
++#endif
++
++static const struct of_device_id spacemit_i2s_of_match[] = {
++	{ .compatible = "spacemit,k1-i2s", },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, spacemit_i2s_of_match);
++
++static const struct acpi_device_id spacemit_i2s_acpi_match[] = {
++	{ "SPMT0017", 0 },
++	{ }
++};
++MODULE_DEVICE_TABLE(acpi, spacemit_i2s_acpi_match);
++
++static struct platform_driver spacemit_i2s_driver = {
++	.probe = spacemit_i2s_probe,
++	.driver = {
++		.name = "i2s-k1",
++		.of_match_table = spacemit_i2s_of_match,
++		.acpi_match_table = ACPI_PTR(spacemit_i2s_acpi_match),
++#ifdef CONFIG_PM_SLEEP
++		.pm = &spacemit_i2s_pm_ops,
++#endif
++	},
++};
++module_platform_driver(spacemit_i2s_driver);
++
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("I2S bus driver for SpacemiT K1 SoC");
+diff --git a/sound/soc/spacemit/k3_ri2s.c b/sound/soc/spacemit/k3_ri2s.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f67fd32143f69e0faf6aed02575833fd9dbc340
+--- /dev/null
++++ b/sound/soc/spacemit/k3_ri2s.c
+@@ -0,0 +1,788 @@
++// SPDX-License-Identifier: GPL-2.0
++/* Copyright (c) 2025 Jinmei Wei <weijinmei@linux.spacemit.com> */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/acpi.h>
++#include <linux/property.h>
++#include <linux/reset.h>
++#include <sound/dmaengine_pcm.h>
++#include <sound/pcm.h>
++#include <sound/pcm_params.h>
++
++/*
++ * Registers
++ */
++#define RXD		(0x00)
++#define RXID		(0x04)
++#define RXCTL		(0x08)
++#define RXSP		(0x0c)
++#define RXFIFO_UL	(0x10)
++#define RXINT_MASK	(0x14)
++#define RXC		(0x18)
++#define RXFIFO_NOFS	(0x1c)
++#define RXFIFO_SIZE	(0x20)
++
++#define TXD		(0x80)
++#define TXID		(0x84)
++#define TXCTL		(0x88)
++#define TXSP		(0x8c)
++#define TXFIFO_LL	(0x90)
++#define TXINT_MASK	(0x94)
++#define TXC		(0x98)
++#define TXFIFO_NOFS	(0x9c)
++#define TXFIFO_SIZE	(0xa0)
++
++/* Control Register 0x08/0x88 */
++#define CTL_XPH			BIT(31)          /* Read Phase */
++#define CTL_XFRLEN2_MASK	GENMASK(30, 24)
++#define CTL_XFRLEN2(x)		((x) << 24)      /* Transmit Frame Length in Phase 2 */
++#define CTL_XWDLEN2_MASK	GENMASK(23, 21)
++#define CTL_XWDLEN2(x)		((x) << 21)      /* Transmit Word Length in Phase 2 */
++#define CTL_XDATDLY_MASK	GENMASK(20, 19)
++#define CTL_XDATDLY(x)		((x) << 19)      /* Tansmit Data Delay */
++#define CTL_XSSZ2_MASK		GENMASK(18, 16)
++#define CTL_XSSZ2(x)		((x) << 16)      /* Transmit Sample Audio Size in Phase 2*/
++#define CTL_XFIG		BIT(15)          /* Transmit Zeros when FIFO Empty */
++#define CTL_XFRLEN1_MASK	GENMASK(14, 8)
++#define CTL_XFRLEN1(x)		((x) << 8)       /* Transmit Frame Length(slot number) in Phase 1 */
++#define CTL_XWDLEN1_MASK	GENMASK(7, 5)
++#define CTL_XWDLEN1(x)		((x) << 5)       /* Transmit Word Length(slot width) in Phase 1 */
++#define CTL_JST			BIT(3)           /* Audio Sample Justification */
++#define CTL_XSSZ1_MASK		GENMASK(2, 0)
++#define CTL_XSSZ1(x)		((x) << 0)       /* Transmit Sample Audio Data Size in Phase 1 */
++#define CTL_8_BITS		(0x0)            /* Sample Audio Data Size */
++#define CTL_12_BITS		(0x1)
++#define CTL_16_BITS		(0x2)
++#define CTL_20_BITS		(0x3)
++#define CTL_24_BITS		(0x4)
++#define CTL_32_BITS		(0x5)
++
++/* Serial Port Register 0x0c/0x8c */
++#define SP_WEN			BIT(31)          /* Write Configuration Enable */
++#define SP_FWID_MASK		GENMASK(27, 20)
++#define SP_FWID(x)		((x) << 20)      /* Frame-Sync Width */
++#define SP_MSL			BIT(18)          /* Master Slave Configuration */
++#define SP_CLKP			BIT(17)          /* CLKP Polarity Clock Edge Select */
++#define SP_FSP			BIT(16)          /* FSP Polarity Clock Edge Select */
++#define SP_FPER_MASK		GENMASK(15, 4)
++#define SP_FPER(x)		((x) << 4)       /* Frame-Sync Active */
++#define SP_FIX			BIT(3)           /* fsync fix */
++#define SP_FFLUSH		BIT(2)           /* FIFO Flush */
++#define SP_S_RST		BIT(1)           /* Active High Reset Signal */
++#define SP_S_EN			BIT(0)           /* Serial Clock Domain Enable */
++
++/* FIFO Register 0x10/0x90 */
++#define TXRX_FIFO_DEPTH		(64)
++#define TX_FIFO_THRESHOLD	(0xF)
++#define RX_FIFO_THRESHOLD	(0xE)
++
++#define SPACEMIT_PCM_BUFFER_BYTES_MAX	(16 * 1024)
++#define SPACEMIT_PCM_PERIOD_BYTES_MAX	(4 * 1024)
++#define SPACEMIT_PCM_PEROID_BYTES_MIN	(1 * 1024)
++
++#define SPACEMIT_PCM_RATES	(SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_16000 | \
++				SNDRV_PCM_RATE_48000)
++#define SPACEMIT_PCM_FORMATS	(SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S32_LE)
++#define SPACEMIT_PCM_MIN_RATE	8000
++#define SPACEMIT_PCM_MAX_RATE	48000
++
++#define SPACEMIT_RI2S_CLK_SYSCLK	0
++#define SPACEMIT_RI2S_CLK_FUNC		1
++#define SPACEMIT_RI2S_CLK_BUS		2
++
++struct spacemit_i2s_dev {
++	struct device *dev;
++	void __iomem *base;
++
++	dma_addr_t alloc_dma_addr;
++	unsigned char *alloc_dma_area;
++	unsigned long alloc_dma_size;
++
++	dma_addr_t buf_addr;
++	unsigned long buf_size;
++	void __iomem *buf_base;
++
++	struct reset_control *reset;
++	struct reset_control *reset_sys;
++
++	struct clk *sysclk;
++	struct clk *bus;
++	struct clk *clk;
++
++	struct snd_dmaengine_dai_dma_data capture_dma_data;
++	struct snd_dmaengine_dai_dma_data playback_dma_data;
++
++	bool has_capture;
++	bool has_playback;
++
++	int dai_fmt;
++	unsigned long sysclk_freq;
++	int started_count;
++	unsigned int fixed_sample_rate;
++};
++
++/*
++ * The optional clk lookups return NULL when the firmware owns the clock
++ * instead of providing a clk provider.  Those clocks are fixed at boot and
++ * rate changes are no-ops.
++ */
++static int spacemit_i2s_clk_set_rate(struct spacemit_i2s_dev *i2s,
++				     unsigned int clk_id, unsigned long rate)
++{
++	struct clk *clk;
++
++	switch (clk_id) {
++	case SPACEMIT_RI2S_CLK_SYSCLK:
++		clk = i2s->sysclk;
++		break;
++	case SPACEMIT_RI2S_CLK_FUNC:
++		clk = i2s->clk;
++		break;
++	case SPACEMIT_RI2S_CLK_BUS:
++		clk = i2s->bus;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	if (!clk)
++		return 0;	/* firmware-owned fixed clock */
++
++	return clk_set_rate(clk, rate);
++}
++
++static const struct snd_pcm_hardware spacemit_pcm_hardware = {
++	.info			= SNDRV_PCM_INFO_INTERLEAVED |
++				  SNDRV_PCM_INFO_BATCH,
++	.formats		= SPACEMIT_PCM_FORMATS,
++	.rates			= SPACEMIT_PCM_RATES,
++	.rate_min		= SPACEMIT_PCM_MIN_RATE,
++	.rate_max		= SPACEMIT_PCM_MAX_RATE,
++	.channels_min		= 1,
++	.channels_max		= 4,
++	.buffer_bytes_max	= SPACEMIT_PCM_BUFFER_BYTES_MAX,
++	.period_bytes_min	= SPACEMIT_PCM_PEROID_BYTES_MIN,
++	.period_bytes_max	= SPACEMIT_PCM_PERIOD_BYTES_MAX,
++	.periods_min		= 2,
++	.periods_max		= 8,
++};
++
++static const struct snd_dmaengine_pcm_config spacemit_dmaengine_pcm_config = {
++	.pcm_hardware = &spacemit_pcm_hardware,
++	.prepare_slave_config = snd_dmaengine_pcm_prepare_slave_config,
++	.chan_names = {"tx", "rx"},
++	.prealloc_buffer_size = SPACEMIT_PCM_BUFFER_BYTES_MAX,
++};
++
++static int spacemit_i2s_startup(struct snd_pcm_substream *substream,
++	struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++	struct snd_soc_pcm_runtime *rtd = substream->private_data;
++	u32 buf_size = 0;
++
++	switch (i2s->dai_fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
++	case SND_SOC_DAIFMT_I2S:
++	case SND_SOC_DAIFMT_LEFT_J:
++	case SND_SOC_DAIFMT_RIGHT_J:
++		dev_dbg(i2s->dev, "standard i2s/left-justified/right-justified");
++		snd_pcm_hw_constraint_minmax(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_CHANNELS,
++					     2, 2);
++		snd_pcm_hw_constraint_mask64(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_FORMAT,
++					     SNDRV_PCM_FMTBIT_S16_LE);
++		break;
++	case SND_SOC_DAIFMT_DSP_A:
++	case SND_SOC_DAIFMT_DSP_B:
++		dev_dbg(i2s->dev, "mode A/B");
++		snd_pcm_hw_constraint_minmax(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_CHANNELS,
++					     1, 4);
++		snd_pcm_hw_constraint_mask64(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_FORMAT,
++					     SNDRV_PCM_FMTBIT_S32_LE | SNDRV_PCM_FMTBIT_S16_LE);
++		break;
++	default:
++		dev_err(i2s->dev, "unexpected format type");
++		return -EINVAL;
++	}
++
++	if (rtd->dai_link->playback_only || rtd->dai_link->capture_only)
++		buf_size = i2s->buf_size;
++	else
++		buf_size = i2s->buf_size / 2;
++
++	/*
++	 * Limit buffer bytes to keep DMA within the hardware ring buffer.
++	 * Use BUFFER_BYTES rather than PERIOD_BYTES so the constraint is
++	 * expressed once at the right level; ALSA derives period limits
++	 * from the combination of this and periods_min/max.
++	 */
++	snd_pcm_hw_constraint_minmax(substream->runtime,
++				     SNDRV_PCM_HW_PARAM_BUFFER_BYTES,
++				     buf_size / 4, buf_size);
++
++
++	return 0;
++}
++
++static int spacemit_i2s_hw_params(struct snd_pcm_substream *substream,
++				  struct snd_pcm_hw_params *params,
++				  struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++	struct snd_dmaengine_dai_dma_data *dma_data;
++	struct snd_soc_pcm_runtime *rtd = substream->private_data;
++	u32 data_width, data_bits;
++	u32 slot_width = 0, slot_bits = 0;
++	u32 sp_reg_offset = 0, sp_reg_val = 0;
++	u32 ctrl_reg_offset = 0, ctrl_reg_val = 0;
++	u32 buf_size = 0;
++	unsigned long bclk_rate;
++	int ret;
++
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
++		dma_data = &i2s->playback_dma_data;
++		ctrl_reg_offset = TXCTL;
++		sp_reg_offset = TXSP;
++	} else if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
++		dma_data = &i2s->capture_dma_data;
++		ctrl_reg_offset = RXCTL;
++		sp_reg_offset = RXSP;
++	}
++
++	switch (params_format(params)) {
++	case SNDRV_PCM_FORMAT_S8:
++		data_bits = 8;
++		data_width = CTL_8_BITS;
++		dma_data->maxburst = 8;
++		dma_data->addr_width = DMA_SLAVE_BUSWIDTH_1_BYTE;
++		break;
++	case SNDRV_PCM_FORMAT_S16_LE:
++		data_bits = 16;
++		data_width = CTL_16_BITS;
++		dma_data->maxburst = 16;
++		dma_data->addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++		break;
++	case SNDRV_PCM_FORMAT_S32_LE:
++		data_bits = 32;
++		data_width = CTL_32_BITS;
++		dma_data->maxburst = 32;
++		dma_data->addr_width = DMA_SLAVE_BUSWIDTH_4_BYTES;
++		break;
++	default:
++		dev_err(i2s->dev, "unexpected data width type");
++		return -EINVAL;
++	}
++
++	ctrl_reg_val = readl(i2s->base + ctrl_reg_offset);
++	ctrl_reg_val &= ~(CTL_XDATDLY_MASK | CTL_JST);
++
++	sp_reg_val = readl(i2s->base + sp_reg_offset);
++	sp_reg_val |= SP_WEN | SP_FFLUSH;
++	sp_reg_val &= ~(SP_FWID_MASK | SP_FSP);
++
++	switch (i2s->dai_fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
++	case SND_SOC_DAIFMT_I2S:
++		dev_dbg(i2s->dev, "standard-i2s");
++		slot_bits = data_bits;
++		slot_width = data_width;
++		sp_reg_val |= SP_FWID(data_bits - 1);
++		sp_reg_val |= SP_FSP;
++		ctrl_reg_val |= CTL_XDATDLY(1);
++		break;
++	case SND_SOC_DAIFMT_LEFT_J:
++		dev_dbg(i2s->dev, "left-justified");
++		slot_bits = 32;
++		slot_width = CTL_32_BITS;
++		sp_reg_val |= SP_FWID(slot_bits - 1);
++		ctrl_reg_val |= CTL_XDATDLY(0);
++		break;
++	case SND_SOC_DAIFMT_RIGHT_J:
++		dev_dbg(i2s->dev, "right-justified");
++		slot_bits = 32;
++		slot_width = CTL_32_BITS;
++		sp_reg_val |= SP_FWID(slot_bits - 1);
++		ctrl_reg_val |= CTL_XDATDLY(0);
++		ctrl_reg_val |= CTL_JST;
++		break;
++	case SND_SOC_DAIFMT_DSP_A:
++		dev_dbg(i2s->dev, "mode A");
++		slot_bits = data_bits;
++		slot_width = data_width;
++		sp_reg_val |= SP_FWID(0);
++		ctrl_reg_val |= CTL_XDATDLY(1);
++		break;
++	case SND_SOC_DAIFMT_DSP_B:
++		dev_dbg(i2s->dev, "mode B");
++		slot_bits = data_bits;
++		slot_width = data_width;
++		sp_reg_val |= SP_FWID(0);
++		ctrl_reg_val |= CTL_XDATDLY(0);
++		break;
++	default:
++		dev_err(i2s->dev, "unexpected format type");
++		return -EINVAL;
++	}
++
++	ctrl_reg_val &= ~CTL_XFRLEN1_MASK;
++	ctrl_reg_val |= CTL_XFRLEN1(params_channels(params) - 1);
++	ctrl_reg_val &= ~CTL_XWDLEN1_MASK;
++	ctrl_reg_val |= CTL_XWDLEN1(slot_width);
++	ctrl_reg_val &= ~CTL_XSSZ1_MASK;
++	ctrl_reg_val |= CTL_XSSZ1(data_width);
++
++	sp_reg_val &= ~SP_FPER_MASK;
++	sp_reg_val |= SP_FPER((params_channels(params) * slot_bits) - 1);
++
++	writel(sp_reg_val, i2s->base + sp_reg_offset);
++	writel(ctrl_reg_val, i2s->base + ctrl_reg_offset);
++
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++		writel(TX_FIFO_THRESHOLD, i2s->base + TXFIFO_LL);
++	else
++		writel(RX_FIFO_THRESHOLD, i2s->base + RXFIFO_UL);
++
++	bclk_rate = params_channels(params) *
++		    params_rate(params) *
++		    slot_bits;
++
++	ret = spacemit_i2s_clk_set_rate(i2s, SPACEMIT_RI2S_CLK_FUNC, bclk_rate);
++	if (ret) {
++		dev_err(i2s->dev, "set bclk rate %lu failed: %d\n", bclk_rate, ret);
++		return ret;
++	}
++
++	i2s->alloc_dma_addr = substream->dma_buffer.addr;
++	i2s->alloc_dma_area = substream->dma_buffer.area;
++	i2s->alloc_dma_size = substream->dma_buffer.bytes;
++
++	if (rtd->dai_link->playback_only || rtd->dai_link->capture_only) {
++		buf_size = i2s->buf_size;
++		substream->dma_buffer.addr = (dma_addr_t)(i2s->buf_addr);
++		substream->dma_buffer.area = (void *)(i2s->buf_base);
++	} else {
++		buf_size = i2s->buf_size / 2;
++		substream->dma_buffer.addr = (dma_addr_t)(i2s->buf_addr + substream->stream * buf_size);
++		substream->dma_buffer.area = (void *)(i2s->buf_base + substream->stream * buf_size);
++	}
++	substream->dma_buffer.bytes = buf_size;
++	snd_pcm_set_runtime_buffer(substream, &substream->dma_buffer);
++
++	return 0;
++}
++
++static int spacemit_i2s_hw_free(struct snd_pcm_substream *substream,
++				  struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++
++	substream->dma_buffer.addr = i2s->alloc_dma_addr;
++	substream->dma_buffer.area = i2s->alloc_dma_area;
++	substream->dma_buffer.bytes = i2s->alloc_dma_size;
++	return 0;
++}
++
++static int spacemit_i2s_set_sysclk(struct snd_soc_dai *cpu_dai, int clk_id,
++				   unsigned int freq, int dir)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(cpu_dai->dev);
++
++	if (freq == 0)
++		return 0;
++
++	if (clk_id == SPACEMIT_RI2S_CLK_SYSCLK)
++		i2s->sysclk_freq = freq;
++
++	return spacemit_i2s_clk_set_rate(i2s, clk_id, freq);
++}
++
++static int spacemit_i2s_set_fmt(struct snd_soc_dai *cpu_dai,
++				unsigned int fmt)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(cpu_dai->dev);
++
++	i2s->dai_fmt = fmt;
++	return 0;
++}
++
++static int spacemit_i2s_trigger(struct snd_pcm_substream *substream,
++				int cmd, struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++	u32 sp_reg_offset = 0, sp_reg_val = 0;
++
++	switch (cmd) {
++	case SNDRV_PCM_TRIGGER_START:
++	case SNDRV_PCM_TRIGGER_RESUME:
++	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		if (!i2s->started_count) {
++			if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
++				writel(readl(i2s->base + RXCTL), i2s->base + TXCTL);
++				writel(TX_FIFO_THRESHOLD, i2s->base + TXFIFO_LL);
++			}
++
++			if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++				sp_reg_offset = TXSP;
++			else
++				sp_reg_offset = RXSP;
++
++			sp_reg_val = readl(i2s->base + sp_reg_offset);
++			sp_reg_val &= ~SP_S_RST;
++			sp_reg_val &= ~SP_FIX;
++			sp_reg_val &= ~SP_CLKP;
++			sp_reg_val |= SP_S_EN;
++			sp_reg_val |= SP_WEN | SP_FFLUSH; /*must config this bit*/
++
++			if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
++				writel(sp_reg_val | SP_CLKP, i2s->base + RXSP);
++				writel(sp_reg_val | SP_MSL, i2s->base + TXSP);
++			} else {
++				writel(sp_reg_val | SP_MSL, i2s->base + TXSP);
++			}
++		} else {
++			if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
++				sp_reg_val = readl(i2s->base + TXSP);
++				sp_reg_val &= ~SP_MSL;
++				sp_reg_val |= SP_CLKP;
++				sp_reg_val |= SP_WEN;
++				writel(sp_reg_val, i2s->base + RXSP);
++			}
++		}
++		i2s->started_count++;
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXD), readl(i2s->base + RXD));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXID), readl(i2s->base + RXID));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXCTL), readl(i2s->base + RXCTL));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXSP), readl(i2s->base + RXSP));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXFIFO_LL), readl(i2s->base + RXFIFO_UL));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXINT_MASK), readl(i2s->base + RXINT_MASK));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXC), readl(i2s->base + RXC));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXFIFO_NOFS), readl(i2s->base + RXFIFO_NOFS));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXFIFO_SIZE), readl(i2s->base + RXFIFO_SIZE));
++		break;
++	case SNDRV_PCM_TRIGGER_STOP:
++	case SNDRV_PCM_TRIGGER_SUSPEND:
++	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		if (i2s->started_count)
++			i2s->started_count--;
++
++		if (!i2s->started_count) {
++			if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++				sp_reg_offset = TXSP;
++			else
++				sp_reg_offset = RXSP;
++
++			sp_reg_val = readl(i2s->base + sp_reg_offset);
++			sp_reg_val &= ~SP_S_EN;
++			sp_reg_val |= SP_S_RST;
++			sp_reg_val &= ~(SP_CLKP | SP_MSL);
++			sp_reg_val |= SP_WEN | SP_FFLUSH;
++
++			writel(sp_reg_val, i2s->base + RXSP);
++			writel(sp_reg_val, i2s->base + TXSP);
++		} else {
++			if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
++				sp_reg_val = readl(i2s->base + RXSP);
++				sp_reg_val &= ~SP_S_EN;
++				sp_reg_val |= SP_S_RST;
++				sp_reg_val |= SP_WEN;
++				writel(sp_reg_val, i2s->base + RXSP);
++			}
++		}
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXD), readl(i2s->base + RXD));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXID), readl(i2s->base + RXID));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXCTL), readl(i2s->base + RXCTL));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXSP), readl(i2s->base + RXSP));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXFIFO_LL), readl(i2s->base + RXFIFO_UL));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXINT_MASK), readl(i2s->base + RXINT_MASK));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXC), readl(i2s->base + RXC));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXFIFO_NOFS), readl(i2s->base + RXFIFO_NOFS));
++		dev_dbg(i2s->dev, "0x%08x, 0x%08x", readl(i2s->base + TXFIFO_SIZE), readl(i2s->base + RXFIFO_SIZE));
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	return 0;
++}
++
++static int spacemit_i2s_dai_probe(struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++
++	snd_soc_dai_init_dma_data(dai,
++				  i2s->has_playback ? &i2s->playback_dma_data : NULL,
++				  i2s->has_capture ? &i2s->capture_dma_data : NULL);
++	if (i2s->reset_sys)
++		reset_control_deassert(i2s->reset_sys);
++	if (i2s->reset)
++		reset_control_deassert(i2s->reset);
++	return 0;
++}
++
++static int spacemit_i2s_dai_remove(struct snd_soc_dai *dai)
++{
++	struct spacemit_i2s_dev *i2s = snd_soc_dai_get_drvdata(dai);
++
++	if (i2s->reset)
++		reset_control_assert(i2s->reset);
++	if (i2s->reset_sys)
++		reset_control_assert(i2s->reset_sys);
++	return 0;
++}
++
++static const struct snd_soc_dai_ops spacemit_i2s_dai_ops = {
++	.probe = spacemit_i2s_dai_probe,
++	.remove = spacemit_i2s_dai_remove,
++	.startup = spacemit_i2s_startup,
++	.hw_params = spacemit_i2s_hw_params,
++	.hw_free = spacemit_i2s_hw_free,
++	.set_sysclk = spacemit_i2s_set_sysclk,
++	.set_fmt = spacemit_i2s_set_fmt,
++	.trigger = spacemit_i2s_trigger,
++};
++
++static struct snd_soc_dai_driver spacemit_i2s_dai = {
++	.ops = &spacemit_i2s_dai_ops,
++	.playback = {
++		.channels_min = 1,
++		.channels_max = 4,
++		.rates = SPACEMIT_PCM_RATES,
++		.rate_min = SPACEMIT_PCM_MIN_RATE,
++		.rate_max = SPACEMIT_PCM_MAX_RATE,
++		.formats = SPACEMIT_PCM_FORMATS,
++	},
++	.capture = {
++		.channels_min = 1,
++		.channels_max = 4,
++		.rates = SPACEMIT_PCM_RATES,
++		.rate_min = SPACEMIT_PCM_MIN_RATE,
++		.rate_max = SPACEMIT_PCM_MAX_RATE,
++		.formats = SPACEMIT_PCM_FORMATS,
++	},
++	.symmetric_rate = 1,
++};
++
++static int spacemit_i2s_init_dai(struct spacemit_i2s_dev *i2s,
++				 struct snd_soc_dai_driver **dp,
++				 dma_addr_t addr)
++{
++	struct snd_soc_dai_driver *dai;
++	int ret;
++
++	ret = device_property_match_string(i2s->dev, "dma-names", "tx");
++	if (ret < 0 && ret != -ENODATA) {
++		dev_err(i2s->dev, "failed to match string dma-names tx\n");
++		return ret;
++	} else if (ret >= 0)
++		i2s->has_playback = true;
++	else
++		i2s->has_playback = false;
++
++	ret = device_property_match_string(i2s->dev, "dma-names", "rx");
++	if (ret < 0 && ret != -ENODATA) {
++		dev_err(i2s->dev, "failed to match string dma-names rx\n");
++		return ret;
++	} else if (ret >= 0)
++		i2s->has_capture = true;
++	else
++		i2s->has_capture = false;
++
++	dai = devm_kmemdup(i2s->dev, &spacemit_i2s_dai,
++			   sizeof(*dai), GFP_KERNEL);
++	if (!dai) {
++		dev_err(i2s->dev, "failed to allocate dai driver\n");
++		return -ENOMEM;
++	}
++
++	if (i2s->has_playback) {
++		dai->playback.stream_name = "Playback";
++		dai->playback.channels_min = 1;
++		dai->playback.channels_max = 4;
++		dai->playback.rates = SPACEMIT_PCM_RATES;
++		dai->playback.formats = SPACEMIT_PCM_FORMATS;
++		i2s->playback_dma_data.addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++		i2s->playback_dma_data.maxburst = 32;
++		i2s->playback_dma_data.addr = addr + TXD;
++	}
++
++	if (i2s->has_capture) {
++		dai->capture.stream_name = "Capture";
++		dai->capture.channels_min = 1;
++		dai->capture.channels_max = 4;
++		dai->capture.rates = SPACEMIT_PCM_RATES;
++		dai->capture.formats = SPACEMIT_PCM_FORMATS;
++		i2s->capture_dma_data.addr_width = DMA_SLAVE_BUSWIDTH_2_BYTES;
++		i2s->capture_dma_data.maxburst = 32;
++		i2s->capture_dma_data.addr = addr + RXD;
++	}
++
++	/* Fixed firmware clock: advertise the single supported rate. */
++	if (i2s->fixed_sample_rate) {
++		unsigned int rate_mask =
++			snd_pcm_rate_to_rate_bit(i2s->fixed_sample_rate);
++
++		if (i2s->has_playback) {
++			dai->playback.rates = rate_mask;
++			dai->playback.rate_min = i2s->fixed_sample_rate;
++			dai->playback.rate_max = i2s->fixed_sample_rate;
++		}
++		if (i2s->has_capture) {
++			dai->capture.rates = rate_mask;
++			dai->capture.rate_min = i2s->fixed_sample_rate;
++			dai->capture.rate_max = i2s->fixed_sample_rate;
++		}
++	}
++
++	if (dp)
++		*dp = dai;
++
++	return 0;
++}
++
++static const struct snd_soc_component_driver spacemit_i2s_component = {
++	.name = "k3-ri2s",
++	.legacy_dai_naming = 1,
++};
++
++static int spacemit_i2s_probe(struct platform_device *pdev)
++{
++	struct snd_soc_dai_driver *dai;
++	struct spacemit_i2s_dev *i2s;
++	struct resource *res;
++	int ret;
++
++	i2s = devm_kzalloc(&pdev->dev, sizeof(*i2s), GFP_KERNEL);
++	if (!i2s)
++		return -ENOMEM;
++
++	i2s->dev = &pdev->dev;
++
++	i2s->sysclk = devm_clk_get_optional_enabled(i2s->dev, "sysclk");
++	if (IS_ERR(i2s->sysclk))
++		return dev_err_probe(i2s->dev, PTR_ERR(i2s->sysclk),
++				     "failed to enable sysclk\n");
++
++	i2s->bus = devm_clk_get_optional_enabled(i2s->dev, "bus");
++	if (IS_ERR(i2s->bus))
++		return dev_err_probe(i2s->dev, PTR_ERR(i2s->bus), "failed to enable bus clock\n");
++
++	i2s->clk = devm_clk_get_optional_enabled(i2s->dev, "func");
++	if (IS_ERR(i2s->clk))
++		return dev_err_probe(i2s->dev, PTR_ERR(i2s->clk), "failed to enable func clock\n");
++
++	i2s->base = devm_platform_get_and_ioremap_resource(pdev, 0, &res);
++	if (IS_ERR(i2s->base))
++		return dev_err_probe(i2s->dev, PTR_ERR(i2s->base), "failed to map registers\n");
++
++	i2s->reset = devm_reset_control_get_optional_exclusive(&pdev->dev, "reset");
++	if (IS_ERR(i2s->reset))
++		return dev_err_probe(i2s->dev, PTR_ERR(i2s->reset),
++				     "failed to get reset control");
++
++	i2s->reset_sys = devm_reset_control_get_optional_exclusive(&pdev->dev, "reset-sys");
++	if (IS_ERR(i2s->reset_sys))
++		return dev_err_probe(i2s->dev, PTR_ERR(i2s->reset_sys),
++				     "failed to get reset_sys control");
++
++	device_property_read_u32(i2s->dev, "spacemit,fixed-sample-rate",
++				 &i2s->fixed_sample_rate);
++
++	dev_set_drvdata(i2s->dev, i2s);
++
++	spacemit_i2s_init_dai(i2s, &dai, res->start);
++
++	i2s->buf_base = devm_platform_get_and_ioremap_resource(pdev, 1, &res);
++	if (IS_ERR(i2s->buf_base))
++		return dev_err_probe(i2s->dev, PTR_ERR(i2s->buf_base),
++				    "failed to map DMA buffer addr\n");
++
++	i2s->buf_addr = res->start;
++	i2s->buf_size = res->end - res->start + 1;
++
++	ret = devm_snd_soc_register_component(i2s->dev,
++					      &spacemit_i2s_component,
++					      dai, 1);
++	if (ret)
++		return dev_err_probe(i2s->dev, ret, "failed to register component");
++
++	return devm_snd_dmaengine_pcm_register(&pdev->dev, &spacemit_dmaengine_pcm_config, 0);
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_i2s_suspend(struct device *dev)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(dev);
++
++	if (i2s->clk) {
++		clk_set_rate(i2s->clk, 0);
++		clk_disable_unprepare(i2s->clk);
++	}
++	if (i2s->sysclk) {
++		clk_set_rate(i2s->sysclk, 0);
++		clk_disable_unprepare(i2s->sysclk);
++	}
++	if (i2s->bus)
++		clk_disable_unprepare(i2s->bus);
++	if (i2s->reset)
++		reset_control_assert(i2s->reset);
++	if (i2s->reset_sys)
++		reset_control_assert(i2s->reset_sys);
++
++	return 0;
++}
++
++static int spacemit_i2s_resume(struct device *dev)
++{
++	struct spacemit_i2s_dev *i2s = dev_get_drvdata(dev);
++
++	if (i2s->reset_sys)
++		reset_control_deassert(i2s->reset_sys);
++	if (i2s->reset)
++		reset_control_deassert(i2s->reset);
++	if (i2s->sysclk)
++		clk_prepare_enable(i2s->sysclk);
++	if (i2s->bus)
++		clk_prepare_enable(i2s->bus);
++	if (i2s->clk)
++		clk_prepare_enable(i2s->clk);
++	if (i2s->sysclk)
++		clk_set_rate(i2s->sysclk, i2s->sysclk_freq);
++
++	return 0;
++}
++
++static const struct dev_pm_ops spacemit_i2s_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_i2s_suspend, spacemit_i2s_resume)
++};
++#endif
++
++static const struct of_device_id spacemit_i2s_of_match[] = {
++	{ .compatible = "spacemit,k3-ri2s", },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, spacemit_i2s_of_match);
++
++static const struct acpi_device_id spacemit_ri2s_acpi_ids[] = {
++	{ "SPMT001A", 0 },
++	{ }
++};
++MODULE_DEVICE_TABLE(acpi, spacemit_ri2s_acpi_ids);
++
++static struct platform_driver spacemit_i2s_driver = {
++	.probe = spacemit_i2s_probe,
++	.driver = {
++		.name = "k3-ri2s",
++		.of_match_table = spacemit_i2s_of_match,
++		.acpi_match_table = ACPI_PTR(spacemit_ri2s_acpi_ids),
++#ifdef CONFIG_PM_SLEEP
++		.pm = &spacemit_i2s_pm_ops,
++#endif
++	},
++};
++module_platform_driver(spacemit_i2s_driver);
++
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("RI2S bus driver for SpacemiT K3 SoC");
+diff --git a/sound/soc/spacemit/snd-card-k3-acpi.c b/sound/soc/spacemit/snd-card-k3-acpi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..8aad8e3117bfdbd185617e9baccbbc4f67575079
+--- /dev/null
++++ b/sound/soc/spacemit/snd-card-k3-acpi.c
+@@ -0,0 +1,403 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * SpacemiT ACPI audio card.
++ */
++
++#include <linux/acpi.h>
++#include <linux/limits.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++
++#include <sound/soc.h>
++
++struct spacemit_acpi_card {
++	struct snd_soc_card card;
++	struct snd_soc_dai_link *links;
++	unsigned int *mclk_fs;
++	struct snd_soc_dai_link_component *cpus;
++	struct snd_soc_dai_link_component *codecs;
++	struct snd_soc_dai_link_component *platforms;
++};
++
++static void spacemit_acpi_card_put_device(void *data)
++{
++	put_device(data);
++}
++
++static struct device *spacemit_acpi_card_get_physical_device(
++		struct device *dev, struct acpi_device *adev)
++{
++	struct device *physical_dev;
++	int ret;
++
++	physical_dev = get_device(acpi_get_first_physical_node(adev));
++	if (!physical_dev)
++		return NULL;
++
++	ret = devm_add_action_or_reset(dev, spacemit_acpi_card_put_device,
++				     physical_dev);
++	if (ret)
++		return ERR_PTR(ret);
++
++	return physical_dev;
++}
++
++static struct acpi_device *spacemit_acpi_card_get_reference(
++		const struct fwnode_handle *fwnode, const char *property)
++{
++	struct fwnode_reference_args args = {};
++	int ret;
++
++	ret = acpi_node_get_property_reference(fwnode, property, 0, &args);
++	if (ret)
++		return ERR_PTR(ret);
++
++	if (!is_acpi_device_node(args.fwnode))
++		return ERR_PTR(-EINVAL);
++
++	return to_acpi_device_node(args.fwnode);
++}
++
++static int spacemit_acpi_card_parse_dai_fmt(struct device *dev,
++					    struct fwnode_handle *fwnode,
++					    unsigned int *fmt)
++{
++	static const struct {
++		const char *name;
++		unsigned int val;
++	} tbl[] = {
++		{ "i2s",     SND_SOC_DAIFMT_I2S     },
++		{ "right_j", SND_SOC_DAIFMT_RIGHT_J },
++		{ "left_j",  SND_SOC_DAIFMT_LEFT_J  },
++		{ "dsp_a",   SND_SOC_DAIFMT_DSP_A   },
++		{ "dsp_b",   SND_SOC_DAIFMT_DSP_B   },
++	};
++	unsigned int daifmt = 0;
++	const char *str;
++	bool bm, fm;
++	bool bi, fi;
++	int i, ret;
++
++	ret = fwnode_property_read_string(fwnode, "dai-format", &str);
++	if (ret)
++		return ret;
++
++	for (i = 0; i < ARRAY_SIZE(tbl); i++) {
++		if (!strcmp(str, tbl[i].name)) {
++			daifmt = tbl[i].val;
++			break;
++		}
++	}
++	if (!daifmt) {
++		dev_err(dev, "unsupported dai-format: \"%s\"\n", str);
++		return -EINVAL;
++	}
++
++	if (fwnode_property_read_bool(fwnode, "continuous-clock"))
++		daifmt |= SND_SOC_DAIFMT_CONT;
++	else
++		daifmt |= SND_SOC_DAIFMT_GATED;
++
++	bi = fwnode_property_read_bool(fwnode, "bitclock-inversion");
++	fi = fwnode_property_read_bool(fwnode, "frame-inversion");
++	if (bi && fi)
++		daifmt |= SND_SOC_DAIFMT_IB_IF;
++	else if (bi)
++		daifmt |= SND_SOC_DAIFMT_IB_NF;
++	else if (fi)
++		daifmt |= SND_SOC_DAIFMT_NB_IF;
++	else
++		daifmt |= SND_SOC_DAIFMT_NB_NF;
++
++	bm = fwnode_property_read_bool(fwnode, "bitclock-master");
++	fm = fwnode_property_read_bool(fwnode, "frame-master");
++	if (bm && fm)
++		daifmt |= SND_SOC_DAIFMT_CBC_CFC;
++	else if (bm)
++		daifmt |= SND_SOC_DAIFMT_CBC_CFP;
++	else if (fm)
++		daifmt |= SND_SOC_DAIFMT_CBP_CFC;
++	else
++		daifmt |= SND_SOC_DAIFMT_CBP_CFP;
++
++	*fmt = daifmt;
++	return 0;
++}
++
++static bool spacemit_acpi_card_valid_dai_fmt(u32 dai_fmt)
++{
++	u32 format = dai_fmt & SND_SOC_DAIFMT_FORMAT_MASK;
++	u32 clock = dai_fmt & SND_SOC_DAIFMT_CLOCK_MASK;
++	u32 inv = dai_fmt & SND_SOC_DAIFMT_INV_MASK;
++	u32 provider = dai_fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK;
++
++	if (dai_fmt & ~(SND_SOC_DAIFMT_FORMAT_MASK |
++			SND_SOC_DAIFMT_CLOCK_MASK |
++			SND_SOC_DAIFMT_INV_MASK |
++			SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK))
++		return false;
++
++	switch (format) {
++	case SND_SOC_DAIFMT_I2S:
++	case SND_SOC_DAIFMT_RIGHT_J:
++	case SND_SOC_DAIFMT_LEFT_J:
++	case SND_SOC_DAIFMT_DSP_A:
++	case SND_SOC_DAIFMT_DSP_B:
++		break;
++	default:
++		return false;
++	}
++
++	if (clock != SND_SOC_DAIFMT_GATED && clock != SND_SOC_DAIFMT_CONT)
++		return false;
++
++	switch (inv) {
++	case SND_SOC_DAIFMT_NB_NF:
++	case SND_SOC_DAIFMT_NB_IF:
++	case SND_SOC_DAIFMT_IB_NF:
++	case SND_SOC_DAIFMT_IB_IF:
++		break;
++	default:
++		return false;
++	}
++
++	switch (provider) {
++	case SND_SOC_DAIFMT_CBP_CFP:
++	case SND_SOC_DAIFMT_CBC_CFP:
++	case SND_SOC_DAIFMT_CBP_CFC:
++	case SND_SOC_DAIFMT_CBC_CFC:
++		return true;
++	default:
++		return false;
++	}
++}
++
++static int spacemit_acpi_card_hw_params(struct snd_pcm_substream *substream,
++					struct snd_pcm_hw_params *params)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct spacemit_acpi_card *priv = rtd->card->drvdata;
++	unsigned int link_index = rtd->dai_link - priv->links;
++	u64 mclk = (u64)params_rate(params) * priv->mclk_fs[link_index];
++	int ret;
++
++	if (mclk > UINT_MAX) {
++		dev_err(rtd->dev, "MCLK rate overflows: rate=%u mclk-fs=%u\n",
++			params_rate(params), priv->mclk_fs[link_index]);
++		return -EINVAL;
++	}
++
++	ret = snd_soc_dai_set_sysclk(snd_soc_rtd_to_codec(rtd, 0), 0,
++					 (unsigned int)mclk,
++				     SND_SOC_CLOCK_IN);
++	if (ret && ret != -ENOTSUPP)
++		return ret;
++
++	return snd_soc_dai_set_sysclk(snd_soc_rtd_to_cpu(rtd, 0), 0,
++					      (unsigned int)mclk,
++				      SND_SOC_CLOCK_OUT);
++}
++
++static const struct snd_soc_ops spacemit_acpi_card_ops = {
++	.hw_params = spacemit_acpi_card_hw_params,
++};
++
++static int spacemit_acpi_card_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct fwnode_handle *child;
++	struct spacemit_acpi_card *priv;
++	const char *model = NULL;
++	unsigned int num_links = 0;
++	unsigned int index = 0;
++	int ret;
++
++	fwnode_for_each_child_node(dev_fwnode(dev), child)
++		num_links++;
++	if (!num_links)
++		return dev_err_probe(dev, -ENODEV, "no audio links found\n");
++
++	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
++	if (!priv)
++		return -ENOMEM;
++
++	priv->links = devm_kcalloc(dev, num_links, sizeof(*priv->links), GFP_KERNEL);
++	priv->mclk_fs = devm_kcalloc(dev, num_links, sizeof(*priv->mclk_fs), GFP_KERNEL);
++	priv->cpus = devm_kcalloc(dev, num_links, sizeof(*priv->cpus), GFP_KERNEL);
++	priv->codecs = devm_kcalloc(dev, num_links, sizeof(*priv->codecs), GFP_KERNEL);
++	priv->platforms = devm_kcalloc(dev, num_links, sizeof(*priv->platforms),
++				      GFP_KERNEL);
++	if (!priv->links || !priv->mclk_fs || !priv->cpus || !priv->codecs ||
++	    !priv->platforms)
++		return -ENOMEM;
++
++	fwnode_for_each_child_node(dev_fwnode(dev), child) {
++		struct acpi_device *cpu_adev, *codec_adev;
++		struct snd_soc_dai *cpu_dai, *codec_dai;
++		struct device *cpu_dev, *codec_dev;
++		const char *cpu_dai_name, *codec_dai_name, *child_model;
++		u32 dai_fmt, mclk_fs;
++		u32 playback_only = 0, capture_only = 0;
++
++		ret = fwnode_property_read_string(child, "model", &child_model);
++		if (ret)
++			goto child_property_error;
++		ret = spacemit_acpi_card_parse_dai_fmt(dev, child, &dai_fmt);
++		if (ret)
++			goto child_property_error;
++		ret = fwnode_property_read_u32(child, "mclk-fs", &mclk_fs);
++		if (ret)
++			goto child_property_error;
++		if (!mclk_fs) {
++			ret = -EINVAL;
++			goto child_property_error;
++		}
++		if (!spacemit_acpi_card_valid_dai_fmt(dai_fmt)) {
++			ret = -EINVAL;
++			goto child_property_error;
++		}
++		fwnode_property_read_u32(child, "playback-only", &playback_only);
++		fwnode_property_read_u32(child, "capture-only", &capture_only);
++		if (!model)
++			model = child_model;
++
++		cpu_adev = spacemit_acpi_card_get_reference(child, "cpu");
++		if (IS_ERR(cpu_adev)) {
++			ret = PTR_ERR(cpu_adev);
++			goto child_reference_error;
++		}
++
++		cpu_dev = spacemit_acpi_card_get_physical_device(dev, cpu_adev);
++		if (IS_ERR(cpu_dev)) {
++			ret = PTR_ERR(cpu_dev);
++			goto child_reference_error;
++		}
++		if (!cpu_dev) {
++			ret = -EPROBE_DEFER;
++			goto child_reference_error;
++		}
++
++		codec_adev = spacemit_acpi_card_get_reference(child, "codec");
++		if (IS_ERR(codec_adev)) {
++			ret = PTR_ERR(codec_adev);
++			goto child_reference_error;
++		}
++
++		codec_dev = spacemit_acpi_card_get_physical_device(dev, codec_adev);
++		if (IS_ERR(codec_dev)) {
++			ret = PTR_ERR(codec_dev);
++			goto child_reference_error;
++		}
++		if (!codec_dev) {
++			ret = -EPROBE_DEFER;
++			goto child_reference_error;
++		}
++
++		priv->cpus[index].name = devm_kstrdup(dev, dev_name(cpu_dev),
++						       GFP_KERNEL);
++		priv->platforms[index].name = priv->cpus[index].name;
++		priv->codecs[index].name = devm_kstrdup(dev, dev_name(codec_dev),
++							 GFP_KERNEL);
++		if (!priv->cpus[index].name || !priv->codecs[index].name) {
++			ret = -ENOMEM;
++			goto child_reference_error;
++		}
++
++		cpu_dai = snd_soc_find_dai_with_mutex(&priv->cpus[index]);
++		if (!cpu_dai) {
++			ret = -EPROBE_DEFER;
++			goto child_reference_error;
++		}
++		cpu_dai_name = snd_soc_dai_name_get(cpu_dai);
++		if (!cpu_dai_name) {
++			ret = -EINVAL;
++			goto child_reference_error;
++		}
++		priv->cpus[index].dai_name = devm_kstrdup(dev, cpu_dai_name,
++							 GFP_KERNEL);
++		if (!priv->cpus[index].dai_name) {
++			ret = -ENOMEM;
++			goto child_reference_error;
++		}
++
++		codec_dai = snd_soc_find_dai_with_mutex(&priv->codecs[index]);
++		if (!codec_dai) {
++			ret = -EPROBE_DEFER;
++			goto child_reference_error;
++		}
++		codec_dai_name = snd_soc_dai_name_get(codec_dai);
++		if (!codec_dai_name) {
++			ret = -EINVAL;
++			goto child_reference_error;
++		}
++		priv->codecs[index].dai_name = devm_kstrdup(dev, codec_dai_name,
++							   GFP_KERNEL);
++		if (!priv->codecs[index].dai_name) {
++			ret = -ENOMEM;
++			goto child_reference_error;
++		}
++
++		priv->links[index].name = devm_kasprintf(dev, GFP_KERNEL, "%s-%s",
++							 cpu_dai_name, codec_dai_name);
++		if (!priv->links[index].name) {
++			ret = -ENOMEM;
++			goto child_reference_error;
++		}
++		priv->links[index].stream_name = priv->links[index].name;
++		priv->links[index].dai_fmt = dai_fmt;
++		priv->mclk_fs[index] = mclk_fs;
++		priv->links[index].ops = &spacemit_acpi_card_ops;
++		priv->links[index].cpus = &priv->cpus[index];
++		priv->links[index].num_cpus = 1;
++		priv->links[index].codecs = &priv->codecs[index];
++		priv->links[index].num_codecs = 1;
++		priv->links[index].platforms = &priv->platforms[index];
++		priv->links[index].num_platforms = 1;
++		priv->links[index].playback_only = !!playback_only;
++		priv->links[index].capture_only = !!capture_only;
++		index++;
++		continue;
++
++child_property_error:
++		dev_err(dev, "invalid audio link properties at %pfw: %d\n", child,
++			ret);
++		return ret;
++child_reference_error:
++		dev_err(dev, "invalid audio link references at %pfw: %d\n", child,
++			ret);
++		return ret;
++	}
++
++	if (device_property_read_string(dev, "model", &model))
++		model = model ?: "spacemit-acpi-card";
++
++	priv->card.dev = dev;
++	priv->card.drvdata = priv;
++	priv->card.owner = THIS_MODULE;
++	priv->card.name = model;
++	priv->card.dai_link = priv->links;
++	priv->card.num_links = num_links;
++
++	platform_set_drvdata(pdev, priv);
++
++	return devm_snd_soc_register_card(dev, &priv->card);
++}
++
++static const struct acpi_device_id spacemit_acpi_card_acpi_match[] = {
++	{ "SPMT0018", 0 },
++	{ }
++};
++MODULE_DEVICE_TABLE(acpi, spacemit_acpi_card_acpi_match);
++
++static struct platform_driver spacemit_acpi_card_driver = {
++	.probe = spacemit_acpi_card_probe,
++	.driver = {
++		.pm = &snd_soc_pm_ops,
++		.name = "spacemit-acpi-card",
++		.acpi_match_table = ACPI_PTR(spacemit_acpi_card_acpi_match),
++	},
++};
++module_platform_driver(spacemit_acpi_card_driver);
++
++MODULE_DESCRIPTION("SpacemiT ACPI audio card");
++MODULE_LICENSE("GPL");

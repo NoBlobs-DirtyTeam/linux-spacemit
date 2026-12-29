@@ -1,0 +1,1948 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] mailbox/remoteproc/hwspinlock: spacemit: add K3 RCPU support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (14):
+  d2aa40fa78c5 (Nell) k3:rproc: support rproc driver
+  108bc118096f (Nell) k3:mailbox: support mailbox driver
+  54f2e432a8eb (Nell) k3:rproc:modify the code to support establishing multiple to rproc connection
+  fb6b2a59b120 (yanhaodong) k3: hwspinlock: support spcaemit hwspinlock driver
+  3f70486e0762 (Nell) k3:mailbox: delete the debug code merged before
+  f7e99bf1c99c (Nell) k3:rproc: update source code to support parse resource table
+  ae7ca4b77541 (lijuan) mailbox: k3: Fix the deadlock risk detected by lockdep
+  faf12b998afd (Troy Mitchell) mailbox: k3: send real data instead of 'c'
+  bdef145a4d86 (Troy Mitchell) mailbox: spacemit: add comprehensive remote mailbox (rmailbox) support
+  9967cb385468 (Troy Mitchell) mailbox: k3: add rmailbox compatible string
+  ed50ab552a04 (lijuan) remoteproc: spacemit: fix load access fault in get_loaded_rsc_table
+  924856858d42 (Troy Mitchell) mailbox: spacemit: re-enable peer new-msg IRQ on send
+  19817819d842 (Nell) remoteproc: k3: add hibernation support for rcpu
+  a41938ce1c57 (liulixin) k3: rproc: Fixed a bug preventing serial communication with the small core
+---
+ drivers/hwspinlock/Kconfig               |   6 +
+ drivers/hwspinlock/Makefile              |   1 +
+ drivers/hwspinlock/spacemit_hwspinlock.c | 118 +++++++
+ drivers/mailbox/Kconfig                  |  20 ++
+ drivers/mailbox/Makefile                 |   2 +
+ drivers/mailbox/spacemit/Makefile        |   1 +
+ drivers/mailbox/spacemit/k3-mailbox.c    | 320 ++++++++++++++++++
+ drivers/mailbox/spacemit/k3_mailbox.h    | 155 +++++++++
+ drivers/mailbox/spacemit/mailbox-test.c  | 223 +++++++++++++
+ drivers/remoteproc/Kconfig               |   6 +
+ drivers/remoteproc/Makefile              |   1 +
+ drivers/remoteproc/k3-rproc-suspend.S    |  59 ++++
+ drivers/remoteproc/k3-rproc.c            | 899 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ 13 files changed, 1811 insertions(+)
+
+diff --git a/drivers/hwspinlock/Kconfig b/drivers/hwspinlock/Kconfig
+index 3874d15b0e9b71bb42bbea2eb2dac213e513e1e5..68f31b9f2432f38c8f9a78c9aba3a293d3b38046 100644
+--- a/drivers/hwspinlock/Kconfig
++++ b/drivers/hwspinlock/Kconfig
+@@ -63,4 +63,10 @@ config HSEM_U8500
+ 
+ 	  If unsure, say N.
+ 
++config HWSPINLOCK_SPACEMIT
++	tristate "Spacemit Hardware Spinlock device"
++	depends on SOC_SPACEMIT_K3
++	help
++	  Say y here to support the Spacemit Hardware Spinlock device.
++
+ endif # HWSPINLOCK
+diff --git a/drivers/hwspinlock/Makefile b/drivers/hwspinlock/Makefile
+index a0f16c9aaa82124e86cc5387e1308d0680248013..cc13b104140eaaed5ef74f0fe6a5d5f2c4b63a61 100644
+--- a/drivers/hwspinlock/Makefile
++++ b/drivers/hwspinlock/Makefile
+@@ -10,3 +10,4 @@ obj-$(CONFIG_HWSPINLOCK_SPRD)		+= sprd_hwspinlock.o
+ obj-$(CONFIG_HWSPINLOCK_STM32)		+= stm32_hwspinlock.o
+ obj-$(CONFIG_HWSPINLOCK_SUN6I)		+= sun6i_hwspinlock.o
+ obj-$(CONFIG_HSEM_U8500)		+= u8500_hsem.o
++obj-$(CONFIG_HWSPINLOCK_SPACEMIT)	+= spacemit_hwspinlock.o
+diff --git a/drivers/hwspinlock/spacemit_hwspinlock.c b/drivers/hwspinlock/spacemit_hwspinlock.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..508f49d6f3bf255c8b15f3ac458890d91abb526d
+--- /dev/null
++++ b/drivers/hwspinlock/spacemit_hwspinlock.c
+@@ -0,0 +1,118 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * spacemit hwspinlock driver
++ *
++ * Copyright (C) 2025 Spacemit
++ *
++ */
++
++#include <linux/clk.h>
++#include <linux/debugfs.h>
++#include <linux/errno.h>
++#include <linux/hwspinlock.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/types.h>
++#include <linux/delay.h>
++#include "hwspinlock_internal.h"
++
++#define SPINLOCK_LOCK(x)	(0x0 + 0x4 * x)
++#define SPINLOCK_VER		0x100
++#define SPINLOCK_SSTAT		0x104
++#define SPINLOCK_STATUS		0x108
++#define SPINLOCK_IRQ_EN		0x110
++#define SPINLOCK_IRQ_STA	0x114
++#define SPINLOCK_NOTTAKEN	0
++#define SPINLOCK_BASE_ID	0
++
++struct spacemit_hwspinlock_data {
++	struct hwspinlock_device *bank;
++	void __iomem *base;
++	int num;
++};
++
++static int spacemit_hwspinlock_trylock(struct hwspinlock *lock)
++{
++	void __iomem *reg = lock->priv;
++
++	return (readl(reg) == SPINLOCK_NOTTAKEN);
++}
++
++static void spacemit_hwspinlock_unlock(struct hwspinlock *lock)
++{
++	void __iomem *reg = lock->priv;
++
++	writel(SPINLOCK_NOTTAKEN, reg);
++}
++
++static const struct hwspinlock_ops spacemit_hwspinlock_ops = {
++	.trylock	= spacemit_hwspinlock_trylock,
++	.unlock		= spacemit_hwspinlock_unlock,
++};
++
++static void spacemit_hwspinlock_disable(void *data)
++{
++	return;
++}
++
++static int spacemit_hwspinlock_probe(struct platform_device *pdev)
++{
++	struct spacemit_hwspinlock_data *data;
++	struct hwspinlock *lock;
++	int err, i;
++
++	data = devm_kzalloc(&pdev->dev, sizeof(*data), GFP_KERNEL);
++	if (!data)
++		return -ENOMEM;
++
++	data->base = devm_platform_ioremap_resource(pdev, SPINLOCK_BASE_ID);
++	if (IS_ERR(data->base))
++		return PTR_ERR(data->base);
++
++	data->num = readl(data->base + SPINLOCK_SSTAT);
++	data->bank = devm_kzalloc(&pdev->dev, struct_size(data->bank, lock, data->num),
++				GFP_KERNEL);
++	if (!data->bank) {
++		err = -ENOMEM;
++		goto bank_fail;
++	}
++
++	for (i = 0; i < data->num; i++) {
++		lock = &data->bank->lock[i];
++		lock->priv = data->base + SPINLOCK_LOCK(i);
++	}
++
++	err = devm_add_action_or_reset(&pdev->dev, spacemit_hwspinlock_disable, data);
++	if (err) {
++		dev_err(&pdev->dev, "failed to add hwspinlock disable action\n");
++		goto bank_fail;
++	}
++
++	platform_set_drvdata(pdev, data);
++
++	return devm_hwspin_lock_register(&pdev->dev, data->bank, &spacemit_hwspinlock_ops,
++					 SPINLOCK_BASE_ID, data->num);
++
++bank_fail:
++	return err;
++}
++
++static const struct of_device_id spacemit_hwspinlock_ids[] = {
++	{ .compatible = "spacemit,hwspinlock", },
++	{},
++};
++MODULE_DEVICE_TABLE(of, spacemit_hwspinlock_ids);
++
++static struct platform_driver spacemit_hwspinlock_driver = {
++	.probe = spacemit_hwspinlock_probe,
++	.driver = {
++		.name		= "spacemit_hwspinlock",
++		.of_match_table = spacemit_hwspinlock_ids,
++	},
++};
++module_platform_driver(spacemit_hwspinlock_driver);
+diff --git a/drivers/mailbox/Kconfig b/drivers/mailbox/Kconfig
+index 29f16f220384fc23fc735f827415f30f5cedb888..69d85d17072fa7b87e10df09ce933cce0c6f37cc 100644
+--- a/drivers/mailbox/Kconfig
++++ b/drivers/mailbox/Kconfig
+@@ -390,4 +390,24 @@ config RISCV_SBI_MPXY_MBOX
+ 	  or HS-mode hypervisor). Say Y here if you want to have this support.
+ 	  If unsure say N.
+ 
++config SPACEMIT_MAILBOX
++        tristate "Spacemit Message Box"
++        depends on SOC_SPACEMIT
++        help
++          Mailbox implementation for the hardware message box present in
++          various Spacemit SoCs. This mailbox is used for communication
++          between the application CPUs and the power management coprocessor.
++
++if SPACEMIT_MAILBOX
++
++config K3_MAILBOX
++        tristate "Spacemit K3 Message Box"
++        depends on SOC_SPACEMIT
++        help
++          Mailbox implementation for the hardware message box present in
++          various Spacemit SoCs. This mailbox is used for communication
++          between the application CPUs and the power management coprocessor.
++endif
++
++
+ endif
+diff --git a/drivers/mailbox/Makefile b/drivers/mailbox/Makefile
+index 81820a4f55285580dcc4acdc713a50d94d6f16c0..44a0fa9f568fdf6da638bf02542181801e5d00c5 100644
+--- a/drivers/mailbox/Makefile
++++ b/drivers/mailbox/Makefile
+@@ -82,3 +82,5 @@ obj-$(CONFIG_CIX_MBOX)	+= cix-mailbox.o
+ obj-$(CONFIG_BCM74110_MAILBOX)	+= bcm74110-mailbox.o
+ 
+ obj-$(CONFIG_RISCV_SBI_MPXY_MBOX)	+= riscv-sbi-mpxy-mbox.o
++
++obj-$(CONFIG_SPACEMIT_MAILBOX)		+= spacemit/
+diff --git a/drivers/mailbox/spacemit/Makefile b/drivers/mailbox/spacemit/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc7a197102fad7c638a6549247831ee9bfd39eee
+--- /dev/null
++++ b/drivers/mailbox/spacemit/Makefile
+@@ -0,0 +1 @@
++obj-$(CONFIG_K3_MAILBOX) += k3-mailbox.o
+diff --git a/drivers/mailbox/spacemit/k3-mailbox.c b/drivers/mailbox/spacemit/k3-mailbox.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e57b8c08e1a5ac9452e3d74695076fe9d56026a
+--- /dev/null
++++ b/drivers/mailbox/spacemit/k3-mailbox.c
+@@ -0,0 +1,320 @@
++// SPDX-License-Identifier: GPL-2.0
++
++#include <linux/bitops.h>
++#include <linux/clk.h>
++#include <linux/device.h>
++#include <linux/err.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/mailbox_controller.h>
++#include <linux/mailbox_client.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_irq.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <linux/spinlock.h>
++#include <linux/of_address.h>
++#include "../mailbox.h"
++#include "k3_mailbox.h"
++
++#define mbox_dbg(mbox, ...)	dev_dbg((mbox)->controller.dev, __VA_ARGS__)
++
++static irqreturn_t spacemit_mbox_irq(int irq, void *dev_id)
++{
++	struct spacemit_mailbox *mbox = dev_id;
++	struct mbox_chan *chan;
++	u32 status, msgs[SPACEMIT_NUM_CHANNELS] = {};
++	u32 txdone_mask = 0, rxdata_mask = 0;
++	int i, j;
++	mbox_msg_status_t mstatus;
++	unsigned long flags;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++	status = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status) &
++		 readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++
++	if (!(status & 0xff)) {
++		spin_unlock_irqrestore(&mbox->lock, flags);
++		return IRQ_HANDLED;
++	}
++
++	for (i = 0; i < SPACEMIT_NUM_CHANNELS; ++i) {
++		chan = &mbox->controller.chans[i];
++
++		/* not full irq */
++		if (status & (1 << (i * 2 + 1))) {
++			/* disable not full irq */
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++			j |= (1 << (i * 2 + 1));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++			j |= (1 << (i * 2 + 1));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++
++			if (chan->txdone_method & TXDONE_BY_IRQ)
++				txdone_mask |= BIT(i);
++		}
++
++		/* new msg irq */
++		if (status & (1 << (i * 2))) {
++
++			/* clear the fifo */
++			while (1) {
++				msgs[i] = readl((void *)&mbox->regs->mbox_msg[i]);
++				mstatus.val = readl((void *)&mbox->regs->msg_status[i]);
++				if (mstatus.bits.num_msg == 0)
++					break;
++			}
++			rxdata_mask |= BIT(i);
++
++#if 0
++			/* disable the new msg irq */
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++			j |= (1 << (i * 2));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++#endif
++			/* clear the irq pending */
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++			j |= (1 << (i * 2));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++		}
++	}
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++
++	/*
++	 * Call framework callbacks without holding mbox->lock. mbox_chan_txdone
++	 * acquires chan->lock, while the send path holds chan->lock when calling
++	 * into this driver (which takes mbox->lock), causing lock inversion.
++	 */
++	for (i = 0; i < SPACEMIT_NUM_CHANNELS; ++i) {
++		chan = &mbox->controller.chans[i];
++		if (txdone_mask & BIT(i))
++			mbox_chan_txdone(chan, 0);
++		if (rxdata_mask & BIT(i))
++			mbox_chan_received_data(chan, &msgs[i]);
++	}
++
++	return IRQ_HANDLED;
++}
++
++static int spacemit_chan_send_data(struct mbox_chan *chan, void *data)
++{
++	int j;
++	unsigned long flags;
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++        /* send data */
++	writel(data ? *(u32 *)data : 0, (void *)&mbox->regs->mbox_msg[chan_num]);
++
++	if (!mbox->is_remote) {
++		/* enable the other end new msg irq */
++		j = readl((void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_set);
++		j |= (1 << (chan_num * 2));
++		writel(j, (void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_set);
++
++		/* set not full thresh */
++		j = readl((void *)&mbox->regs->mbox_thresh[USER0_MBOX_OFFSET].thresh0);
++		j |= 1 << (chan_num * 8 + 4);
++		writel(j, (void *)&mbox->regs->mbox_thresh[USER0_MBOX_OFFSET].thresh0);
++
++		/* enable not full irq */
++		j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++		j |= (1 << (chan_num * 2 + 1));
++		writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++	}
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++
++	return 0;
++}
++
++static int spacemit_chan_startup(struct mbox_chan *chan)
++{
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++	u32 msg, j;
++	mbox_msg_status_t mstatus;
++	unsigned long flags;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++	/* clear the fifo */
++	while (1) {
++		mstatus.val = readl((void *)&mbox->regs->msg_status[chan_num]);
++		msg = readl((void *)&mbox->regs->mbox_msg[chan_num]);
++		if (mstatus.bits.num_msg == 0)
++			break;
++	}
++
++	/* Enable USER0 new-msg IRQ for local mailbox to receive cross-die messages */
++	if (!mbox->is_remote) {
++		j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++		j |= (1 << (chan_num * 2));
++		writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++	}
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++
++        return 0;
++}
++
++static void spacemit_chan_shutdown(struct mbox_chan *chan)
++{
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++	u32 msg, j;
++	mbox_msg_status_t mstatus;
++	unsigned long flags;
++
++	if (chan->cl->tx_prepare != NULL)
++		return;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++	/* disable new msg irq */
++	j = readl((void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_clr);
++	j |= (1 << (chan_num * 2));
++	writel(j, (void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_clr);
++
++	/* flush the fifo */
++	while (1) {
++		mstatus.val = readl((void *)&mbox->regs->msg_status[chan_num]);
++		msg = readl((void *)&mbox->regs->mbox_msg[chan_num]);
++		if (mstatus.bits.num_msg == 0)
++			break;
++	}
++
++	/* clear pending */
++	j = readl((void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_status_clr);
++	j |= (1 << (chan_num * 2));
++	writel(j, (void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_status_clr);
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++}
++
++static bool spacemit_chan_last_tx_done(struct mbox_chan *chan)
++{
++	/* TODO */
++	return true;
++}
++
++static bool spacemit_chan_peek_data(struct mbox_chan *chan)
++{
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++
++	return readl((void *)&mbox->regs->msg_status[chan_num]);
++}
++
++static const struct mbox_chan_ops spacemit_chan_ops = {
++	.send_data    = spacemit_chan_send_data,
++	.startup      = spacemit_chan_startup,
++	.shutdown     = spacemit_chan_shutdown,
++	.last_tx_done = spacemit_chan_last_tx_done,
++	.peek_data    = spacemit_chan_peek_data,
++};
++
++static int spacemit_mailbox_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct mbox_chan *chans;
++	struct spacemit_mailbox *mbox;
++	int i, ret;
++
++	mbox = devm_kzalloc(dev, sizeof(*mbox), GFP_KERNEL);
++	if (!mbox)
++		return -ENOMEM;
++
++	chans = devm_kcalloc(dev, SPACEMIT_NUM_CHANNELS, sizeof(*chans), GFP_KERNEL);
++	if (!chans)
++		return -ENOMEM;
++
++	for (i = 0; i < SPACEMIT_NUM_CHANNELS; ++i)
++		chans[i].con_priv = mbox;
++
++	mbox->regs = (mbox_reg_desc_t *)of_iomap(pdev->dev.of_node, 0);
++	if (IS_ERR(mbox->regs)) {
++		ret = PTR_ERR(mbox->regs);
++		dev_err(dev, "Failed to map MMIO resource: %d\n", ret);
++		return -EINVAL;
++	}
++
++	mbox->ap_communicate = of_property_read_bool(pdev->dev.of_node, "ap-communicate");
++	mbox->is_remote = (bool)(uintptr_t)of_device_get_match_data(dev);
++
++	/* request irq only for local mailbox */
++	if (!mbox->is_remote) {
++		ret = devm_request_irq(dev, platform_get_irq(pdev, 0),
++				       spacemit_mbox_irq, 0, dev_name(dev), mbox);
++		if (ret) {
++			dev_err(dev, "Failed to register IRQ handler: %d\n", ret);
++			return ret;
++		}
++	}
++
++	/* register the mailbox controller */
++	mbox->controller.dev = dev;
++	mbox->controller.ops = &spacemit_chan_ops;
++	mbox->controller.chans = chans;
++	mbox->controller.num_chans = SPACEMIT_NUM_CHANNELS;
++
++	if (mbox->is_remote) {
++		/* Remote mailbox: txdone IRQ fires on the remote CPU,
++		 * not locally. Use polling with last_tx_done() == true
++		 * to free the channel immediately.
++		 */
++		mbox->controller.txdone_irq = false;
++		mbox->controller.txdone_poll = true;
++		mbox->controller.txpoll_period = 1;
++	} else {
++		mbox->controller.txdone_irq = true;
++		mbox->controller.txdone_poll = false;
++		mbox->controller.txpoll_period = 5;
++	}
++
++	spin_lock_init(&mbox->lock);
++	platform_set_drvdata(pdev, mbox);
++
++	ret = mbox_controller_register(&mbox->controller);
++	if (ret) {
++		dev_err(dev, "Failed to register controller: %d\n", ret);
++		return ret;
++	}
++
++	return 0;
++}
++
++static void spacemit_mailbox_remove(struct platform_device *pdev)
++{
++	struct spacemit_mailbox *mbox = platform_get_drvdata(pdev);
++
++	mbox_controller_unregister(&mbox->controller);
++}
++
++static const struct of_device_id spacemit_mailbox_of_match[] = {
++	{ .compatible = "spacemit,k3-mailbox", .data = (void *)false },
++	{ .compatible = "spacemit,k3-rmailbox", .data = (void *)true },
++	{},
++};
++MODULE_DEVICE_TABLE(of, spacemit_mailbox_of_match);
++
++static struct platform_driver spacemit_mailbox_driver = {
++	.driver = {
++		.name = "spacemit-mailbox",
++		.of_match_table = spacemit_mailbox_of_match,
++	},
++	.probe  = spacemit_mailbox_probe,
++	.remove = spacemit_mailbox_remove,
++};
++module_platform_driver(spacemit_mailbox_driver);
++
++MODULE_DESCRIPTION("spacemit Message Box driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/mailbox/spacemit/k3_mailbox.h b/drivers/mailbox/spacemit/k3_mailbox.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9676da56bea811ef34cd9dbc65063abe4955ee73
+--- /dev/null
++++ b/drivers/mailbox/spacemit/k3_mailbox.h
+@@ -0,0 +1,155 @@
++#ifndef __SPACEMIT_MAILBOX_H__
++#define __SPACEMIT_MAILBOX_H__
++
++#include <linux/kernel.h>
++#include <linux/mailbox_controller.h>
++#include <linux/spinlock.h>
++
++#define SPACEMIT_NUM_CHANNELS	4
++
++/* mailbox register description */
++typedef union mbox_msg {
++	u32 val;
++	struct {
++		u32 msg:32;
++	} bits;
++} mbox_msg_t;
++
++typedef union mbox_fifo_status {
++	u32 val;
++	struct {
++		u32 is_full:1;
++		u32 is_empty:1;
++		u32 reserved0:26;
++		u32 writefull:1;
++		u32 readempty:1;
++		u32 reserved1:2;
++	} bits;
++} mbox_fifo_status_t;
++
++
++typedef union mbox_msg_status {
++	u32 val;
++	struct {
++		u32 num_msg:4;
++		u32 reserved0:24;
++		u32 writefull:1;
++		u32 readempty:1;
++		u32 reserved1:2;
++	} bits;
++} mbox_msg_status_t;
++
++typedef union mbox_irq_status {
++	u32 val;
++	struct {
++		u32 new_msg0_status:1;
++		u32 not_msg0_full:1;
++		u32 new_msg1_status:1;
++		u32 not_msg1_full:1;
++		u32 new_msg2_status:1;
++		u32 not_msg2_full:1;
++		u32 new_msg3_status:1;
++		u32 not_msg3_full:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_status_t;
++
++typedef union mbox_irq_status_clr {
++	u32 val;
++	struct {
++		u32 new_msg0_clr:1;
++		u32 not_msg0_full_clr:1;
++		u32 new_msg1_clr:1;
++		u32 not_msg1_full_clr:1;
++		u32 new_msg2_clr:1;
++		u32 not_msg2_full_clr:1;
++		u32 new_msg3_clr:1;
++		u32 not_msg3_full_clr:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_status_clr_t;
++
++typedef union mbox_irq_enable_set {
++	u32 val;
++	struct {
++		u32 new_msg0_irq_en:1;
++		u32 not_msg0_full_irq_en:1;
++		u32 new_msg1_irq_en:1;
++		u32 not_msg1_full_irq_en:1;
++		u32 new_msg2_irq_en:1;
++		u32 not_msg2_full_irq_en:1;
++		u32 new_msg3_irq_en:1;
++		u32 not_msg3_full_irq_en:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_enable_set_t;
++
++typedef union mbox_irq_enable_clr {
++	u32 val;
++	struct {
++		u32 new_msg0_irq_clr:1;
++		u32 not_msg0_full_irq_clr:1;
++		u32 new_msg1_irq_clr:1;
++		u32 not_msg1_full_irq_clr:1;
++		u32 new_msg2_irq_clr:1;
++		u32 not_msg2_full_irq_clr:1;
++		u32 new_msg3_irq_clr:1;
++		u32 not_msg3_full_irq_clr:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_enable_clr_t;
++
++typedef struct mbox_irqthresh {
++	u32 val;
++	struct {
++		u32 mbox0_new_msg_thresh:4;
++		u32 mbox0_not_full_thresh:4;
++		u32 mbox1_new_msg_thresh:4;
++		u32 mbox1_not_full_thresh:4;
++		u32 mbox2_new_msg_thresh:4;
++		u32 mbox2_not_full_thresh:4;
++		u32 mbox3_new_msg_thresh:4;
++		u32 mbox3_not_full_thresh:4;
++	} bits;
++} mbox_irqthresh_t;
++
++typedef struct mbox_thresh {
++	mbox_irqthresh_t thresh0;
++	u32 reserved[3];
++} mbox_thresh_t;
++
++typedef struct mbox_irq {
++	mbox_irq_status_t irq_status;
++	mbox_irq_status_clr_t irq_status_clr;
++	mbox_irq_enable_set_t irq_en_set;
++	mbox_irq_enable_clr_t irq_en_clr;
++} mbox_irq_t;
++
++typedef struct mbox_reg_desc {
++	u32 mbox_version; /* 0x00 */
++	u32 reseved0[3]; /* 0x04 ~ 0x0c */
++	u32 mbox_sysconfig; /* 0x10 */
++	u32 reserved1[11]; /* 0x14 ~ 0x3c */
++	mbox_msg_t mbox_msg[4]; /* 0x40 ~ 0x4c */
++	u32 reserved2[12]; /* 0x50 ~ 0x7c */
++	mbox_fifo_status_t fifo_status[4]; /* 0x80 ~ 0x8c */
++	u32 reserved3[12]; /* 0x90 ~ 0xbc */
++	mbox_msg_status_t msg_status[4]; /* 0xc0 ~ 0xcc */
++	u32 reserved4[12]; /* 0xd0 ~ 0xfc */
++	mbox_irq_t mbox_irq[2]; /* 0x100 ~ 0x11c */
++	u32 reserved5[24]; /* 0x120 ~ 0x17c */
++	mbox_thresh_t mbox_thresh[2]; /* 0x180 */
++} mbox_reg_desc_t;
++
++struct spacemit_mailbox {
++	struct mbox_controller controller;
++	mbox_reg_desc_t *regs;
++	spinlock_t lock;
++	bool ap_communicate;
++	bool is_remote;
++};
++
++#define USER0_MBOX_OFFSET ((mbox->ap_communicate) ? 1 : 0)
++#define USER1_MBOX_OFFSET ((mbox->ap_communicate) ? 0 : 1)
++
++#endif /* __SPACEMIT_MAILBOX_H__ */
+diff --git a/drivers/mailbox/spacemit/mailbox-test.c b/drivers/mailbox/spacemit/mailbox-test.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..455efa035ec0d4d5b82043b2547cd9d417f87219
+--- /dev/null
++++ b/drivers/mailbox/spacemit/mailbox-test.c
+@@ -0,0 +1,223 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Copyright (C) 2015 ST Microelectronics
++ *
++ * Author: Lee Jones <lee.jones@linaro.org>
++ */
++
++#include <linux/debugfs.h>
++#include <linux/err.h>
++#include <linux/fs.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/mailbox_client.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/poll.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/uaccess.h>
++#include <linux/sched/signal.h>
++#include <linux/freezer.h>
++#include <linux/kthread.h>
++#include <linux/completion.h>
++#include <linux/delay.h>
++
++struct mbox_test_device {
++	struct device		*dev;
++	/* system0 channels */
++	struct mbox_chan	*s0s_channel;
++	struct mbox_chan	*s0r_channel;
++	/* system1 channels */
++	struct mbox_chan	*s1s_channel;
++	struct mbox_chan	*s1r_channel;
++
++	struct task_struct	*s0r_thread;
++	struct task_struct	*s1r_thread;
++
++	/* system0 clint */
++	struct mbox_client	*s0r_clint;
++	/* system1 clint */
++	struct mbox_client	*s1r_clint;
++	struct completion	user0_comp;
++	struct completion	user1_comp;
++	bool			user0_thread_run;
++	bool			user1_thread_run;
++};
++
++static unsigned long long user0_count;
++static unsigned long long user1_count;
++
++static void user0_mbox_test_receive_message(struct mbox_client *client, void *message)
++{
++	struct mbox_test_device *tdev;
++
++	tdev = dev_get_drvdata(client->dev);
++
++	++user0_count;
++
++	if (user0_count != user1_count)
++		pr_err("testing wrong: asymmetric sending and receiving\n");
++
++	complete(&tdev->user0_comp);
++}
++
++static void user1_mbox_test_receive_message(struct mbox_client *client, void *message)
++{
++	struct mbox_test_device *tdev;
++
++	tdev = dev_get_drvdata(client->dev);
++
++	++user1_count;
++
++	complete(&tdev->user1_comp);
++}
++
++static int __user0_process_theread(void *arg)
++{
++	int ret;
++	char c = 'c';
++	struct mbox_client *cl = arg;
++	struct mbox_test_device *tdev = dev_get_drvdata(cl->dev);
++	struct sched_param param = {.sched_priority = 0 };
++
++	tdev->user0_thread_run = true;
++	ret = sched_setscheduler(current, SCHED_FIFO, &param);
++	set_freezable();
++
++	do {
++		try_to_freeze();
++		wait_for_completion(&tdev->user0_comp);
++		msleep(200);
++		/* send message again */
++		mbox_send_message(tdev->s0s_channel, &c);
++	} while (!kthread_should_stop());
++
++	tdev->user0_thread_run = true;
++
++	return 0;
++}
++
++static int __user1_process_theread(void *arg)
++{
++	int ret;
++	char c = 'c';
++	struct mbox_client *cl = arg;
++	struct mbox_test_device *tdev = dev_get_drvdata(cl->dev);
++	struct sched_param param = {.sched_priority = 0 };
++
++	tdev->user1_thread_run = true;
++	ret = sched_setscheduler(current, SCHED_FIFO, &param);
++	set_freezable();
++
++	do {
++		try_to_freeze();
++		wait_for_completion(&tdev->user1_comp);
++		msleep(200);
++		/* send message again */
++		mbox_send_message(tdev->s1s_channel, &c);
++	} while (!kthread_should_stop());
++
++	tdev->user0_thread_run = true;
++
++	return 0;
++}
++
++static struct mbox_chan *mbox_test_request_channel(struct platform_device *pdev, const char *name)
++{
++	struct mbox_client *client;
++	struct mbox_chan *channel;
++	struct mbox_test_device *tdev = platform_get_drvdata(pdev);
++
++	client = devm_kzalloc(&pdev->dev, sizeof(*client), GFP_KERNEL);
++	if (!client)
++		return ERR_PTR(-ENOMEM);
++
++	if (strcmp(name, "s0r") == 0) {
++		client->rx_callback	= user0_mbox_test_receive_message;
++		init_completion(&tdev->user0_comp);
++		tdev->s0r_clint = client;
++	} else if (strcmp(name, "s1r") == 0) {
++		client->rx_callback	= user1_mbox_test_receive_message;
++		init_completion(&tdev->user1_comp);
++		tdev->s1r_clint = client;
++	}
++
++	client->dev = &pdev->dev;
++	client->tx_block = true;
++
++	channel = mbox_request_channel_byname(client, name);
++	if (IS_ERR(channel)) {
++		dev_warn(&pdev->dev, "Failed to request %s channel\n", name);
++		return NULL;
++	}
++
++	return channel;
++}
++
++static int mbox_test_probe(struct platform_device *pdev)
++{
++	struct mbox_test_device *tdev;
++	char c = 'c';
++
++	tdev = devm_kzalloc(&pdev->dev, sizeof(*tdev), GFP_KERNEL);
++	if (!tdev)
++		return -ENOMEM;
++
++	tdev->dev = &pdev->dev;
++	platform_set_drvdata(pdev, tdev);
++
++	tdev->s0s_channel = mbox_test_request_channel(pdev, "s0s");
++	tdev->s0r_channel = mbox_test_request_channel(pdev, "s0r");
++	if (IS_ERR_OR_NULL(tdev->s0s_channel) && IS_ERR_OR_NULL(tdev->s0r_channel))
++		return -EPROBE_DEFER;
++
++	tdev->s1s_channel = mbox_test_request_channel(pdev, "s1s");
++	tdev->s1r_channel = mbox_test_request_channel(pdev, "s1r");
++	if (IS_ERR_OR_NULL(tdev->s1s_channel) && IS_ERR_OR_NULL(tdev->s1r_channel))
++		return -EPROBE_DEFER;
++
++
++	tdev->s0r_thread = kthread_run(__user0_process_theread, (void *)tdev->s0r_clint, "user0_test_thread"); 
++	tdev->s1r_thread = kthread_run(__user1_process_theread, (void *)tdev->s1r_clint, "user1_test_thread"); 
++
++	msleep(100);
++
++	/* trigger the test */
++	mbox_send_message(tdev->s0s_channel, &c);
++
++	dev_info(&pdev->dev, "Successfully registered\n");
++
++	return 0;
++}
++
++static void mbox_test_remove(struct platform_device *pdev)
++{
++	struct mbox_test_device *tdev = platform_get_drvdata(pdev);
++
++	mbox_free_channel(tdev->s0s_channel);
++	mbox_free_channel(tdev->s0r_channel);
++	mbox_free_channel(tdev->s1s_channel);
++	mbox_free_channel(tdev->s1r_channel);
++}
++
++static const struct of_device_id mbox_test_match[] = {
++	{ .compatible = "spacemit,mailbox_test" },
++	{},
++};
++MODULE_DEVICE_TABLE(of, mbox_test_match);
++
++static struct platform_driver mbox_test_driver = {
++	.driver = {
++		.name = "mailbox_test",
++		.of_match_table = mbox_test_match,
++	},
++	.probe  = mbox_test_probe,
++	.remove_new = mbox_test_remove,
++};
++module_platform_driver(mbox_test_driver);
++
++MODULE_DESCRIPTION("spacemit Message Box test driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/remoteproc/Kconfig b/drivers/remoteproc/Kconfig
+index 48a0d3a69ed08057716f1e7ea950899f60bbe0cf..64744d20fcd80c22a59e03fe46625ab3059fd1da 100644
+--- a/drivers/remoteproc/Kconfig
++++ b/drivers/remoteproc/Kconfig
+@@ -161,6 +161,12 @@ config PRU_REMOTEPROC
+ 	  processors on various TI SoCs. It's safe to say N here if you're
+ 	  not interested in the PRU or if you are unsure.
+ 
++config SPACEMIT_K3_REMOTEPROC
++        tristate "Spacemit k3 remoteproc support"
++        help
++          Say Y here here to support spacemit remote processors
++          via the remote processor framework.
++
+ config QCOM_PIL_INFO
+ 	tristate
+ 
+diff --git a/drivers/remoteproc/Makefile b/drivers/remoteproc/Makefile
+index 1c7598b8475d6057a3e044b41e3515103b7aa9f1..34117a7adf71ac0f48e08ac404c916c5c51ac11e 100644
+--- a/drivers/remoteproc/Makefile
++++ b/drivers/remoteproc/Makefile
+@@ -33,6 +33,7 @@ obj-$(CONFIG_QCOM_WCNSS_PIL)		+= qcom_wcnss_pil.o
+ qcom_wcnss_pil-y			+= qcom_wcnss.o
+ qcom_wcnss_pil-y			+= qcom_wcnss_iris.o
+ obj-$(CONFIG_RCAR_REMOTEPROC)		+= rcar_rproc.o
++obj-$(CONFIG_SPACEMIT_K3_REMOTEPROC)	+= k3-rproc.o k3-rproc-suspend.o
+ obj-$(CONFIG_ST_REMOTEPROC)		+= st_remoteproc.o
+ obj-$(CONFIG_ST_SLIM_REMOTEPROC)	+= st_slim_rproc.o
+ obj-$(CONFIG_STM32_RPROC)		+= stm32_rproc.o
+diff --git a/drivers/remoteproc/k3-rproc-suspend.S b/drivers/remoteproc/k3-rproc-suspend.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..1231c82cbfc9005ac41dc2cdcf579681b8a37ce2
+--- /dev/null
++++ b/drivers/remoteproc/k3-rproc-suspend.S
+@@ -0,0 +1,59 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#include <linux/linkage.h>
++#include <linux/cfi_types.h>
++#include <asm/asm.h>
++#include <asm/asm-offsets.h>
++#include <asm/assembler.h>
++#include <asm/csr.h>
++#include <asm/xip_fixup.h>
++
++#ifdef CONFIG_HIBERNATION
++
++/*
++ * VA of the suspend_context written by rproc_system_suspend() before the
++ * SBI ecall.  spacemit_cpu_resume_enter() reads this instead of a1 so the
++ * resume path does not depend on OpenSBI replaying a stale snapshot value.
++ * Must be in .data (not .bss) so it is included in the hibernation image and
++ * restored by restore_image() before syscore_resume rewrites it.
++ */
++	.section ".data"
++	.global spacemit_suspend_ctx_va
++	.align	3
++spacemit_suspend_ctx_va:
++	.dword	0
++	.previous
++
++/*
++ * int spacemit_cpu_resume_enter(unsigned long hartid, unsigned long context)
++ *
++ * Drop-in replacement for __cpu_resume_enter that loads the suspend_context
++ * pointer from spacemit_suspend_ctx_va (set by rproc_system_suspend before
++ * the SBI ecall) instead of from a1.  This makes resume independent of the
++ * stale next_arg1 that OpenSBI replays from its snapshot.
++ */
++SYM_TYPED_FUNC_START(spacemit_cpu_resume_enter)
++	load_global_pointer
++
++#ifdef CONFIG_MMU
++	add	t0, a0, zero
++	add	t1, a1, zero
++
++	la	a0, swapper_pg_dir
++	XIP_FIXUP_OFFSET a0
++	call	relocate_enable_mmu
++
++	add	a0, t0, zero
++	add	a1, t1, zero
++#endif
++	/* Load context pointer from global — ignore a1 from OpenSBI */
++	la	a0, spacemit_suspend_ctx_va
++	REG_L	a0, 0(a0)
++
++	suspend_restore_csrs
++	suspend_restore_regs
++
++	add	a0, zero, zero
++	ret
++SYM_FUNC_END(spacemit_cpu_resume_enter)
++
++#endif /* CONFIG_HIBERNATION */
+diff --git a/drivers/remoteproc/k3-rproc.c b/drivers/remoteproc/k3-rproc.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..591ee2c1a06fd90851f27af2720067b60e918d18
+--- /dev/null
++++ b/drivers/remoteproc/k3-rproc.c
+@@ -0,0 +1,899 @@
++// SPDX-License-Identifier: GPL-2.0
++
++#include <linux/limits.h>
++#include <linux/slab.h>
++#include <linux/module.h>
++#include <linux/io.h>
++#include <linux/regmap.h>
++#include <linux/mfd/syscon.h>
++#include <linux/of_device.h>
++#include <linux/of_reserved_mem.h>
++#include <linux/pm_runtime.h>
++#include <linux/remoteproc.h>
++#include <linux/reset.h>
++#include <linux/clk.h>
++#include <linux/clkdev.h>
++#include <linux/kthread.h>
++#include <linux/clk-provider.h>
++#include <linux/mailbox_client.h>
++#include <linux/completion.h>
++#include <linux/freezer.h>
++#include <linux/firmware.h>
++#include <linux/elf.h>
++#include <uapi/linux/sched/types.h>
++#include <uapi/linux/sched.h>
++#include <linux/sched/prio.h>
++#include <linux/rpmsg.h>
++#include <linux/pm_qos.h>
++#include <linux/delay.h>
++#include <linux/syscore_ops.h>
++#include <linux/fs.h>
++#include <linux/pm_domain.h>
++#include <linux/dma-map-ops.h>
++#include <linux/dma-direction.h>
++#include <linux/suspend.h>
++#include <linux/platform_device.h>
++#ifdef CONFIG_HIBERNATION
++#include <linux/vmalloc.h>
++#include <linux/memremap.h>
++#include <linux/libnvdimm.h>
++#include <asm/csr.h>
++#include <asm/sbi.h>
++#include <asm/suspend.h>
++#endif
++#include "remoteproc_internal.h"
++#include "remoteproc_elf_helpers.h"
++
++/* ========================================================================
++ * Section 1: Data types and constants
++ * ======================================================================== */
++
++#define MAX_MEM_BASE	2
++#define MAX_MBOX	2
++
++#define K3_MBOX_VQ0_ID	0
++#define K3_MBOX_VQ1_ID	1
++
++/* Maximum sane size for a resource table */
++#define RSC_TABLE_MAX_SIZE	SZ_64K
++
++struct spacemit_mbox {
++	const char *name;
++	struct mbox_chan *chan;
++	struct mbox_client client;
++	struct task_struct *mb_thread;
++	struct completion mb_comp;
++	int vq_id;
++};
++
++struct spacemit_rproc {
++	struct device *dev;
++	struct spacemit_mbox mb[MAX_MBOX];
++	unsigned int size;
++	void __iomem *rsc_table_va;	 /* ioremap'd I/O window, for write-back */
++	struct resource_table *rsc_table_ptr; /* kmalloc'd copy returned to core */
++};
++
++
++#ifdef CONFIG_HIBERNATION
++#define RCPU_CORE0_BOOT_ENTRY_LO	0xc088007c
++#define RCPU_CORE0_BOOT_ENTRY_HI	0xc0880080
++#define RCPU_BOOT_ENTRY_SIZE		8	/* LO + HI, 2 × u32 */
++
++#define SPACEMIT_HIBERRESTORE_MAGIC	0x52455354U	/* "REST" — set by PM_RESTORE_PREPARE */
++#define SPACEMIT_HIBERSNAP_DONE_MAGIC	0x444f4e45U	/* "DONE" — set after snap restored, before cpu_suspend */
++
++/*
++ * Sub-region offsets and sizes within the merged "hibernation_nomap" DT node
++ * (base = 0x100700000, total = 0x85400).
++ */
++#define HIBER_AP_MISC_OFFSET		0x000400UL	/* hibernation_ap_misc */
++#define HIBER_AP_MISC_SIZE		0x001000UL
++#define HIBER_SNAP_MISC_OFFSET		0x001400UL	/* hibernation_snap_misc */
++#define HIBER_SNAP_MISC_SIZE		0x084000UL
++
++static struct {
++	/* hibernation_snap_rcpu: rcpu0(5M) + rcpu1(5M) + opensbi(2M), backed up as one block */
++	void    *snap_rcop_va;
++	size_t   snap_rcop_size;
++	void    *snap_backup;	/* vmalloc'd backup of snap_rcop_va + snap_srrpi_va; in hibernation image */
++	void    *snap_srrpi_va;	/* hibernation_snap_misc: SRAM + RPMI snapshots */
++	size_t   snap_srrpi_size;
++	void __iomem *rcpu0_boot_entry_va;	/* maps CORE0 LO/HI regs */
++	unsigned long rcpu0_boot_entry;
++	void __iomem *hiber_apuse_va;	/* no-map region, survives hibernation image restore */
++} spacemit_rproc_ctx;
++
++static bool spacemit_rproc_hibernating;
++#endif /* CONFIG_HIBERNATION */
++
++/* ========================================================================
++ * Section 2: Remote processor ops
++ * ======================================================================== */
++
++static int spacemit_rproc_mem_alloc(struct rproc *rproc, struct rproc_mem_entry *mem)
++{
++	void __iomem *va = NULL;
++
++	dev_dbg(&rproc->dev, "map memory: %pa+%zx\n", &mem->dma, mem->len);
++	va = ioremap(mem->dma, mem->len);
++	if (!va) {
++		dev_err(&rproc->dev, "Unable to map memory region: %pa+%zx\n",
++			&mem->dma, mem->len);
++		return -ENOMEM;
++	}
++
++	/* Update memory entry va */
++	mem->va = va;
++
++	return 0;
++}
++
++static int spacemit_rproc_mem_release(struct rproc *rproc, struct rproc_mem_entry *mem)
++{
++	dev_dbg(&rproc->dev, "unmap memory: %pa\n", &mem->dma);
++
++	iounmap(mem->va);
++
++	return 0;
++}
++
++static int spacemit_rproc_prepare(struct rproc *rproc)
++{
++	struct device *dev = rproc->dev.parent;
++	struct device_node *np = dev->of_node;
++	struct of_phandle_iterator it;
++	struct rproc_mem_entry *mem;
++	struct reserved_mem *rmem;
++	int index = 0;
++
++	/* Register associated reserved memory regions */
++	of_phandle_iterator_init(&it, np, "memory-region", NULL, 0);
++	while (of_phandle_iterator_next(&it) == 0) {
++		rmem = of_reserved_mem_lookup(it.node);
++		if (!rmem) {
++			dev_err(&rproc->dev, "unable to acquire memory-region\n");
++			return -EINVAL;
++		}
++
++		if (rmem->base > U64_MAX) {
++			dev_err(&rproc->dev, "the rmem base is overflow\n");
++			return -EINVAL;
++		}
++
++		mem = rproc_mem_entry_init(dev, NULL,
++					   rmem->base,
++					   rmem->size, rmem->base,
++					   spacemit_rproc_mem_alloc,
++					   spacemit_rproc_mem_release,
++					   it.node->name);
++		if (!mem)
++			return -ENOMEM;
++
++		rproc_add_carveout(rproc, mem);
++		index++;
++	}
++
++	return 0;
++}
++
++static int spacemit_rproc_start(struct rproc *rproc)
++{
++	/* Do nothing: has been latched from spl */
++	return 0;
++}
++
++static int spacemit_rproc_stop(struct rproc *rproc)
++{
++	/* TODO */
++
++	return 0;
++}
++
++static void spacemit_rproc_kick(struct rproc *rproc, int vqid)
++{
++	struct spacemit_rproc *ddata = rproc->priv;
++	unsigned int i;
++	int err;
++
++	if (WARN_ON(vqid >= MAX_MBOX))
++		return;
++	/*
++	 * Sync the heap copy of the resource table back to the I/O region
++	 * before kicking the remote processor. This ensures that any updates
++	 * made by the virtio layer (e.g., status, features, vring config)
++	 * are visible to the remote processor, which reads the I/O region.
++	 * Without this, status updates like VIRTIO_CONFIG_STATUS_DRIVER_OK
++	 * remain trapped in the heap copy and the remote processor's
++	 * rproc_virtio_wait_remote_ready() loop never exits.
++	 */
++	if (ddata->rsc_table_va && ddata->rsc_table_ptr && rproc->table_sz)
++		memcpy_toio(ddata->rsc_table_va, ddata->rsc_table_ptr,
++			    rproc->table_sz);
++
++	for (i = 0; i < MAX_MBOX; i++) {
++		if (vqid != ddata->mb[i].vq_id)
++			continue;
++		if (!ddata->mb[i].chan)
++			return;
++		err = mbox_send_message(ddata->mb[i].chan, "kick");
++		if (err < 0)
++			dev_err(&rproc->dev, "%s: failed (%s, err:%d)\n",
++				__func__, ddata->mb[i].name, err);
++		return;
++	}
++}
++
++static int spacemit_rproc_attach(struct rproc *rproc)
++{
++	return 0;
++}
++
++static int spacemit_rproc_detach(struct rproc *rproc)
++{
++	struct spacemit_rproc *priv = rproc->priv;
++
++	/*
++	 * The core's rproc_reset_rsc_table_on_detach() writes the clean
++	 * resource table back via plain memcpy(table_ptr, clean_table, sz),
++	 * which updates only our kmalloc'd heap copy (rsc_table_ptr).
++	 * The remote processor's actual reserved-memory region is unaffected.
++	 * Sync the updated heap copy back to the I/O region now so the remote
++	 * processor sees a clean table on the next attach.
++	 */
++	if (priv->rsc_table_va && priv->rsc_table_ptr)
++		memcpy_toio(priv->rsc_table_va, priv->rsc_table_ptr,
++			    rproc->table_sz);
++
++	return 0;
++}
++
++/*
++ * spacemit_get_loaded_rsc_table - return a snapshot of the resource table
++ *                                  installed by the remote processor.
++ *
++ * The remoteproc core passes the returned pointer to kmemdup() (plain
++ * memcpy) and later uses it as rproc->table_ptr for ordinary load/store
++ * access.  On RISC-V, device-memory mappings created by ioremap() cannot
++ * be accessed with plain load instructions — doing so triggers a load
++ * access fault in __memcpy.  We therefore copy the table from the I/O
++ * region into a kmalloc buffer using memcpy_fromio() and return that.
++ *
++ * The rcpu*_rsc_table regions carry "no-map" in DT, so ioremap() is the
++ * correct accessor; memremap(MEMREMAP_WB) would not work on them.
++ *
++ * Write-back on detach: the core's rproc_reset_rsc_table_on_detach()
++ * writes the clean table back via plain memcpy(table_ptr, ...), which
++ * updates only our heap copy — the remote processor's reserved-memory
++ * region is unaffected.  spacemit_rproc_detach() handles the actual
++ * write-back to the I/O region using memcpy_toio().
++ *
++ * Ownership: the kmalloc buffer is stored in priv->rsc_table_ptr and
++ * freed in spacemit_rproc_remove().  On repeated attach() calls the old
++ * buffer and ioremap mapping are released before new ones are created.
++ * The remoteproc core never frees the pointer returned here.
++ */
++static struct resource_table *spacemit_get_loaded_rsc_table(
++				struct rproc *rproc, size_t *size)
++{
++	struct spacemit_rproc *priv = rproc->priv;
++	struct device *dev = rproc->dev.parent;
++	struct device_node *np = dev->of_node;
++	struct of_phandle_iterator it;
++	struct reserved_mem *rmem;
++	void __iomem *io_va;
++	struct resource_table *table;
++
++	of_phandle_iterator_init(&it, np, "memory-region", NULL, 0);
++	while (of_phandle_iterator_next(&it) == 0) {
++		if (strcmp(it.node->name, "rcpu0_rsc_table") &&
++		    strcmp(it.node->name, "rcpu1_rsc_table"))
++			continue;
++
++		rmem = of_reserved_mem_lookup(it.node);
++		if (!rmem) {
++			dev_err(&rproc->dev, "unable to acquire memory-region %s\n",
++				it.node->name);
++			of_node_put(it.node);
++			return NULL;
++		}
++
++		if (rmem->size > RSC_TABLE_MAX_SIZE) {
++			dev_err(&rproc->dev,
++				"memory-region %s too large (%zu > %u), suspicious DT\n",
++				it.node->name, (size_t)rmem->size,
++				RSC_TABLE_MAX_SIZE);
++			of_node_put(it.node);
++			return ERR_PTR(-EINVAL);
++		}
++
++		/* Release any mapping left from a previous attach() */
++		if (priv->rsc_table_va) {
++			iounmap(priv->rsc_table_va);
++			priv->rsc_table_va = NULL;
++		}
++		kfree(priv->rsc_table_ptr);
++		priv->rsc_table_ptr = NULL;
++
++		io_va = ioremap(rmem->base, rmem->size);
++		if (!io_va) {
++			dev_err(&rproc->dev, "ioremap failed for %s\n",
++				it.node->name);
++			of_node_put(it.node);
++			return ERR_PTR(-ENOMEM);
++		}
++
++		table = kmalloc(rmem->size, GFP_KERNEL);
++		if (!table) {
++			iounmap(io_va);
++			of_node_put(it.node);
++			return ERR_PTR(-ENOMEM);
++		}
++
++		/*
++		 * memcpy_fromio() is required here — ioremap() VA cannot be
++		 * read with plain load instructions on RISC-V.
++		 */
++		memcpy_fromio(table, io_va, rmem->size);
++
++		priv->rsc_table_va  = io_va;
++		priv->rsc_table_ptr = table;
++		*size = rmem->size;
++
++		of_node_put(it.node);
++		return table;
++	}
++
++	return NULL;
++}
++
++static struct rproc_ops spacemit_rproc_ops = {
++	.prepare	= spacemit_rproc_prepare,
++	.start		= spacemit_rproc_start,
++	.stop		= spacemit_rproc_stop,
++	.attach		= spacemit_rproc_attach,
++	.detach		= spacemit_rproc_detach,
++	.kick		= spacemit_rproc_kick,
++	.get_loaded_rsc_table	= spacemit_get_loaded_rsc_table,
++};
++
++static int __process_theread(void *arg)
++{
++	int ret;
++	struct mbox_client *cl = arg;
++	struct rproc *rproc = dev_get_drvdata(cl->dev);
++	struct spacemit_mbox *mb = container_of(cl, struct spacemit_mbox, client);
++	struct sched_param param = {.sched_priority = 0 };
++
++	ret = sched_setscheduler(current, SCHED_FIFO, &param);
++	set_freezable();
++
++	do {
++		try_to_freeze();
++		wait_for_completion_timeout(&mb->mb_comp, 10);
++		if (rproc_vq_interrupt(rproc, mb->vq_id) == IRQ_NONE)
++			dev_dbg(&rproc->dev, "no message found in vq%d\n", mb->vq_id);
++	} while (!kthread_should_stop());
++
++	return 0;
++}
++
++static void k3_rproc_mb_callback(struct mbox_client *cl, void *data)
++{
++	struct spacemit_mbox *mb = container_of(cl, struct spacemit_mbox, client);
++
++	complete(&mb->mb_comp);
++}
++
++/* ========================================================================
++ * Section 3: Hibernation subsystem
++ * ======================================================================== */
++
++#ifdef CONFIG_HIBERNATION
++extern unsigned long spacemit_suspend_ctx_va;
++asmlinkage int spacemit_cpu_resume_enter(unsigned long hartid, unsigned long context);
++
++static int rproc_system_suspend(unsigned long sleep_type,
++                              unsigned long resume_addr,
++                              unsigned long opaque)
++{
++	struct sbiret ret;
++
++	/* flush the local cache */
++	sbi_flush_local_dcache_all();
++
++	/*
++	 * Save the context VA in a .data global before the SBI ecall so
++	 * spacemit_cpu_resume_enter() can load it directly without relying
++	 * on a1 from OpenSBI (which replays a stale snapshot address).
++	 */
++	spacemit_suspend_ctx_va = opaque;
++	sbi_flush_local_dcache_all();
++
++	ret = sbi_ecall(SBI_EXT_SUSP, SBI_EXT_SUSP_SYSTEM_SUSPEND,
++			sleep_type,
++			__pa_symbol(spacemit_cpu_resume_enter),
++			opaque, 0, 0, 0);
++	if (ret.error)
++		return sbi_err_map_linux_errno(ret.error);
++
++	return ret.value;
++}
++
++static int spacemit_rproc_pm_notifier(struct notifier_block *nb,
++				      unsigned long event, void *data)
++{
++	switch (event) {
++	case PM_HIBERNATION_PREPARE:
++		spacemit_rproc_hibernating = true;
++		break;
++	case PM_RESTORE_PREPARE:
++		/* write to no-map region so the flag survives memory restore.
++		 * If DONE is already present, opensbi already ran on the prior boot
++		 * and restored the small cores — don't overwrite with REST. */
++		if (spacemit_rproc_ctx.hiber_apuse_va &&
++		    readl(spacemit_rproc_ctx.hiber_apuse_va) != SPACEMIT_HIBERSNAP_DONE_MAGIC)
++			writel(SPACEMIT_HIBERRESTORE_MAGIC,
++			       spacemit_rproc_ctx.hiber_apuse_va);
++		break;
++	case PM_POST_HIBERNATION:
++		spacemit_rproc_hibernating = false;
++		break;
++	case PM_POST_RESTORE:
++		if (spacemit_rproc_ctx.hiber_apuse_va)
++			writel(0, spacemit_rproc_ctx.hiber_apuse_va);
++		break;
++	}
++	return NOTIFY_OK;
++}
++
++static struct notifier_block spacemit_rproc_pm_nb = {
++	.notifier_call = spacemit_rproc_pm_notifier,
++};
++
++static int spacemit_rproc_syscore_suspend(void)
++{
++	int ret;
++
++	if (!spacemit_rproc_hibernating)
++		return 0;
++
++	/* suspend to DISK so the rcpu writes its snapshots into the no-map regions */
++	ret = cpu_suspend(SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_DISK, rproc_system_suspend);
++	if (ret) {
++		pr_err("k3-rproc: rcpu snapshot suspend failed (%d), aborting hibernation\n", ret);
++		return ret;
++	}
++
++	/* invalidate CPU dcache over both no-map regions (memremap addresses — use
++	 * arch_invalidate_pmem, not flush_dcache_page which only works on linear-map VAs)
++	 * so the hibernation framework reads rcpu-written data when building the image */
++	arch_invalidate_pmem(spacemit_rproc_ctx.snap_rcop_va, spacemit_rproc_ctx.snap_rcop_size);
++	arch_invalidate_pmem(spacemit_rproc_ctx.snap_srrpi_va, spacemit_rproc_ctx.snap_srrpi_size);
++
++	/* snap_rcop_va covers rcpu0(5M) + rcpu1(5M) + opensbi(2M) contiguously — back up
++	 * the whole block at once.  snap_srrpi_va (SRAM + RPMI) follows immediately. */
++	memcpy(spacemit_rproc_ctx.snap_backup,
++	       spacemit_rproc_ctx.snap_rcop_va,
++	       spacemit_rproc_ctx.snap_rcop_size);
++	memcpy(spacemit_rproc_ctx.snap_backup + spacemit_rproc_ctx.snap_rcop_size,
++	       spacemit_rproc_ctx.snap_srrpi_va,
++	       spacemit_rproc_ctx.snap_srrpi_size);
++
++	arch_wb_cache_pmem(spacemit_rproc_ctx.snap_backup,
++			   spacemit_rproc_ctx.snap_rcop_size +
++			   spacemit_rproc_ctx.snap_srrpi_size);
++
++	return 0;
++}
++
++static void spacemit_rproc_syscore_resume(void)
++{
++	u32 magic;
++	int ret;
++
++	if (!spacemit_rproc_ctx.hiber_apuse_va)
++		return;
++
++	magic = readl(spacemit_rproc_ctx.hiber_apuse_va);
++
++	if (magic == SPACEMIT_HIBERSNAP_DONE_MAGIC) {
++		/* opensbi already restored the small cores on the previous warm
++		 * boot; just clear the flag and let hibernation resume proceed */
++		writel(0, spacemit_rproc_ctx.hiber_apuse_va);
++		return;
++	}
++
++	if (magic != SPACEMIT_HIBERRESTORE_MAGIC)
++		return;
++
++	/* clear immediately so a crash-loop cannot re-trigger */
++	writel(0, spacemit_rproc_ctx.hiber_apuse_va);
++
++	/* zero rcpu0 boot entry so opensbi knows to restore from snapshot */
++	writel(0, spacemit_rproc_ctx.rcpu0_boot_entry_va);
++	writel(0, spacemit_rproc_ctx.rcpu0_boot_entry_va + 4);
++
++	/* restore snap_rcop_va (rcpu0 + rcpu1 + opensbi) and snap_srrpi_va (SRAM + RPMI)
++	 * from snap_backup into the no-map regions before handing off to opensbi */
++	memcpy(spacemit_rproc_ctx.snap_rcop_va,
++	       spacemit_rproc_ctx.snap_backup,
++	       spacemit_rproc_ctx.snap_rcop_size);
++	arch_wb_cache_pmem(spacemit_rproc_ctx.snap_rcop_va, spacemit_rproc_ctx.snap_rcop_size);
++
++	memcpy(spacemit_rproc_ctx.snap_srrpi_va,
++	       spacemit_rproc_ctx.snap_backup + spacemit_rproc_ctx.snap_rcop_size,
++	       spacemit_rproc_ctx.snap_srrpi_size);
++	arch_wb_cache_pmem(spacemit_rproc_ctx.snap_srrpi_va, spacemit_rproc_ctx.snap_srrpi_size);
++
++	ret = cpu_suspend(SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_DISK, rproc_system_suspend);
++	if (ret)
++		pr_err("k3-rproc: rcpu snapshot restore failed (%d), rcpu state undefined\n", ret);
++}
++
++static struct syscore_ops spacemit_rcpu0_syscore_ops = {
++	.suspend = spacemit_rproc_syscore_suspend,
++	.resume  = spacemit_rproc_syscore_resume,
++};
++
++static int spacemit_rproc_snap_rcop_init(struct device *dev)
++{
++	struct device_node *snap_np;
++	struct reserved_mem *rmem;
++
++	/* hibernation_snap[1]: hibernation_snap_rcpu (rcpu0+rcpu1+opensbi snapshots) */
++	snap_np = of_parse_phandle(dev->of_node, "hibernation_snap", 1);
++	if (!snap_np) {
++		dev_err(dev, "hibernation_snap[1] node not found\n");
++		return -ENODEV;
++	}
++
++	rmem = of_reserved_mem_lookup(snap_np);
++	of_node_put(snap_np);
++	if (!rmem) {
++		dev_err(dev, "hibernation_snap[1] reserved_mem lookup failed\n");
++		return -ENODEV;
++	}
++
++	spacemit_rproc_ctx.snap_rcop_va = memremap(rmem->base, rmem->size, MEMREMAP_WB);
++	if (!spacemit_rproc_ctx.snap_rcop_va) {
++		dev_err(dev, "memremap hibernation_snap failed\n");
++		return -ENOMEM;
++	}
++	/* snap_rcop_size covers the full region: rcpu0(5M) + rcpu1(5M) + opensbi(2M) */
++	spacemit_rproc_ctx.snap_rcop_size = rmem->size;
++	return 0;
++}
++
++static int spacemit_rproc_hiber_apuse_init(struct device *dev)
++{
++	struct device_node *np;
++	struct reserved_mem *rmem;
++
++	/* hibernation_snap[0]: hibernation_nomap (misc + AP state + SRAM/RPMI snapshots) */
++	np = of_parse_phandle(dev->of_node, "hibernation_snap", 0);
++	if (!np) {
++		dev_err(dev, "hibernation_snap[0] node not found\n");
++		return -ENODEV;
++	}
++
++	rmem = of_reserved_mem_lookup(np);
++	of_node_put(np);
++	if (!rmem) {
++		dev_err(dev, "hibernation_snap[0] reserved_mem lookup failed\n");
++		return -ENODEV;
++	}
++
++	if (rmem->size < HIBER_AP_MISC_OFFSET + HIBER_AP_MISC_SIZE) {
++		dev_err(dev, "hibernation_snap[0] too small: %pa < 0x%lx\n",
++			&rmem->size, HIBER_AP_MISC_OFFSET + HIBER_AP_MISC_SIZE);
++		return -EINVAL;
++	}
++
++	spacemit_rproc_ctx.hiber_apuse_va =
++		ioremap(rmem->base + HIBER_AP_MISC_OFFSET, HIBER_AP_MISC_SIZE);
++	if (!spacemit_rproc_ctx.hiber_apuse_va) {
++		dev_err(dev, "ioremap hibernation_store_misc failed\n");
++		return -ENOMEM;
++	}
++
++	/* preserve DONE magic across the warm-boot so syscore_resume can detect
++	 * that opensbi already restored the small cores; clear everything else */
++	if (readl(spacemit_rproc_ctx.hiber_apuse_va) != SPACEMIT_HIBERSNAP_DONE_MAGIC)
++		writel(0, spacemit_rproc_ctx.hiber_apuse_va);
++	return 0;
++}
++
++static int spacemit_rproc_snap_srrpi_init(struct device *dev)
++{
++	struct device_node *np;
++	struct reserved_mem *rmem;
++
++	/* hibernation_snap[0]: hibernation_nomap (SRAM + RPMI snapshots at +HIBER_SNAP_MISC_OFFSET) */
++	np = of_parse_phandle(dev->of_node, "hibernation_snap", 0);
++	if (!np) {
++		dev_err(dev, "hibernation_snap[0] node not found\n");
++		return -ENODEV;
++	}
++
++	rmem = of_reserved_mem_lookup(np);
++	of_node_put(np);
++	if (!rmem) {
++		dev_err(dev, "hibernation_snap[0] reserved_mem lookup failed\n");
++		return -ENODEV;
++	}
++
++	if (rmem->size < HIBER_SNAP_MISC_OFFSET + HIBER_SNAP_MISC_SIZE) {
++		dev_err(dev, "hibernation_snap[0] too small: %pa < 0x%lx\n",
++			&rmem->size, HIBER_SNAP_MISC_OFFSET + HIBER_SNAP_MISC_SIZE);
++		return -EINVAL;
++	}
++
++	spacemit_rproc_ctx.snap_srrpi_va =
++		memremap(rmem->base + HIBER_SNAP_MISC_OFFSET, HIBER_SNAP_MISC_SIZE,
++			 MEMREMAP_WB);
++	if (!spacemit_rproc_ctx.snap_srrpi_va) {
++		dev_err(dev, "memremap hibernation_snap_misc failed\n");
++		return -ENOMEM;
++	}
++	spacemit_rproc_ctx.snap_srrpi_size = HIBER_SNAP_MISC_SIZE;
++	return 0;
++}
++
++static void spacemit_rproc_regions_free(void)
++{
++	if (spacemit_rproc_ctx.snap_backup) {
++		vfree(spacemit_rproc_ctx.snap_backup);
++		spacemit_rproc_ctx.snap_backup = NULL;
++	}
++
++	if (spacemit_rproc_ctx.snap_rcop_va) {
++		memunmap(spacemit_rproc_ctx.snap_rcop_va);
++		spacemit_rproc_ctx.snap_rcop_va = NULL;
++		spacemit_rproc_ctx.snap_rcop_size = 0;
++	}
++
++	if (spacemit_rproc_ctx.rcpu0_boot_entry_va) {
++		iounmap(spacemit_rproc_ctx.rcpu0_boot_entry_va);
++		spacemit_rproc_ctx.rcpu0_boot_entry_va = NULL;
++	}
++
++	if (spacemit_rproc_ctx.hiber_apuse_va) {
++		iounmap(spacemit_rproc_ctx.hiber_apuse_va);
++		spacemit_rproc_ctx.hiber_apuse_va = NULL;
++	}
++
++	if (spacemit_rproc_ctx.snap_srrpi_va) {
++		memunmap(spacemit_rproc_ctx.snap_srrpi_va);
++		spacemit_rproc_ctx.snap_srrpi_va = NULL;
++		spacemit_rproc_ctx.snap_srrpi_size = 0;
++	}
++}
++#endif /* CONFIG_HIBERNATION */
++
++/* ========================================================================
++ * Section 4: Platform driver
++ * ======================================================================== */
++
++static int spacemit_mbox_init_one(struct device *dev, struct spacemit_mbox *mb)
++{
++	struct mbox_client *cl = &mb->client;
++
++	cl->dev = dev;
++	cl->rx_callback = k3_rproc_mb_callback;
++	cl->tx_block = true;
++	init_completion(&mb->mb_comp);
++
++	mb->chan = mbox_request_channel_byname(cl, mb->name);
++	if (IS_ERR(mb->chan)) {
++		dev_err(dev, "failed to request mbox channel '%s'\n", mb->name);
++		return PTR_ERR(mb->chan);
++	}
++
++	mb->mb_thread = kthread_run(__process_theread, cl, mb->name);
++	if (IS_ERR(mb->mb_thread)) {
++		int ret = PTR_ERR(mb->mb_thread);
++
++		mbox_free_channel(mb->chan);
++		mb->chan = NULL;
++		return ret;
++	}
++
++	return 0;
++}
++
++static int spacemit_rproc_probe(struct platform_device *pdev)
++{
++	int ret, i;
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	const char *fw_name;
++	struct spacemit_rproc *priv;
++	struct rproc *rproc;
++
++	if (!of_node_name_eq(np, "rcpu_rproc0")) {
++#ifdef CONFIG_HIBERNATION
++		ret = spacemit_rproc_snap_rcop_init(dev);
++		if (ret)
++			return ret;
++		ret = spacemit_rproc_hiber_apuse_init(dev);
++		if (ret) {
++			memunmap(spacemit_rproc_ctx.snap_rcop_va);
++			spacemit_rproc_ctx.snap_rcop_va = NULL;
++			return ret;
++		}
++		ret = spacemit_rproc_snap_srrpi_init(dev);
++		if (ret) {
++			spacemit_rproc_regions_free();
++			return ret;
++		}
++		spacemit_rproc_ctx.rcpu0_boot_entry_va =
++			ioremap(RCPU_CORE0_BOOT_ENTRY_LO, RCPU_BOOT_ENTRY_SIZE);
++		if (!spacemit_rproc_ctx.rcpu0_boot_entry_va) {
++			dev_err(dev, "ioremap rcpu0 boot entry failed\n");
++			spacemit_rproc_regions_free();
++			return -ENOMEM;
++		}
++		/* snap_backup must be allocated before syscore ops are registered so
++		 * syscore_suspend never sees a NULL destination pointer. */
++		spacemit_rproc_ctx.snap_backup =
++			vmalloc(spacemit_rproc_ctx.snap_rcop_size +
++				spacemit_rproc_ctx.snap_srrpi_size);
++		if (!spacemit_rproc_ctx.snap_backup) {
++			dev_err(dev, "failed to alloc snap_backup (%zu bytes)\n",
++				spacemit_rproc_ctx.snap_rcop_size +
++				spacemit_rproc_ctx.snap_srrpi_size);
++			spacemit_rproc_regions_free();
++			return -ENOMEM;
++		}
++		register_pm_notifier(&spacemit_rproc_pm_nb);
++		register_syscore_ops_first(&spacemit_rcpu0_syscore_ops);
++#endif /* CONFIG_HIBERNATION */
++	}
++
++	ret = rproc_of_parse_firmware(dev, 0, &fw_name);
++	if (ret < 0 && ret != -EINVAL)
++		goto err_hiber;
++
++	rproc = devm_rproc_alloc(dev, np->name, &spacemit_rproc_ops,
++				 fw_name, sizeof(*priv));
++	if (!rproc) {
++		ret = -ENOMEM;
++		goto err_hiber;
++	}
++
++	priv = rproc->priv;
++	priv->dev = dev;
++	platform_set_drvdata(pdev, rproc);
++
++	priv->mb[0].name = "vq0";
++	priv->mb[0].vq_id = K3_MBOX_VQ0_ID;
++	priv->mb[1].name = "vq1";
++	priv->mb[1].vq_id = K3_MBOX_VQ1_ID;
++
++	for (i = 0; i < MAX_MBOX; ++i) {
++		ret = spacemit_mbox_init_one(dev, &priv->mb[i]);
++		if (ret)
++			goto err_mbox;
++	}
++
++	rproc->auto_boot = true;
++	rproc->state = RPROC_DETACHED;
++	ret = devm_rproc_add(dev, rproc);
++	if (ret) {
++		dev_err(dev, "rproc_add failed\n");
++		goto err_mbox;
++	}
++
++	return 0;
++
++err_mbox:
++	while (--i >= 0) {
++		kthread_stop(priv->mb[i].mb_thread);
++		mbox_free_channel(priv->mb[i].chan);
++	}
++err_hiber:
++#ifdef CONFIG_HIBERNATION
++	if (!of_node_name_eq(np, "rcpu_rproc0")) {
++		unregister_syscore_ops(&spacemit_rcpu0_syscore_ops);
++		unregister_pm_notifier(&spacemit_rproc_pm_nb);
++		spacemit_rproc_regions_free();
++	}
++#endif
++	return ret;
++}
++
++static void k3_rproc_free_mbox(struct rproc *rproc)
++{
++	struct spacemit_rproc *ddata = rproc->priv;
++	unsigned int i;
++
++	for (i = 0; i < MAX_MBOX; i++) {
++		if (ddata->mb[i].chan)
++			mbox_free_channel(ddata->mb[i].chan);
++		ddata->mb[i].chan = NULL;
++	}
++}
++
++static void spacemit_rproc_remove(struct platform_device *pdev)
++{
++	int i = 0;
++	struct rproc *rproc = platform_get_drvdata(pdev);
++	struct device_node *np = pdev->dev.of_node;
++	struct spacemit_rproc *ddata;
++
++	if (!rproc)
++		return;
++
++	ddata = rproc->priv;
++
++	for (i = 0; i < MAX_MBOX; ++i)
++		if (ddata->mb[i].mb_thread)
++			kthread_stop(ddata->mb[i].mb_thread);
++
++	rproc_del(rproc);
++	k3_rproc_free_mbox(rproc);
++
++	if (ddata->rsc_table_va) {
++		iounmap(ddata->rsc_table_va);
++		ddata->rsc_table_va = NULL;
++	}
++	kfree(ddata->rsc_table_ptr);
++	ddata->rsc_table_ptr = NULL;
++
++#ifdef CONFIG_HIBERNATION
++	if (!of_node_name_eq(np, "rcpu_rproc0")) {
++		unregister_syscore_ops(&spacemit_rcpu0_syscore_ops);
++		unregister_pm_notifier(&spacemit_rproc_pm_nb);
++		spacemit_rproc_regions_free();
++	}
++#endif
++}
++
++static void spacemit_rproc_shutdown(struct platform_device *pdev)
++{
++	int i;
++	struct rproc *rproc;
++	struct spacemit_rproc *priv;
++
++	rproc = dev_get_drvdata(&pdev->dev);
++	if (!rproc)
++		return;
++
++	priv = rproc->priv;
++
++	for (i = 0; i < MAX_MBOX; ++i) {
++		/* release the resource of rt thread */
++		if (priv->mb[i].mb_thread) {
++			if (!frozen((priv->mb[i].mb_thread)))
++				kthread_stop(priv->mb[i].mb_thread);
++		}
++		/* mbox_free_channel(priv->mb[i].chan); */
++	}
++}
++
++static const struct of_device_id spacemit_rproc_of_match[] = {
++	{ .compatible = "spacemit,k3-rproc" },
++	{},
++};
++
++MODULE_DEVICE_TABLE(of, spacemit_rproc_of_match);
++
++static struct platform_driver spacemit_rproc_driver = {
++	.probe = spacemit_rproc_probe,
++	.remove = spacemit_rproc_remove,
++	.shutdown = spacemit_rproc_shutdown,
++	.driver = {
++		.name = "spacemit-rproc",
++		.of_match_table = spacemit_rproc_of_match,
++	},
++};
++
++static __init int spacemit_rproc_driver_init(void)
++{
++	return platform_driver_register(&spacemit_rproc_driver);
++}
++device_initcall(spacemit_rproc_driver_init);
++
++MODULE_LICENSE("GPL v2");
++MODULE_DESCRIPTION("sapcemit remote processor control driver");

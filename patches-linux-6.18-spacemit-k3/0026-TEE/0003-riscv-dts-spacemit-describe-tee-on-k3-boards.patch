@@ -1,0 +1,37 @@
+riscv: dts: spacemit: describe TEE on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index 1a10d2d606370c51735ce63d6fa67231c9092f37..1d787e32ec2d57c51b430d932472dab79586372f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -72,6 +72,26 @@ aux_3v3: aux_3v3 {
+ 	};
+ 
+ 	firmware {
++		optee {
++			compatible = "linaro,optee-tz";
++			method = "smc";
++			mboxes = <&mpxy_mbox 0x1000 0x2>,
++				<&mpxy_mbox 0x1001 0x2>,
++				<&mpxy_mbox 0x1002 0x2>,
++				<&mpxy_mbox 0x1003 0x2>,
++				<&mpxy_mbox 0x1004 0x2>,
++				<&mpxy_mbox 0x1005 0x2>,
++				<&mpxy_mbox 0x1006 0x2>,
++				<&mpxy_mbox 0x1007 0x2>,
++				<&mpxy_mbox 0x1008 0x2>,
++				<&mpxy_mbox 0x1009 0x2>,
++				<&mpxy_mbox 0x100a 0x2>,
++				<&mpxy_mbox 0x100b 0x2>,
++				<&mpxy_mbox 0x100c 0x2>,
++				<&mpxy_mbox 0x100d 0x2>,
++				<&mpxy_mbox 0x100e 0x2>,
++				<&mpxy_mbox 0x100f 0x2>;
++		};
+ 	};
+ };
+ 

@@ -1,0 +1,371 @@
+usb: dwc3: adapt to SpacemiT K3
+
+Role switch disconnect notification, more tracing and debugfs controls.
+
+---
+ drivers/usb/dwc3/core.c    | 19 +++++++++++++++++++
+ drivers/usb/dwc3/core.h    |  7 +++++++
+ drivers/usb/dwc3/debug.h   | 30 ++++++++++++++++++++----------
+ drivers/usb/dwc3/debugfs.c | 21 +++++++++++++++++++++
+ drivers/usb/dwc3/drd.c     | 16 ++++++++++++++++
+ drivers/usb/dwc3/gadget.c  | 53 +++++++++++++++++++++++++++++++++++++++++++++++++++--
+ drivers/usb/dwc3/trace.h   |  7 +++++++
+ 7 files changed, 141 insertions(+), 12 deletions(-)
+
+diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
+index 8ed81a05da1240ad1a87c089bff4a61d3236b75b..b618dcbd92a8e1647e78d497c7a7f9d3aeab6794 100644
+--- a/drivers/usb/dwc3/core.c
++++ b/drivers/usb/dwc3/core.c
+@@ -748,8 +748,13 @@ static int dwc3_hs_phy_setup(struct dwc3 *dwc, int index)
+ 	case USBPHY_INTERFACE_MODE_UTMIW:
+ 		reg &= ~(DWC3_GUSB2PHYCFG_PHYIF_MASK |
+ 		       DWC3_GUSB2PHYCFG_USBTRDTIM_MASK);
++#ifdef CONFIG_SOC_SPACEMIT_K3_FPGA
++		reg |= DWC3_GUSB2PHYCFG_PHYIF(UTMI_PHYIF_16_BIT) |
++		       DWC3_GUSB2PHYCFG_USBTRDTIM_MASK;
++#else
+ 		reg |= DWC3_GUSB2PHYCFG_PHYIF(UTMI_PHYIF_16_BIT) |
+ 		       DWC3_GUSB2PHYCFG_USBTRDTIM(USBTRDTIM_UTMI_16_BIT);
++#endif
+ 		break;
+ 	default:
+ 		break;
+@@ -776,6 +781,9 @@ static int dwc3_hs_phy_setup(struct dwc3 *dwc, int index)
+ 	if (dwc->ulpi_ext_vbus_drv)
+ 		reg |= DWC3_GUSB2PHYCFG_ULPIEXTVBUSDRV;
+ 
++#if CONFIG_SOC_SPACEMIT_K3
++	reg |= DWC3_GUSB2PHYCFG_TOUTCAL_MASK;
++#endif
+ 	dwc3_writel(dwc, DWC3_GUSB2PHYCFG(index), reg);
+ 
+ 	return 0;
+@@ -2659,6 +2667,17 @@ int dwc3_runtime_resume(struct dwc3 *dwc)
+ 		}
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_HOST:
++		/*
++		 * Only the xHCI child's resume re-arms root hub polling, which
++		 * is what rediscovers a device plugged in while suspended.
++		 * Runtime PM never resumes children on its own, so request it
++		 * here. This has to be asynchronous: resuming the child
++		 * synchronously would re-enter this device's resume path,
++		 * because rpm_resume() resumes the parent first.
++		 */
++		if (dwc->xhci)
++			pm_request_resume(&dwc->xhci->dev);
++		break;
+ 	default:
+ 		/* do nothing */
+ 		break;
+diff --git a/drivers/usb/dwc3/core.h b/drivers/usb/dwc3/core.h
+index b3ff3dec84220a0f20a9d73eed0bffcb4364e3f1..3ebdedccfbc0a8bc767e9f11776001820025357c 100644
+--- a/drivers/usb/dwc3/core.h
++++ b/drivers/usb/dwc3/core.h
+@@ -298,6 +298,7 @@
+ 
+ /* Global USB2 PHY Configuration Register */
+ #define DWC3_GUSB2PHYCFG_PHYSOFTRST	BIT(31)
++#define DWC3_GUSB3PIPECTL_HSTPRTCMPL	BIT(30)
+ #define DWC3_GUSB2PHYCFG_U2_FREECLK_EXISTS	BIT(30)
+ #define DWC3_GUSB2PHYCFG_ULPIEXTVBUSDRV	BIT(17)
+ #define DWC3_GUSB2PHYCFG_SUSPHY		BIT(6)
+@@ -308,6 +309,8 @@
+ #define DWC3_GUSB2PHYCFG_PHYIF_MASK	DWC3_GUSB2PHYCFG_PHYIF(1)
+ #define DWC3_GUSB2PHYCFG_USBTRDTIM(n)	(n << 10)
+ #define DWC3_GUSB2PHYCFG_USBTRDTIM_MASK	DWC3_GUSB2PHYCFG_USBTRDTIM(0xf)
++#define DWC3_GUSB2PHYCFG_TOUTCAL(n)	(n)
++#define DWC3_GUSB2PHYCFG_TOUTCAL_MASK	0x7
+ #define USBTRDTIM_UTMI_8_BIT		9
+ #define USBTRDTIM_UTMI_16_BIT		5
+ #define UTMI_PHYIF_16_BIT		1
+@@ -1380,6 +1383,10 @@ struct dwc3 {
+ 
+ 	unsigned		connected:1;
+ 	unsigned		softconnect:1;
++#ifdef CONFIG_SOC_SPACEMIT
++	bool			monitor_vbus:1;
++	bool			vbus_session:1;
++#endif
+ 	unsigned		delayed_status:1;
+ 	unsigned		ep0_bounced:1;
+ 	unsigned		ep0_expect_in:1;
+diff --git a/drivers/usb/dwc3/debug.h b/drivers/usb/dwc3/debug.h
+index 6e1cdcdce7cc39c59c503192fcf86a8f61dbfd47..4063908f78e1faef5ea150f725a052cbb6cdcb60 100644
+--- a/drivers/usb/dwc3/debug.h
++++ b/drivers/usb/dwc3/debug.h
+@@ -211,6 +211,15 @@ static inline const char *dwc3_ep0_state_string(enum dwc3_ep0_state state)
+ 	}
+ }
+ 
++static inline const char *
++dwc3_gadget_link_string_spd(enum dwc3_link_state state, bool ss)
++{
++	if (ss)
++		return dwc3_gadget_link_string(state);
++	else
++		return dwc3_gadget_hs_link_string(state);
++}
++
+ /**
+  * dwc3_gadget_event_string - returns event name
+  * @event: the event code
+@@ -219,47 +228,48 @@ static inline const char *dwc3_gadget_event_string(char *str, size_t size,
+ 		const struct dwc3_event_devt *event)
+ {
+ 	enum dwc3_link_state state = event->event_info & DWC3_LINK_STATE_MASK;
++	bool spd = event->event_info & BIT(20);
+ 
+ 	switch (event->type) {
+ 	case DWC3_DEVICE_EVENT_DISCONNECT:
+ 		snprintf(str, size, "Disconnect: [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_RESET:
+ 		snprintf(str, size, "Reset [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_CONNECT_DONE:
+ 		snprintf(str, size, "Connection Done [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_LINK_STATUS_CHANGE:
+ 		snprintf(str, size, "Link Change [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_WAKEUP:
+ 		snprintf(str, size, "WakeUp [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_SUSPEND:
+ 		snprintf(str, size, "Suspend [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_SOF:
+ 		snprintf(str, size, "Start-Of-Frame [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_ERRATIC_ERROR:
+ 		snprintf(str, size, "Erratic Error [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_CMD_CMPL:
+ 		snprintf(str, size, "Command Complete [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	case DWC3_DEVICE_EVENT_OVERFLOW:
+ 		snprintf(str, size, "Overflow [%s]",
+-				dwc3_gadget_link_string(state));
++				dwc3_gadget_link_string_spd(state, spd));
+ 		break;
+ 	default:
+ 		snprintf(str, size, "UNKNOWN");
+diff --git a/drivers/usb/dwc3/debugfs.c b/drivers/usb/dwc3/debugfs.c
+index ffb1101f55c7b3d084c5c4e8e93195f71e18f8a2..8c788712ac18db57dda27de07e5b72866b117650 100644
+--- a/drivers/usb/dwc3/debugfs.c
++++ b/drivers/usb/dwc3/debugfs.c
+@@ -615,6 +615,9 @@ static ssize_t dwc3_link_state_write(struct file *file,
+ 	u32			reg;
+ 	u8			speed;
+ 	int			ret;
++#ifdef CONFIG_SOC_SPACEMIT
++	bool			cp = false;
++#endif
+ 
+ 	if (copy_from_user(&buf, ubuf, min_t(size_t, sizeof(buf) - 1, count)))
+ 		return -EFAULT;
+@@ -631,6 +634,10 @@ static ssize_t dwc3_link_state_write(struct file *file,
+ 		state = DWC3_LINK_STATE_CMPLY;
+ 	else if (!strncmp(buf, "Loopback", 8))
+ 		state = DWC3_LINK_STATE_LPBK;
++#ifdef CONFIG_SOC_SPACEMIT
++	else if (!strncmp(buf, "cp", 2))
++		cp = true;
++#endif
+ 	else
+ 		return -EINVAL;
+ 
+@@ -640,6 +647,20 @@ static ssize_t dwc3_link_state_write(struct file *file,
+ 
+ 	spin_lock_irqsave(&dwc->lock, flags);
+ 	reg = dwc3_readl(dwc, DWC3_GSTS);
++
++#ifdef CONFIG_SOC_SPACEMIT
++	if (cp && DWC3_GSTS_CURMOD(reg) == DWC3_GSTS_CURMOD_HOST) {
++		reg = dwc3_readl(dwc, DWC3_GUSB3PIPECTL(0));
++		reg &= ~DWC3_GUSB3PIPECTL_HSTPRTCMPL;
++		dwc3_writel(dwc, DWC3_GUSB3PIPECTL(0), reg);
++		reg |= DWC3_GUSB3PIPECTL_HSTPRTCMPL;
++		dwc3_writel(dwc, DWC3_GUSB3PIPECTL(0), reg);
++		spin_unlock_irqrestore(&dwc->lock, flags);
++		pm_runtime_put_sync(dwc->dev);
++		return count;
++	}
++#endif
++
+ 	if (DWC3_GSTS_CURMOD(reg) != DWC3_GSTS_CURMOD_DEVICE) {
+ 		spin_unlock_irqrestore(&dwc->lock, flags);
+ 		pm_runtime_put_sync(dwc->dev);
+diff --git a/drivers/usb/dwc3/drd.c b/drivers/usb/dwc3/drd.c
+index b229fb1fd9327047bfb143ddc441cb14a18a21ce..f7eba2b8157ffd17f6325da781a8a93c32e74d0d 100644
+--- a/drivers/usb/dwc3/drd.c
++++ b/drivers/usb/dwc3/drd.c
+@@ -455,6 +455,15 @@ static int dwc3_usb_role_switch_set(struct usb_role_switch *sw,
+ 		break;
+ 	case USB_ROLE_DEVICE:
+ 		mode = DWC3_GCTL_PRTCAP_DEVICE;
++#ifdef CONFIG_SOC_SPACEMIT
++		if (dwc->monitor_vbus && dwc->gadget_driver && dwc->gadget)
++			usb_gadget_vbus_connect(dwc->gadget);
++		break;
++	case USB_ROLE_NONE:
++		mode = DWC3_GCTL_PRTCAP_DEVICE;
++		if (dwc->monitor_vbus && dwc->gadget_driver && dwc->gadget)
++			usb_gadget_vbus_disconnect(dwc->gadget);
++#endif
+ 		break;
+ 	default:
+ 		if (dwc->role_switch_default_mode == USB_DR_MODE_HOST)
+@@ -481,7 +490,14 @@ static enum usb_role dwc3_usb_role_switch_get(struct usb_role_switch *sw)
+ 		role = USB_ROLE_HOST;
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_DEVICE:
++#ifdef CONFIG_SOC_SPACEMIT
++	if (dwc->vbus_session)
+ 		role = USB_ROLE_DEVICE;
++	else
++		role = USB_ROLE_NONE;
++#else
++	role = USB_ROLE_DEVICE;
++#endif
+ 		break;
+ 	case DWC3_GCTL_PRTCAP_OTG:
+ 		role = dwc->current_otg_role;
+diff --git a/drivers/usb/dwc3/gadget.c b/drivers/usb/dwc3/gadget.c
+index 65dc47edd3b11673d1f475d4a1ba3f5495130460..b83d78b8353bbbe2ba825a845cedfeeb63e793b6 100644
+--- a/drivers/usb/dwc3/gadget.c
++++ b/drivers/usb/dwc3/gadget.c
+@@ -29,6 +29,10 @@
+ 
+ #define DWC3_ALIGN_FRAME(d, n)	(((d)->frame_number + ((d)->interval * (n))) \
+ 					& ~((d)->interval - 1))
++#ifdef CONFIG_SOC_SPACEMIT
++static bool linksts_change_evt;
++module_param(linksts_change_evt, bool, 0644);
++#endif
+ 
+ /**
+  * dwc3_gadget_set_test_mode - enables usb2 test modes
+@@ -2847,6 +2851,35 @@ static int dwc3_gadget_soft_connect(struct dwc3 *dwc)
+ 	return dwc3_gadget_run_stop(dwc, true);
+ }
+ 
++
++#ifdef CONFIG_SOC_SPACEMIT
++static void dwc3_gadget_disconnect_interrupt(struct dwc3 *dwc);
++
++static int dwc3_gadget_vbus_session(struct usb_gadget *g, int vbus_on)
++{
++	struct dwc3		*dwc = gadget_to_dwc(g);
++	unsigned long flags;
++
++	vbus_on = !!vbus_on;
++
++	dwc->vbus_session = vbus_on;
++
++	if (vbus_on || !dwc->connected || !dwc->gadget_driver) {
++		dev_dbg(dwc->dev, "do nothing when vbus %d\n", vbus_on);
++		return 0;
++	}
++
++	dev_dbg(dwc->dev, "phy/connector report vbus disconnected\n");
++	local_bh_disable();
++	spin_lock_irqsave(&dwc->lock, flags);
++	dwc3_gadget_disconnect_interrupt(dwc);
++	spin_unlock_irqrestore(&dwc->lock, flags);
++	local_bh_enable();
++
++	return 0;
++}
++#endif
++
+ static int dwc3_gadget_pullup(struct usb_gadget *g, int is_on)
+ {
+ 	struct dwc3		*dwc = gadget_to_dwc(g);
+@@ -2913,7 +2946,11 @@ static void dwc3_gadget_enable_irq(struct dwc3 *dwc)
+ 			DWC3_DEVTEN_USBRSTEN |
+ 			DWC3_DEVTEN_DISCONNEVTEN);
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++	if (DWC3_VER_IS_PRIOR(DWC3, 250A) || linksts_change_evt)
++#else
+ 	if (DWC3_VER_IS_PRIOR(DWC3, 250A))
++#endif
+ 		reg |= DWC3_DEVTEN_ULSTCNGEN;
+ 
+ 	/* On 2.30a and above this bit enables U3/L2-L1 Suspend Events */
+@@ -3270,6 +3307,9 @@ static const struct usb_gadget_ops dwc3_gadget_ops = {
+ 	.func_wakeup		= dwc3_gadget_func_wakeup,
+ 	.set_remote_wakeup	= dwc3_gadget_set_remote_wakeup,
+ 	.set_selfpowered	= dwc3_gadget_set_selfpowered,
++#ifdef CONFIG_SOC_SPACEMIT
++	.vbus_session		= dwc3_gadget_vbus_session,
++#endif
+ 	.pullup			= dwc3_gadget_pullup,
+ 	.udc_start		= dwc3_gadget_start,
+ 	.udc_stop		= dwc3_gadget_stop,
+@@ -4635,9 +4675,12 @@ static void dwc3_process_event_entry(struct dwc3 *dwc,
+ 
+ 	if (!event->type.is_devspec)
+ 		dwc3_endpoint_interrupt(dwc, &event->depevt);
+-	else if (event->type.type == DWC3_EVENT_TYPE_DEV)
++	else if (event->type.type == DWC3_EVENT_TYPE_DEV) {
++#ifdef CONFIG_SOC_SPACEMIT
++		trace_dwc3_gadget_event(event->raw, dwc);
++#endif
+ 		dwc3_gadget_interrupt(dwc, &event->devt);
+-	else
++	} else
+ 		dev_err(dwc->dev, "UNKNOWN IRQ type %d\n", event->raw);
+ }
+ 
+@@ -4935,6 +4978,12 @@ int dwc3_gadget_init(struct dwc3 *dwc)
+ 	dwc->gadget->name		= "dwc3-gadget";
+ 	dwc->gadget->lpm_capable	= !dwc->usb2_gadget_lpm_disable;
+ 	dwc->gadget->wakeup_capable	= true;
++#ifdef CONFIG_SOC_SPACEMIT
++	dwc->monitor_vbus = device_property_read_bool(dwc->dev, "monitor-vbus");
++	dwc->vbus_session = !dwc->monitor_vbus;
++	if (dwc->monitor_vbus)
++		dev_info(dev, "enable vbus monitoring\n");
++#endif
+ 
+ 	/*
+ 	 * FIXME We might be setting max_speed to <SUPER, however versions
+diff --git a/drivers/usb/dwc3/trace.h b/drivers/usb/dwc3/trace.h
+index b6ba984bafcd9085840ae47b8799e62fdd5821ed..46906abfc737a5317720c26cde39b7e631147b30 100644
+--- a/drivers/usb/dwc3/trace.h
++++ b/drivers/usb/dwc3/trace.h
+@@ -86,6 +86,13 @@ DEFINE_EVENT(dwc3_log_event, dwc3_event,
+ 	TP_ARGS(event, dwc)
+ );
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++DEFINE_EVENT(dwc3_log_event, dwc3_gadget_event,
++	TP_PROTO(u32 event, struct dwc3 *dwc),
++	TP_ARGS(event, dwc)
++);
++#endif
++
+ DECLARE_EVENT_CLASS(dwc3_log_ctrl,
+ 	TP_PROTO(struct usb_ctrlrequest *ctrl),
+ 	TP_ARGS(ctrl),

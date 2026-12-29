@@ -1,0 +1,57 @@
+riscv: configs: enable sensors on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 4 files changed, 4 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 0d5fe16312177fbd58c8703ad9222dc7b07bf10f..eb59b4abb5191385a70ce475f6fe2c33a1130027 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -1008,6 +1008,7 @@ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y
++CONFIG_SPACEMIT_P1_ADC=y
+ CONFIG_STK3310=y
+ CONFIG_PWM=y
+ CONFIG_PWM_PXA=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 01c00da18e7d30acac6a78591cd33a73fe20253c..d9b21279bc2308380812fdb9f932ca85b1844fd1 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -1020,6 +1020,7 @@ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y
++CONFIG_SPACEMIT_P1_ADC=y
+ CONFIG_STK3310=y
+ CONFIG_PWM=y
+ CONFIG_PWM_PXA=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index f5124a0d88a0c3b06838863f61e9321e056952fd..f8babf0f0add41ea01100b2ee4eafb86ae449283 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -1007,6 +1007,7 @@ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y
++CONFIG_SPACEMIT_P1_ADC=y
+ CONFIG_STK3310=y
+ CONFIG_PWM=y
+ CONFIG_PWM_PXA=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index a953478a70aa17ebc6836003a426736abbdb7c7b..20b6dfdaff3d83a2c98fe6e039f67fbe6faa40f7 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -998,6 +998,7 @@ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y
++CONFIG_SPACEMIT_P1_ADC=y
+ CONFIG_STK3310=y
+ CONFIG_PWM=y
+ CONFIG_PWM_PXA=y

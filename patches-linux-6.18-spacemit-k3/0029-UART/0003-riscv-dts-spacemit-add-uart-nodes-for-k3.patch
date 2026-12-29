@@ -1,0 +1,376 @@
+riscv: dts: spacemit: add UART nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi | 114 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi         | 226 +++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 340 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index 43e8f0d2371c666f7bda959704128bb768ca831c..a9573689764366fc8ed1b1a276677254a055f419 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -5,6 +5,120 @@ &soc {
+ 	#address-cells = <2>;
+ 	#size-cells = <2>;
+ 
++	r_uart0: serial@c0881000 {
++		compatible = "spacemit,k1-uart",
++			     "intel,xscale-uart";
++		reg = <0x0 0xc0881000 0x0 0x100>;
++		clocks = <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART0>,
++			 <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART0_BUS>,
++			 <&syscon_mpmu CLK_MPMU_SLOW_UART>;
++		clock-names = "core", "bus", "gate";
++		spacemit,rcpu-uart;
++		resets = <&syscon_rcpu_uartctrl RESET_RCPU_UARTCTRL_RUART0>;
++		reg-shift = <2>;
++		reg-io-width = <4>;
++		fifo-size = <256>;
++		tx-threshold = <32>;
++		interrupt-parent = <&saplic>;
++		interrupts = <251 IRQ_TYPE_LEVEL_HIGH>;
++		status = "disabled";
++	};
++
++	r_uart1: serial@c0881100 {
++		compatible = "spacemit,k1-uart",
++			     "intel,xscale-uart";
++		reg = <0x0 0xc0881100 0x0 0x100>;
++		clocks = <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART1>,
++			 <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART1_BUS>,
++			 <&syscon_mpmu CLK_MPMU_SLOW_UART>;
++		clock-names = "core", "bus", "gate";
++		spacemit,rcpu-uart;
++		resets = <&syscon_rcpu_uartctrl RESET_RCPU_UARTCTRL_RUART1>;
++		reg-shift = <2>;
++		reg-io-width = <4>;
++		fifo-size = <256>;
++		tx-threshold = <32>;
++		interrupt-parent = <&saplic>;
++		interrupts = <252 IRQ_TYPE_LEVEL_HIGH>;
++		status = "disabled";
++	};
++
++	r_uart2: serial@c0881200 {
++		compatible = "spacemit,k1-uart",
++			     "intel,xscale-uart";
++		reg = <0x0 0xc0881200 0x0 0x100>;
++		clocks = <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART2>,
++			 <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART2_BUS>,
++			 <&syscon_mpmu CLK_MPMU_SLOW_UART>;
++		clock-names = "core", "bus", "gate";
++		spacemit,rcpu-uart;
++		resets = <&syscon_rcpu_uartctrl RESET_RCPU_UARTCTRL_RUART2>;
++		reg-shift = <2>;
++		reg-io-width = <4>;
++		fifo-size = <256>;
++		tx-threshold = <32>;
++		interrupt-parent = <&saplic>;
++		interrupts = <253 IRQ_TYPE_LEVEL_HIGH>;
++		status = "disabled";
++	};
++
++	r_uart3: serial@c0881300 {
++		compatible = "spacemit,k1-uart",
++			     "intel,xscale-uart";
++		reg = <0x0 0xc0881300 0x0 0x100>;
++		clocks = <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART3>,
++			 <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART3_BUS>,
++			 <&syscon_mpmu CLK_MPMU_SLOW_UART>;
++		clock-names = "core", "bus", "gate";
++		spacemit,rcpu-uart;
++		resets = <&syscon_rcpu_uartctrl RESET_RCPU_UARTCTRL_RUART3>;
++		reg-shift = <2>;
++		reg-io-width = <4>;
++		fifo-size = <256>;
++		tx-threshold = <32>;
++		interrupt-parent = <&saplic>;
++		interrupts = <254 IRQ_TYPE_LEVEL_HIGH>;
++		status = "disabled";
++	};
++
++	r_uart4: serial@c0881400 {
++		compatible = "spacemit,k1-uart",
++			     "intel,xscale-uart";
++		reg = <0x0 0xc0881400 0x0 0x100>;
++		clocks = <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART4>,
++			 <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART4_BUS>,
++			 <&syscon_mpmu CLK_MPMU_SLOW_UART>;
++		clock-names = "core", "bus", "gate";
++		spacemit,rcpu-uart;
++		resets = <&syscon_rcpu_uartctrl RESET_RCPU_UARTCTRL_RUART4>;
++		reg-shift = <2>;
++		reg-io-width = <4>;
++		fifo-size = <256>;
++		tx-threshold = <32>;
++		interrupt-parent = <&saplic>;
++		interrupts = <255 IRQ_TYPE_LEVEL_HIGH>;
++		status = "disabled";
++	};
++
++	r_uart5: serial@c0881500 {
++		compatible = "spacemit,k1-uart",
++			     "intel,xscale-uart";
++		reg = <0x0 0xc0881500 0x0 0x100>;
++		clocks = <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART5>,
++			 <&syscon_rcpu_uartctrl CLK_RCPU_UARTCTRL_RUART5_BUS>,
++			 <&syscon_mpmu CLK_MPMU_SLOW_UART>;
++		clock-names = "core", "bus", "gate";
++		spacemit,rcpu-uart;
++		resets = <&syscon_rcpu_uartctrl RESET_RCPU_UARTCTRL_RUART5>;
++		reg-shift = <2>;
++		reg-io-width = <4>;
++		fifo-size = <256>;
++		tx-threshold = <32>;
++		interrupt-parent = <&saplic>;
++		interrupts = <256 IRQ_TYPE_LEVEL_HIGH>;
++		status = "disabled";
++	};
++
+ 	r_i2c0: ri2c@c0886000 {
+ 		compatible = "spacemit,k1-i2c";
+ 		reg = <0x0 0xc0886000 0x0 0x38>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index ba406e19becdc4fe36f45019eeba2c682b4982e4..2d9076f7a56211f76dedc6a9ee1485fdbeb1d9ba 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -26,6 +26,23 @@ / {
+ 	#size-cells = <2>;
+ 
+ 	aliases {
++		serial0 = &uart0;
++		serial1 = &uart1;
++		serial2 = &uart2;
++		serial3 = &uart3;
++		serial4 = &uart4;
++		serial5 = &uart5;
++		serial6 = &uart6;
++		serial7 = &uart7;
++		serial8 = &uart8;
++		serial9 = &uart9;
++		serial10 = &uart10;
++		serial11 = &r_uart0;
++		serial12 = &r_uart1;
++		serial13 = &r_uart2;
++		serial14 = &r_uart3;
++		serial15 = &r_uart4;
++		serial16 = &r_uart5;
+ 		i2c0 = &i2c0;
+ 		i2c1 = &i2c1;
+ 		i2c2 = &i2c2;
+@@ -495,6 +512,215 @@ udma: udma {
+ 			status = "okay";
+ 		};
+ 
++		uart0: serial@d4017000 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017000 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART0>,
++				 <&syscon_apbc CLK_APBC_UART0_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART0>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <42 IRQ_TYPE_LEVEL_HIGH>;
++			status = "okay";
++		};
++
++		uart1: serial@f0612000 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xf0612000 0x0 0x100>;
++			clocks = <&syscon_apbc2 CLK_APBC2_SEC_UART1>,
++				 <&syscon_apbc2 CLK_APBC2_SEC_UART1_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc2 RESET_APBC2_SEC_UART1>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <43 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart2: serial@d4017100 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017100 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART2>,
++				 <&syscon_apbc CLK_APBC_UART2_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART2>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <44 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart3: serial@d4017200 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017200 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART3>,
++				 <&syscon_apbc CLK_APBC_UART3_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART3>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <45 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart4: serial@d4017300 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017300 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART4>,
++				 <&syscon_apbc CLK_APBC_UART4_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART4>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <46 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart5: serial@d4017400 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017400 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART5>,
++				 <&syscon_apbc CLK_APBC_UART5_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART5>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <47 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart6: serial@d4017500 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017500 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART6>,
++				 <&syscon_apbc CLK_APBC_UART6_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART6>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <48 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart7: serial@d4017600 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017600 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART7>,
++				 <&syscon_apbc CLK_APBC_UART7_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART7>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <49 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart8: serial@d4017700 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017700 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART8>,
++				 <&syscon_apbc CLK_APBC_UART8_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART8>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <50 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart9: serial@d4017800 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd4017800 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART9>,
++				 <&syscon_apbc CLK_APBC_UART9_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART9>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <51 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
++		uart10: serial@d401f000 {
++			compatible = "spacemit,k1-uart",
++				     "intel,xscale-uart";
++			reg = <0x0 0xd401f000 0x0 0x100>;
++			clocks = <&syscon_apbc CLK_APBC_UART10>,
++				 <&syscon_apbc CLK_APBC_UART10_BUS>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART>,
++				 <&syscon_mpmu CLK_MPMU_SLOW_UART2>;
++			clock-names = "core", "bus", "gate", "var";
++			resets = <&syscon_apbc RESET_APBC_UART10>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			fifo-size = <256>;
++			tx-threshold = <32>;
++			interrupt-parent = <&saplic>;
++			interrupts = <281 IRQ_TYPE_LEVEL_HIGH>;
++			status = "disabled";
++		};
++
+ 		i2c0: i2c@d4010800 {
+ 			compatible = "spacemit,k1-i2c";
+ 			reg = <0x0 0xd4010800 0x0 0x38>;

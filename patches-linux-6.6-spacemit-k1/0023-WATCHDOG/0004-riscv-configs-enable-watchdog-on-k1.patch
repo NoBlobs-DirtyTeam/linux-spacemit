@@ -1,0 +1,70 @@
+riscv: configs: enable watchdog on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 5 files changed, 5 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 45c5ad172ad75c34fb26c252d80bc7b37e9bbd4c..dceac4e81588b5d0a7ef0926e3af23f3ca3fcceb 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -199,6 +199,7 @@ CONFIG_THERMAL=y
+ # CONFIG_MTK_THERMAL is not set
+ CONFIG_K1X_THERMAL=y
+ CONFIG_WATCHDOG=y
++CONFIG_SPACEMIT_WATCHDOG=y
+ CONFIG_MFD_SYSCON=y
+ CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index adad8419a405787542eaa97525fb8cdab359068f..04508cde933e86a7d474a5bc97aa838a076ee609 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -704,6 +704,7 @@ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_K1X_THERMAL=y
+ CONFIG_WATCHDOG=y
++CONFIG_SPACEMIT_WATCHDOG=y
+ CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 7fe1cbbe7cf91ca3d13411cea483ca42c03bf918..fe22e44791c87fa87c67e5674a6e905ec99248c6 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -708,6 +708,7 @@ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_K1X_THERMAL=y
+ CONFIG_WATCHDOG=y
++CONFIG_SPACEMIT_WATCHDOG=y
+ CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 279a2e8a0310516660fd09eee30465d35447574c..2e4307451d1912a05c2f219d85dbfafa970612f0 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -705,6 +705,7 @@ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_K1X_THERMAL=y
+ CONFIG_WATCHDOG=y
++CONFIG_SPACEMIT_WATCHDOG=y
+ CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 0faa98472d20f2a4aaa7c056027010f9a98d5942..e1a6d2abe6700f94c87117c31cdf6f8f5af8258a 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -697,6 +697,7 @@ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_K1X_THERMAL=y
+ CONFIG_WATCHDOG=y
++CONFIG_SPACEMIT_WATCHDOG=y
+ CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_SPACEMIT=y

@@ -1,0 +1,156 @@
+hwspinlock: add SpacemiT driver
+
+---
+ drivers/hwspinlock/Kconfig               |   6 +++
+ drivers/hwspinlock/Makefile              |   1 +
+ drivers/hwspinlock/spacemit_hwspinlock.c | 118 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 125 insertions(+)
+
+diff --git a/drivers/hwspinlock/Kconfig b/drivers/hwspinlock/Kconfig
+index 3874d15b0e9b71bb42bbea2eb2dac213e513e1e5..68f31b9f2432f38c8f9a78c9aba3a293d3b38046 100644
+--- a/drivers/hwspinlock/Kconfig
++++ b/drivers/hwspinlock/Kconfig
+@@ -63,4 +63,10 @@ config HSEM_U8500
+ 
+ 	  If unsure, say N.
+ 
++config HWSPINLOCK_SPACEMIT
++	tristate "Spacemit Hardware Spinlock device"
++	depends on SOC_SPACEMIT_K3
++	help
++	  Say y here to support the Spacemit Hardware Spinlock device.
++
+ endif # HWSPINLOCK
+diff --git a/drivers/hwspinlock/Makefile b/drivers/hwspinlock/Makefile
+index a0f16c9aaa82124e86cc5387e1308d0680248013..cc13b104140eaaed5ef74f0fe6a5d5f2c4b63a61 100644
+--- a/drivers/hwspinlock/Makefile
++++ b/drivers/hwspinlock/Makefile
+@@ -10,3 +10,4 @@ obj-$(CONFIG_HWSPINLOCK_SPRD)		+= sprd_hwspinlock.o
+ obj-$(CONFIG_HWSPINLOCK_STM32)		+= stm32_hwspinlock.o
+ obj-$(CONFIG_HWSPINLOCK_SUN6I)		+= sun6i_hwspinlock.o
+ obj-$(CONFIG_HSEM_U8500)		+= u8500_hsem.o
++obj-$(CONFIG_HWSPINLOCK_SPACEMIT)	+= spacemit_hwspinlock.o
+diff --git a/drivers/hwspinlock/spacemit_hwspinlock.c b/drivers/hwspinlock/spacemit_hwspinlock.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..508f49d6f3bf255c8b15f3ac458890d91abb526d
+--- /dev/null
++++ b/drivers/hwspinlock/spacemit_hwspinlock.c
+@@ -0,0 +1,118 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * spacemit hwspinlock driver
++ *
++ * Copyright (C) 2025 Spacemit
++ *
++ */
++
++#include <linux/clk.h>
++#include <linux/debugfs.h>
++#include <linux/errno.h>
++#include <linux/hwspinlock.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/types.h>
++#include <linux/delay.h>
++#include "hwspinlock_internal.h"
++
++#define SPINLOCK_LOCK(x)	(0x0 + 0x4 * x)
++#define SPINLOCK_VER		0x100
++#define SPINLOCK_SSTAT		0x104
++#define SPINLOCK_STATUS		0x108
++#define SPINLOCK_IRQ_EN		0x110
++#define SPINLOCK_IRQ_STA	0x114
++#define SPINLOCK_NOTTAKEN	0
++#define SPINLOCK_BASE_ID	0
++
++struct spacemit_hwspinlock_data {
++	struct hwspinlock_device *bank;
++	void __iomem *base;
++	int num;
++};
++
++static int spacemit_hwspinlock_trylock(struct hwspinlock *lock)
++{
++	void __iomem *reg = lock->priv;
++
++	return (readl(reg) == SPINLOCK_NOTTAKEN);
++}
++
++static void spacemit_hwspinlock_unlock(struct hwspinlock *lock)
++{
++	void __iomem *reg = lock->priv;
++
++	writel(SPINLOCK_NOTTAKEN, reg);
++}
++
++static const struct hwspinlock_ops spacemit_hwspinlock_ops = {
++	.trylock	= spacemit_hwspinlock_trylock,
++	.unlock		= spacemit_hwspinlock_unlock,
++};
++
++static void spacemit_hwspinlock_disable(void *data)
++{
++	return;
++}
++
++static int spacemit_hwspinlock_probe(struct platform_device *pdev)
++{
++	struct spacemit_hwspinlock_data *data;
++	struct hwspinlock *lock;
++	int err, i;
++
++	data = devm_kzalloc(&pdev->dev, sizeof(*data), GFP_KERNEL);
++	if (!data)
++		return -ENOMEM;
++
++	data->base = devm_platform_ioremap_resource(pdev, SPINLOCK_BASE_ID);
++	if (IS_ERR(data->base))
++		return PTR_ERR(data->base);
++
++	data->num = readl(data->base + SPINLOCK_SSTAT);
++	data->bank = devm_kzalloc(&pdev->dev, struct_size(data->bank, lock, data->num),
++				GFP_KERNEL);
++	if (!data->bank) {
++		err = -ENOMEM;
++		goto bank_fail;
++	}
++
++	for (i = 0; i < data->num; i++) {
++		lock = &data->bank->lock[i];
++		lock->priv = data->base + SPINLOCK_LOCK(i);
++	}
++
++	err = devm_add_action_or_reset(&pdev->dev, spacemit_hwspinlock_disable, data);
++	if (err) {
++		dev_err(&pdev->dev, "failed to add hwspinlock disable action\n");
++		goto bank_fail;
++	}
++
++	platform_set_drvdata(pdev, data);
++
++	return devm_hwspin_lock_register(&pdev->dev, data->bank, &spacemit_hwspinlock_ops,
++					 SPINLOCK_BASE_ID, data->num);
++
++bank_fail:
++	return err;
++}
++
++static const struct of_device_id spacemit_hwspinlock_ids[] = {
++	{ .compatible = "spacemit,hwspinlock", },
++	{},
++};
++MODULE_DEVICE_TABLE(of, spacemit_hwspinlock_ids);
++
++static struct platform_driver spacemit_hwspinlock_driver = {
++	.probe = spacemit_hwspinlock_probe,
++	.driver = {
++		.name		= "spacemit_hwspinlock",
++		.of_match_table = spacemit_hwspinlock_ids,
++	},
++};
++module_platform_driver(spacemit_hwspinlock_driver);

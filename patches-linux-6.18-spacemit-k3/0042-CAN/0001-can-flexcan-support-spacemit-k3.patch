@@ -1,0 +1,297 @@
+can: flexcan: support SpacemiT K3
+
+---
+ drivers/net/can/flexcan/flexcan-core.c | 150 ++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ drivers/net/can/flexcan/flexcan.h      |  11 ++++
+ 2 files changed, 159 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/can/flexcan/flexcan-core.c b/drivers/net/can/flexcan/flexcan-core.c
+index 18de36f51c410ec0ffee6f6210096fc992af4308..002a48541b386160e4f9c96cdbefd1cd8b5f2e7e 100644
+--- a/drivers/net/can/flexcan/flexcan-core.c
++++ b/drivers/net/can/flexcan/flexcan-core.c
+@@ -19,6 +19,7 @@
+ #include <linux/firmware/imx/sci.h>
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
++#include <linux/reset.h>
+ #include <linux/mfd/syscon.h>
+ #include <linux/module.h>
+ #include <linux/netdevice.h>
+@@ -397,6 +398,24 @@ static const struct flexcan_devtype_data nxp_s32g2_devtype_data = {
+ 		FLEXCAN_QUIRK_SECONDARY_MB_IRQ,
+ };
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++static const struct flexcan_devtype_data spacemit_k1_devtype_data_can20 = {
++	.quirks = FLEXCAN_QUIRK_DISABLE_RXFG | FLEXCAN_QUIRK_ENABLE_EACEN_RRS |
++		FLEXCAN_QUIRK_DISABLE_MECR | FLEXCAN_QUIRK_BROKEN_PERR_STATE |
++		FLEXCAN_QUIRK_SUPPORT_RX_MAILBOX |
++		FLEXCAN_QUIRK_SUPPORT_RX_FIFO |
++		FLEXCAN_QUIRK_SUPPORT_ECC,
++};
++static const struct flexcan_devtype_data spacemit_k1_devtype_data_fd = {
++	.quirks = FLEXCAN_QUIRK_DISABLE_RXFG | FLEXCAN_QUIRK_ENABLE_EACEN_RRS |
++		FLEXCAN_QUIRK_DISABLE_MECR | FLEXCAN_QUIRK_BROKEN_PERR_STATE |
++		FLEXCAN_QUIRK_USE_RX_MAILBOX | FLEXCAN_QUIRK_SUPPORT_FD |
++		FLEXCAN_QUIRK_SUPPORT_RX_MAILBOX |
++		FLEXCAN_QUIRK_SUPPORT_RX_MAILBOX_RTR |
++		FLEXCAN_QUIRK_SUPPORT_ECC,
++};
++#endif
++
+ static const struct can_bittiming_const flexcan_bittiming_const = {
+ 	.name = DRV_NAME,
+ 	.tseg1_min = 4,
+@@ -634,13 +653,24 @@ static int flexcan_clks_enable(const struct flexcan_priv *priv)
+ 			clk_disable_unprepare(priv->clk_ipg);
+ 	}
+ 
++	if (priv->reset) {
++		err = reset_control_deassert(priv->reset);
++		if (err && priv->clk_ipg && priv->clk_per) {
++			clk_disable_unprepare(priv->clk_per);
++			clk_disable_unprepare(priv->clk_ipg);
++		}
++	}
+ 	return err;
+ }
+ 
+ static void flexcan_clks_disable(const struct flexcan_priv *priv)
+ {
+-	clk_disable_unprepare(priv->clk_per);
+-	clk_disable_unprepare(priv->clk_ipg);
++	if (priv->reset)
++		reset_control_assert(priv->reset);
++	if (priv->clk_per)
++		clk_disable_unprepare(priv->clk_per);
++	if (priv->clk_ipg)
++		clk_disable_unprepare(priv->clk_ipg);
+ }
+ 
+ static inline int flexcan_transceiver_enable(const struct flexcan_priv *priv)
+@@ -1354,6 +1384,49 @@ static void flexcan_set_bittiming(struct net_device *dev)
+ 		return flexcan_set_bittiming_ctrl(dev);
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++static void flexcan_ram_init(struct net_device *dev)
++{
++	struct flexcan_priv *priv = netdev_priv(dev);
++	struct flexcan_regs __iomem *regs = priv->regs;
++	u32 reg_ctrl2;
++	void __iomem *mb_addr;
++	u32 count;
++	u32 i;
++
++	/* 11.8.3.13 Detection and correction of memory errors:
++	 * CTRL2[WRMFRZ] grants write access to all memory positions
++	 * that require initialization, ranging from 0x080 to 0xADF
++	 * and from 0xF28 to 0xFFF when the CAN FD feature is enabled.
++	 * The RXMGMASK, RX14MASK, RX15MASK, and RXFGMASK registers
++	 * need to be initialized as well. MCR[RFEN] must not be set
++	 * during memory initialization.
++	 */
++	reg_ctrl2 = priv->read(&regs->ctrl2);
++	reg_ctrl2 |= FLEXCAN_CTRL2_WRMFRZ;
++	priv->write(reg_ctrl2, &regs->ctrl2);
++
++	/* use iowrite32 instead of memset_io on riscv */
++	mb_addr = &regs->mb[0][0];
++	count = offsetof(struct flexcan_regs, rx_smb1[3]) -
++		offsetof(struct flexcan_regs, mb[0][0]) + 0x4;
++	for (i = 0; i< count / 4; i++) {
++		priv->write(0, mb_addr + i * 4);
++	}
++
++	if (priv->can.ctrlmode & CAN_CTRLMODE_FD) {
++		mb_addr = &regs->tx_smb_fd[0];
++		count = offsetof(struct flexcan_regs, rx_smb1_fd[17]) -
++			offsetof(struct flexcan_regs, tx_smb_fd[0]) + 0x4;
++		for (i = 0; i< count / 4; i++) {
++			priv->write(0, mb_addr + i * 4);
++		}
++	}
++
++	reg_ctrl2 &= ~FLEXCAN_CTRL2_WRMFRZ;
++	priv->write(reg_ctrl2, &regs->ctrl2);
++}
++#else
+ static void flexcan_ram_init(struct net_device *dev)
+ {
+ 	struct flexcan_priv *priv = netdev_priv(dev);
+@@ -1380,6 +1453,7 @@ static void flexcan_ram_init(struct net_device *dev)
+ 	reg_ctrl2 &= ~FLEXCAN_CTRL2_WRMFRZ;
+ 	priv->write(reg_ctrl2, &regs->ctrl2);
+ }
++#endif
+ 
+ static int flexcan_rx_offload_setup(struct net_device *dev)
+ {
+@@ -1494,8 +1568,15 @@ static int flexcan_chip_start(struct net_device *dev)
+ 	 */
+ 	reg_mcr = priv->read(&regs->mcr);
+ 	reg_mcr &= ~FLEXCAN_MCR_MAXMB(0xff);
++#ifndef CONFIG_SOC_SPACEMIT
+ 	reg_mcr |= FLEXCAN_MCR_SUPV | FLEXCAN_MCR_WRN_EN | FLEXCAN_MCR_IRMQ |
+ 		FLEXCAN_MCR_IDAM_C | FLEXCAN_MCR_MAXMB(priv->tx_mb_idx);
++#else
++	reg_mcr |= FLEXCAN_MCR_SUPV | FLEXCAN_MCR_WRN_EN |
++		FLEXCAN_MCR_IDAM_C | FLEXCAN_MCR_MAXMB(priv->tx_mb_idx);
++	if (priv->fix_id == false)
++		reg_mcr |= FLEXCAN_MCR_IRMQ;
++#endif
+ 
+ 	/* MCR
+ 	 *
+@@ -1604,6 +1685,14 @@ static int flexcan_chip_start(struct net_device *dev)
+ 			mb = flexcan_get_mb(priv, i);
+ 			priv->write(FLEXCAN_MB_CODE_RX_EMPTY,
+ 				    &mb->can_ctrl);
++#ifdef CONFIG_SOC_SPACEMIT
++			if (priv->fix_id == true) {
++				if (priv->mb_bits[i - 1] == 11)
++					priv->write(priv->mb_ids[i - 1] << 18, &mb->can_id);
++				else
++					priv->write(priv->mb_ids[i - 1], &mb->can_id);
++			}
++#endif
+ 		}
+ 	} else {
+ 		/* clear and invalidate unused mailboxes first */
+@@ -1623,7 +1712,14 @@ static int flexcan_chip_start(struct net_device *dev)
+ 		    &priv->tx_mb->can_ctrl);
+ 
+ 	/* acceptance mask/acceptance code (accept everything) */
++#ifndef CONFIG_SOC_SPACEMIT
+ 	priv->write(0x0, &regs->rxgmask);
++#else
++	if (priv->fix_id == false)
++		priv->write(0x0, &regs->rxgmask);
++	else
++		priv->write(0x1fffffff, &regs->rxgmask);
++#endif
+ 	priv->write(0x0, &regs->rx14mask);
+ 	priv->write(0x0, &regs->rx15mask);
+ 
+@@ -2071,6 +2167,10 @@ static const struct of_device_id flexcan_of_match[] = {
+ 	{ .compatible = "fsl,ls1021ar2-flexcan", .data = &fsl_ls1021a_r2_devtype_data, },
+ 	{ .compatible = "fsl,lx2160ar1-flexcan", .data = &fsl_lx2160a_r1_devtype_data, },
+ 	{ .compatible = "nxp,s32g2-flexcan", .data = &nxp_s32g2_devtype_data, },
++#ifdef CONFIG_SOC_SPACEMIT
++	{ .compatible = "spacemit,k1-flexcan", .data = &spacemit_k1_devtype_data_fd, },
++	{ .compatible = "spacemit,k1-flexcan-can2.0", .data = &spacemit_k1_devtype_data_can20, },
++#endif
+ 	{ /* sentinel */ },
+ };
+ MODULE_DEVICE_TABLE(of, flexcan_of_match);
+@@ -2092,11 +2192,15 @@ static int flexcan_probe(struct platform_device *pdev)
+ 	struct regulator *reg_xceiver;
+ 	struct phy *transceiver;
+ 	struct clk *clk_ipg = NULL, *clk_per = NULL;
++	struct reset_control *reset;
+ 	struct flexcan_regs __iomem *regs;
+ 	struct flexcan_platform_data *pdata;
+ 	int err, irq;
+ 	u8 clk_src = 1;
+ 	u32 clock_freq = 0;
++#ifdef CONFIG_SOC_SPACEMIT
++	int ret;
++#endif
+ 
+ 	reg_xceiver = devm_regulator_get_optional(&pdev->dev, "xceiver");
+ 	if (PTR_ERR(reg_xceiver) == -EPROBE_DEFER)
+@@ -2137,6 +2241,27 @@ static int flexcan_probe(struct platform_device *pdev)
+ 			return PTR_ERR(clk_per);
+ 		}
+ 		clock_freq = clk_get_rate(clk_per);
++	} else {
++		clk_per = devm_clk_get(&pdev->dev, "per");
++		if (IS_ERR(clk_per)) {
++			dev_err(&pdev->dev, "no per clock defined\n");
++			return PTR_ERR(clk_per);
++		}
++		clk_set_rate(clk_per, clock_freq);
++	}
++
++	if (!clk_ipg) {
++		clk_ipg = devm_clk_get(&pdev->dev, "ipg");
++		if (IS_ERR(clk_ipg)) {
++			dev_err(&pdev->dev, "no ipg clock defined\n");
++			return PTR_ERR(clk_ipg);
++		}
++	}
++
++	reset = devm_reset_control_get_optional(&pdev->dev,NULL);
++	if(IS_ERR(reset)) {
++		dev_err(&pdev->dev, "flexcan get reset failed\n");
++		return PTR_ERR(reset);
+ 	}
+ 
+ 	irq = platform_get_irq(pdev, 0);
+@@ -2216,9 +2341,30 @@ static int flexcan_probe(struct platform_device *pdev)
+ 	priv->clk_ipg = clk_ipg;
+ 	priv->clk_per = clk_per;
+ 	priv->clk_src = clk_src;
++	priv->reset = reset;
+ 	priv->reg_xceiver = reg_xceiver;
+ 	priv->transceiver = transceiver;
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++	priv->rxmb_len = device_property_count_u32(&pdev->dev, "flexcan-mailbox-id");
++	if (priv->rxmb_len < 0) {
++		priv->fix_id = false;
++	} else if (priv->rxmb_len > MAX_RX_MAILBOX) {
++		dev_err(&pdev->dev, "flexcan rx mailbox id num is more than the max num\n");
++		return -EINVAL;
++	} else {
++		ret = device_property_read_u32_array(&pdev->dev, "flexcan-mailbox-id", priv->mb_ids, priv->rxmb_len);
++		if (ret)
++			return -EINVAL;
++		priv->fix_id = true;
++		ret = device_property_read_u8_array(&pdev->dev, "flexcan-mailbox-id-bits", priv->mb_bits, priv->rxmb_len);
++		if (ret) {
++			dev_err(&pdev->dev, "please add flexcan fix id length:11/29\n");
++			return -EINVAL;
++		}
++	}
++#endif
++
+ 	if (transceiver)
+ 		priv->can.bitrate_max = transceiver->attrs.max_link_rate;
+ 
+diff --git a/drivers/net/can/flexcan/flexcan.h b/drivers/net/can/flexcan/flexcan.h
+index 16692a2502eba26575eeeec83dfffdf35f07b034..8ce1d2957d04706dcd1ba04e36e503bdfcb240c6 100644
+--- a/drivers/net/can/flexcan/flexcan.h
++++ b/drivers/net/can/flexcan/flexcan.h
+@@ -75,6 +75,10 @@
+  */
+ #define FLEXCAN_QUIRK_SECONDARY_MB_IRQ	BIT(18)
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++#define MAX_RX_MAILBOX	12
++#endif
++
+ struct flexcan_devtype_data {
+ 	u32 quirks;		/* quirks needed for different IP cores */
+ };
+@@ -105,6 +109,7 @@ struct flexcan_priv {
+ 
+ 	struct clk *clk_ipg;
+ 	struct clk *clk_per;
++	struct reset_control *reset;
+ 	struct flexcan_devtype_data devtype_data;
+ 	struct regulator *reg_xceiver;
+ 	struct phy *transceiver;
+@@ -120,6 +125,12 @@ struct flexcan_priv {
+ 	/* Read and Write APIs */
+ 	u32 (*read)(void __iomem *addr);
+ 	void (*write)(u32 val, void __iomem *addr);
++#ifdef CONFIG_SOC_SPACEMIT
++	int rxmb_len;
++	u32 mb_ids[MAX_RX_MAILBOX];
++	u8 mb_bits[MAX_RX_MAILBOX];
++	bool fix_id;
++#endif
+ };
+ 
+ extern const struct ethtool_ops flexcan_ethtool_ops;

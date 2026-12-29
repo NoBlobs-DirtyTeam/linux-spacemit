@@ -1,0 +1,483 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "SpacemiT linux-6.18 squash" <squash@spacemit.invalid>
+Date: Wed, 2 Dec 2026 14:41:09 +0800
+Subject: [PATCH] ACPI/efi: riscv: K3 UEFI/ACPI platform support
+
+Squashed from the SpacemiT vendor tree (github.com/spacemit-com/linux-6.18
+@ 010bb57f2d13), relative to v6.18.3.
+
+Original commits touching these files (11):
+  710ed8ad0a28 (xiepeixin) ACPI:PCI: add K3 MCFG quirks for ECAM errata
+  9c5b32c2579f (xiepeixin) ACPI:PCI: enable DW PCIe's quirk support for RISCV
+  392862074e0f (goumin) lib: indirect_pio: allow RISC-V to use INDIRECT_PIO
+  5dd2078b984f (goumin) acpi: ec: support lazy IO port translation via logic_pio
+  79bdc2000cc8 (goumin) acpi: internal: declare acpi_ec_notify_sci
+  769312ee0155 (goumin) ACPI: PCI: add K3 MCFG quirks for domains 3 and 4
+  234b1f6ab37e (Peixin Xie) riscv: acpi: Handle LPI architectural context loss flags
+  f3c449c30bbc (goumin) ACPI: RISC-V: skip implicit IRQ deps for PNP
+  a90e5112fae9 (Kohei Enju) efivarfs: fix error propagation in efivar_entry_get()
+  8ae4979af121 (goumin) ACPI: spacemit: use the assigned K3 eSPI hardware ID
+  8b11abea631e (Peixin Xie) ACPI: scan: Defer device power initialization
+---
+ arch/riscv/include/asm/acpi.h |  19 ++++++++++
+ drivers/acpi/acpi_pnp.c       |  45 ++++++++++++++++++++++++
+ drivers/acpi/ec.c             | 119 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/acpi/internal.h       |   6 ++++
+ drivers/acpi/pci_mcfg.c       |  13 +++++++
+ drivers/acpi/power.c          |   1 +
+ drivers/acpi/riscv/irq.c      |  11 ++++++
+ drivers/acpi/scan.c           |   5 +--
+ drivers/pci/pci-acpi.c        |   2 +-
+ drivers/pci/pci.h             |   2 +-
+ fs/efivarfs/vars.c            |   2 +-
+ lib/Kconfig                   |   2 +-
+ 12 files changed, 219 insertions(+), 8 deletions(-)
+
+diff --git a/arch/riscv/include/asm/acpi.h b/arch/riscv/include/asm/acpi.h
+index 6e13695120bc218573c35170313dc4029ec59e58..a4b9e60f747c837661a00f2f8560ffaec8d0d926 100644
+--- a/arch/riscv/include/asm/acpi.h
++++ b/arch/riscv/include/asm/acpi.h
+@@ -12,6 +12,8 @@
+ #ifndef _ASM_ACPI_H
+ #define _ASM_ACPI_H
+ 
++#include <linux/cpuidle.h>
++
+ /* Basic configuration for ACPI */
+ #ifdef CONFIG_ACPI
+ 
+@@ -71,6 +73,23 @@ int acpi_get_riscv_isa(struct acpi_table_header *table,
+ 
+ void acpi_get_cbo_block_size(struct acpi_table_header *table, u32 *cbom_size,
+ 			     u32 *cboz_size, u32 *cbop_size);
++
++/*
++ * RISC-V Functional Fixed Hardware Specification Version v1.0.1,
++ * Chapter 3.1.2, Table 4: Arch. Context Lost Flags
++ */
++#define RISCV_LPI_HART_TIMER_CTXT_LOST		BIT(0)
++
++static inline unsigned int arch_get_idle_state_flags(u32 arch_flags)
++{
++	if (arch_flags & RISCV_LPI_HART_TIMER_CTXT_LOST)
++		return CPUIDLE_FLAG_TIMER_STOP;
++
++	return 0;
++}
++
++#define arch_get_idle_state_flags arch_get_idle_state_flags
++
+ #else
+ static inline void acpi_init_rintc_map(void) { }
+ static inline struct acpi_madt_rintc *acpi_cpu_get_madt_rintc(int cpu)
+diff --git a/drivers/acpi/acpi_pnp.c b/drivers/acpi/acpi_pnp.c
+index 4ad88187dc7a0dad0162a302d733a51e6167e264..b79d7a0fb5137d1c697d955621892b0154646cf5 100644
+--- a/drivers/acpi/acpi_pnp.c
++++ b/drivers/acpi/acpi_pnp.c
+@@ -360,6 +360,51 @@ static const struct acpi_device_id acpi_nonpnp_device_ids[] = {
+ 	{""},
+ };
+ 
++static bool acpi_nonpnp_match(const char *idstr)
++{
++	const struct acpi_device_id *devid;
++
++	for (devid = acpi_nonpnp_device_ids; devid->id[0]; devid++)
++		if (matching_id(idstr, (char *)devid->id))
++			return true;
++
++	return false;
++}
++
++bool acpi_pnp_match_device(acpi_handle handle)
++{
++	struct acpi_pnp_device_id_list *cid_list;
++	struct acpi_device_info *info;
++	bool excluded = false;
++	bool match = false;
++	int i;
++
++	if (ACPI_FAILURE(acpi_get_object_info(handle, &info)))
++		return false;
++
++	if (info->valid & ACPI_VALID_HID) {
++		excluded = acpi_nonpnp_match(info->hardware_id.string);
++		if (!excluded)
++			match = acpi_pnp_match(info->hardware_id.string, NULL);
++	}
++
++	if (info->valid & ACPI_VALID_CID) {
++		cid_list = &info->compatible_id_list;
++		for (i = 0; i < cid_list->count; i++) {
++			if (acpi_nonpnp_match(cid_list->ids[i].string)) {
++				excluded = true;
++				break;
++			}
++
++			if (!match && acpi_pnp_match(cid_list->ids[i].string, NULL))
++				match = true;
++		}
++	}
++
++	kfree(info);
++	return match && !excluded;
++}
++
+ static int acpi_pnp_attach(struct acpi_device *adev,
+ 			   const struct acpi_device_id *id)
+ {
+diff --git a/drivers/acpi/ec.c b/drivers/acpi/ec.c
+index 7855bbf752b1e8a5133a73bbd3001ae3adec06b5..5e42f993277870aecda3e767b9bfd395e12f395e 100644
+--- a/drivers/acpi/ec.c
++++ b/drivers/acpi/ec.c
+@@ -30,7 +30,9 @@
+ #include <linux/suspend.h>
+ #include <linux/acpi.h>
+ #include <linux/dmi.h>
++#include <linux/io.h>
+ #include <asm/io.h>
++#include <linux/logic_pio.h>
+ 
+ #include "internal.h"
+ 
+@@ -230,6 +232,8 @@ static int EC_FLAGS_CLEAR_ON_RESUME; /* Needs acpi_ec_clear() on boot/resume */
+ #define ec_dbg_ref(ec, fmt, ...) \
+ 	ec_dbg_raw("%lu: " fmt, ec->reference_count, ## __VA_ARGS__)
+ 
++static void acpi_ec_translate_io_ports(struct acpi_ec *ec);
++
+ /* --------------------------------------------------------------------------
+  *                           Device Flags
+  * -------------------------------------------------------------------------- */
+@@ -788,6 +792,15 @@ static int acpi_ec_transaction_unlocked(struct acpi_ec *ec,
+ 	if (t->rdata)
+ 		memset(t->rdata, 0, t->rlen);
+ 
++	if (ec->io_xlat_required && !ec->io_translated) {
++		acpi_ec_translate_io_ports(ec);
++		if (!ec->io_translated) {
++			pr_debug("EC: eSPI logic_pio not ready, deferring (cmd=0x%lx)\n",
++				 ec->command_addr);
++			return -ENODEV;
++		}
++	}
++
+ 	/* start transaction */
+ 	spin_lock_irqsave(&ec->lock, tmp);
+ 	/* Enable GPE for command processing (IBF=0/OBF=1) */
+@@ -1324,6 +1337,21 @@ static void acpi_ec_handle_interrupt(struct acpi_ec *ec)
+ 	spin_unlock_irqrestore(&ec->lock, flags);
+ }
+ 
++/**
++ * acpi_ec_notify_sci - Notify the EC driver that a SCI event is pending.
++ * @ec: The ACPI EC instance (use first_ec for the system EC).
++ *
++ * Called from platform-specific interrupt glue (e.g. eSPI VW SCI notifier)
++ * when the EC SCI virtual wire asserts, indicating a pending _Qxx event.
++ * Safe to call from hard-IRQ context.
++ */
++void acpi_ec_notify_sci(struct acpi_ec *ec)
++{
++	if (ec)
++		acpi_ec_handle_interrupt(ec);
++}
++EXPORT_SYMBOL_GPL(acpi_ec_notify_sci);
++
+ static u32 acpi_ec_gpe_handler(acpi_handle gpe_device,
+ 			       u32 gpe_number, void *data)
+ {
+@@ -1357,6 +1385,25 @@ acpi_ec_space_handler(u32 function, acpi_physical_address address,
+ 	if (function != ACPI_READ && function != ACPI_WRITE)
+ 		return AE_BAD_PARAMETER;
+ 
++	/*
++	 * On platforms where the EC ports are serviced by an eSPI host
++	 * controller (logic_pio INDIRECT range), the boot DSDT EC may be
++	 * dispatched from AML (e.g. _STA during the ACPI namespace scan)
++	 * before the eSPI driver has registered its I/O range. Issuing any
++	 * inb()/outb() at that point dereferences dead PCI I/O space and
++	 * oopses, so attempt a lazy translation and reject the access until
++	 * the range becomes available. The dependent devices are re-scanned
++	 * once their _DEP dependencies are cleared.
++	 */
++	if (ec->io_xlat_required && !ec->io_translated) {
++		acpi_ec_translate_io_ports(ec);
++		if (!ec->io_translated) {
++			pr_debug("EC: eSPI logic_pio not ready, rejecting opregion access (addr=0x%llx)\n",
++				 (unsigned long long)address);
++			return AE_NOT_FOUND;
++		}
++	}
++
+ 	mutex_lock(&ec->mutex);
+ 
+ 	if (ec->global_lock) {
+@@ -1472,6 +1519,28 @@ ec_parse_device(acpi_handle handle, u32 Level, void *context, void **retval)
+ 	if (ec->data_addr == 0 || ec->command_addr == 0)
+ 		return AE_OK;
+ 
++	/*
++	 * On the SpacemiT K3 (RISC-V) platform the EC command/data ports
++	 * (SystemIO 0x62/0x66) are not real CPU I/O ports; they are serviced
++	 * by the parent eSPI host controller (HID SPMT001B), which registers
++	 * a logic_pio INDIRECT range for its host I/O window. Translate the
++	 * raw _CRS port numbers into the logical PIO addresses for that range
++	 * so the standard inb()/outb() path (mapped to logic_inb/logic_outb)
++	 * dispatches into the eSPI driver instead of the dead PCI I/O space.
++	 */
++	{
++		acpi_handle parent;
++		struct acpi_device_info *info;
++
++		if (ACPI_SUCCESS(acpi_get_parent(handle, &parent)) &&
++		    ACPI_SUCCESS(acpi_get_object_info(parent, &info))) {
++			if ((info->valid & ACPI_VALID_HID) &&
++			    !strcmp(info->hardware_id.string, "SPMT001B"))
++				ec->io_xlat_required = true;
++			kfree(info);
++		}
++	}
++
+ 	/* Get GPE bit assignment (EC events). */
+ 	/* TODO: Add support for _GPE returning a package */
+ 	status = acpi_evaluate_integer(handle, "_GPE", NULL, &tmp);
+@@ -1674,6 +1743,54 @@ static int acpi_ec_setup(struct acpi_ec *ec, struct acpi_device *device, bool ca
+ 	return ret;
+ }
+ 
++static void acpi_ec_translate_io_ports(struct acpi_ec *ec)
++{
++	acpi_handle parent;
++	struct acpi_device *parent_adev;
++	struct fwnode_handle *fwnode;
++	unsigned long cmd_pio, data_pio;
++
++	if (ec->io_translated || !ec->handle)
++		return;
++	if (ACPI_FAILURE(acpi_get_parent(ec->handle, &parent)))
++		return;
++	parent_adev = acpi_fetch_acpi_dev(parent);
++	if (!parent_adev)
++		return;
++	fwnode = acpi_fwnode_handle(parent_adev);
++	if (!find_io_range_by_fwnode(fwnode))
++		return;
++
++	/* Refuse to translate if the parent platform device is not yet bound:
++	 * the eSPI host driver registers its logic_pio ops at probe time, so
++	 * a range that exists but whose device is unbound has no valid ops and
++	 * logic_pio_trans_hwaddr() will return the raw hw address unchanged,
++	 * causing logic_inb() to fall through to inb(PCI_IOBASE + addr). */
++	{
++		struct device *parent_dev = acpi_get_first_physical_node(parent_adev);
++
++		if (!parent_dev || !device_is_bound(parent_dev))
++			return;
++	}
++
++	cmd_pio = logic_pio_trans_hwaddr(fwnode, ec->command_addr, 1);
++	data_pio = logic_pio_trans_hwaddr(fwnode, ec->data_addr, 1);
++	if (cmd_pio == ~0UL || data_pio == ~0UL) {
++		pr_err("EC: eSPI logic_pio range not ready, cannot translate ports\n");
++		return;
++	}
++
++	mutex_lock(&ec->mutex);
++	if (!ec->io_translated) {
++		ec->command_addr = cmd_pio;
++		ec->data_addr = data_pio;
++		ec->io_translated = true;
++		pr_info("EC: routing IO via eSPI logic_pio data=0x%lx cmd=0x%lx\n",
++			ec->data_addr, ec->command_addr);
++	}
++	mutex_unlock(&ec->mutex);
++}
++
+ static int acpi_ec_add(struct acpi_device *device)
+ {
+ 	struct acpi_ec *ec;
+@@ -1718,6 +1835,8 @@ static int acpi_ec_add(struct acpi_device *device)
+ 		}
+ 	}
+ 
++	acpi_ec_translate_io_ports(ec);
++
+ 	ret = acpi_ec_setup(ec, device, true);
+ 	if (ret)
+ 		goto err;
+diff --git a/drivers/acpi/internal.h b/drivers/acpi/internal.h
+index 63354972ab0b8af6b4ac5f7492bfef4e0dc129b0..57998eb3c6e3cceadfa8dd33d0271e92d2b435a1 100644
+--- a/drivers/acpi/internal.h
++++ b/drivers/acpi/internal.h
+@@ -26,6 +26,7 @@ static inline void acpi_pci_link_init(void) {}
+ #endif
+ void acpi_processor_init(void);
+ void acpi_platform_init(void);
++bool acpi_pnp_match_device(acpi_handle handle);
+ void acpi_pnp_init(void);
+ void acpi_int340x_thermal_init(void);
+ int acpi_sysfs_init(void);
+@@ -214,10 +215,15 @@ struct acpi_ec {
+ 	unsigned int queries_in_progress;
+ 	bool busy_polling;
+ 	unsigned int polling_guard;
++	bool io_translated;
++	bool io_xlat_required;
+ };
+ 
+ extern struct acpi_ec *first_ec;
+ 
++/* Exported for platform-specific EC SCI glue drivers (e.g. spacemit-k3-ec-sci) */
++void acpi_ec_notify_sci(struct acpi_ec *ec);
++
+ /* If we find an EC via the ECDT, we need to keep a ptr to its context */
+ /* External interfaces use first EC only, so remember */
+ typedef int (*acpi_ec_query_func) (void *data);
+diff --git a/drivers/acpi/pci_mcfg.c b/drivers/acpi/pci_mcfg.c
+index 58e10a9801148e132400699168ca37e7f1f3d275..fde39906f3b9ee22484502910d6ea49f35f5534f 100644
+--- a/drivers/acpi/pci_mcfg.c
++++ b/drivers/acpi/pci_mcfg.c
+@@ -41,6 +41,19 @@ struct mcfg_fixup {
+ static struct mcfg_fixup mcfg_quirks[] = {
+ /*	{ OEM_ID, OEM_TABLE_ID, REV, SEGMENT, BUS_RANGE, ops, cfgres }, */
+ 
++#ifdef CONFIG_RISCV
++
++#define SPACEMIT_ECAM(table_id, rev, seg) \
++	{ "SPMT  ", table_id, rev, seg, MCFG_BUS_ANY, &al_pcie_ops }
++
++	/* K3 Platform */
++	SPACEMIT_ECAM("K3      ", 1,  0),
++	SPACEMIT_ECAM("K3      ", 1,  1),
++	SPACEMIT_ECAM("K3      ", 1,  2),
++	SPACEMIT_ECAM("K3      ", 1,  3),
++	SPACEMIT_ECAM("K3      ", 1,  4),
++#endif /* RISC-V */
++
+ #ifdef CONFIG_ARM64
+ 
+ #define AL_ECAM(table_id, rev, seg, ops) \
+diff --git a/drivers/acpi/power.c b/drivers/acpi/power.c
+index 361a7721a6a873bac6ab453d1129f8bdda43008d..e5105cfc19177e56d0ac9b6161e7b239fecd9dfa 100644
+--- a/drivers/acpi/power.c
++++ b/drivers/acpi/power.c
+@@ -959,6 +959,7 @@ struct acpi_device *acpi_add_power_resource(acpi_handle handle)
+ 	strscpy(acpi_device_class(device), ACPI_POWER_CLASS);
+ 	device->power.state = ACPI_STATE_UNKNOWN;
+ 	device->flags.match_driver = true;
++	device->flags.initialized = true;
+ 
+ 	/* Evaluate the object to get the system level and resource order. */
+ 	status = acpi_evaluate_object(handle, NULL, NULL, &buffer);
+diff --git a/drivers/acpi/riscv/irq.c b/drivers/acpi/riscv/irq.c
+index d9a2154d6c6ab654449ab1a7a009f99c13f98204..b5be93419a4a2cd05597e36a011c52703c8ed3ea 100644
+--- a/drivers/acpi/riscv/irq.c
++++ b/drivers/acpi/riscv/irq.c
+@@ -9,6 +9,7 @@
+ #include <linux/irq.h>
+ 
+ #include "init.h"
++#include "../internal.h"
+ 
+ #define RISCV_ACPI_INTC_FLAG_PENDING BIT(0)
+ 
+@@ -397,6 +398,16 @@ static u32 riscv_acpi_add_irq_dep(acpi_handle handle)
+ 
+ u32 arch_acpi_add_auto_dep(acpi_handle handle)
+ {
++	/*
++	 * PNPACPI enumerates devices during fs_initcall, before platform IRQ
++	 * controllers are probed.  Deferring a PNP device on its GSI supplier
++	 * makes that one-shot enumeration miss the device.  PNP drivers request
++	 * their IRQs later, after the interrupt controllers have been probed, so
++	 * these implicit dependencies are neither useful nor safe for PNP nodes.
++	 */
++	if (acpi_pnp_match_device(handle))
++		return 0;
++
+ 	if (acpi_has_method(handle, "_PRT"))
+ 		return riscv_acpi_add_prt_dep(handle);
+ 
+diff --git a/drivers/acpi/scan.c b/drivers/acpi/scan.c
+index ef16d58b29499d4faa81399c4623e6847f28229c..0a3297b224c3d2a08c07f564f2a96629b159793e 100644
+--- a/drivers/acpi/scan.c
++++ b/drivers/acpi/scan.c
+@@ -1148,9 +1148,6 @@ static void acpi_bus_get_power_flags(struct acpi_device *device)
+ 		if (!list_empty(&device->power.states[ACPI_STATE_D3_HOT].resources))
+ 			device->power.states[ACPI_STATE_D3_COLD].flags.valid = 1;
+ 	}
+-
+-	if (acpi_bus_init_power(device))
+-		device->flags.power_manageable = 0;
+ }
+ 
+ static void acpi_bus_get_flags(struct acpi_device *device)
+@@ -1740,6 +1737,7 @@ static bool acpi_is_indirect_io_slave(struct acpi_device *device)
+ 	struct acpi_device *parent = acpi_dev_parent(device);
+ 	static const struct acpi_device_id indirect_io_hosts[] = {
+ 		{"HISI0191", 0},
++		{"SPMT001B", 0},
+ 		{}
+ 	};
+ 
+@@ -1830,7 +1828,6 @@ void acpi_init_device_object(struct acpi_device *device, acpi_handle handle,
+ 	acpi_init_properties(device);
+ 	acpi_bus_get_flags(device);
+ 	device->flags.match_driver = false;
+-	device->flags.initialized = true;
+ 	device->flags.enumeration_by_parent =
+ 		acpi_device_enumeration_by_parent(device);
+ 	acpi_device_clear_enumerated(device);
+diff --git a/drivers/pci/pci-acpi.c b/drivers/pci/pci-acpi.c
+index 9369377725fa030b6137df19caab0e298de87e60..36ce717e36cb10518a80d88198173f313c0b6b56 100644
+--- a/drivers/pci/pci-acpi.c
++++ b/drivers/pci/pci-acpi.c
+@@ -30,7 +30,7 @@ const guid_t pci_acpi_dsm_guid =
+ 	GUID_INIT(0xe5c937d0, 0x3553, 0x4d7a,
+ 		  0x91, 0x17, 0xea, 0x4d, 0x19, 0xc3, 0x43, 0x4d);
+ 
+-#if defined(CONFIG_PCI_QUIRKS) && defined(CONFIG_ARM64)
++#if defined(CONFIG_PCI_QUIRKS) && (defined(CONFIG_ARM64) || defined(CONFIG_RISCV))
+ static int acpi_get_rc_addr(struct acpi_device *adev, struct resource *res)
+ {
+ 	struct device *dev = &adev->dev;
+diff --git a/drivers/pci/pci.h b/drivers/pci/pci.h
+index 36f8c0985430a4aad259859abb2d5ce0b4da8555..34d5386dff308a25876c04885cc033b1ac095d4b 100644
+--- a/drivers/pci/pci.h
++++ b/drivers/pci/pci.h
+@@ -1010,7 +1010,7 @@ static inline int pci_dev_specific_reset(struct pci_dev *dev, bool probe)
+ }
+ #endif
+ 
+-#if defined(CONFIG_PCI_QUIRKS) && defined(CONFIG_ARM64)
++#if defined(CONFIG_PCI_QUIRKS) && (defined(CONFIG_ARM64) || defined(CONFIG_RISCV))
+ int acpi_get_rc_resources(struct device *dev, const char *hid, u16 segment,
+ 			  struct resource *res);
+ #else
+diff --git a/fs/efivarfs/vars.c b/fs/efivarfs/vars.c
+index 6edc10958ecf558461612c8b59eb3e414fee0f24..70e13db260dba045bfceaccffdd078268342aef9 100644
+--- a/fs/efivarfs/vars.c
++++ b/fs/efivarfs/vars.c
+@@ -552,7 +552,7 @@ int efivar_entry_get(struct efivar_entry *entry, u32 *attributes,
+ 	err = __efivar_entry_get(entry, attributes, size, data);
+ 	efivar_unlock();
+ 
+-	return 0;
++	return err;
+ }
+ 
+ /**
+diff --git a/lib/Kconfig b/lib/Kconfig
+index e629449dd2a36ab5cb40420709046a8210ae946d..37115722d5cbceb616ae0f6de724ae58e222252e 100644
+--- a/lib/Kconfig
++++ b/lib/Kconfig
+@@ -100,7 +100,7 @@ config ARCH_USE_SYM_ANNOTATIONS
+ 
+ config INDIRECT_PIO
+ 	bool "Access I/O in non-MMIO mode"
+-	depends on ARM64
++	depends on ARM64 || RISCV
+ 	depends on HAS_IOPORT
+ 	help
+ 	  On some platforms where no separate I/O space exists, there are I/O

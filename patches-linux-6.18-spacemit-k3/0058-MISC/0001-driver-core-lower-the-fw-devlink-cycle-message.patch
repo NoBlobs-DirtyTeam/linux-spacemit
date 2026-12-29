@@ -1,0 +1,19 @@
+driver core: lower the fw_devlink cycle message
+
+---
+ drivers/base/core.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/base/core.c b/drivers/base/core.c
+index 338da3cce4775b4c8dae3ce0a07c5bf210d4f0b3..35741acf15f1c06b7b995e3b7b4bb9b98aef9b92 100644
+--- a/drivers/base/core.c
++++ b/drivers/base/core.c
+@@ -2206,7 +2206,7 @@ static int fw_devlink_create_devlink(struct device *con,
+ 	if (__fw_devlink_relax_cycles(link->consumer, sup_handle)) {
+ 		__fwnode_link_cycle(link);
+ 		pr_debug("----- cycle: end -----\n");
+-		pr_info("%pfwf: Fixed dependency cycle(s) with %pfwf\n",
++		pr_debug("%pfwf: Fixed dependency cycle(s) with %pfwf\n",
+ 			link->consumer, sup_handle);
+ 	}
+ 	device_links_write_unlock();
