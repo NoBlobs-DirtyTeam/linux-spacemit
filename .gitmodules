@@ -1,0 +1,22 @@
+[submodule "linux-spacemit-6.6"]
+	path = linux-6.6-spacemit-k1
+	url = https://github.com/spacemit-com/linux-6.6
+[submodule "linux-spacemit-6.18"]
+	path = linux-6.18-spacemit-k3
+	url = https://github.com/spacemit-com/linux-6.18
+[submodule "linux-6.6"]
+	path = linux-6.6
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+	branch = linux-6.6.y
+[submodule "linux-6.18"]
+	path = linux-6.18
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+	branch = linux-6.18.y
+[submodule "linux-6.12"]
+	path = linux-6.12
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+	branch = linux-6.12.y
+[submodule "linux-7.3"]
+	path = linux-7.3
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+	branch = linux-7.3.y
