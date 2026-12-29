@@ -1,0 +1,921 @@
+riscv: dts: spacemit: describe PHY on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                |  56 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 111 +++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      |  42 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 107 +++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               |  32 ++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                | 100 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts             |   4 ++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts            |   4 ++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    |  40 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 |  40 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 |  40 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              |  64 +++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              |  40 ++++++++++++
+ 13 files changed, 680 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 0f67387b7828358fbec88bfbd0a6b8a0de9fec03..ac147a35494485d50659dfb6d96b8aa3637e1353 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -319,10 +319,66 @@
+ 	};
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	status = "okay";
++};
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+ 
++&phy0 {
++	status = "okay";
++};
++
++&phy1 {
++	status = "okay";
++};
++
++&phy2 {
++	status = "disabled";
++};
++
++&phy3 {
++	status = "disabled";
++};
++
++&phy5 {
++	status = "okay";
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 3796b96d08ea9bdb2c9f65073d8eac048af8a527..969301872e423c17eb453f369700a2f31520a7d5 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -370,10 +370,89 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	/* dual phy selection is auto detect from GPIO86(SS_SW_3V3) */
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb30_drd_dir_0_cfg>;
++	status = "okay";
++};
++
++&usb3_porta {
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	monitor-vbus;
++	reset-on-resume;
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		port@0 {
++			reg = <0x0>;
++			porta_role_switch: endpoint {
++				remote-endpoint = <&fusb301_ep>;
++			};
++		};
++	};
++};
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+ 
++&phy0 {
++	status = "okay";
++};
++
++&phy1 {
++	status = "okay";
++};
++
++&phy2 {
++	status = "disabled";
++};
++
++&phy3 {
++	status = "disabled";
++};
++
++&phy5 {
++	status = "okay";
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+@@ -999,6 +1078,38 @@
+ 	pinctrl-0 = <&i2c1_3_cfg>;
+ 	status = "okay";
+ 
++	tcpc@25 {
++		compatible = "onsemi,fusb301";
++		reg = <0x25>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&fusb301_cfg>;
++		interrupts-extended = <&pinctrl 85 IRQ_TYPE_EDGE_FALLING>;
++		suspend-vbus-off;
++		wakeup-source;
++		status = "okay";
++
++		typec_0: connector@0 {
++			compatible = "usb-c-connector";
++			label = "USB-C";
++			data-role = "dual";
++			power-role = "dual";
++			try-power-role = "source";
++			typec-power-opmode = "default";
++			pd-disable;
++
++			ports {
++				#address-cells = <0x1>;
++				#size-cells = <0x0>;
++
++				port@0 {
++					reg = <0x0>;
++					fusb301_ep: endpoint {
++						remote-endpoint = <&porta_role_switch>;
++					};
++				};
++			};
++		};
++	};
+ };
+ 
+ &i2c2 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index 66afa53175b1ab986405965032d242a95a6aae9b..b4f7caf43d1411d59d4812f8f146f89972ae1a23 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -246,8 +246,24 @@
+ #endif
+ 
+ #ifdef FF_PCIE
++&phy0 {
++	status = "okay";
++};
++
++&phy1 {
++	status = "okay";
++};
++
+ #endif
+ #ifdef FF_GMAC0
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
+ #endif
+ #ifdef FF_GMAC1
+ #endif
+@@ -324,8 +340,16 @@
+ };
+ 
+ #ifdef FF_USB20_HUB
++&usb2_host_u2phy {
++	status = "okay";
++};
++
+ #endif
+ #ifdef FF_TYPE_C
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
+ &usb3_porta_u3phy {
+ 	status = "okay";
+ 
+@@ -363,6 +387,24 @@
+ #endif
+ 
+ #ifdef FF_USB30_TYPEA
++//host0
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++//host1
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
+ #endif
+ #ifdef FF_FAN
+ &i2c6 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index d096cff4ec629cc562fd884a70d378c821f09a7e..ed129a15ae05cea0e44e9cb401a3ffa7c17682a6 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -419,10 +419,85 @@
+ 	};
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	/* dual phy selection is auto detect from GPIO86(SS_SW_3V3) */
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb30_drd_dir_0_cfg>;
++	status = "okay";
++};
++
++&usb3_porta {
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	monitor-vbus;
++	reset-on-resume;
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		port@0 {
++			reg = <0x0>;
++			porta_role_switch: endpoint {
++				remote-endpoint = <&fusb301_ep>;
++			};
++		};
++	};
++};
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "disabled";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+ 
++&phy0 {
++	status = "okay";
++};
++
++&phy1 {
++	status = "okay";
++};
++
++&phy2 {
++	status = "okay";
++};
++
++&phy3 {
++	status = "okay";
++};
++
++&phy5 {
++	status = "okay";
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+@@ -937,6 +1012,38 @@
+ 	pinctrl-0 = <&i2c1_3_cfg>;
+ 	status = "okay";
+ 
++	tcpc@25 {
++		compatible = "onsemi,fusb301";
++		reg = <0x25>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&fusb301_cfg>;
++		interrupts-extended = <&pinctrl 85 IRQ_TYPE_EDGE_FALLING>;
++		suspend-vbus-off;
++		wakeup-source;
++		status = "okay";
++
++		typec_0: connector@0 {
++			compatible = "usb-c-connector";
++			label = "USB-C";
++			data-role = "dual";
++			power-role = "dual";
++			try-power-role = "sink";
++			typec-power-opmode = "default";
++			pd-disable;
++
++			ports {
++				#address-cells = <0x1>;
++				#size-cells = <0x0>;
++
++				port@0 {
++					reg = <0x0>;
++					fusb301_ep: endpoint {
++						remote-endpoint = <&porta_role_switch>;
++					};
++				};
++			};
++		};
++	};
+ };
+ 
+ &i2c2 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 1a4f80d44909f0dc0217a5ce69d13b28ea70292e..12ee7171987c9989640e3c76d973940984af37b7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -214,6 +214,38 @@
+ 	};
+ };
+ 
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	status = "okay";
++};
++
++&phy0{
++	status = "okay";
++};
++
++&phy1{
++	status = "okay";
++};
++
++&phy2{
++	status = "okay";
++};
++
++&phy3{
++	status = "okay";
++};
++
++&phy4{
++	status = "okay";
++};
++
++&phy5{
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 0feebd7e82378aa6385de000c945838c2e389b74..ab6eb2443a6062baef09d6bd064dae10e5279040 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -311,10 +311,72 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	orientation-switch;
++	status = "okay";
++
++	port {
++		usb3_phy_switch: endpoint {
++			remote-endpoint = <&fusb301_sw_ep>;
++		};
++	};
++};
++
++&usb3_porta {
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	monitor-vbus;
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		port@0 {
++			reg = <0x0>;
++			porta_role_switch: endpoint {
++				remote-endpoint = <&fusb301_ep>;
++			};
++		};
++	};
++};
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+ 
++&phy0 {
++	status = "okay";
++};
++
++&phy1 {
++	status = "okay";
++};
++
++&phy4 {
++	status = "okay";
++};
++
++&phy5 {
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+@@ -774,6 +836,44 @@
+ 	pinctrl-0 = <&i2c0_0_cfg>;
+ 	status = "okay";
+ 
++	tcpc@25 {
++		compatible = "onsemi,fusb301";
++		reg = <0x25>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&fusb301_cfg>;
++		interrupts-extended = <&pinctrl 58 IRQ_TYPE_EDGE_FALLING>;
++		wakeup-source;
++		status = "okay";
++
++		typec_0: connector@0 {
++			compatible = "usb-c-connector";
++			label = "USB-C";
++			data-role = "dual";
++			power-role = "dual";
++			try-power-role = "sink";
++			typec-power-opmode = "default";
++			pd-disable;
++
++			ports {
++				#address-cells = <0x1>;
++				#size-cells = <0x0>;
++
++				port@0 {
++					reg = <0x0>;
++					fusb301_ep: endpoint {
++						remote-endpoint = <&porta_role_switch>;
++					};
++				};
++
++				port@1 {
++					reg = <0x1>;
++					fusb301_sw_ep: endpoint {
++						remote-endpoint = <&usb3_phy_switch>;
++					};
++				};
++			};
++		};
++	};
+ };
+ 
+ &i2c1 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+index fa7333d283ead5d75aab365db4ceedba2cda2659..7c9b7cc578f5fa3ab8e628bdde9cd8ecc48590d4 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -36,6 +36,10 @@
+ 	};
+ };
+ 
++&usb3_porta_u3phy {
++	lfps-iset-lvl = <3>;
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index 3cc53c737a1fb8c43d4ff2c42370a71a3f6c6cde..ab438a0f07bb57fd3d419b96d948e5bccc8e170f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -79,6 +79,10 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta_u3phy {
++	lfps-iset-lvl = <3>;
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index 9190464e64b7d1150ef601bb40b44738c0a63b29..bd7a8a90d6d24320ed193a5f0610bfc68225a138 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -448,6 +448,22 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	// pinctrl-names = "default";
++	// pinctrl-0 = <&usb30_drd_int_1_cfg>, /* GPIO119 J12511 */
++	// 	    <&usb30_drd_dir_0_cfg>, /* GPIO86 J12512 */
++	// 	    <&usb30_drd_id_vbus_cfg>; /* GPIO116 J12602, GPIO117 J12515 */
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+@@ -497,6 +513,30 @@
+ 	status = "okay";
+ };
+ 
++&phy0{
++	status = "okay";
++};
++
++&phy1{
++	status = "okay";
++};
++
++&phy2{
++	status = "okay";
++};
++
++&phy3{
++	status = "okay";
++};
++
++&phy4{
++	status = "okay";
++};
++
++&phy5{
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 37de05f54849982c914597943e8dd326751077b4..0f876acbe2d9ff2f0fcf637c4bbffd7ad967deee 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -407,6 +407,22 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	// pinctrl-names = "default";
++	// pinctrl-0 = <&usb30_drd_int_1_cfg>, /* GPIO119 J12511 */
++	// 	    <&usb30_drd_dir_0_cfg>, /* GPIO86 J12512 */
++	// 	    <&usb30_drd_id_vbus_cfg>; /* GPIO116 J12602, GPIO117 J12515 */
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+@@ -456,6 +472,30 @@
+ 	status = "okay";
+ };
+ 
++&phy0{
++	status = "okay";
++};
++
++&phy1{
++	status = "okay";
++};
++
++&phy2{
++	status = "okay";
++};
++
++&phy3{
++	status = "okay";
++};
++
++&phy4{
++	status = "okay";
++};
++
++&phy5{
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 2c745322867e8ff591b05e1f2f7354c0a890dd5a..ef15b48302e7ee9b490cbbf038a29eb94c1505b9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -407,6 +407,22 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	// pinctrl-names = "default";
++	// pinctrl-0 = <&usb30_drd_int_1_cfg>, /* GPIO119 J12511 */
++	// 	    <&usb30_drd_dir_0_cfg>, /* GPIO86 J12512 */
++	// 	    <&usb30_drd_id_vbus_cfg>; /* GPIO116 J12602, GPIO117 J12515 */
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+@@ -456,6 +472,30 @@
+ 	status = "okay";
+ };
+ 
++&phy0{
++	status = "okay";
++};
++
++&phy1{
++	status = "okay";
++};
++
++&phy2{
++	status = "okay";
++};
++
++&phy3{
++	status = "okay";
++};
++
++&phy4{
++	status = "okay";
++};
++
++&phy5{
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index b1b9d1dd10fe81f29f2a8b086d12129e639ec341..58935702f9ccbe48194484561eb753ebbedf67b7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -280,10 +280,74 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	// pinctrl-names = "default";
++	// pinctrl-0 = <&usb30_drd_int_1_cfg>, /* GPIO119 J12511 */
++	// 	    <&usb30_drd_dir_0_cfg>, /* GPIO86 J12512 */
++	// 	    <&usb30_drd_id_vbus_cfg>; /* GPIO116 J12602, GPIO117 J12515 */
++	status = "okay";
++};
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+ 
++&phy0{
++	status = "disabled";
++};
++
++&phy1{
++	status = "disabled";
++};
++
++&phy2{
++	status = "disabled";
++};
++
++&phy3{
++	status = "disabled";
++};
++
++&phy4{
++	status = "disabled";
++};
++
++&phy5{
++	status = "disabled";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index ed0d34caf5c6bded072a5c796efbec033d4b4bf8..9a711c26b65fb9d804fde97617c955aca9face19 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -178,6 +178,46 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u2phy {
++	status = "okay";
++};
++
++&usb3_porta_u3phy {
++	// pinctrl-names = "default";
++	// pinctrl-0 = <&usb30_drd_int_1_cfg>, /* GPIO119 J12511 */
++	// 	    <&usb30_drd_dir_0_cfg>, /* GPIO86 J12512 */
++	// 	    <&usb30_drd_id_vbus_cfg>; /* GPIO116 J12602, GPIO117 J12515 */
++	status = "okay";
++};
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };

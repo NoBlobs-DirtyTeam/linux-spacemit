@@ -1,0 +1,63 @@
+riscv: configs: enable PMIC and RTC on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 3 +++
+ arch/riscv/configs/k3_defconfig           | 3 +++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 2 ++
+ 3 files changed, 8 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index d78b07383fdb55879b983ae8f5c56b154d4e5cd2..d9f288a5c79b25d6a01972535004494132e2edec 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -770,6 +770,8 @@ CONFIG_DEVFREQ_THERMAL=y
+ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
++# CONFIG_REGULATOR_SPACEMIT_P1 is not set
++# CONFIG_REGULATOR_SPACEMIT_MPQ8655 is not set
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DECODERS=y
+ CONFIG_IR_NEC_DECODER=y
+@@ -881,6 +883,7 @@ CONFIG_LEDS_CLASS=y
+ CONFIG_LEDS_TRIGGER_NETDEV=y
+ CONFIG_RTC_CLASS=y
+ CONFIG_RTC_DRV_CROS_EC=y
++CONFIG_RTC_DRV_RPMI=y
+ CONFIG_DMADEVICES=y
+ CONFIG_SPACEMIT_HDMA=y
+ CONFIG_USERSPACE_DMA=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 9a9b00ac46a8ea5c519d773c3daeb26e464eddd7..35f8723a8198b5e1917062da42e72434d5d4310d 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -158,6 +158,8 @@ CONFIG_DEVFREQ_THERMAL=y
+ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
++# CONFIG_REGULATOR_SPACEMIT_P1 is not set
++# CONFIG_REGULATOR_SPACEMIT_MPQ8655 is not set
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DECODERS=y
+ CONFIG_IR_NEC_DECODER=y
+@@ -408,6 +410,7 @@ CONFIG_LEDS_TRIGGERS=y
+ CONFIG_LEDS_TRIGGER_NETDEV=y
+ CONFIG_RTC_CLASS=y
+ CONFIG_RTC_DRV_CROS_EC=y
++CONFIG_RTC_DRV_RPMI=y
+ CONFIG_DMADEVICES=y
+ CONFIG_SPACEMIT_HDMA=y
+ CONFIG_USERSPACE_DMA=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index af22c3ed2c654e0e567b3115497de0f475eb081c..a09effd253e1e14d001f08cbf29201960140a84a 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -710,6 +710,8 @@ CONFIG_DEVFREQ_THERMAL=y
+ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
++# CONFIG_REGULATOR_SPACEMIT_P1 is not set
++# CONFIG_REGULATOR_SPACEMIT_MPQ8655 is not set
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DECODERS=y
+ CONFIG_IR_NEC_DECODER=y

@@ -1,0 +1,29 @@
+riscv: dts: spacemit: add VPU nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 865cd21cf3d5d270ed66dc42912901f33dc54279..b5eea7022b541c4171d57a46fb733678e2943154 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -2544,6 +2544,18 @@
+ 			};
+ 		};
+ 
++		linlon-v5@c0500000 {
++			compatible = "arm china,linlon-v5";
++			reg = <0x0 0xc0500000 0x0 0x200000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <74 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apmu CLK_APMU_VPU>;
++			clock-names = "vpu_clk";
++			power-domains = <&power K3_PMU_VPU_PWR_DOMAIN>;
++			resets = <&syscon_apmu RESET_APMU_VPU>;
++			status = "okay";
++		};
++
+ 		ccic0: cam_ccic@d420a000 {
+ 			status = "disabled";
+ 		};

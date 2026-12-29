@@ -1,0 +1,31 @@
+drm/amdgpu: disable dynamic PCIe speed switching on K3
+
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_device.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
+index 7c2e019e1f95f822b8fd51f825ebbd3aa1403fde..01afc96ee30f712066b02a2cb777a65bb213567a 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
+@@ -1771,6 +1771,20 @@ static bool amdgpu_device_pcie_dynamic_switching_supported(struct amdgpu_device
+ 	if (c->x86_vendor == X86_VENDOR_AMD && c->x86 == 0x17 &&
+ 	    c->x86_model == 0x08)
+ 		return false;
++#else
++	static const struct pci_device_id broken_devids[] = {
++		/* SpacemiT K3 */
++		{ PCI_DEVICE(0x201f, 0x0002) },
++		{}
++	};
++	struct pci_dev *parent = adev->pdev;
++
++	/* skip upstream/downstream switches internal to dGPU */
++	while (parent && parent->vendor == PCI_VENDOR_ID_ATI)
++		parent = pci_upstream_bridge(parent);
++
++	if (parent && pci_match_id(broken_devids, parent))
++		return false;
+ #endif
+ 	return true;
+ }

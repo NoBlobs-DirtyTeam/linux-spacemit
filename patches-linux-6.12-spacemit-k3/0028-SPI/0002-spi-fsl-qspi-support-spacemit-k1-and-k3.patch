@@ -1,0 +1,443 @@
+spi: fsl-qspi: support SpacemiT K1 and K3
+
+Also add suspend and ACPI support.
+
+---
+ drivers/spi/spi-fsl-qspi.c | 227 ++++++++++++++++++++++++++++++++++++++++++++++++-----------------
+ 1 file changed, 167 insertions(+), 60 deletions(-)
+
+diff --git a/drivers/spi/spi-fsl-qspi.c b/drivers/spi/spi-fsl-qspi.c
+index cb2e5413dd32b3f41e1c244072d8d2c670c6cb80..d6cd535860e2823cbe93fecb2190a1e3b2f3c6b0 100644
+--- a/drivers/spi/spi-fsl-qspi.c
++++ b/drivers/spi/spi-fsl-qspi.c
+@@ -20,6 +20,7 @@
+  *
+  */
+ 
++#include <linux/acpi.h>
+ #include <linux/bitops.h>
+ #include <linux/clk.h>
+ #include <linux/completion.h>
+@@ -36,6 +37,8 @@
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_qos.h>
++#include <linux/property.h>
++#include <linux/reset.h>
+ #include <linux/sizes.h>
+ 
+ #include <linux/spi/spi.h>
+@@ -196,11 +199,17 @@
+  */
+ #define QUADSPI_QUIRK_USE_TDH_SETTING	BIT(5)
+ 
++/*
++ * Do not disable the "qspi" clock when changing its rate.
++ */
++#define QUADSPI_QUIRK_SKIP_CLK_DISABLE	BIT(6)
++
+ struct fsl_qspi_devtype_data {
+ 	unsigned int rxfifo;
+ 	unsigned int txfifo;
+ 	int invalid_mstrid;
+ 	unsigned int ahb_buf_size;
++	unsigned int sfa_size;
+ 	unsigned int quirks;
+ 	bool little_endian;
+ };
+@@ -261,6 +270,16 @@ static const struct fsl_qspi_devtype_data ls2080a_data = {
+ 	.little_endian = true,
+ };
+ 
++static const struct fsl_qspi_devtype_data spacemit_k1_data = {
++	.rxfifo = SZ_128,
++	.txfifo = SZ_256,
++	.ahb_buf_size = SZ_512,
++	.sfa_size = SZ_1K,
++	.invalid_mstrid = QUADSPI_BUFXCR_INVALID_MSTRID,
++	.quirks = QUADSPI_QUIRK_TKT253890 | QUADSPI_QUIRK_SKIP_CLK_DISABLE,
++	.little_endian = true,
++};
++
+ struct fsl_qspi {
+ 	void __iomem *iobase;
+ 	void __iomem *ahb_addr;
+@@ -270,38 +289,50 @@ struct fsl_qspi {
+ 	struct completion c;
+ 	const struct fsl_qspi_devtype_data *devtype_data;
+ 	struct mutex lock;
++	struct reset_control *resets;
+ 	struct pm_qos_request pm_qos_req;
+ 	int selected;
++	bool is_acpi;
+ };
+ 
+-static inline int needs_swap_endian(struct fsl_qspi *q)
++static bool needs_swap_endian(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_SWAP_ENDIAN;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_SWAP_ENDIAN);
+ }
+ 
+-static inline int needs_4x_clock(struct fsl_qspi *q)
++static bool needs_4x_clock(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_4X_INT_CLK;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_4X_INT_CLK);
+ }
+ 
+-static inline int needs_fill_txfifo(struct fsl_qspi *q)
++static bool needs_fill_txfifo(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_TKT253890;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_TKT253890);
+ }
+ 
+-static inline int needs_wakeup_wait_mode(struct fsl_qspi *q)
++static bool needs_wakeup_wait_mode(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_TKT245618;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_TKT245618);
+ }
+ 
+-static inline int needs_amba_base_offset(struct fsl_qspi *q)
++static bool needs_amba_base_offset(struct fsl_qspi *q)
+ {
+ 	return !(q->devtype_data->quirks & QUADSPI_QUIRK_BASE_INTERNAL);
+ }
+ 
+-static inline int needs_tdh_setting(struct fsl_qspi *q)
++static bool needs_tdh_setting(struct fsl_qspi *q)
+ {
+-	return q->devtype_data->quirks & QUADSPI_QUIRK_USE_TDH_SETTING;
++	return !!(q->devtype_data->quirks & QUADSPI_QUIRK_USE_TDH_SETTING);
++}
++
++static bool needs_clk_disable(struct fsl_qspi *q)
++{
++	return !(q->devtype_data->quirks & QUADSPI_QUIRK_SKIP_CLK_DISABLE);
++}
++
++static inline u32 fsl_qspi_get_sfa_size(struct fsl_qspi *q)
++{
++	return q->devtype_data->sfa_size ? : q->devtype_data->ahb_buf_size;
+ }
+ 
+ /*
+@@ -472,6 +503,9 @@ static int fsl_qspi_clk_prep_enable(struct fsl_qspi *q)
+ {
+ 	int ret;
+ 
++	if (q->is_acpi)
++		return 0;
++
+ 	ret = clk_prepare_enable(q->clk_en);
+ 	if (ret)
+ 		return ret;
+@@ -490,6 +524,9 @@ static int fsl_qspi_clk_prep_enable(struct fsl_qspi *q)
+ 
+ static void fsl_qspi_clk_disable_unprep(struct fsl_qspi *q)
+ {
++	if (q->is_acpi)
++		return;
++
+ 	if (needs_wakeup_wait_mode(q))
+ 		cpu_latency_qos_remove_request(&q->pm_qos_req);
+ 
+@@ -533,15 +570,20 @@ static void fsl_qspi_select_mem(struct fsl_qspi *q, struct spi_device *spi)
+ 	if (needs_4x_clock(q))
+ 		rate *= 4;
+ 
+-	fsl_qspi_clk_disable_unprep(q);
++	if (!q->is_acpi) {
++		if (needs_clk_disable(q))
++			fsl_qspi_clk_disable_unprep(q);
+ 
+-	ret = clk_set_rate(q->clk, rate);
+-	if (ret)
+-		return;
++		ret = clk_set_rate(q->clk, rate);
++		if (ret)
++			return;
+ 
+-	ret = fsl_qspi_clk_prep_enable(q);
+-	if (ret)
+-		return;
++		if (needs_clk_disable(q)) {
++			ret = fsl_qspi_clk_prep_enable(q);
++			if (ret)
++				return;
++		}
++	}
+ 
+ 	q->selected = spi_get_chipselect(spi, 0);
+ 
+@@ -551,7 +593,7 @@ static void fsl_qspi_select_mem(struct fsl_qspi *q, struct spi_device *spi)
+ static void fsl_qspi_read_ahb(struct fsl_qspi *q, const struct spi_mem_op *op)
+ {
+ 	memcpy_fromio(op->data.buf.in,
+-		      q->ahb_addr + q->selected * q->devtype_data->ahb_buf_size,
++		      q->ahb_addr + q->selected * fsl_qspi_get_sfa_size(q),
+ 		      op->data.nbytes);
+ }
+ 
+@@ -658,7 +700,7 @@ static int fsl_qspi_exec_op(struct spi_mem *mem, const struct spi_mem_op *op)
+ 		addr_offset = q->memmap_phy;
+ 
+ 	qspi_writel(q,
+-		    q->selected * q->devtype_data->ahb_buf_size + addr_offset,
++		    q->selected * fsl_qspi_get_sfa_size(q) + addr_offset,
+ 		    base + QUADSPI_SFAR);
+ 
+ 	qspi_writel(q, qspi_readl(q, base + QUADSPI_MCR) |
+@@ -721,19 +763,22 @@ static int fsl_qspi_default_setup(struct fsl_qspi *q)
+ {
+ 	void __iomem *base = q->iobase;
+ 	u32 reg, addr_offset = 0;
++	u32 sfa_size;
+ 	int ret;
+ 
+-	/* disable and unprepare clock to avoid glitch pass to controller */
+-	fsl_qspi_clk_disable_unprep(q);
++	if (!q->is_acpi) {
++		/* disable and unprepare clock to avoid glitch pass to controller */
++		fsl_qspi_clk_disable_unprep(q);
+ 
+-	/* the default frequency, we will change it later if necessary. */
+-	ret = clk_set_rate(q->clk, 66000000);
+-	if (ret)
+-		return ret;
++		/* the default frequency, we will change it later if necessary. */
++		ret = clk_set_rate(q->clk, 66000000);
++		if (ret)
++			return ret;
+ 
+-	ret = fsl_qspi_clk_prep_enable(q);
+-	if (ret)
+-		return ret;
++		ret = fsl_qspi_clk_prep_enable(q);
++		if (ret)
++			return ret;
++	}
+ 
+ 	/* Reset the module */
+ 	qspi_writel(q, QUADSPI_MCR_SWRSTSD_MASK | QUADSPI_MCR_SWRSTHD_MASK,
+@@ -779,17 +824,17 @@ static int fsl_qspi_default_setup(struct fsl_qspi *q)
+ 	 * In HW there can be a maximum of four chips on two buses with
+ 	 * two chip selects on each bus. We use four chip selects in SW
+ 	 * to differentiate between the four chips.
+-	 * We use ahb_buf_size for each chip and set SFA1AD, SFA2AD, SFB1AD,
+-	 * SFB2AD accordingly.
++	 *
++	 * By default we write the AHB buffer size to each chip, but
++	 * a different size can be specified with devtype_data->sfa_size.
++	 * The SFA1AD, SFA2AD, SFB1AD, and SFB2AD registers define the
++	 * top (end) of these four regions.
+ 	 */
+-	qspi_writel(q, q->devtype_data->ahb_buf_size + addr_offset,
+-		    base + QUADSPI_SFA1AD);
+-	qspi_writel(q, q->devtype_data->ahb_buf_size * 2 + addr_offset,
+-		    base + QUADSPI_SFA2AD);
+-	qspi_writel(q, q->devtype_data->ahb_buf_size * 3 + addr_offset,
+-		    base + QUADSPI_SFB1AD);
+-	qspi_writel(q, q->devtype_data->ahb_buf_size * 4 + addr_offset,
+-		    base + QUADSPI_SFB2AD);
++	sfa_size = q->devtype_data->sfa_size ? : q->devtype_data->ahb_buf_size;
++	qspi_writel(q, addr_offset + 1 * sfa_size, base + QUADSPI_SFA1AD);
++	qspi_writel(q, addr_offset + 2 * sfa_size, base + QUADSPI_SFA2AD);
++	qspi_writel(q, addr_offset + 3 * sfa_size, base + QUADSPI_SFB1AD);
++	qspi_writel(q, addr_offset + 4 * sfa_size, base + QUADSPI_SFB2AD);
+ 
+ 	q->selected = -1;
+ 
+@@ -817,7 +862,8 @@ static const char *fsl_qspi_get_name(struct spi_mem *mem)
+ 	 * mtd/spi-nor/fsl-quadspi.c, we set a custom name derived from the
+ 	 * platform_device of the controller.
+ 	 */
+-	if (of_get_available_child_count(q->dev->of_node) == 1)
++	if (q->dev->of_node &&
++	    of_get_available_child_count(q->dev->of_node) == 1)
+ 		return dev_name(q->dev);
+ 
+ 	name = devm_kasprintf(dev, GFP_KERNEL,
+@@ -847,7 +893,10 @@ static void fsl_qspi_cleanup(void *data)
+ 	qspi_writel(q, QUADSPI_MCR_MDIS_MASK, q->iobase + QUADSPI_MCR);
+ 	qspi_writel(q, 0x0, q->iobase + QUADSPI_RSER);
+ 
+-	fsl_qspi_clk_disable_unprep(q);
++	if (!q->is_acpi) {
++		reset_control_assert(q->resets);
++		fsl_qspi_clk_disable_unprep(q);
++	}
+ 
+ 	mutex_destroy(&q->lock);
+ }
+@@ -870,7 +919,8 @@ static int fsl_qspi_probe(struct platform_device *pdev)
+ 
+ 	q = spi_controller_get_devdata(ctlr);
+ 	q->dev = dev;
+-	q->devtype_data = of_device_get_match_data(dev);
++	q->is_acpi = has_acpi_companion(dev);
++	q->devtype_data = device_get_match_data(dev);
+ 	if (!q->devtype_data) {
+ 		ret = -ENODEV;
+ 		goto err_put_ctrl;
+@@ -879,38 +929,56 @@ static int fsl_qspi_probe(struct platform_device *pdev)
+ 	platform_set_drvdata(pdev, q);
+ 
+ 	/* find the resources */
+-	q->iobase = devm_platform_ioremap_resource_byname(pdev, "QuadSPI");
++	if (q->is_acpi)
++		q->iobase = devm_platform_ioremap_resource(pdev, 0);
++	else
++		q->iobase = devm_platform_ioremap_resource_byname(pdev,
++								  "QuadSPI");
+ 	if (IS_ERR(q->iobase)) {
+ 		ret = PTR_ERR(q->iobase);
+ 		goto err_put_ctrl;
+ 	}
+ 
+-	res = platform_get_resource_byname(pdev, IORESOURCE_MEM,
+-					"QuadSPI-memory");
++	if (q->is_acpi)
++		res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
++	else
++		res = platform_get_resource_byname(pdev, IORESOURCE_MEM,
++						   "QuadSPI-memory");
+ 	if (!res) {
+ 		ret = -EINVAL;
+ 		goto err_put_ctrl;
+ 	}
+ 	q->memmap_phy = res->start;
+-	/* Since there are 4 cs, map size required is 4 times ahb_buf_size */
++	/*
++	 * Since there are 4 cs, map size required is 4 times
++	 * sfa_size or ahb_buf_size
++	 */
+ 	q->ahb_addr = devm_ioremap(dev, q->memmap_phy,
+-				   (q->devtype_data->ahb_buf_size * 4));
++				   fsl_qspi_get_sfa_size(q) * 4);
+ 	if (!q->ahb_addr) {
+ 		ret = -ENOMEM;
+ 		goto err_put_ctrl;
+ 	}
+ 
+-	/* find the clocks */
+-	q->clk_en = devm_clk_get(dev, "qspi_en");
+-	if (IS_ERR(q->clk_en)) {
+-		ret = PTR_ERR(q->clk_en);
+-		goto err_put_ctrl;
+-	}
+-
+-	q->clk = devm_clk_get(dev, "qspi");
+-	if (IS_ERR(q->clk)) {
+-		ret = PTR_ERR(q->clk);
+-		goto err_put_ctrl;
++	if (!q->is_acpi) {
++		q->resets = devm_reset_control_array_get_optional_exclusive(dev);
++		if (IS_ERR(q->resets)) {
++			ret = PTR_ERR(q->resets);
++			goto err_put_ctrl;
++		}
++
++		/* find the clocks */
++		q->clk_en = devm_clk_get(dev, "qspi_en");
++		if (IS_ERR(q->clk_en)) {
++			ret = PTR_ERR(q->clk_en);
++			goto err_put_ctrl;
++		}
++
++		q->clk = devm_clk_get(dev, "qspi");
++		if (IS_ERR(q->clk)) {
++			ret = PTR_ERR(q->clk);
++			goto err_put_ctrl;
++		}
+ 	}
+ 
+ 	ret = fsl_qspi_clk_prep_enable(q);
+@@ -919,6 +987,12 @@ static int fsl_qspi_probe(struct platform_device *pdev)
+ 		goto err_put_ctrl;
+ 	}
+ 
++	if (!q->is_acpi) {
++		ret = reset_control_deassert(q->resets);
++		if (ret)
++			return ret;
++	}
++
+ 	/* find the irq */
+ 	ret = platform_get_irq(pdev, 0);
+ 	if (ret < 0)
+@@ -962,17 +1036,42 @@ err_put_ctrl:
+ 	return ret;
+ }
+ 
++static void fsl_qspi_disable(void *data)
++{
++	struct fsl_qspi *q = data;
++
++	/* disable the hardware */
++	qspi_writel(q, QUADSPI_MCR_MDIS_MASK, q->iobase + QUADSPI_MCR);
++	qspi_writel(q, 0x0, q->iobase + QUADSPI_RSER);
++}
++
+ static int fsl_qspi_suspend(struct device *dev)
+ {
++	struct fsl_qspi *q = dev_get_drvdata(dev);
++
++	fsl_qspi_disable(q);
++	fsl_qspi_clk_disable_unprep(q);
++
++	dev_info(dev, "successfully suspended\n");
++
+ 	return 0;
+ }
+ 
+ static int fsl_qspi_resume(struct device *dev)
+ {
+ 	struct fsl_qspi *q = dev_get_drvdata(dev);
++	int ret;
++
++	ret = fsl_qspi_clk_prep_enable(q);
++	if (ret) {
++		dev_err(dev, "failed to enable clock in resume\n");
++		return ret;
++	}
+ 
+ 	fsl_qspi_default_setup(q);
+ 
++	dev_info(dev, "successfully resumed\n");
++
+ 	return 0;
+ }
+ 
+@@ -983,19 +1082,27 @@ static const struct of_device_id fsl_qspi_dt_ids[] = {
+ 	{ .compatible = "fsl,imx6ul-qspi", .data = &imx6ul_data, },
+ 	{ .compatible = "fsl,ls1021a-qspi", .data = &ls1021a_data, },
+ 	{ .compatible = "fsl,ls2080a-qspi", .data = &ls2080a_data, },
++	{ .compatible = "spacemit,k1-qspi", .data = &spacemit_k1_data, },
++	{ .compatible = "spacemit,k3-qspi", .data = &spacemit_k1_data, },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, fsl_qspi_dt_ids);
+ 
++static const struct acpi_device_id fsl_qspi_acpi_ids[] = {
++	{ "SPMT0015", (kernel_ulong_t)&spacemit_k1_data },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(acpi, fsl_qspi_acpi_ids);
++
+ static const struct dev_pm_ops fsl_qspi_pm_ops = {
+-	.suspend	= fsl_qspi_suspend,
+-	.resume		= fsl_qspi_resume,
++	SET_SYSTEM_SLEEP_PM_OPS(fsl_qspi_suspend, fsl_qspi_resume)
+ };
+ 
+ static struct platform_driver fsl_qspi_driver = {
+ 	.driver = {
+ 		.name	= "fsl-quadspi",
+ 		.of_match_table = fsl_qspi_dt_ids,
++		.acpi_match_table = ACPI_PTR(fsl_qspi_acpi_ids),
+ 		.pm =   &fsl_qspi_pm_ops,
+ 	},
+ 	.probe          = fsl_qspi_probe,

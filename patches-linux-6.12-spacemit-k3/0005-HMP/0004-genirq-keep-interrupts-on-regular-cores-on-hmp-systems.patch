@@ -1,0 +1,98 @@
+genirq: keep interrupts on regular cores on HMP systems
+
+---
+ kernel/irq/irqdesc.c | 15 +++++++++++++++
+ kernel/irq/manage.c  | 30 ++++++++++++++++++++++++++++++
+ 2 files changed, 45 insertions(+)
+
+diff --git a/kernel/irq/irqdesc.c b/kernel/irq/irqdesc.c
+index 1dee88ba0ae449a7c83d5cfa8fe6b69f83b3b6d6..ce672f1f055c9e9a778b254e72f6341617d2eb8f 100644
+--- a/kernel/irq/irqdesc.c
++++ b/kernel/irq/irqdesc.c
+@@ -15,6 +15,9 @@
+ #include <linux/maple_tree.h>
+ #include <linux/irqdomain.h>
+ #include <linux/sysfs.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #include "internals.h"
+ 
+@@ -39,10 +42,22 @@ __setup("irqaffinity=", irq_affinity_setup);
+ 
+ static void __init init_irq_default_affinity(void)
+ {
++#ifdef CONFIG_SPACEMIT_HMP
++	struct cpumask cpu_mask;
++#endif
++
+ 	if (!cpumask_available(irq_default_affinity))
+ 		zalloc_cpumask_var(&irq_default_affinity, GFP_NOWAIT);
+ 	if (cpumask_empty(irq_default_affinity))
+ 		cpumask_setall(irq_default_affinity);
++
++#ifdef CONFIG_SPACEMIT_HMP
++	/* update irq_default_affinity, it should be subset of regular cpus mask */
++	if (!hmp_get_cpumask(&cpu_mask, HMP_REGULAR) &&
++		cpumask_and(&cpu_mask, irq_default_affinity, &cpu_mask)) {
++			cpumask_copy(irq_default_affinity, &cpu_mask);
++	}
++#endif
+ }
+ #else
+ static void __init init_irq_default_affinity(void)
+diff --git a/kernel/irq/manage.c b/kernel/irq/manage.c
+index 927a6e52a58c99d2a5cf89305b7336b1f4dc028f..bdae2f0b1d42cc6ca32c713e0d374cd56a48a617 100644
+--- a/kernel/irq/manage.c
++++ b/kernel/irq/manage.c
+@@ -22,6 +22,9 @@
+ #include <uapi/linux/sched/types.h>
+ #include <linux/task_work.h>
+ #include <linux/wait_bit.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #include "internals.h"
+ 
+@@ -351,12 +354,39 @@ static bool irq_set_affinity_deactivated(struct irq_data *data,
+ 	return true;
+ }
+ 
++#ifdef CONFIG_SPACEMIT_HMP
++int irq_set_affinity_locked(struct irq_data *data, const struct cpumask *cpu_mask,
++			    bool force)
++{
++	struct irq_chip *chip = irq_data_get_irq_chip(data);
++	struct irq_desc *desc = irq_data_to_desc(data);
++	int ret = 0;
++
++	struct cpumask affinity_cpu_mask;
++	struct cpumask *mask = &affinity_cpu_mask;
++
++	if (!hmp_get_cpumask(mask, HMP_REGULAR) && !cpumask_and(mask, cpu_mask, mask)) {
++		/* try bind irq to regular cpus */
++		cpumask_copy(mask, cpu_mask);
++		if (hmp_map_ai_to_regular(mask) <= 0) {
++			pr_warn("irq(%u) set affinity(%*pb) failed!\n",
++				irq_desc_get_irq(desc), cpumask_pr_args(cpu_mask));
++
++			return -EINVAL;
++		}
++
++		pr_warn("irq(%u) set affinity(%*pb) remap to affinity(%*pb)!\n",
++			irq_desc_get_irq(desc), cpumask_pr_args(cpu_mask),
++			cpumask_pr_args(mask));
++	}
++#else
+ int irq_set_affinity_locked(struct irq_data *data, const struct cpumask *mask,
+ 			    bool force)
+ {
+ 	struct irq_chip *chip = irq_data_get_irq_chip(data);
+ 	struct irq_desc *desc = irq_data_to_desc(data);
+ 	int ret = 0;
++#endif
+ 
+ 	if (!chip || !chip->irq_set_affinity)
+ 		return -EINVAL;

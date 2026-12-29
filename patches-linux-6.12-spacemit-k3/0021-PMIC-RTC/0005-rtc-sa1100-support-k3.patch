@@ -1,0 +1,50 @@
+rtc: sa1100: support K3
+
+---
+ drivers/rtc/rtc-sa1100.c | 10 ++++++++++
+ drivers/rtc/rtc-sa1100.h |  4 +++-
+ 2 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/rtc/rtc-sa1100.c b/drivers/rtc/rtc-sa1100.c
+index 13799b1abca1aeaad8c45d10c2de4c25566311a7..d75bda6ee7cce27ffe77f7337b0b1216eed1daaf 100644
+--- a/drivers/rtc/rtc-sa1100.c
++++ b/drivers/rtc/rtc-sa1100.c
+@@ -186,6 +186,16 @@ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info)
+ 	ret = clk_prepare_enable(info->clk);
+ 	if (ret)
+ 		return ret;
++
++	info->bus_clk = devm_clk_get_optional_enabled(&pdev->dev, "bus");
++	if (IS_ERR(info->bus_clk))
++		return dev_err_probe(&pdev->dev, PTR_ERR(info->bus_clk), "failed to find rtc bus clock source\n");
++
++	/* Get reset control */
++	info->resets = devm_reset_control_get_optional_exclusive_deasserted(&pdev->dev, NULL);
++	if (IS_ERR(info->resets))
++		return dev_err_probe(&pdev->dev, PTR_ERR(info->resets), "failed to find rtc resets\n");
++
+ 	/*
+ 	 * According to the manual we should be able to let RTTR be zero
+ 	 * and then a default diviser for a 32.768KHz clock is used.
+diff --git a/drivers/rtc/rtc-sa1100.h b/drivers/rtc/rtc-sa1100.h
+index cc724f5b07bc5c7da4d0ae8331593460dc929f54..13754b5e4b1b474aacfa0a013b504b7fdb528c47 100644
+--- a/drivers/rtc/rtc-sa1100.h
++++ b/drivers/rtc/rtc-sa1100.h
+@@ -3,6 +3,7 @@
+ #define __RTC_SA1100_H__
+ 
+ #include <linux/kernel.h>
++#include <linux/reset.h>
+ 
+ struct clk;
+ struct platform_device;
+@@ -16,7 +17,8 @@ struct sa1100_rtc {
+ 	int			irq_1hz;
+ 	int			irq_alarm;
+ 	struct rtc_device	*rtc;
+-	struct clk		*clk;
++	struct clk              *clk, *bus_clk;
++	struct reset_control    *resets;
+ };
+ 
+ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info);

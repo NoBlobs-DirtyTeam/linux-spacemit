@@ -1,0 +1,51 @@
+riscv: configs: enable AIC8800 on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig | 4 ++++
+ arch/riscv/configs/k3_defconfig        | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 5c4ed29ee9b220306414a4698238ce57a8e4f555..d15afecb400c59e311ec16dd6a27d96c104cabd8 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -598,6 +598,7 @@ CONFIG_BT_HCIBTUSB_MTK=y
+ CONFIG_BT_HCIBTSDIO=m
+ CONFIG_BT_HCIUART=m
+ CONFIG_BT_HCIUART_RTL=y
++CONFIG_BT_HCIUART_AIC=m
+ CONFIG_AF_RXRPC=y
+ CONFIG_AF_RXRPC_IPV6=y
+ CONFIG_RXKAD=y
+@@ -731,6 +732,9 @@ CONFIG_USB_NET_RNDIS_HOST=m
+ # CONFIG_USB_ARMLINUX is not set
+ # CONFIG_USB_NET_ZAURUS is not set
+ CONFIG_USB_NET_QMI_WWAN=m
++CONFIG_AIC_WLAN_SUPPORT=y
++CONFIG_AIC8800_BSP=m
++CONFIG_AIC8800_WLAN_SUPPORT=m
+ CONFIG_IWLWIFI=m
+ CONFIG_IWLMVM=m
+ CONFIG_MT7921E=m
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 3404d883947c98cfc6e5474ee1dac0c410248bb0..0067a946ca32ccfa6631cb23f9281a3b3d002b17 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -77,6 +77,7 @@ CONFIG_BT_HCIBTUSB=m
+ CONFIG_BT_HCIBTSDIO=m
+ CONFIG_BT_HCIUART=m
+ CONFIG_BT_HCIUART_RTL=y
++CONFIG_BT_HCIUART_AIC=m
+ CONFIG_CFG80211=y
+ CONFIG_MAC80211=y
+ CONFIG_RFKILL=y
+@@ -131,6 +132,9 @@ CONFIG_USB_NET_RNDIS_HOST=m
+ # CONFIG_USB_ARMLINUX is not set
+ # CONFIG_USB_NET_ZAURUS is not set
+ CONFIG_USB_NET_QMI_WWAN=m
++CONFIG_AIC_WLAN_SUPPORT=y
++CONFIG_AIC8800_BSP=m
++CONFIG_AIC8800_WLAN_SUPPORT=m
+ CONFIG_RTW89=y
+ CONFIG_RTW89_8852BE=m
+ CONFIG_INPUT_EVDEV=y

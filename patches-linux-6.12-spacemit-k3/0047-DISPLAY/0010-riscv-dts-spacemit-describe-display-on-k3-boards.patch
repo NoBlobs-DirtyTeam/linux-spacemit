@@ -1,0 +1,1548 @@
+riscv: dts: spacemit: describe display on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                     |  55 ++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts      |  49 ++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi           |   5 +
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                       |  59 ++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts                    |  53 ++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                     |  54 ++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                         |  42 +++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                      |  36 +++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                      |  36 +++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts                    |  24 ++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts                   |  36 +++
+ arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi          | 109 ++++++++
+ arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi        |  96 +++++++
+ arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi          | 404 ++++++++++++++++++++++++++++
+ .../boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi      |  59 ++++
+ arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi                 | 169 ++++++++++++
+ 16 files changed, 1286 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index e241c0c5ca5b59225e662aeeb93741e928d6c886..7b1742a1f948b87083c695a7226cbeec286de035 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -78,6 +78,36 @@
+ 		pinctrl-0 = <&cam_dmic_cfg>;
+ 	};
+ 
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pwm18 0 20000 0>;
++		brightness-levels = <
++			  0  20  20  20  21  21  21  21
++			 22  22  22  22  23  23  23  24
++			 24  24  25  25  25  26  26  27
++			 27  28  28  29  29  30  30  31
++			 31  32  32  33  33  34  34  35
++			 36  36  37  38  38  39  40  41
++			 41  42  43  44  45  45  46  47
++			 48  49  50  51  52  53  54  55
++			 56  57  58  59  60  61  62  63
++			 64  65  67  68  69  70  72  73
++			 74  75  77  78  79  81  82  84
++			 85  87  88  90  91  93  94  96
++			 98  99 101 103 104 106 108 110
++			112 113 115 117 119 121 123 125
++			127 129 131 133 135 137 139 141
++			143 145 147 149 152 154 156 158
++			161 163 165 168 170 173 175 178
++			180 183 186 188 191 194 196 199
++			202 205 208 210 213 216 219 222
++			225 228 231 234 238 241 244 247
++			251 255
++		>;
++		default-brightness-level = <128>;
++		status = "okay";
++	};
++
+ };
+ 
+ &resmem {
+@@ -1184,6 +1214,31 @@
+ 	status = "okay";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "okay";
++};
++
++&edp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_hpd_cfg>, <&edp0_pwr_cfg>;
++	backlight = <&backlight>;
++	gpios-power = <101>;
++	status = "okay";
++};
++
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_hpd_cfg>, <&dp1_rst_cfg>;
++	gpios-enable = <99>;
++	status = "okay";
++};
++
+ &adma3 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index bf607bf01e7ab71badebaab988853d1e107dd341..5ad7b66d7184849ba56bbc51c154d924b57583c3 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -138,6 +138,36 @@
+ 		pinctrl-0 = <&cam_dmic_cfg>;
+ 	};
+ 
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pwm18 0 20000 0>;
++		brightness-levels = <
++			  0  20  20  20  21  21  21  21
++			 22  22  22  22  23  23  23  24
++			 24  24  25  25  25  26  26  27
++			 27  28  28  29  29  30  30  31
++			 31  32  32  33  33  34  34  35
++			 36  36  37  38  38  39  40  41
++			 41  42  43  44  45  45  46  47
++			 48  49  50  51  52  53  54  55
++			 56  57  58  59  60  61  62  63
++			 64  65  67  68  69  70  72  73
++			 74  75  77  78  79  81  82  84
++			 85  87  88  90  91  93  94  96
++			 98  99 101 103 104 106 108 110
++			112 113 115 117 119 121 123 125
++			127 129 131 133 135 137 139 141
++			143 145 147 149 152 154 156 158
++			161 163 165 168 170 173 175 178
++			180 183 186 188 191 194 196 199
++			202 205 208 210 213 216 219 222
++			225 228 231 234 238 241 244 247
++			251 255
++		>;
++		default-brightness-level = <128>;
++		status = "okay";
++	};
++
+ };
+ 
+ &resmem {
+@@ -1393,6 +1423,25 @@
+ 	status = "okay";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "okay";
++};
++
++&edp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_1_cfg>;
++	backlight = <&backlight>;
++	gpios-power = <101>;
++	gpios-enable = <118>;
++	status = "okay";
++};
++
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_1_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index e64c93058c57fa90ae5b1e5dbf777b37783dbb6d..fce9680487707beeb23d25370d40c6c437787958 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -536,6 +536,11 @@
+ 	status = "okay";
+ };
+ 
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
+ &adma3 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 9ba4e8d1a2a14423950605c9baf46f3559ace652..dfa7fdb4bc5e6e6a4522bc31b2a50afa568541b0 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -109,6 +109,46 @@
+ 		#cooling-cells = <2>;
+ 	};
+ 
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pwm18 0 20000 0>;
++		brightness-levels = <
++			0   1   2   3   4   5   6   7
++			8   9  10  11  12  13  14  15
++			16  17  18  19  20  21  22  23
++			24  25  26  27  28  29  30  31
++			32  33  34  35  36  37  38  39
++			40  41  42  43  44  45  46  47
++			48  49  50  51  52  53  54  55
++			56  57  58  59  60  61  62  63
++			64  65  66  67  68  69  70  71
++			72  73  74  75  76  77  78  79
++			80  81  82  83  84  85  86  87
++			88  89  90  91  92  93  94  95
++			96  97  98  99 100 101 102 103
++			104 105 106 107 108 109 110 111
++			112 113 114 115 116 117 118 119
++			120 121 122 123 124 125 126 127
++			128 129 130 131 132 133 134 135
++			136 137 138 139 140 141 142 143
++			144 145 146 147 148 149 150 151
++			152 153 154 155 156 157 158 159
++			160 161 162 163 164 165 166 167
++			168 169 170 171 172 173 174 175
++			176 177 178 179 180 181 182 183
++			184 185 186 187 188 189 190 191
++			192 193 194 195 196 197 198 199
++			200 201 202 203 204 205 206 207
++			208 209 210 211 212 213 214 215
++			216 217 218 219 220 221 222 223
++			224 225 226 227 228 229 230 231
++			232 233 234 235 236 237 238 239
++			240 241 242 243 244 245 246 247
++			248 249 250 251 252 253 254 255>;
++		default-brightness-level = <128>;
++		status = "okay";
++	};
++
+ };
+ 
+ &resmem {
+@@ -1381,6 +1421,25 @@
+ 	status = "okay";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "okay";
++};
++
++&edp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_1_cfg>;
++	backlight = <&backlight>;
++	gpios-power = <101>;
++	gpios-enable = <118>;
++	status = "okay";
++};
++
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_1_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 10af137836f97de70fff96dfbc1caa36131b50bf..11f823f15991455b47540e0cbb8f69f7213bb54c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -77,6 +77,45 @@
+ 		stdout-path = "serial0:115200";
+ 	};
+ 
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pwm18 0 20000 0>;
++		brightness-levels = <
++			0   1   2   3   4   5   6   7
++			8   9  10  11  12  13  14  15
++			16  17  18  19  20  21  22  23
++			24  25  26  27  28  29  30  31
++			32  33  34  35  36  37  38  39
++			40  41  42  43  44  45  46  47
++			48  49  50  51  52  53  54  55
++			56  57  58  59  60  61  62  63
++			64  65  66  67  68  69  70  71
++			72  73  74  75  76  77  78  79
++			80  81  82  83  84  85  86  87
++			88  89  90  91  92  93  94  95
++			96  97  98  99 100 101 102 103
++			104 105 106 107 108 109 110 111
++			112 113 114 115 116 117 118 119
++			120 121 122 123 124 125 126 127
++			128 129 130 131 132 133 134 135
++			136 137 138 139 140 141 142 143
++			144 145 146 147 148 149 150 151
++			152 153 154 155 156 157 158 159
++			160 161 162 163 164 165 166 167
++			168 169 170 171 172 173 174 175
++			176 177 178 179 180 181 182 183
++			184 185 186 187 188 189 190 191
++			192 193 194 195 196 197 198 199
++			200 201 202 203 204 205 206 207
++			208 209 210 211 212 213 214 215
++			216 217 218 219 220 221 222 223
++			224 225 226 227 228 229 230 231
++			232 233 234 235 236 237 238 239
++			240 241 242 243 244 245 246 247
++			248 249 250 251 252 253 254 255>;
++		default-brightness-level = <128>;
++		status = "okay";
++	};
+ };
+ 
+ &resmem {
+@@ -863,6 +902,20 @@
+ 	status = "okay";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "okay";
++};
++
++&edp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_1_cfg>;
++	backlight = <&backlight>;
++	gpios-power = <101>;
++	gpios-enable = <118>;
++	status = "okay";
++};
++
+ &cpu_0 {
+ 	clst-supply = <&adcdc1>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 9cabbcbc315dbf65ce623081e871d5a9b8afe56e..80fe1143c74af3e9d9e4d9fb8c5522c34a388a35 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -984,6 +984,43 @@
+ 
+ };
+ 
++&dpu_crtc0 {
++	memory-region = <&dpu_resv0>;
++	spacemit-dpu-bitclk = <700000000>;
++	status = "okay";
++};
++
++&dpu_crtc1 {
++	memory-region = <&dpu_resv1>;
++	status = "disabled";
++};
++
++&dsi0 {
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port@0 {
++			reg = <0>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			dsi1_output: endpoint@1 {
++				reg = <1>;
++				remote-endpoint = <&panel_in>;
++			};
++		};
++	};
++
++	panel0: panel0@0 {
++		status = "ok";
++		compatible = "raspberrypi,dpi-panel";
++		force-attached = "lcd_tc358762xbg_dpi_800x480";
++	};
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+@@ -993,6 +1030,18 @@
+ 	pinctrl-0 = <&i2c3_2_cfg>;
+ 	status = "okay";
+ 
++	raspits-panel@45 {
++		status = "okay";
++		compatible = "raspberrypi,7inch-touchscreen-panel";
++		reg = <0x45>;
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&dsi1_output>;
++			};
++		};
++	};
++
+ 	raspits-touch-ft5426@38 {
+ 		status = "okay";
+ 		compatible = "raspits_ft5426";
+@@ -1154,6 +1203,11 @@
+ };
+ */
+ 
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_3_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index e51e22ece6bbaaff14e74aca839962209c12a81f..4330b939a08d01dfe25b714ca962a8956e25f07e 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -1417,10 +1417,52 @@
+ };
+ */
+ 
++&dpu_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "disabled";
++};
++
++&dpu_crtc1 {
++	memory-region = <&dpu_resv1>;
++	status = "disabled";
++};
++
++&dsi0 {
++	status = "disabled";
++
++	panel0: panel0@0 {
++		status = "ok";
++		compatible = "spacemit,mipi-panel";
++		reg = <0>;
++		reset-gpios = <&gpio 1 31 GPIO_ACTIVE_HIGH>;
++		bl-gpios = <&gpio 1 29 GPIO_ACTIVE_HIGH>;
++		dc0-gpios = <&gpio 1 24 GPIO_ACTIVE_HIGH>;
++		dc1-gpios = <&gpio 1 25 GPIO_ACTIVE_HIGH>;
++		id = <2>;
++		force-attached = "lcd_icnl9911c_mipi";
++	};
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "okay";
++};
++
++&dp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_2_cfg>;
++	status = "okay";
++};
++
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_4_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index a3baf756e4aff7b35b6e38089022bbddac0019fc..4a16c26187379c687580b18463c80a2127f74cf4 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -1389,16 +1389,52 @@
+ };
+ */
+ 
++&dpu_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "disabled";
++};
++
++&dpu_crtc1 {
++	memory-region = <&dpu_resv1>;
++	status = "disabled";
++};
++
++&dsi0 {
++	status = "disabled";
++
++	panel0: panel0@0 {
++		status = "ok";
++		compatible = "spacemit,mipi-panel";
++		reg = <0>;
++		reset-gpios = <&gpio 1 31 GPIO_ACTIVE_HIGH>;
++		bl-gpios = <&gpio 1 29 GPIO_ACTIVE_HIGH>;
++		dc0-gpios = <&gpio 1 24 GPIO_ACTIVE_HIGH>;
++		dc1-gpios = <&gpio 1 25 GPIO_ACTIVE_HIGH>;
++		id = <2>;
++		force-attached = "lcd_icnl9911c_mipi";
++	};
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "okay";
++};
++
+ &dp0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp0_2_cfg>;
+ 	status = "okay";
+ };
+ 
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_4_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index bd944d43d12302effbfafc1427b5826ec97d1831..7d6e38f3f5ded2e6135c921c44f875900bca8be3 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -1389,16 +1389,52 @@
+ };
+ */
+ 
++&dpu_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "disabled";
++};
++
++&dpu_crtc1 {
++	memory-region = <&dpu_resv1>;
++	status = "disabled";
++};
++
++&dsi0 {
++	status = "disabled";
++
++	panel0: panel0@0 {
++		status = "ok";
++		compatible = "spacemit,mipi-panel";
++		reg = <0>;
++		reset-gpios = <&gpio 1 31 GPIO_ACTIVE_HIGH>;
++		bl-gpios = <&gpio 1 29 GPIO_ACTIVE_HIGH>;
++		dc0-gpios = <&gpio 1 24 GPIO_ACTIVE_HIGH>;
++		dc1-gpios = <&gpio 1 25 GPIO_ACTIVE_HIGH>;
++		id = <2>;
++		force-attached = "lcd_icnl9911c_mipi";
++	};
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "okay";
++};
++
+ &dp0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp0_2_cfg>;
+ 	status = "okay";
+ };
+ 
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_4_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index 17bd60a09e4f743ec791537dcd484c4ed1b83851..aa8fcae1a57c1c8bf68b7fe63bfbcc053d2ef8b6 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -443,6 +443,30 @@
+ };
+ 
+ 
++&dpu_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "disabled";
++};
++
++&dpu_crtc1 {
++	memory-region = <&dpu_resv1>;
++	status = "disabled";
++};
++
++&dsi0 {
++	status = "disabled";
++
++	panel0: panel0@0 {
++		status = "ok";
++		compatible = "spacemit,mipi-panel";
++		reg = <0>;
++		gpios-dc = <16 18>;
++		gpios-reset = <17>;
++		id = <2>;
++		force-attached = "lcd_gc9503v_mipi";
++	};
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index 1daaca1bcb7a89c8532eaafeddd0c1fd3d9dda10..0abc775794ba879e3ad1c9d328c108a61fd48440 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -1056,16 +1056,52 @@
+ };
+ */
+ 
++&dpu_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "disabled";
++};
++
++&dpu_crtc1 {
++	memory-region = <&dpu_resv1>;
++	status = "disabled";
++};
++
++&dsi0 {
++	status = "disabled";
++
++	panel0: panel0@0 {
++		status = "ok";
++		compatible = "spacemit,mipi-panel";
++		reg = <0>;
++		reset-gpios = <&gpio 1 31 GPIO_ACTIVE_HIGH>;
++		bl-gpios = <&gpio 1 29 GPIO_ACTIVE_HIGH>;
++		dc0-gpios = <&gpio 1 24 GPIO_ACTIVE_HIGH>;
++		dc1-gpios = <&gpio 1 25 GPIO_ACTIVE_HIGH>;
++		id = <2>;
++		force-attached = "lcd_icnl9911c_mipi";
++	};
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+ 
++&dpu0_crtc0 {
++	memory-region = <&dpu_resv0>;
++	status = "disabled";
++};
++
+ &dp0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp0_2_cfg>;
+ 	status = "disabled";
+ };
+ 
++&dpu1_crtc0 {
++	memory-region = <&dpu_resv1>;
++	status = "disabled";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_4_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi
+index 68d9c2d5e8c2eb2aaef1feadb11b6680e1c042c0..3d175db0e20b9315aa09f756b810662f6bce6750 100644
+--- a/arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi
+@@ -1,4 +1,113 @@
+ // SPDX-License-Identifier: GPL-2.0
+ 
+ / { lcds: lcds  {
++	lcd_gc9503v_mipi: lcd_gc9503v_mipi {
++		dsi-work-mode = <1>; /* video burst mode*/
++		dsi-lane-number = <4>;
++		dsi-color-format = "rgb888";
++
++		phy-bit-clock = <911000>;	/* kbps */
++		phy-escape-clock = <52000>;/* kHz */
++
++		width-mm = <72>;
++		height-mm = <126>;
++
++		use-dcs-write;
++
++		/*mipi info*/
++		height = <640>;
++		width = <480>;
++		hfp = <60>;
++		hbp = <60>;
++		hsync = <8>;
++		vfp = <30>;
++		vbp = <30>;
++		vsync = <8>;
++		fps = <60>;
++		work-mode = <0>;
++		rgb-mode = <3>;
++		lane-number = <2>;
++		phy-freq = <314000>;
++		split-enable = <0>;
++		eotp-enable = <0>;
++		burst-mode = <2>;
++		esd-check-enable = <0>;
++
++		te-esd-en = <0>;
++
++		/* DSI_CMD, DSI_MODE, timeout, len, cmd  */
++		initial-command = [
++			39 01 00 06 F0 55 AA 52 08 00
++			39 01 00 03 F6 5A 87
++			39 01 00 02 C1 3F
++			39 01 00 02 C2 0E
++			39 01 00 02 C6 F8
++			39 01 00 02 C9 10
++			39 01 00 02 CD 25
++			39 01 00 04 FA 08 08 08
++			39 01 00 02 F8 8A
++			39 01 00 02 71 48
++			39 01 00 02 72 48
++			39 01 00 03 73 00 44
++			39 01 00 02 97 EE
++			39 01 00 02 83 93
++			39 01 00 02 A3 22
++			39 01 00 04 FD 28 3C 00
++			39 01 00 02 AC 65
++			39 01 00 02 A7 47
++			39 01 00 02 A0 DD
++			39 01 00 02 9A C0
++			39 01 00 02 9B 40
++			39 01 00 03 82 3E 3E
++			39 01 00 02 B1 10
++			39 01 00 03 7A 13 1A
++			39 01 00 03 7B 13 1A
++			39 01 00 21 6D 00 1F 19 1A 10 0E 0C 0A 02 08 1E 1E 1E 1E 1E 1E 1E 1E 1E 1E 1E 1E 07 01 09 0B 0D 0F 1A 19 1F 00
++			39 01 00 11 64 28 04 02 7C 03 03 28 03 02 7D 03 03 7A 7A 7A 7A
++			39 01 00 11 65 28 02 02 7E 03 03 28 01 02 7F 03 03 7A 7A 7A 7A
++			39 01 00 11 66 28 00 02 80 03 03 20 01 02 81 03 03 7A 7A 7A 7A
++			39 01 00 11 67 20 02 02 82 03 03 20 03 02 83 03 03 7A 7A 7A 7A
++			39 01 00 0e 68 77 08 06 08 05 7A 7A 08 06 08 05 7A 7A
++			39 01 00 09 60 28 06 7A 7A 28 05 7A 7A
++			39 01 00 09 63 22 7E 7A 7A 22 7F 7A 7A
++			39 01 00 08 69 14 22 14 22 14 22 08
++			39 01 00 02 6B 07
++			39 01 00 35 D1 00 00 00 80 00 BF 00 F8 01 20 01 4D 01 68 01 88 01 B8 01 F0 02 28 02 7D 02 B8 02 BA 03 00 03 4D 03 6A 03 88 03 A0 03 B5 03 C8 03 D0 03 E8 03 F0 03 F8 03 FF
++			39 01 00 35 D2 00 00 00 80 00 BF 00 F8 01 20 01 4D 01 68 01 88 01 B8 01 F0 02 28 02 7D 02 B8 02 BA 03 00 03 4D 03 6A 03 88 03 A0 03 B5 03 C8 03 D0 03 E8 03 F0 03 F8 03 FF
++			39 01 00 35 D3 00 00 00 80 00 BF 00 F8 01 20 01 4D 01 68 01 88 01 B8 01 F0 02 28 02 7D 02 B8 02 BA 03 00 03 4D 03 6A 03 88 03 A0 03 B5 03 C8 03 D0 03 E8 03 F0 03 F8 03 FF
++			39 01 00 35 D4 00 00 00 80 00 BF 00 F8 01 20 01 4D 01 68 01 88 01 B8 01 F0 02 28 02 7D 02 B8 02 BA 03 00 03 4D 03 6A 03 88 03 A0 03 B5 03 C8 03 D0 03 E8 03 F0 03 F8 03 FF
++			39 01 00 35 D5 00 00 00 80 00 BF 00 F8 01 20 01 4D 01 68 01 88 01 B8 01 F0 02 28 02 7D 02 B8 02 BA 03 00 03 4D 03 6A 03 88 03 A0 03 B5 03 C8 03 D0 03 E8 03 F0 03 F8 03 FF
++			39 01 00 35 D6 00 00 00 80 00 BF 00 F8 01 20 01 4D 01 68 01 88 01 B8 01 F0 02 28 02 7D 02 B8 02 BA 03 00 03 4D 03 6A 03 88 03 A0 03 B5 03 C8 03 D0 03 E8 03 F0 03 F8 03 FF
++			39 01 78 02 11 00
++			39 01 14 02 29 00
++		];
++		sleep-in-command = [
++			39 01 14 01 28
++			39 01 78 01 10
++		];
++		sleep-out-command = [
++			05 01 78 01 11
++			05 01 14 01 29
++		];
++		read-id-command = [
++			37 01 00 01 01
++			14 01 00 01 04
++		];
++
++		display-timings {
++			timing0 {
++				clock-frequency = <98304000>;
++				hactive = <480>;
++				hfront-porch = <60>;
++				hback-porch = <60>;
++				hsync-len = <8>;
++				vactive = <640>;
++				vfront-porch = <30>;
++				vback-porch = <30>;
++				vsync-len = <8>;
++				vsync-active = <1>;
++				hsync-active = <1>;
++			};
++		};
++	};
+ };};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi
+index f508af8ff552db2559ddd69d1da17129bca511f2..f39c4b3545987bd73883af6dfc659258028b0d44 100644
+--- a/arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi
+@@ -1,4 +1,100 @@
+ // SPDX-License-Identifier: GPL-2.0
+ 
+ / { lcds: lcds {
++	lcd_icnl9911c_mipi: lcd_icnl9911c_mipi {
++		dsi-work-mode = <1>; /* video burst mode*/
++		dsi-lane-number = <4>;
++		dsi-color-format = "rgb888";
++		width-mm = <72>;
++		height-mm = <126>;
++		use-dcs-write;
++
++		/*mipi info*/
++		height = <1600>;
++		width = <720>;
++		hfp = <48>;
++		hbp = <48>;
++		hsync = <4>;
++		vfp = <150>;
++		vbp = <32>;
++		vsync = <4>;
++		fps = <60>;
++		work-mode = <0>;
++		rgb-mode = <3>;
++		lane-number = <4>;
++		phy-freq = <624000>;
++		phy-escape-clock = <52000>;
++		phy-bit-clock = <624000000>;
++		split-enable = <0>;
++		eotp-enable = <0>;
++		burst-mode = <2>;
++		esd-check-enable = <0>;
++		vpn-tx-dly-cnt = <76>;
++		vpn-dly-cnt = <540>;
++
++		/* DSI_CMD, DSI_MODE, timeout, len, cmd */
++		initial-command = [
++			39 01 00 03 F0 5A 59
++			39 01 00 03 F1 A5 A6
++			39 01 00 21 B0 83 82 86 87 06 07 04 05 33 33 33 33 20 00 00 77 00 00 3F 05 04 03 02 01 02 03 04 00 00 00 00 00
++			39 01 00 1e B1 13 91 8E 81 20 00 00 77 00 00 04 08 54 00 00 00 44 40 02 01 40 02 01 40 02 01 40 02 01
++			39 01 00 12 B2 54 C4 82 05 40 02 01 40 02 01 05 05 54 0C 0C 0D 0B
++			39 01 00 20 B3 12 00 00 00 00 26 26 91 91 91 91 3C 26 00 18 01 02 08 20 30 08 09 44 20 40 20 40 08 09 22 33
++			39 01 00 1D B4 03 00 00 06 1E 1F 0C 0E 10 12 14 16 04 03 03 03 03 03 03 03 03 03 FF FF FC 00 00 00
++			39 01 00 1D B5 03 00 00 07 1E 1F 0D 0F 11 13 15 17 05 03 03 03 03 03 03 03 03 03 FF FF FC 00 00 00
++			39 01 00 19 B8 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
++			39 01 00 03 BA 6B 6B
++			39 01 00 0E BB 01 05 09 11 0D 19 1D 55 25 69 00 21 25
++			39 01 00 0F BC 00 00 00 00 02 20 FF 00 03 33 01 73 33 02
++			39 01 00 0B BD E9 02 4F CF 72 A4 08 44 AE 15
++			39 01 00 0D BE 7D 7D 5A 46 0C 77 43 07 0E 0E 00 00
++			39 01 00 09 BF 07 25 07 25 7F 00 11 04
++			39 01 00 0D C0 10 FF FF FF FF FF 00 FF 00 00 00 00
++			39 01 00 14 C1 C0 20 20 96 04 32 32 04 2A 40 36 00 07 CF FF FF C0 00 C0
++			39 01 00 02 C2 00
++			39 01 00 10 C2 CC 01 10 00 01 30 02 21 43 00 01 30 02 21 43
++			39 01 00 0D C3 06 00 FF 00 FF 00 00 81 01 00 00 00
++			39 01 00 0D C4 84 03 2B 41 00 3C 00 03 03 3E 00 00
++			39 01 00 0C C5 03 1C C0 C0 40 10 42 44 0F 0A 14
++			39 01 00 0B C6 87 A0 2A 29 29 00 64 37 08 04
++			39 01 00 17 C7 F7 D3 BA A5 80 63 36 8B 56 2A FF CE 23 F4 D3 A4 86 5A 1A 7F E4 00
++			39 01 00 17 C8 F7 D3 BA A5 80 63 36 8B 56 2A FF CE 23 F4 D3 A4 86 5A 1A 7F E4 00
++			39 01 00 09 D0 80 0D FF 0F 61 0B 08 0C
++			39 01 00 0E D2 42 0C 30 01 80 26 04 00 00 C3 00 00 00
++			39 01 00 03 F1 5A 59
++			39 01 00 03 F0 A5 A6
++			39 01 00 02 35 00
++			39 01 96 01 11
++			39 01 32 01 29
++		];
++		sleep-in-command = [
++			39 01 00 02 26 08
++			39 01 78 01 28
++			39 01 78 01 10
++		];
++		sleep-out-command = [
++			39 01 96 01 11
++			39 01 32 01 29
++		];
++		read-id-command = [
++			37 01 00 01 01
++			14 01 00 01 04
++		];
++
++		display-timings {
++			timing0 {
++				clock-frequency = <87870000>;
++				hactive = <720>;
++				hfront-porch = <48>;
++				hback-porch = <48>;
++				hsync-len = <4>;
++				vactive = <1600>;
++				vfront-porch = <150>;
++				vback-porch = <32>;
++				vsync-len = <4>;
++				vsync-active = <1>;
++				hsync-active = <1>;
++			};
++		};
++	};
+ };};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi
+index f508af8ff552db2559ddd69d1da17129bca511f2..e4b10223fb68fcc53831e664e01ce90e935210ca 100644
+--- a/arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi
+@@ -1,4 +1,408 @@
+ // SPDX-License-Identifier: GPL-2.0
+ 
+ / { lcds: lcds {
++	lcd_nt36523_mipi: lcd_nt36523_mipi {
++		dsi-work-mode = <1>; /* video burst mode*/
++		dsi-lane-number = <8>;
++		dsi-color-format = "rgb888";
++
++		phy-bit-clock = <1200000000>;	/* kbps */
++		phy-escape-clock = <52000>;/* kHz */
++
++		width-mm = <72>;
++		height-mm = <126>;
++
++		use-dcs-write;
++
++		/*mipi info*/
++		height = <2560>;
++		width = <1600>;
++		hfp = <120>;
++		hbp = <50>;
++		hsync = <5>;
++		vfp = <26>;
++		vbp = <198>;
++		vsync = <2>;
++		fps = <60>;
++		work-mode = <0>;
++		rgb-mode = <3>;
++		lane-number = <8>;
++		phy-freq = <1050000>;
++		split-enable = <1>;
++		eotp-enable = <0>;
++		burst-mode = <2>;
++		esd-check-enable = <0>;
++
++		te-esd-en = <0>;
++
++		/* DSI_CMD, DSI_MODE, timeout, len, cmd  */
++		initial-command = [
++			39 01 00 02 FF 20
++			39 01 00 02 FB 01
++			39 01 00 02 05 69
++			39 01 00 02 07 32
++			39 01 00 02 08 32
++			39 01 00 02 0D 63
++			39 01 00 02 0E 41
++			39 01 00 02 0F 41
++			39 01 00 02 94 00
++			39 01 00 02 95 C3
++			39 01 00 02 96 EB
++			39 01 00 02 30 11
++			39 01 00 02 58 40
++			39 01 00 02 6D AA
++			39 01 00 02 75 C4
++			39 01 00 02 77 B3
++			39 01 00 02 FF 22
++			39 01 00 02 FB 01
++			39 01 00 02 9F 5E
++			39 01 00 02 6F 01
++			39 01 00 02 70 11
++			39 01 00 02 73 01
++			39 01 00 02 74 87
++			39 01 00 02 76 01
++			39 01 00 02 77 87
++			39 01 00 02 A0 3F
++			39 01 00 02 A9 50
++			39 01 00 02 AA 28
++			39 01 00 02 AB 28
++			39 01 00 02 AD 10
++			39 01 00 02 B8 00
++			39 01 00 02 B9 87
++			39 01 00 02 BA 87
++			39 01 00 02 BB 87
++			39 01 00 02 BE 04
++			39 01 00 02 BF 87
++			39 01 00 02 C0 04
++			39 01 00 02 C1 97
++			39 01 00 02 C2 00
++			39 01 00 02 C5 00
++			39 01 00 02 C6 01
++			39 01 00 02 C7 48
++			39 01 00 02 CA 43
++			39 01 00 02 CB 3C
++			39 01 00 02 CE 00
++			39 01 00 02 CF 43
++			39 01 00 02 D0 3C
++			39 01 00 02 D3 43
++			39 01 00 02 D4 3C
++			39 01 00 02 D7 00
++			39 01 00 02 DC 43
++			39 01 00 02 DD 3C
++			39 01 00 02 E1 43
++			39 01 00 02 E2 3C
++			39 01 00 02 F2 00
++			39 01 00 02 F3 01
++			39 01 00 02 F4 48
++			39 01 00 02 FF 24
++			39 01 00 02 FB 01
++			39 01 00 02 00 03
++			39 01 00 02 01 27
++			39 01 00 02 02 27
++			39 01 00 02 03 27
++			39 01 00 02 04 00
++			39 01 00 02 05 00
++			39 01 00 02 06 00
++			39 01 00 02 07 04
++			39 01 00 02 08 05
++			39 01 00 02 09 23
++			39 01 00 02 0A 22
++			39 01 00 02 0B 28
++			39 01 00 02 0C 28
++			39 01 00 02 0D 21
++			39 01 00 02 0E 29
++			39 01 00 02 0F 29
++			39 01 00 02 10 0C
++			39 01 00 02 11 0D
++			39 01 00 02 12 0E
++			39 01 00 02 13 0F
++			39 01 00 02 14 26
++			39 01 00 02 15 26
++			39 01 00 02 16 03
++			39 01 00 02 17 27
++			39 01 00 02 18 27
++			39 01 00 02 19 27
++			39 01 00 02 1A 00
++			39 01 00 02 1B 00
++			39 01 00 02 1C 00
++			39 01 00 02 1D 04
++			39 01 00 02 1E 05
++			39 01 00 02 1F 23
++			39 01 00 02 20 22
++			39 01 00 02 21 28
++			39 01 00 02 22 28
++			39 01 00 02 23 21
++			39 01 00 02 24 29
++			39 01 00 02 25 29
++			39 01 00 02 26 0C
++			39 01 00 02 27 0D
++			39 01 00 02 28 0E
++			39 01 00 02 29 0F
++			39 01 00 02 2A 26
++			39 01 00 02 2B 26
++			39 01 00 02 2F 02
++			39 01 00 02 30 01
++			39 01 00 02 33 01
++			39 01 00 02 34 02
++			39 01 00 02 37 22
++			39 01 00 02 39 00
++			39 01 00 02 3A 01
++			39 01 00 02 3B 86
++			39 01 00 02 3D 02
++			39 01 00 02 4D 43
++			39 01 00 02 4E 21
++			39 01 00 02 51 12
++			39 01 00 02 52 34
++			39 01 00 03 55 0B 0B
++			39 01 00 02 56 04
++			39 01 00 02 58 10
++			39 01 00 02 59 20
++			39 01 00 02 5A 6A
++			39 01 00 02 5B 63
++			39 01 00 03 5E 00 0B
++			39 01 00 02 5F 00
++			39 01 00 02 65 82
++			39 01 00 02 96 73
++			39 01 00 02 B1 0E
++			39 01 00 02 B2 0D
++			39 01 00 02 C4 2F
++			39 01 00 0D B6 05 00 05 00 00 00 00 00 05 05 00 00
++			39 01 00 02 60 C8
++			39 01 00 02 61 00
++			39 01 00 02 63 A0
++			39 01 00 02 91 40
++			39 01 00 02 92 87
++			39 01 00 02 93 1A
++			39 01 00 02 94 C8
++			39 01 00 02 95 80
++			39 01 00 02 AB 22
++			39 01 00 02 D7 55
++			39 01 00 02 DA 0A
++			39 01 00 02 DE 08
++			39 01 00 02 DB 71
++			39 01 00 02 DC 87
++			39 01 00 02 DD 22
++			39 01 00 02 DF 01
++			39 01 00 02 E0 87
++			39 01 00 02 E1 01
++			39 01 00 02 E2 87
++			39 01 00 02 E3 01
++			39 01 00 02 E4 87
++			39 01 00 02 E5 01
++			39 01 00 02 E6 87
++			39 01 00 02 5C 00
++			39 01 00 02 5D 00
++			39 01 00 02 8D 00
++			39 01 00 02 8E 00
++			39 01 00 02 B5 90
++			39 01 00 02 C2 DF
++			39 01 00 02 65 C2
++			39 01 00 02 B1 0E
++			39 01 00 02 B2 0D
++			39 01 00 02 FF 25
++			39 01 00 02 FB 01
++			39 01 00 02 05 00
++			39 01 00 02 19 07
++			39 01 00 02 1F 6A
++			39 01 00 02 20 63
++			39 01 00 02 26 6A
++			39 01 00 02 27 63
++			39 01 00 02 33 6A
++			39 01 00 02 34 63
++			39 01 00 02 3F 00
++			39 01 00 02 44 01
++			39 01 00 02 45 48
++			39 01 00 02 48 6A
++			39 01 00 02 49 63
++			39 01 00 02 5B 00
++			39 01 00 02 5C 00
++			39 01 00 02 5D 00
++			39 01 00 02 5E D0
++			39 01 00 02 61 6A
++			39 01 00 02 62 63
++			39 01 00 02 F1 10
++			39 01 00 02 FF 2A
++			39 01 00 02 FB 01
++			39 01 00 02 64 96
++			39 01 00 02 6A 9E
++			39 01 00 02 76 9E
++			39 01 00 02 79 96
++			39 01 00 02 7C 96
++			39 01 00 02 7F 96
++			39 01 00 02 82 16
++			39 01 00 02 85 9E
++			39 01 00 02 88 96
++			39 01 00 02 A2 FF
++			39 01 00 02 A3 FF
++			39 01 00 02 A4 F3
++			39 01 00 02 A5 FF
++			39 01 00 02 D6 08
++			39 01 00 02 FF 26
++			39 01 00 02 FB 01
++			39 01 00 02 00 81
++			39 01 00 02 01 30
++			39 01 00 02 02 31
++			39 01 00 02 0A F2
++			39 01 00 02 04 5E
++			39 01 00 02 06 32
++			39 01 00 02 0A F5
++			39 01 00 02 0C 16
++			39 01 00 02 0D 0D
++			39 01 00 02 0F 00
++			39 01 00 02 11 00
++			39 01 00 02 12 50
++			39 01 00 02 13 60
++			39 01 00 02 14 70
++			39 01 00 02 15 00
++			39 01 00 02 16 10
++			39 01 00 02 17 A0
++			39 01 00 02 18 86
++			39 01 00 02 19 16
++			39 01 00 02 1A 7F
++			39 01 00 02 1B 15
++			39 01 00 02 1C 90
++			39 01 00 02 22 00
++			39 01 00 02 23 00
++			39 01 00 02 2A 16
++			39 01 00 02 2B 7F
++			39 01 00 02 1D 00
++			39 01 00 02 1E 87
++			39 01 00 02 1F 87
++			39 01 00 02 24 00
++			39 01 00 02 25 87
++			39 01 00 02 2F 04
++			39 01 00 02 30 87
++			39 01 00 02 31 04
++			39 01 00 02 32 9F
++			39 01 00 02 39 00
++			39 01 00 02 3A 87
++			39 01 00 02 20 01
++			39 01 00 02 33 66
++			39 01 00 02 34 66
++			39 01 00 02 35 66
++			39 01 00 02 8B 50
++			39 01 00 02 FF 25
++			39 01 00 02 FB 01
++			39 01 00 02 13 02
++			39 01 00 02 14 41
++			39 01 00 02 BC 02
++			39 01 00 02 BD 41
++			39 01 00 02 FF 2A
++			39 01 00 02 FB 01
++			39 01 00 02 99 95
++			39 01 00 02 9A 03
++			39 01 00 02 FF 27
++			39 01 00 02 FB 01
++			39 01 00 02 56 06
++			39 01 00 02 58 80
++			39 01 00 02 59 93
++			39 01 00 02 5A 00
++			39 01 00 02 5B 02
++			39 01 00 02 5C 00
++			39 01 00 02 5D 00
++			39 01 00 02 5E 20
++			39 01 00 02 5F 10
++			39 01 00 02 60 00
++			39 01 00 02 61 2A
++			39 01 00 02 62 00
++			39 01 00 02 63 01
++			39 01 00 02 64 56
++			39 01 00 02 65 29
++			39 01 00 02 66 00
++			39 01 00 02 67 01
++			39 01 00 02 68 57
++			39 01 00 02 3F 40
++			39 01 00 02 76 02
++			39 01 00 02 FF 2A
++			39 01 00 02 FB 01
++			39 01 00 02 22 2F
++			39 01 00 02 23 08
++			39 01 00 02 24 00
++			39 01 00 02 25 87
++			39 01 00 02 27 00
++			39 01 00 02 28 1A
++			39 01 00 02 29 00
++			39 01 00 02 2A 1A
++			39 01 00 02 2B 00
++			39 01 00 02 2D 1A
++			39 01 00 02 2F 00
++			39 01 00 02 30 87
++			39 01 00 02 32 00
++			39 01 00 02 33 1A
++			39 01 00 02 34 00
++			39 01 00 02 35 1A
++			39 01 00 02 36 00
++			39 01 00 02 37 1A
++			39 01 00 02 38 03
++			39 01 00 02 39 87
++			39 01 00 02 3B 00
++			39 01 00 02 3D 1A
++			39 01 00 02 3F 00
++			39 01 00 02 40 1A
++			39 01 00 02 41 00
++			39 01 00 02 42 1A
++			39 01 00 02 FF 27
++			39 01 00 02 FB 01
++			39 01 00 02 30 02
++			39 01 00 02 76 02
++			39 01 00 02 96 02
++			39 01 00 02 F8 02
++			39 01 00 02 FF E0
++			39 01 00 02 FB 01
++			39 01 00 02 14 60
++			39 01 00 02 16 C0
++			39 01 00 02 4F 02
++			39 01 00 02 FF F0
++			39 01 00 02 FB 01
++			39 01 00 02 3A 08
++			39 01 00 02 FF D0
++			39 01 00 02 FB 01
++			39 01 00 02 02 AF
++			39 01 00 02 09 EE
++			39 01 00 02 1C 88
++			39 01 00 02 1D 08
++			39 01 00 02 FF 10
++			39 01 00 02 FB 01
++			39 01 00 02 B9 05
++			39 01 00 02 FF 20
++			39 01 00 02 FB 01
++			39 01 00 02 18 40
++			39 01 00 02 FF 10
++			39 01 00 02 FB 01
++			39 01 00 02 B9 02
++			39 01 00 02 35 00
++			39 01 00 02 BB 13
++			39 01 00 06 3B 03 C8 1A 04 04
++			39 01 78 01 11
++			39 01 14 01 29
++		];
++		sleep-in-command = [
++			39 01 14 01 28
++			39 01 78 01 10
++		];
++		sleep-out-command = [
++			05 01 78 01 11
++			05 01 14 01 29
++		];
++		read-id-command = [
++			37 01 00 01 01
++			14 01 00 01 04
++		];
++
++		display-timings {
++			timing0 {
++				clock-frequency = <163000000>;
++				hactive = <1600>;
++				hfront-porch = <120>;
++				hback-porch = <50>;
++				hsync-len = <5>;
++				vactive = <2560>;
++				vfront-porch = <26>;
++				vback-porch = <198>;
++				vsync-len = <2>;
++				vsync-active = <1>;
++				hsync-active = <1>;
++			};
++		};
++	};
+ };};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi
+index f508af8ff552db2559ddd69d1da17129bca511f2..6ad649dc234642483031c822e9babf89e301e943 100644
+--- a/arch/riscv/boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi
+@@ -1,4 +1,63 @@
+ // SPDX-License-Identifier: GPL-2.0
+ 
+ / { lcds: lcds {
++	lcd_tc358762xbg_dpi_800x480: lcd_tc358762xbg_dpi_800x480 {
++		dsi-work-mode = <1>; /* video burst mode*/
++		dsi-lane-number = <1>;
++		dsi-color-format = "rgb888";
++		width-mm = <95>;
++		height-mm = <53>;
++		use-dcs-write;
++
++		/*mipi info*/
++		height = <480>;
++		width = <800>;
++		hfp = <1>;
++		hbp = <46>;
++		hsync = <2>;
++		vfp = <7>;
++		vbp = <21>;
++		vsync = <2>;
++		fps = <55>;
++		work-mode = <0>;
++		rgb-mode = <3>;
++		lane-number = <1>;
++		phy-freq = <700000>;
++		phy-escape-clock = <52000>;
++		phy-bit-clock = <700000000>;
++		split-enable = <0>;
++		eotp-enable = <0>;
++		burst-mode = <2>;
++		esd-check-enable = <0>;
++
++		/* DSI_CMD, DSI_MODE, timeout, len, cmd */
++		initial-command = [
++			39 01 F0 01 11
++			39 01 28 01 29
++		];
++		sleep-in-command = [
++			39 01 78 01 28
++			39 01 78 01 10
++		];
++		sleep-out-command = [
++			39 01 96 01 11
++			39 01 32 01 29
++		];
++
++		display-timings {
++			timing0 {
++				clock-frequency = <25000000>;
++				hactive = <800>;
++				hfront-porch = <1>;
++				hback-porch = <46>;
++				hsync-len = <2>;
++				vactive = <480>;
++				vfront-porch = <7>;
++				vback-porch = <21>;
++				vsync-len = <2>;
++				vsync-active = <1>;
++				hsync-active = <1>;
++			};
++		};
++	};
+ };};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi b/arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi
+index 71a7870d68bee0260fe13b0f277aba671b95c6a2..cef6ec6885f337a25accd22e9bd5212a80b516b0 100644
+--- a/arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi
++++ b/arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi
+@@ -1,3 +1,172 @@
+ // SPDX-License-Identifier: (GPL-2.0 OR MIT)
+ /* Copyright (c) 2025 Spacemit, Inc */
+ 
++&soc {
++
++	display-subsystem-dsi {
++		compatible = "spacemit,saturn-hee";
++		reg = <0 0xc0340000 0 0x54000>;
++		hw_ver = <2>;
++		ports = <&dpu_crtc0>, <&dpu_crtc1>;
++	};
++
++	dpu_crtc0: dpu_crtc0 {
++		compatible = "spacemit,dpu-saturn";
++		reg = <0x0 0xd421a800 0x0 0x200>,
++			<0x0 0xd421aa00 0x0 0x200>;
++		interrupt-parent = <&saplic>;
++		interrupts = <90 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-names = "ONLINE_IRQ";
++		clocks = <&syscon_apmu CLK_APMU_LCD_PXCLK>,
++			<&syscon_apmu CLK_APMU_LCD_MCLK>,
++			<&syscon_apmu CLK_APMU_LCD_HCLK>,
++			<&syscon_apmu CLK_APMU_DSI_ESC>,
++			<&syscon_apmu CLK_APMU_DPU_ACLK>,
++			<&syscon_apmu CLK_APMU_LCD_DSC>;
++		clock-names = "pxclk", "mclk", "hclk", "escclk", "aclk", "dscclk";
++		resets = <&syscon_apmu RESET_APMU_LCD_MCLK>,
++			<&syscon_apmu RESET_APMU_LCD>,
++			<&syscon_apmu RESET_APMU_DSI_ESC>,
++			<&syscon_apmu RESET_APMU_DPU_ACLK>,
++			<&syscon_apmu RESET_APMU_LCD_DSCCLK>;
++		reset-names= "mclk_reset", "lcd_reset", "esc_reset", "aclk_reset", "dsc_reset";
++		power-domains = <&power K3_PMU_LCD0_PWR_DOMAIN>;
++		pipeline-id = <1>;
++		is_edp = <0>;
++		dpu-id = <0>;
++		ip = "spacemit-saturn";
++		spacemit-dpu-min-mclk = <40960000>;
++		spacemit-dpu-dsipll;
++		status = "disabled";
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				dpu_crtc0_out0: endpoint@0 {
++					reg = <0>;
++					remote-endpoint = <&dsi0_in>;
++				};
++
++				dpu_crtc0_out1: endpoint@1 {
++					reg = <1>;
++					remote-endpoint = <&wb0_in0>;
++				};
++			};
++		};
++	};
++
++	dpu_crtc1: dpu_crtc1 {
++		compatible = "spacemit,dpu-saturn";
++		reg = <0x0 0xd421a800 0x0 0x200>,
++			<0x0 0xd421aa00 0x0 0x200>;
++		interrupt-parent = <&saplic>;
++		interrupts = <89 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-names = "OFFLINE_IRQ";
++		clocks = <&syscon_apmu CLK_APMU_LCD_PXCLK>,
++			<&syscon_apmu CLK_APMU_LCD_MCLK>,
++			<&syscon_apmu CLK_APMU_LCD_HCLK>,
++			<&syscon_apmu CLK_APMU_DSI_ESC>,
++			<&syscon_apmu CLK_APMU_DPU_ACLK>,
++			<&syscon_apmu CLK_APMU_LCD_DSC>;
++		clock-names = "pxclk", "mclk", "hclk", "escclk", "aclk", "dscclk";
++		resets = <&syscon_apmu RESET_APMU_LCD_MCLK>,
++			<&syscon_apmu RESET_APMU_LCD>,
++			<&syscon_apmu RESET_APMU_DSI_ESC>,
++			<&syscon_apmu RESET_APMU_DPU_ACLK>,
++			<&syscon_apmu RESET_APMU_LCD_DSCCLK>;
++		reset-names= "mclk_reset", "lcd_reset", "esc_reset", "aclk_reset", "dsc_reset";
++		power-domains = <&power K3_PMU_LCD0_PWR_DOMAIN>;
++		pipeline-id = <2>;
++		is_edp = <1>;
++		ip = "spacemit-saturn";
++		spacemit-dpu-min-mclk = <40960000>;
++		status = "disabled";
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				dpu_crtc1_out0: endpoint@0 {
++					remote-endpoint = <&wb0_in1>;
++				};
++			};
++		};
++	};
++
++	dsi0: dsi0@d421a800 {
++		compatible = "spacemit,dsi-host";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		reg = <0 0xd421a800 0 0x200>;
++		interrupt-parent = <&saplic>;
++		interrupts = <79 IRQ_TYPE_LEVEL_HIGH>;
++		ip = "synopsys-dhost";
++		dev-id = <2>;
++		status = "disabled";
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				dsi0_out: endpoint {
++					remote-endpoint = <&dphy0_in>;
++				};
++			};
++
++			port@1 {
++				reg = <1>;
++				dsi0_in: endpoint {
++					remote-endpoint = <&dpu_crtc0_out0>;
++				};
++			};
++		};
++	};
++
++	wb0 {
++		compatible = "spacemit,wb0";
++		dev-id = <0>;
++		status = "ok";
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			port@0 {
++				reg = <0>;
++				wb0_in0: endpoint {
++					remote-endpoint = <&dpu_crtc0_out1>;
++				};
++			};
++			port@1 {
++				reg = <1>;
++				wb0_in1: endpoint {
++					remote-endpoint = <&dpu_crtc1_out0>;
++				};
++			};
++		};
++	};
++
++	dphy0: dphy0@d421a800 {
++		compatible = "spacemit,dsi-phy";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		reg = <0 0xd421a800 0 0x200>;
++		ip = "spacemit-dphy";
++		dev-id = <2>;
++		status = "ok";
++
++		port@0 {
++			reg = <0>;
++			dphy0_in: endpoint {
++				remote-endpoint = <&dsi0_out>;
++			};
++		};
++	};
++};

@@ -1,0 +1,8373 @@
+riscv: dts: spacemit: add K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/Makefile                           |  18 +
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                     | 697 +++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi         |   6 +
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts      | 843 ++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dts            |  25 +
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi           | 478 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi             | 225 ++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico-itx.dts                    |  75 +++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                       | 779 +++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts                    | 532 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dts                      |  38 ++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                     | 619 ++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts                  |  38 ++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts                 |  69 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts               |  94 ++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts              |  58 ++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts                   |  93 +++
+ arch/riscv/boot/dts/spacemit/k3_deb1.dts                        |  69 +++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                         | 770 +++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                      | 746 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                      | 746 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts                    |  81 +++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts                   | 594 ++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts                   | 453 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi          |   4 +
+ arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi        |   4 +
+ arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi          |   4 +
+ .../boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi      |   4 +
+ arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi                 |   3 +
+ 29 files changed, 8165 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/Makefile b/arch/riscv/boot/dts/spacemit/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..89c1abb97966f2cb29ac33e05fc20150ec4e4cc2
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/Makefile
+@@ -0,0 +1,18 @@
++# SPDX-License-Identifier: GPL-2.0
++dtb-$(CONFIG_SOC_SPACEMIT_K1) += k1-bananapi-f3.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K1) += k1-milkv-jupiter.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K1) += k1-musepi-pro.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K1) += k1-orangepi-r2s.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K1) += k1-orangepi-rv2.dtb
++
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_fpga_1x1.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_evb.dtb k3_evb2-1.dtb k3_evb2-2.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_deb1.dtb k3-pico-itx.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_com260.dtb k3_com260_ifx.dtb k3_com260_ifx2.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3-deepcomputing-fml13v05.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3-firefly-aibox-k3.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_com260_kit_v02.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_gemini_c0.dtb k3_gemini_c1.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_BS01DCMA.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3_com260_tq.dtb k3_com260_ifx_tq.dtb
++dtb-$(CONFIG_SOC_SPACEMIT_K3) += k3-ai-book.dtb
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..41908d3d3c14dbd037b39c55fbf265ba6d5bbbb1
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -0,0 +1,697 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "k3-edp0.dtsi"
++#include "k3-dp1.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/input/cros-ec-keyboard.h>
++
++/ {
++	model = "SpacemiT K3 AI-Book";
++	compatible = "spacemit,k3-ai-book", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++	fan0: pwm-fan {
++		compatible = "pwm-fan";
++		pwms = <&cros_ec_pwm 0>;
++		/*
++		 * Cooling states (0-8) -> PWM duty (0-255)
++		 * Full speed is treated as ~6000RPM.
++		 * Custom ramp to balance noise and thermals
++		 */
++		/* Keep headroom by capping max duty below 255. */
++		cooling-levels = <0 30 60 90 120 140 179 204 242>;
++		#cooling-cells = <2>;
++	};
++
++	vcc_wlan_bt_pwr: regulator-wlan-bt-pwr {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc_wlan_bt_3v3";
++		gpio = <&gpio 1 9 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-boot-on;
++		startup-delay-us = <5000>;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&wlan_pwren_cfg>;
++	};
++
++	vcc_wlan: regulator-wlan {
++		compatible = "regulator-fixed";
++		regulator-name = "wlan_3v3";
++		gpio = <&gpio 1 3 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vcc_wlan_bt_pwr>;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&wlan_en_cfg>;
++	};
++
++	vcc_cam_dmic: vcc-cam-dmic {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc_cam_dmic";
++		gpio = <&gpio 3 4 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++
++		regulator-always-on;
++		regulator-boot-on;
++
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_dmic_cfg>;
++	};
++
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c1-3-cfg {
++		i2c1-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c3-1-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c4-1-cfg {
++		i2c4-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(79, 5)>,
++				 <K3_PADCONF(81, 5)>;
++
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <1800>;
++		};
++	};
++
++	pcie4-0-cfg {
++		pcie4-0-pins {
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <3300>;
++		};
++	};
++
++	sspa1_1_cfg: sspa1-1-cfg {
++		sspa1-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	wlan_pwren_cfg: wlan-pwren-cfg {
++		pwren-pins {
++			pinmux = <K3_PADCONF(41, 0)>;	/* WLAN_PWREN */
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	wlan_en_cfg: wlan-en-cfg {
++		en-pins {
++			pinmux = <K3_PADCONF(35, 0)>;	/* WLAN_EN_3V3 */
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	hub_reset_cfg: hub-reset-cfg {
++		hub-reset-pins {
++			pinmux = <K3_PADCONF(4, 0)>;	/* U2_HUB_RST_N: gpio4 */
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	bt_reset_cfg: bt-reset-cfg {
++		bt-reset-pins {
++			pinmux = <K3_PADCONF(30, 0)>;	/* BT_EN_3V3: gpio30 */
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <3300>;
++		};
++	};
++
++	cam_dmic_cfg: cam-dmic-cfg {
++		cam-dmic-pins {
++			pinmux = <K3_PADCONF(100, 0)>;	/* gpio[5]_100 */
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <3300>;
++		};
++	};
++
++	dp0_hpd_cfg: dp0-hpd-cfg {
++		dp0-hpd-pins {
++			pinmux = <K3_PADCONF(23, 6)>;	/* dp0 hpd */
++
++			bias-pull-down;
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	edp0_pwr_cfg: edp0-pwr-cfg {
++		edp0-pwr-pins {
++			pinmux = <K3_PADCONF(101, 0)>;	/* SOC_eDP0_PWR_EN_3V3: gpio101 */
++
++			bias-pull-down;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	dp1_hpd_cfg: dp1-hpd-cfg {
++		dp1-hpd-pins {
++			pinmux = <K3_PADCONF(24, 6)>;	/* dp1 hpd */
++
++			bias-pull-down;
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	dp1_rst_cfg: dp1-rst-cfg {
++		dp1-rst-pins {
++			pinmux = <K3_PADCONF(99, 0)>;	/* DP1_RST_N: gpio99 */
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	pwm18_2_cfg: pwm18-2-cfg {
++		pwm18-0-pins {
++			pinmux = <K3_PADCONF(106, 6)>;	/* pwm18 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	touchpad-int-cfg {
++		touchpad-int-pins {
++			pinmux = <K3_PADCONF(10, 0)>;	/* TP_INT_N: gpio10 */
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	tp_en_cfg: tp-en-cfg {
++		tp-en-pins {
++			pinmux = <K3_PADCONF(9, 0)>;	/* TP_EN_N: gpio9 */
++
++			bias-pull-down;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	es8326_spk_cfg: es8326-spk-cfg {
++		es8326-spk-pins {
++			pinmux = <K3_PADCONF(119, 0)>;	/* PA_SHUTDOWN: gpio119 */
++
++			bias-pull-down;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	es8326_irq_cfg: es8326-irq-cfg {
++		es8326-irq-pins {
++			pinmux = <K3_PADCONF(127, 0)>;	/* CODEC_IRQ_3V3: gpio127 */
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	ec_int_cfg: ec-int-cfg {
++		ec-int-pins {
++			pinmux = <K3_PADCONF(43, 0)>;	/* EC_CPU_INT_N: gpio43 */
++
++			bias-pull-up;
++			drive-strength = <25>;
++		};
++	};
++};
++
++&espi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&espi0_2_cfg>;
++	status = "okay";
++	ec: ec@0 {
++		status = "okay";
++		pinctrl-names = "default";
++		pinctrl-0 = <&ec_int_cfg>;
++		interrupt-parent = <&gpio>;
++		interrupts = <1 11 IRQ_TYPE_EDGE_RISING>;
++		gpio-controller;
++		#gpio-cells = <2>;
++
++		i2c_tunnel1: i2c-tunnel@1 {
++			compatible = "google,cros-ec-i2c-tunnel";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			google,remote-bus = <1>;
++		};
++
++		i2c_tunnel4: i2c-tunnel@4 {
++			compatible = "google,cros-ec-i2c-tunnel";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			google,remote-bus = <4>;
++
++			battery: battery@b {
++				compatible = "sbs,sbs-battery";
++				reg = <0x0b>;
++				sbs,i2c-retry-count = <2>;
++				sbs,poll-retry-count = <10>;
++				status = "okay";
++			};
++		};
++
++		/* EC PWM provider for fan control */
++		cros_ec_pwm: pwm {
++			compatible = "google,cros-ec-pwm";
++			#pwm-cells = <1>;
++		};
++
++		keyboard {
++			compatible = "google,cros-ec-keyb";
++			keypad,num-rows = <8>;
++			keypad,num-columns = <16>;
++			linux,keymap = <
++			/* Row 0 */
++			MATRIX_KEY(0x00, 0x00, KEY_C)           /* ID: 48 */
++			MATRIX_KEY(0x00, 0x01, KEY_DELETE)      /* ID: 76 */
++			MATRIX_KEY(0x00, 0x02, KEY_Q)           /* ID: 17 */
++			MATRIX_KEY(0x00, 0x03, KEY_RIGHTALT)    /* ID: 62 */
++			MATRIX_KEY(0x00, 0x05, KEY_X)           /* ID: 47 */
++			MATRIX_KEY(0x00, 0x06, KEY_V)           /* ID: 49 */
++			MATRIX_KEY(0x00, 0x07, KEY_M)           /* ID: 52 */
++			MATRIX_KEY(0x00, 0x08, KEY_DOT)         /* ID: 54 */
++			MATRIX_KEY(0x00, 0x09, KEY_RIGHTSHIFT)  /* ID: 57 */
++			MATRIX_KEY(0x00, 0x0a, KEY_COMMA)       /* ID: 53 */
++			MATRIX_KEY(0x00, 0x0c, KEY_RIGHTCTRL)   /* ID: 64 */
++			MATRIX_KEY(0x00, 0x0d, KEY_SLASH)       /* ID: 55 */
++			MATRIX_KEY(0x00, 0x0e, KEY_APOSTROPHE)  /* ID: 41 (' ) */
++
++			/* Row 1 */
++			MATRIX_KEY(0x01, 0x03, KEY_LEFTALT)     /* ID: 60 */
++			MATRIX_KEY(0x01, 0x04, KEY_SPACE)       /* ID: 61 */
++			MATRIX_KEY(0x01, 0x05, KEY_Z)           /* ID: 46 */
++			MATRIX_KEY(0x01, 0x06, KEY_B)           /* ID: 50 */
++			MATRIX_KEY(0x01, 0x07, KEY_N)           /* ID: 51 */
++			MATRIX_KEY(0x01, 0x08, KEY_DOWN)        /* ID: 84-1 */
++			MATRIX_KEY(0x01, 0x09, KEY_LEFTSHIFT)   /* ID: 44 */
++			MATRIX_KEY(0x01, 0x0c, KEY_LEFTCTRL)    /* ID: 58 */
++			MATRIX_KEY(0x01, 0x0d, KEY_UP)          /* ID: 83-1 */
++			MATRIX_KEY(0x01, 0x0e, KEY_ENTER)       /* ID: 43 */
++			MATRIX_KEY(0x01, 0x0f, KEY_F8)          /* ID: 119 */
++
++			/* Row 2 */
++			MATRIX_KEY(0x02, 0x02, KEY_FN)          /* ID: 59 */
++			MATRIX_KEY(0x02, 0x04, KEY_E)           /* ID: 19 */
++			MATRIX_KEY(0x02, 0x05, KEY_F2)          /* ID: 113 */
++			MATRIX_KEY(0x02, 0x06, KEY_G)           /* ID: 35 */
++			MATRIX_KEY(0x02, 0x07, KEY_H)           /* ID: 36 */
++			MATRIX_KEY(0x02, 0x08, KEY_BACKSLASH)   /* ID: 29/42 */
++			MATRIX_KEY(0x02, 0x0a, KEY_F7)          /* ID: 118 */
++			MATRIX_KEY(0x02, 0x0d, KEY_MINUS)       /* ID: 12 */
++			MATRIX_KEY(0x02, 0x0f, KEY_RIGHT)       /* ID: 89-1 */
++
++			/* Row 3 */
++			MATRIX_KEY(0x03, 0x01, KEY_LEFTMETA)    /* ID: 127 (Win) */
++			MATRIX_KEY(0x03, 0x02, KEY_TAB)         /* ID: 16 */
++			MATRIX_KEY(0x03, 0x04, KEY_F4)          /* ID: 115 */
++			MATRIX_KEY(0x03, 0x05, KEY_F1)          /* ID: 112 */
++			MATRIX_KEY(0x03, 0x06, KEY_T)           /* ID: 21 */
++			MATRIX_KEY(0x03, 0x07, KEY_Y)           /* ID: 22 */
++			MATRIX_KEY(0x03, 0x08, KEY_O)           /* ID: 25 */
++			MATRIX_KEY(0x03, 0x0a, KEY_F6)          /* ID: 117 */
++			MATRIX_KEY(0x03, 0x0b, KEY_F9)          /* ID: 120 */
++			MATRIX_KEY(0x03, 0x0d, KEY_F12)         /* ID: 123 */
++
++			/* Row 4 */
++			MATRIX_KEY(0x04, 0x02, KEY_GRAVE)       /* ID: 1 (~) */
++			MATRIX_KEY(0x04, 0x04, KEY_CAPSLOCK)    /* ID: 30 */
++			MATRIX_KEY(0x04, 0x05, KEY_S)           /* ID: 32 */
++			MATRIX_KEY(0x04, 0x06, KEY_5)           /* ID: 6 */
++			MATRIX_KEY(0x04, 0x07, KEY_6)           /* ID: 7 */
++			MATRIX_KEY(0x04, 0x08, KEY_F10)         /* ID: 121 */
++			MATRIX_KEY(0x04, 0x0a, KEY_F5)          /* ID: 116 */
++			MATRIX_KEY(0x04, 0x0d, KEY_0)           /* ID: 11 */
++			MATRIX_KEY(0x04, 0x0e, KEY_EQUAL)       /* ID: 13 */
++
++			/* Row 5 */
++			MATRIX_KEY(0x05, 0x02, KEY_1)           /* ID: 2 */
++			MATRIX_KEY(0x05, 0x04, KEY_3)           /* ID: 4 */
++			MATRIX_KEY(0x05, 0x05, KEY_2)           /* ID: 3 */
++			MATRIX_KEY(0x05, 0x06, KEY_4)           /* ID: 5 */
++			MATRIX_KEY(0x05, 0x07, KEY_7)           /* ID: 8 */
++			MATRIX_KEY(0x05, 0x08, KEY_9)           /* ID: 10 */
++			MATRIX_KEY(0x05, 0x0a, KEY_8)           /* ID: 9 */
++			MATRIX_KEY(0x05, 0x0b, KEY_102ND)       /* ID: 45 */
++			MATRIX_KEY(0x05, 0x0d, KEY_P)           /* ID: 26 */
++			MATRIX_KEY(0x05, 0x0e, KEY_BACKSPACE)   /* ID: 15 */
++
++			/* Row 6 */
++			MATRIX_KEY(0x06, 0x04, KEY_F3)          /* ID: 114 */
++			MATRIX_KEY(0x06, 0x05, KEY_W)           /* ID: 18 */
++			MATRIX_KEY(0x06, 0x06, KEY_R)           /* ID: 20 */
++			MATRIX_KEY(0x06, 0x07, KEY_U)           /* ID: 23 */
++			MATRIX_KEY(0x06, 0x08, KEY_F11)         /* ID: 122 */
++			MATRIX_KEY(0x06, 0x0a, KEY_I)           /* ID: 24 */
++			MATRIX_KEY(0x06, 0x0b, KEY_LEFT)        /* ID: 79-1 */
++			MATRIX_KEY(0x06, 0x0d, KEY_LEFTBRACE)   /* ID: 27 ([) */
++			MATRIX_KEY(0x06, 0x0e, KEY_RIGHTBRACE)  /* ID: 28 (]) */
++
++			/* Row 7 */
++			MATRIX_KEY(0x07, 0x02, KEY_A)           /* ID: 31 */
++			MATRIX_KEY(0x07, 0x05, KEY_ESC)         /* ID: 110 */
++			MATRIX_KEY(0x07, 0x06, KEY_F)           /* ID: 34 */
++			MATRIX_KEY(0x07, 0x07, KEY_J)           /* ID: 37 */
++			MATRIX_KEY(0x07, 0x08, KEY_L)           /* ID: 39 */
++			MATRIX_KEY(0x07, 0x0a, KEY_K)           /* ID: 38 */
++			MATRIX_KEY(0x07, 0x0d, KEY_SEMICOLON)   /* ID: 40 */
++			MATRIX_KEY(0x07, 0x0e, KEY_D)           /* ID: 33 */
++
++			/*
++			 * Fn layer (row + 8):
++			 *  F1..F12 -> media/system keys when Fn is held.
++			 */
++			MATRIX_KEY(0x08, 0x01, KEY_INSERT)        /* Fn+Delete = Insert */
++			MATRIX_KEY(0x09, 0x08, KEY_PAGEDOWN)      /* Fn+Down */
++			MATRIX_KEY(0x09, 0x0d, KEY_PAGEUP)        /* Fn+Up */
++			MATRIX_KEY(0x09, 0x0f, KEY_BRIGHTNESSUP)  /* Fn+F8 */
++			MATRIX_KEY(0x0a, 0x05, KEY_VOLUMEDOWN)    /* Fn+F2 */
++			MATRIX_KEY(0x0a, 0x0a, KEY_BRIGHTNESSDOWN)/* Fn+F7 */
++			MATRIX_KEY(0x0a, 0x0f, KEY_END)           /* Fn+Right */
++			MATRIX_KEY(0x0b, 0x04, KEY_PREVIOUSSONG)  /* Fn+F4 */
++			MATRIX_KEY(0x0b, 0x05, KEY_MUTE)          /* Fn+F1 */
++			MATRIX_KEY(0x0b, 0x0a, KEY_NEXTSONG)      /* Fn+F6 */
++			MATRIX_KEY(0x0b, 0x0b, KEY_SWITCHVIDEOMODE)/* Fn+F9 */
++			MATRIX_KEY(0x0b, 0x0d, KEY_CONFIG)        /* Fn+F12 */
++			MATRIX_KEY(0x0c, 0x08, KEY_RFKILL)        /* Fn+F10 */
++			MATRIX_KEY(0x0c, 0x0a, KEY_PLAYPAUSE)     /* Fn+F5 */
++			MATRIX_KEY(0x0e, 0x04, KEY_VOLUMEUP)      /* Fn+F3 */
++			MATRIX_KEY(0x0e, 0x08, KEY_SYSRQ)         /* Fn+F11 */
++			MATRIX_KEY(0x0e, 0x0b, KEY_HOME)          /* Fn+Left */
++			>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c3_1_cfg>;
++	status = "okay";
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&es8326_spk_cfg>, <&es8326_irq_cfg>;
++		interrupt-parent = <&gpio>;
++		interrupts = <3 31 IRQ_TYPE_EDGE_RISING>;
++		spk-ctl-gpio = <&gpio 3 23 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		everest,jack-detect-inverted;
++		status = "okay";
++	};
++};
++
++&adma3 {
++	status = "okay";
++};
++
++&sound_card_dp1 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp1";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp1_link_cpu>;
++		bitclock-master = <&dp1_link_cpu>;
++		dp1_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp1>;
++		};
++	};
++};
++
++&sound_card1 {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	simple-audio-card,mclk-fs = <256>;
++	simple-audio-card,dai-link@0 {
++		format = "i2s";
++		frame-master = <&link1_cpu>;
++		bitclock-master = <&link1_cpu>;
++
++		link1_cpu: cpu {
++			sound-dai = <&i2s1>;
++		};
++
++		link1_codec: codec {
++			sound-dai = <&es8326>;
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi b/arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi
+new file mode 100755
+index 0000000000000000000000000000000000000000..21b5295ad2784486326933d06d07d52a06eb8e28
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi
+@@ -0,0 +1,6 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2023 SPACEMIT Micro Limited
++ */
++#include <dt-bindings/gpio/gpio.h>
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7fff48bf7b21d2c950ac33d91fac438a8681af7
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -0,0 +1,843 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "k3-edp0.dtsi"
++#include "k3-dp1.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/input/cros-ec-keyboard.h>
++
++/ {
++	model = "DeepComputing FML13V05";
++	compatible = "deepcomputing,fml13v05", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	aux_5v: aux_5v {
++		compatible = "regulator-fixed";
++		regulator-name = "aux_5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	aux_3v3: aux_3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "aux_3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&aux_5v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++
++	aux_vcc5v0: aux-vcc5v0 {
++		compatible = "regulator-fixed";
++		regulator-name = "aux_vcc5v0";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++	};
++
++	chosen {
++                bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1";
++                rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++	fan0: pwm-fan {
++		compatible = "pwm-fan";
++		pwms = <&cros_ec_pwm 0>;
++		/*
++		* Cooling states (0-8) -> PWM duty (0-255)
++		* Full speed is treated as ~6000RPM.
++		* Custom ramp to balance noise and thermals
++		*/
++		/* Keep headroom by capping max duty below 255. */
++		cooling-levels = <0 30 60 90 120 140 179 204 242>;
++		#cooling-cells = <2>;
++	};
++
++	vcc_wifi_pwr: vcc-wifi-pwr {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc_wifi_3v3";
++		gpio = <&gpio 1 9 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-always-on;
++		regulator-boot-on;
++		pinctrl-names = "default";
++		pinctrl-0 = <&rfkill_gpio_cfg>;
++	};
++
++	rfkill_wlan: rfkill-wlan {
++		compatible = "rfkill-gpio";
++		label = "spacemit-wlan";
++		radio-type = "wlan";
++		shutdown-gpio = <&gpio 1 3 GPIO_ACTIVE_HIGH>;
++		dev-pwr-supply = <&vcc_wifi_pwr>;
++		status = "okay";
++	};
++
++	vcc_cam_dmic: vcc-cam-dmic {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc_cam_dmic";
++		gpio = <&gpio 3 4 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++
++		regulator-always-on;
++		regulator-boot-on;
++
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_dmic_cfg>;
++	};
++
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++
++	pcie_dma_pool: pcie-dma-pool@1f0000000 {
++		compatible = "restricted-dma-pool";
++		reg = <0x1 0xf0000000 0x0 0x02000000>;
++	};
++};
++
++&pinctrl {
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c1-3-cfg {
++		i2c1-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c3-1-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	usb30_drd_dir-0-cfg {
++		usb30_drd_dir-pins {
++			power-source = <1800>;
++		};
++	};
++
++	fusb301_cfg: fusb301-cfg {
++		fusb301-0-pins {
++			pinmux = <K3_PADCONF(85, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(79, 5)>,
++				 <K3_PADCONF(81, 5)>;
++
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <1800>;
++		};
++	};
++
++	pcie4-1-cfg {
++		pcie4-0-pins {
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <1800>;
++		};
++	};
++
++	sspa1_1_cfg: sspa1-1-cfg {
++		sspa1-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	rfkill_gpio_cfg: rfkill-gpio-cfg {
++		rfkill-pins {
++			pinmux = <K3_PADCONF(35, 0)>,	/* WLAN_W_DISABLE1: gpio35 */
++				 <K3_PADCONF(41, 0)>;	/* WLAN_PWREN: gpio41 */
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <3300>;
++		};
++	};
++
++	bt_reset_cfg: bt-reset-cfg {
++		bt-reset-pins {
++			pinmux = <K3_PADCONF(30, 0)>;	/* BT_DIS#: gpio30 */
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <3300>;
++		};
++	};
++
++	cam_dmic_cfg: cam-dmic-cfg {
++		cam-dmic-pins {
++			pinmux = <K3_PADCONF(100, 0)>;	/* gpio[5]_100 */
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <3300>;
++		};
++	};
++
++	dp0_1_cfg: dp0-1-cfg {
++		dp0-0-pins {
++			pinmux = <K3_PADCONF(23, 6)>;	/* dp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	dp1_1_cfg: dp1-1-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(24, 6)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	pwm18_2_cfg: pwm18-2-cfg {
++		pwm18-0-pins {
++			pinmux = <K3_PADCONF(106, 6)>;	/* pwm18 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc1_cd_cfg: mmc1-cd-cfg {
++		mmc1-cd-pins {
++			pinmux = <K3_PADCONF(88, 0)>;	/* cd gpio */
++
++			bias-pull-up = <1>;
++			drive-strength = <8>;
++			power-source = <3300>;
++		};
++	};
++};
++
++&espi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&espi0_2_cfg>;
++	status = "okay";
++	ec: ec@0 {
++		status = "okay";
++		interrupt-parent = <&gpio>;
++		interrupts = <1 11 IRQ_TYPE_EDGE_RISING>;
++		gpio-controller;
++		#gpio-cells = <2>;
++
++		i2c_tunnel1: i2c-tunnel@1 {
++			compatible = "google,cros-ec-i2c-tunnel";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			google,remote-bus = <1>;
++		};
++
++		i2c_tunnel4: i2c-tunnel@4 {
++			compatible = "google,cros-ec-i2c-tunnel";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			google,remote-bus = <4>;
++
++			battery: battery@b {
++				compatible = "sbs,sbs-battery";
++				reg = <0x0b>;
++				sbs,i2c-retry-count = <2>;
++				sbs,poll-retry-count = <10>;
++				status = "okay";
++			};
++		};
++
++		/* EC PWM provider for fan control */
++		cros_ec_pwm: pwm {
++			compatible = "google,cros-ec-pwm";
++			#pwm-cells = <1>;
++		};
++
++		keyboard {
++			compatible = "google,cros-ec-keyb";
++			keypad,num-rows = <8>;
++			keypad,num-columns = <16>;
++			linux,keymap = <
++			/* Row 0 */
++			MATRIX_KEY(0x00, 0x00, KEY_C)           /* ID: 48 */
++			MATRIX_KEY(0x00, 0x01, KEY_DELETE)      /* ID: 76 */
++			MATRIX_KEY(0x00, 0x02, KEY_Q)           /* ID: 17 */
++			MATRIX_KEY(0x00, 0x03, KEY_RIGHTALT)    /* ID: 62 */
++			MATRIX_KEY(0x00, 0x05, KEY_X)           /* ID: 47 */
++			MATRIX_KEY(0x00, 0x06, KEY_V)           /* ID: 49 */
++			MATRIX_KEY(0x00, 0x07, KEY_M)           /* ID: 52 */
++			MATRIX_KEY(0x00, 0x08, KEY_DOT)         /* ID: 54 */
++			MATRIX_KEY(0x00, 0x09, KEY_RIGHTSHIFT)  /* ID: 57 */
++			MATRIX_KEY(0x00, 0x0a, KEY_COMMA)       /* ID: 53 */
++			MATRIX_KEY(0x00, 0x0c, KEY_RIGHTCTRL)   /* ID: 64 */
++			MATRIX_KEY(0x00, 0x0d, KEY_SLASH)       /* ID: 55 */
++			MATRIX_KEY(0x00, 0x0e, KEY_APOSTROPHE)  /* ID: 41 (' ) */
++
++			/* Row 1 */
++			MATRIX_KEY(0x01, 0x03, KEY_LEFTALT)     /* ID: 60 */
++			MATRIX_KEY(0x01, 0x04, KEY_SPACE)       /* ID: 61 */
++			MATRIX_KEY(0x01, 0x05, KEY_Z)           /* ID: 46 */
++			MATRIX_KEY(0x01, 0x06, KEY_B)           /* ID: 50 */
++			MATRIX_KEY(0x01, 0x07, KEY_N)           /* ID: 51 */
++			MATRIX_KEY(0x01, 0x08, KEY_DOWN)        /* ID: 84-1 */
++			MATRIX_KEY(0x01, 0x09, KEY_LEFTSHIFT)   /* ID: 44 */
++			MATRIX_KEY(0x01, 0x0c, KEY_LEFTCTRL)    /* ID: 58 */
++			MATRIX_KEY(0x01, 0x0d, KEY_UP)          /* ID: 83-1 */
++			MATRIX_KEY(0x01, 0x0e, KEY_ENTER)       /* ID: 43 */
++			MATRIX_KEY(0x01, 0x0f, KEY_F8)          /* ID: 119 */
++
++			/* Row 2 */
++			MATRIX_KEY(0x02, 0x02, KEY_FN)          /* ID: 59 */
++			MATRIX_KEY(0x02, 0x04, KEY_E)           /* ID: 19 */
++			MATRIX_KEY(0x02, 0x05, KEY_F2)          /* ID: 113 */
++			MATRIX_KEY(0x02, 0x06, KEY_G)           /* ID: 35 */
++			MATRIX_KEY(0x02, 0x07, KEY_H)           /* ID: 36 */
++			MATRIX_KEY(0x02, 0x08, KEY_BACKSLASH)   /* ID: 29/42 */
++			MATRIX_KEY(0x02, 0x0a, KEY_F7)          /* ID: 118 */
++			MATRIX_KEY(0x02, 0x0d, KEY_MINUS)       /* ID: 12 */
++			MATRIX_KEY(0x02, 0x0f, KEY_RIGHT)       /* ID: 89-1 */
++
++			/* Row 3 */
++			MATRIX_KEY(0x03, 0x01, KEY_LEFTMETA)    /* ID: 127 (Win) */
++			MATRIX_KEY(0x03, 0x02, KEY_TAB)         /* ID: 16 */
++			MATRIX_KEY(0x03, 0x04, KEY_F4)          /* ID: 115 */
++			MATRIX_KEY(0x03, 0x05, KEY_F1)          /* ID: 112 */
++			MATRIX_KEY(0x03, 0x06, KEY_T)           /* ID: 21 */
++			MATRIX_KEY(0x03, 0x07, KEY_Y)           /* ID: 22 */
++			MATRIX_KEY(0x03, 0x08, KEY_O)           /* ID: 25 */
++			MATRIX_KEY(0x03, 0x0a, KEY_F6)          /* ID: 117 */
++			MATRIX_KEY(0x03, 0x0b, KEY_F9)          /* ID: 120 */
++			MATRIX_KEY(0x03, 0x0d, KEY_F12)         /* ID: 123 */
++
++			/* Row 4 */
++			MATRIX_KEY(0x04, 0x02, KEY_GRAVE)       /* ID: 1 (~) */
++			MATRIX_KEY(0x04, 0x04, KEY_CAPSLOCK)    /* ID: 30 */
++			MATRIX_KEY(0x04, 0x05, KEY_S)           /* ID: 32 */
++			MATRIX_KEY(0x04, 0x06, KEY_5)           /* ID: 6 */
++			MATRIX_KEY(0x04, 0x07, KEY_6)           /* ID: 7 */
++			MATRIX_KEY(0x04, 0x08, KEY_F10)         /* ID: 121 */
++			MATRIX_KEY(0x04, 0x0a, KEY_F5)          /* ID: 116 */
++			MATRIX_KEY(0x04, 0x0d, KEY_0)           /* ID: 11 */
++			MATRIX_KEY(0x04, 0x0e, KEY_EQUAL)       /* ID: 13 */
++
++			/* Row 5 */
++			MATRIX_KEY(0x05, 0x02, KEY_1)           /* ID: 2 */
++			MATRIX_KEY(0x05, 0x04, KEY_3)           /* ID: 4 */
++			MATRIX_KEY(0x05, 0x05, KEY_2)           /* ID: 3 */
++			MATRIX_KEY(0x05, 0x06, KEY_4)           /* ID: 5 */
++			MATRIX_KEY(0x05, 0x07, KEY_7)           /* ID: 8 */
++			MATRIX_KEY(0x05, 0x08, KEY_9)           /* ID: 10 */
++			MATRIX_KEY(0x05, 0x0a, KEY_8)           /* ID: 9 */
++			MATRIX_KEY(0x05, 0x0b, KEY_102ND)       /* ID: 45 */
++			MATRIX_KEY(0x05, 0x0d, KEY_P)           /* ID: 26 */
++			MATRIX_KEY(0x05, 0x0e, KEY_BACKSPACE)   /* ID: 15 */
++
++			/* Row 6 */
++			MATRIX_KEY(0x06, 0x04, KEY_F3)          /* ID: 114 */
++			MATRIX_KEY(0x06, 0x05, KEY_W)           /* ID: 18 */
++			MATRIX_KEY(0x06, 0x06, KEY_R)           /* ID: 20 */
++			MATRIX_KEY(0x06, 0x07, KEY_U)           /* ID: 23 */
++			MATRIX_KEY(0x06, 0x08, KEY_F11)         /* ID: 122 */
++			MATRIX_KEY(0x06, 0x0a, KEY_I)           /* ID: 24 */
++			MATRIX_KEY(0x06, 0x0b, KEY_LEFT)        /* ID: 79-1 */
++			MATRIX_KEY(0x06, 0x0d, KEY_LEFTBRACE)   /* ID: 27 ([) */
++			MATRIX_KEY(0x06, 0x0e, KEY_RIGHTBRACE)  /* ID: 28 (]) */
++
++			/* Row 7 */
++			MATRIX_KEY(0x07, 0x02, KEY_A)           /* ID: 31 */
++			MATRIX_KEY(0x07, 0x05, KEY_ESC)         /* ID: 110 */
++			MATRIX_KEY(0x07, 0x06, KEY_F)           /* ID: 34 */
++			MATRIX_KEY(0x07, 0x07, KEY_J)           /* ID: 37 */
++			MATRIX_KEY(0x07, 0x08, KEY_L)           /* ID: 39 */
++			MATRIX_KEY(0x07, 0x0a, KEY_K)           /* ID: 38 */
++			MATRIX_KEY(0x07, 0x0d, KEY_SEMICOLON)   /* ID: 40 */
++			MATRIX_KEY(0x07, 0x0e, KEY_D)           /* ID: 33 */
++
++			/*
++			 * Fn layer (row + 8):
++			 *  F1..F12 -> media/system keys when Fn is held.
++			 */
++			MATRIX_KEY(0x08, 0x01, KEY_INSERT)        /* Fn+Delete = Insert */
++			MATRIX_KEY(0x09, 0x08, KEY_PAGEDOWN)      /* Fn+Down */
++			MATRIX_KEY(0x09, 0x0d, KEY_PAGEUP)        /* Fn+Up */
++			MATRIX_KEY(0x09, 0x0f, KEY_BRIGHTNESSUP)  /* Fn+F8 */
++			MATRIX_KEY(0x0a, 0x05, KEY_VOLUMEDOWN)    /* Fn+F2 */
++			MATRIX_KEY(0x0a, 0x0a, KEY_BRIGHTNESSDOWN)/* Fn+F7 */
++			MATRIX_KEY(0x0a, 0x0f, KEY_END)           /* Fn+Right */
++			MATRIX_KEY(0x0b, 0x04, KEY_PREVIOUSSONG)  /* Fn+F4 */
++			MATRIX_KEY(0x0b, 0x05, KEY_MUTE)          /* Fn+F1 */
++			MATRIX_KEY(0x0b, 0x0a, KEY_NEXTSONG)      /* Fn+F6 */
++			MATRIX_KEY(0x0b, 0x0b, KEY_SWITCHVIDEOMODE)/* Fn+F9 */
++			MATRIX_KEY(0x0b, 0x0d, KEY_CONFIG)        /* Fn+F12 */
++			MATRIX_KEY(0x0c, 0x08, KEY_RFKILL)        /* Fn+F10 */
++			MATRIX_KEY(0x0c, 0x0a, KEY_PLAYPAUSE)     /* Fn+F5 */
++			MATRIX_KEY(0x0e, 0x04, KEY_VOLUMEUP)      /* Fn+F3 */
++			MATRIX_KEY(0x0e, 0x08, KEY_SYSRQ)         /* Fn+F11 */
++			MATRIX_KEY(0x0e, 0x0b, KEY_HOME)          /* Fn+Left */
++			>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c3_1_cfg>;
++	status = "okay";
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <3 31 IRQ_TYPE_EDGE_RISING>;
++		spk-ctl-gpio = <&gpio 3 23 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		everest,jack-detect-inverted;
++		status = "okay";
++	};
++};
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&aux_5v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_1_cfg>;
++	status = "okay";
++};
++
++&adma3 {
++	status = "okay";
++};
++
++&sound_card_dp1 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp1";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp1_link_cpu>;
++		bitclock-master = <&dp1_link_cpu>;
++		dp1_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp1>;
++		};
++	};
++};
++
++&i2s1 {
++	status = "okay";
++	pinctrl-0 = <&sspa1_1_cfg>;
++	pinctrl-names = "default";
++};
++
++&sound_card1 {
++	status = "okay";
++	simple-audio-card,mclk-fs = <256>;
++	simple-audio-card,dai-link@0 {
++		format = "i2s";
++		frame-master = <&link1_cpu>;
++		bitclock-master = <&link1_cpu>;
++
++		link1_cpu: cpu {
++			sound-dai = <&i2s1>;
++		};
++
++		link1_codec: codec {
++			sound-dai = <&es8326>;
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dts b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1588b0c6a4cf44f118fe0324372cc58fb0a99fdb
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dts
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#define FF_DP1
++#define FF_GMAC0
++#define FF_GMAC1
++#define FF_FAN
++#define FF_TYPE_C
++#define FF_LEDS
++#define FF_UART0
++#define FF_SPI_NOR
++#define FF_SDCARD
++#define FF_PCIE
++#define FF_WATCHDOG
++#define FF_RTC
++#define FF_USB20_HUB
++#define FF_USB30_TYPEA
++#define FF_KEY
++
++#include "k3-firefly-aibox-k3.dtsi"
++
++/ {
++	model = "spacemit AIBOX-K3 board";
++	compatible = "spacemit,k3-com260", "spacemit,k3";
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..e61f6719b797d59108cabadef34e6d990176e24b
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -0,0 +1,478 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3-firefly-common.dtsi"
++
++#ifdef FF_DP1
++#include "k3-dp1.dtsi"
++#endif
++
++/ {
++#ifdef FF_USB30_TYPEA
++ 	vcc5v0_usb30_host0: vcc5v0-usb30-host0-regulator {
++  		compatible = "regulator-fixed";
++                regulator-name = "vcc5v0_usb30_host0";
++                regulator-min-microvolt = <5000000>;
++                regulator-max-microvolt = <5000000>;
++                regulator-always-on;
++                regulator-boot-on;
++                enable-active-high;
++                pinctrl-names = "default";
++		vin-supply = <&vcc5v0_usb30_host1>;
++                status = "okay";
++ 	};
++
++ 	vcc5v0_usb30_host1: vcc5v0-usb30-host1-regulator {
++  		compatible = "regulator-fixed";
++                regulator-name = "vcc5v0_usb30_host1";
++                regulator-min-microvolt = <5000000>;
++                regulator-max-microvolt = <5000000>;
++                regulator-always-on;
++                regulator-boot-on;
++                enable-active-high;
++                gpio = <&gpio K3_GPIO(78) GPIO_ACTIVE_HIGH>;
++                pinctrl-names = "default";
++                pinctrl-0 = <&usb30_vcc5v0_en_cfg>;
++                status = "okay";
++ 	};
++
++ 	vcc5v0_usb_host: vcc5v0-usb-host-regulator {
++  		compatible = "regulator-fixed";
++                regulator-name = "vcc5v0_usb30_host";
++                regulator-min-microvolt = <5000000>;
++                regulator-max-microvolt = <5000000>;
++                regulator-always-on;
++                regulator-boot-on;
++                enable-active-high;
++                gpio = <&gpio K3_GPIO(77) GPIO_ACTIVE_HIGH>;
++                pinctrl-names = "default";
++                pinctrl-0 = <&usb20_vcc5v0_en_cfg>;
++                status = "okay";
++ 	};
++#endif
++
++#ifdef FF_USB20_HUB
++	vcc5v0_hub20: vcc5v0-hub20-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc5v0_hub20";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++		enable-active-high;
++		gpio = <&gpio K3_GPIO(2) GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&hub20_pwr_en_cfg>;
++		status = "okay";
++	};
++#endif
++
++#ifdef FF_TYPE_C
++        vcc5v0_usb20_typec: vcc5v0-usb20-typec-regulator {
++                compatible = "regulator-fixed";
++                regulator-name = "vcc5v0_usb20_typec";
++                regulator-min-microvolt = <5000000>;
++                regulator-max-microvolt = <5000000>;
++                enable-active-high;
++                gpio = <&gpio K3_GPIO(60) GPIO_ACTIVE_HIGH>;
++                pinctrl-0 = <&usb20_otg_en_cfg>;
++                pinctrl-names = "default";
++                status = "okay";
++        };
++#endif
++
++#ifdef FF_PCIE
++	vcc3v3_pcie: vcc3v3-pcie {
++		status = "okay";
++		compatible = "regulator-fixed";
++		regulator-name = "vcc3v3_pcie";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		gpio = <&gpio K3_GPIO(73) GPIO_ACTIVE_HIGH>;
++		pinctrl-0 = <&pcie_pwr_en_cfg>;
++                pinctrl-names = "default";
++		startup-delay-us = <5000>;
++		vin-supply = <&vcc12v_dcin>;
++	};
++#endif
++
++#ifdef FF_LEDS
++	firefly_leds: leds {
++		status = "okay";
++		compatible = "gpio-leds";
++		pinctrl-names = "default";
++		pinctrl-0 =<&leds_gpio_cfg>, <&red_led_cfg>;
++
++		power_led: power {
++			label = ":power"; 
++			default-state = "on";
++			linux,default-trigger = "ir-power-click";
++			gpios = <&gpio K3_GPIO(56) GPIO_ACTIVE_HIGH>;//blue led
++		};
++
++		user_led: user {
++			label = ":user"; 
++			default-state = "off";
++			linux,default-trigger = "ir-user-click";
++			gpios = <&gpio K3_GPIO(57) GPIO_ACTIVE_HIGH>;//green led
++		};
++
++		user1_led: user1 {
++			label = ":red"; 
++			default-state = "off";
++			linux,default-trigger = "ir-user1-click";
++			gpios = <&gpio K3_GPIO(103) GPIO_ACTIVE_HIGH>;//red led
++		};
++
++	};
++#endif
++
++#ifdef FF_GMAC0
++	usb30_phy_5v: usb30-phy-5v-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "usb30_phy_5v";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++		enable-active-high;
++		gpio = <&gpio K3_GPIO(53) GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&usb30_phy_5v_en_cfg>;
++		status = "okay";
++	};
++#endif
++
++#ifdef FF_DP1
++/*
++	vcc_lt8711: vcc-lt8711-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc_lt8711";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++		enable-active-high;
++		gpio = <&gpio K3_GPIO(85) GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&lt8711_en_cfg>;
++		status = "okay";
++	};
++*/
++#endif
++
++#ifdef FF_KEY
++#endif
++	gpio_poweroff: gpio-poweroff {
++		compatible = "gpio-poweroff";
++		gpios = <&gpio K3_GPIO(88) GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&shutdown_pwr_cfg>;
++		/* only drive the pin low until device is off */
++		active-delay-ms = <3000>;
++	};
++};
++
++#ifdef FF_RTC
++#endif
++#ifdef FF_UART0
++#endif
++#ifdef FF_SPI_NOR
++#endif
++#ifdef FF_SDCARD
++#endif
++#ifdef FF_PCIE
++#endif
++#ifdef FF_GMAC0
++#endif
++#ifdef FF_GMAC1
++#endif
++#ifdef FF_USB20_HUB
++#endif
++#ifdef FF_TYPE_C
++#endif
++#ifdef FF_USB30_TYPEA
++#endif
++#ifdef FF_FAN
++#endif
++
++#ifdef FF_DP1
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_3_cfg>;
++	status = "okay";
++};
++
++&adma3 {
++	status = "okay";
++};
++
++&sound_card_dp1 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp1";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp1_link_cpu>;
++		bitclock-master = <&dp1_link_cpu>;
++		dp1_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp1>;
++		};
++	};
++};
++#endif
++
++&pinctrl {
++#ifdef FF_GMAC0
++        usb30_phy_5v_en_cfg: usb30-phy-5v-en-cfg {
++                usb30-phy-5v-en-pin {
++                        pinmux = <K3_PADCONF(53, 0)>;
++
++                        bias-disable;
++                        drive-strength = <25>;
++                        power-source = <1800>;
++                };
++        };
++#endif
++
++#ifdef FF_GMAC1
++	gmac1-cfg {
++		/delete-node/ gmac1-2-pins;
++		/delete-node/ gmac1-4-pins;
++		/delete-node/ gmac1-5-pins;
++
++		gmac1-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-6-pins {
++			pinmux = <K3_PADCONF(37, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++#endif
++
++	i2c0-0-cfg {
++		i2c0-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c1-1-cfg {
++		i2c1-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c3-2-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c5-2-cfg {
++		i2c5-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c6-1-cfg {
++		i2c6-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++#ifdef FF_LEDS
++	leds_gpio_cfg: leds-gpio-cfg {
++		leds-gpio-pins {
++			pinmux = <K3_PADCONF(56, 0)>,
++				 <K3_PADCONF(57, 0)>;
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++        red_led_cfg: red-led-cfg {
++                red-led-pins {
++                        pinmux = <K3_PADCONF(103, 0)>;
++
++                        bias-disable;
++                        drive-strength = <25>;
++                        power-source = <1800>;
++                };
++        };
++#endif
++
++#ifdef FF_DP1
++	dp1-3-cfg {
++		dp1-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	lt8711_en_cfg: lt8711-en-cfg {
++		lt8711-en-pin {
++			pinmux = <K3_PADCONF(85, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++#endif
++
++#ifdef FF_PCIE
++	pcie_pwr_en_cfg: pcie-pwr-en-cfg {
++		pcie-pwr-en-pin {
++			pinmux = <K3_PADCONF(73, 0)>;
++                        
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(79, 5)>,	/* pcie0 perst */
++				 <K3_PADCONF(80, 5)>,	/* pcie0 wake */
++				 <K3_PADCONF(81, 5)>;	/* pcie0 clkreq */
++
++			bias-pull-up;
++			drive-strength = <38>;
++			power-source = <3300>;
++		};
++	};
++#endif
++
++#ifdef FF_SPI_NOR
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++#endif
++
++#ifdef FF_USB30_TYPEA
++	usb20_vcc5v0_en_cfg: usb20-vcc5v0-en-cfg {
++		pinmux = <K3_PADCONF(77, 0)>;
++
++		bias-disable;			/* normal bias disable */
++		drive-strength = <25>;		/* DS8 */
++		power-source = <3300>;
++	};
++
++	usb30_vcc5v0_en_cfg: usb30-vcc5v0-en-cfg {
++		pinmux = <K3_PADCONF(78, 0)>;
++
++		bias-disable;			/* normal bias disable */
++		drive-strength = <25>;		/* DS8 */
++		power-source = <3300>;
++	};
++#endif
++
++#ifdef FF_USB20_HUB
++	hub20_pwr_en_cfg: hub20-pwr-en-cfg {
++		hub20-pwr-en-pin {
++			pinmux = <K3_PADCONF(2, 0)>;
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <1800>;
++		};
++	};
++#endif
++
++#ifdef FF_TYPE_C
++	usb20_otg_en_cfg: usb20-otg-en-cfg {
++		usb20-otg-en-pin {
++			pinmux = <K3_PADCONF(60, 0)>;
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <1800>;
++		};
++	};
++
++	usbc0_int_cfg: usbc0-int-cfg {
++		usbc0-int-pin {
++			pinmux = <K3_PADCONF(58, 0)>;
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <1800>;
++		};
++	};
++#endif
++
++#ifdef FF_RTC
++	pcf8563_int_cfg: pcf8563-int-cfg {
++		pcf8563-int-pin {
++			pinmux = <K3_PADCONF(101, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++#endif
++
++#ifdef FF_KEY
++	boot_key_cfg: boot-key-cfg {
++		boot-key-pin {
++			pinmux = <K3_PADCONF(69, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	power_key_cfg: power-key-cfg {
++		power-key-pin {
++			pinmux = <K3_PADCONF(84, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++#endif
++	shutdown_pwr_cfg: shutdown-pwr-cfg {
++		shutdown-pwr-pin {
++			pinmux = <K3_PADCONF(88, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..fef0bbd4db086674d8f2dfdea5852c4a06f5ff42
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+@@ -0,0 +1,225 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "dt-bindings/usb/pd.h"
++#include <dt-bindings/input/input.h>
++
++/ {
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast net.ifnames=0";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++
++		stdout-path = "serial0:115200";
++	};
++
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++
++	vcc12v_dcin: vcc12v-dcin {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc12v_dcin";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++	};
++
++	vcc5v0_sys: vcc5v0-sys {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc5v0_sys";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&vcc12v_dcin>;
++	};
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1005000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1005000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts b/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..15cb5b61715eaffbc4adb6ca0e22df5c0b7e3fab
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3-pico.dtsi"
++
++/ {
++	model = "SpacemiT K3 Pico-ITX";
++	compatible = "spacemit,k3-pico-itx", "spacemit,k3";
++
++	hub_vbus: hub-vbus {
++		compatible = "regulator-fixed";
++		regulator-name = "hub-vbus";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		regulator-boot-on;
++		gpio = <&ec 8 GPIO_ACTIVE_HIGH>;
++	};
++};
++
++&pinctrl {
++	gmac0-cfg {
++		gmac0-6-pins {
++			drive-strength = <25>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	adcdc2: adcdc2 {
++		regulator-min-microvolt = <540000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	adcdc1: adcdc1 {
++		regulator-min-microvolt = <540000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++&cpu_0 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_1 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_2 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_3 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_4 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_5 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_6 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_7 {
++	clst-supply = <&adcdc1>;
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7f7b7e716c0d87243861cd16218bfa5413df710
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -0,0 +1,779 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "k3-edp0.dtsi"
++#include "k3-dp1.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	aux_5v: aux_5v {
++		compatible = "regulator-fixed";
++		regulator-name = "aux_5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	aux_3v3: aux_3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "aux_3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&aux_5v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++                bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++                rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++	rfkill-pcie-wlan {
++		compatible = "rfkill-gpio";
++		label = "rfkill-pcie-wlan";
++		pinctrl-names = "default";
++		pinctrl-0 = <&wlan_en_cfg>;
++		radio-type = "wlan";
++		shutdown-gpios = <&gpio 1 3 GPIO_ACTIVE_HIGH>;
++	};
++
++	rfkill-usb-wwan {
++		compatible = "rfkill-gpio";
++		label = "m.2 WWAN"; /* B-Key */
++		radio-type = "wwan";
++		/* MODULE_TURN_ON_1V8 (FC_PWROFF#) */
++		shutdown-gpios = <&gpio 0 18 GPIO_ACTIVE_HIGH>;
++		/* WWAN_RESET#_1V8 (WWAN1V8_RST#) */
++		reset-gpios = <&gpio 0 19 GPIO_ACTIVE_HIGH>;
++		/* GPIO84 for CPU_W_DISABLE#1 (WWAN_DIS#) is no needed*/
++	};
++
++	fan0: pwm-fan {
++		compatible = "pwm-fan";
++		pwms = <&cros_ec_pwm 0>;
++		/*
++		 * Cooling states 0-8 map to PWM values 0-255. Keep the fan
++		 * running at the lowest state to avoid unreliable low-duty
++		 * restarts, and use full duty at the hottest trip.
++		 */
++		cooling-levels = <80 99 107 127 141 168 185 200 255>;
++		#cooling-cells = <2>;
++	};
++
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	gmac0-cfg {
++		/delete-node/ gmac0-2-pins;
++		/delete-node/ gmac0-4-pins;
++		/delete-node/ gmac0-5-pins;
++
++		gmac0-0-pins {
++			power-source = <1800>;
++			drive-strength = <11>;
++		};
++
++		gmac0-1-pins {
++			power-source = <1800>;
++			drive-strength = <11>;
++		};
++
++		gmac0-3-pins {
++			power-source = <1800>;
++			drive-strength = <11>;
++		};
++
++		gmac0-6-pins {
++			pinmux = <K3_PADCONF(15, 0)>;
++
++			bias-disable;
++			drive-strength = <11>;
++			power-source = <1800>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++
++	i2c1-3-cfg {
++		i2c1-0-pins {
++			power-source = <3300>;
++			drive-strength = <25>;		/* DS8 */
++		};
++	};
++
++	i2c3-1-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	usb30_drd_dir-0-cfg {
++		usb30_drd_dir-pins {
++			power-source = <1800>;
++		};
++	};
++
++	fusb301_cfg: fusb301-cfg {
++		fusb301-0-pins {
++			pinmux = <K3_PADCONF(85, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++			drive-strength = <11>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(79, 5)>,
++				 <K3_PADCONF(81, 5)>;
++
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <1800>;
++		};
++	};
++
++	pcie1-1-cfg {
++		pcie1-0-pins {
++			pinmux = <K3_PADCONF(88, 4)>,	/* pcie1 perst */
++				 <K3_PADCONF(90, 4)>;	/* pcie1 clkreq */
++
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <1800>;
++		};
++	};
++
++	pcie2-1-cfg {
++		pcie2-0-pins {
++			pinmux = <K3_PADCONF(25, 4)>,	/* pcie2 perst */
++				 <K3_PADCONF(27, 4)>;	/* pcie2 clkreq */
++
++			drive-strength = <38>;
++			power-source = <3300>;
++		};
++	};
++
++	pcie4_0_cfg: pcie4-0-cfg {
++		pcie4-0-pins {
++			pinmux = <K3_PADCONF(76, 5)>,	/* pcie4 perst */
++				 <K3_PADCONF(77, 5)>,	/* pcie4 wake */
++				 <K3_PADCONF(78, 5)>;	/* pcie4 clkreq */
++
++			bias-pull-up;			/* normal bias disable */
++			drive-strength = <33>;		/* DS8 */
++			power-source = <1800>;
++		};
++	};
++
++	wlan_en_cfg: wl-en-cfg {
++		wlan-en-pins {
++			pinmux = <K3_PADCONF(35, 0)>;
++
++			bias-pull-up;
++			drive-strength = <38>;
++			power-source = <3300>;
++		};
++	};
++
++	bt_reset_cfg: bt-reset-cfg {
++		bt-reset-pins {
++			pinmux = <K3_PADCONF(30, 0)>;
++
++			bias-pull-up;
++			drive-strength = <38>;
++			power-source = <3300>;
++		};
++	};
++
++	dp1_1_cfg: dp1-1-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(24, 6)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	dp0_1_cfg: dp0-1-cfg {
++		dp0-0-pins {
++			pinmux = <K3_PADCONF(23, 6)>;	/* dp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	pwm18_2_cfg: pwm18-2-cfg {
++		pwm18-0-pins {
++			pinmux = <K3_PADCONF(106, 6)>;	/* pwm18 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	sspa1_1_cfg: sspa1-1-cfg {
++		sspa1-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	espi0_2_cfg: espi0-2-cfg {
++		espi0-0-pins {
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		espi0-1-pins {
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++};
++
++/*
++ * Extend IO (schematic sheet 48, J1 FPC-26P-V / J2 FPC-36P-V)
++ *
++ * The pads below are IO_TYPE_EXTERNAL, so the pinctrl driver panics unless
++ * power-source is given.  The rail is fixed by the board wiring and the
++ * schematic net names carry it (_3V3 / _1V8), so it is declared here rather
++ * than in the shared k3-pinctrl.dtsi.
++ *
++ * Configs that are IO_TYPE_1V8 (can1-0, ssp0-0, rcan0-0, gmac3) need no
++ * power-source and are deliberately absent from this list.
++ */
++&pinctrl {
++	uart10-0-cfg {
++		uart10-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	ri2c1-1-cfg {
++		ri2c1-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	rpwm1-1-cfg {
++		rpwm1-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	rpwm2-1-cfg {
++		rpwm2-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	ruart0-2-cfg {
++		ruart0-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	rcan2-0-cfg {
++		rcan2-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	rcan3-0-cfg {
++		rcan3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	rcan4-0-cfg {
++		rcan4-0-pins {
++			power-source = <3300>;
++		};
++	};
++};
++
++&espi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&espi0_2_cfg>;
++	interrupt-parent = <&saplic>;
++	interrupts = <153 IRQ_TYPE_LEVEL_HIGH>, <152 IRQ_TYPE_LEVEL_HIGH>;
++	interrupt-names = "main", "vw";
++	status = "okay";
++	ec: ec@0 {
++		status = "okay";
++		interrupt-parent = <&gpio>;
++		interrupts = <1 11 IRQ_TYPE_EDGE_RISING>;
++		gpio-controller;
++		#gpio-cells = <2>;
++
++		i2c_tunnel1: i2c-tunnel@1 {
++			compatible = "google,cros-ec-i2c-tunnel";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			google,remote-bus = <1>;
++		};
++
++		i2c_tunnel4: i2c-tunnel@4 {
++			compatible = "google,cros-ec-i2c-tunnel";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			google,remote-bus = <4>;
++		};
++
++		/* EC PWM provider for fan control */
++		cros_ec_pwm: pwm {
++			compatible = "google,cros-ec-pwm";
++			#pwm-cells = <1>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c3_1_cfg>;
++	status = "okay";
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <3 31 IRQ_TYPE_EDGE_RISING>;
++		/* spk-ctl-gpio = <&gpio 127 0>; */
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		everest,jack-detect-inverted;
++		status = "okay";
++	};
++};
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&aux_5v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_1_cfg>;
++	status = "okay";
++};
++
++&adma3 {
++	status = "okay";
++};
++
++&sound_card_dp1 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp1";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp1_link_cpu>;
++		bitclock-master = <&dp1_link_cpu>;
++		dp1_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp1>;
++		};
++	};
++};
++
++&i2s1 {
++	status = "okay";
++	pinctrl-0 = <&sspa1_1_cfg>;
++	pinctrl-names = "default";
++};
++
++&sound_card1 {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	simple-audio-card,mclk-fs = <256>;
++	simple-audio-card,dai-link@0 {
++		format = "i2s";
++		frame-master = <&link1_cpu>;
++		bitclock-master = <&link1_cpu>;
++
++		link1_cpu: cpu {
++			sound-dai = <&i2s1>;
++		};
++
++		link1_codec: codec {
++			sound-dai = <&es8326>;
++		};
++	};
++};
++
++/* Extend IO - schematic sheet 48 */
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2cf4b9e4bac9720aba8645df6cfef31159abe832
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -0,0 +1,532 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "k3-edp0.dtsi"
++
++/ {
++	model = "SpacemiT K3 BS01DCMA";
++	compatible = "spacemit,k3-bs01dcma", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	p5v: p5v {
++		compatible = "regulator-fixed";
++		regulator-name = "p5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p4v: p4v {
++		compatible = "regulator-fixed";
++		regulator-name = "p4v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <4000000>;
++		regulator-max-microvolt = <4000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 clk_ignore_unused loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	i2c0-2-cfg {
++		i2c0-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c1-1-cfg {
++		i2c1-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c3-3-cfg {
++		i2c3-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c6-0-cfg {
++		i2c6-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			bias-pull-up = <1>;		/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie1-1-cfg {
++		pcie1-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie2-1-cfg {
++		pcie2-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie4-1-cfg {
++		pcie4-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pwm18_2_cfg: pwm18-2-cfg {
++		pwm18-0-pins {
++			pinmux = <K3_PADCONF(106, 6)>;	/* pwm18 */
++
++			bias-pull-up;			/* normal pull-up */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	dp0_1_cfg: dp0-1-cfg {
++		dp0-0-pins {
++			pinmux = <K3_PADCONF(23, 6)>;	/* dp0 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	adcdc2: adcdc2 {
++		regulator-min-microvolt = <540000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	adcdc1: adcdc1 {
++		regulator-min-microvolt = <540000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&p4v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&cpu_0 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_1 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_2 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_3 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_4 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_5 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_6 {
++	clst-supply = <&adcdc1>;
++};
++
++&cpu_7 {
++	clst-supply = <&adcdc1>;
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dts b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..65c73d6c7731e35e7c56c63732a083dd5fe55ab8
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+@@ -0,0 +1,38 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3_com260.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 CoM260";
++	compatible = "spacemit,k3-com260", "spacemit,k3";
++
++	rfkill-pcie-wlan {
++		compatible = "rfkill-gpio";
++		label = "rfkill-pcie-wlan";
++		pinctrl-names = "default";
++		pinctrl-0 = <&m2_wdis1_cfg>;
++		radio-type = "wlan";
++		shutdown-gpios = <&gpio 2 9 GPIO_ACTIVE_LOW>;
++	};
++
++	hub_reset: hub-reset {
++		compatible = "regulator-fixed";
++		regulator-name = "hub-reset";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		regulator-boot-on;
++		gpio = <&gpio 1 21 0>;
++	};
++};
++
++&pinctrl {
++	can2-1-cfg {
++		can2-0-pins {
++			power-source = <3300>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..b25abbd1d6814115fd44c5301a5af7e2efd74573
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -0,0 +1,619 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "lcd/lcd_tc358762xbg_dpi_800x480.dtsi"
++#include "lcd_dsi_panel.dtsi"
++#include "k3-dp1.dtsi"
++
++/ {
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	p5v: p5v {
++		compatible = "regulator-fixed";
++		regulator-name = "p5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p5v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p5v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++};
++
++&pwrkey_monitor {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pwrkey_monitor_cfg>;
++	monitor-gpios = <&gpio 2 20 GPIO_ACTIVE_HIGH>;
++	interrupts-extended = <&pinctrl 84 IRQ_TYPE_EDGE_BOTH>;
++	status = "okay";
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	gmac1-cfg {
++		/delete-node/ gmac1-2-pins;
++		/delete-node/ gmac1-4-pins;
++		/delete-node/ gmac1-5-pins;
++
++		gmac1-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-6-pins {
++			pinmux = <K3_PADCONF(37, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	i2c0-0-cfg {
++		i2c0-0-pins {
++			drive-strength = <5>;
++			power-source = <3300>;
++		};
++	};
++
++	i2c1-1-cfg {
++		i2c1-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c3-2-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c5_2_cfg: i2c5-2-cfg {
++		i2c5-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c6-1-cfg {
++		i2c6-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	fusb301_cfg: fusb301-cfg {
++		fusb301-0-pins {
++			pinmux = <K3_PADCONF(58, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	pwrkey_monitor_cfg: pwrkey_monitor-cfg {
++		pwrkey-monitor-pins {
++			pinmux = <K3_PADCONF(84, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <3300>;
++		};
++	};
++
++	dp1_3_cfg: dp1-3-cfg {
++		dp1-0-pins {
++			pinmux = <K3_PADCONF(72, 4)>;	/* dp1 hpd */
++
++			bias-disable;			/* normal bias disable */
++			drive-strength = <25>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			pinmux = <K3_PADCONF(79, 5)>,	/* pcie0 perst */
++				<K3_PADCONF(81, 5)>;	/* pcie0 clkreq */
++
++			bias-pull-up;			/* normal bias disable */
++			drive-strength = <38>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie3-0-cfg {
++		pcie3-0-pins {
++			pinmux = <K3_PADCONF(3, 4)>,	/* pcie3 perst */
++				 <K3_PADCONF(5, 4)>;	/* pcie3 clkreq */
++
++			bias-pull-up;			/* normal bias disable */
++			drive-strength = <38>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie4-1-cfg {
++		pcie4-0-pins {
++			pinmux = <K3_PADCONF(76, 5)>,	/* pcie4 perst */
++				<K3_PADCONF(80, 5)>,	/* pcie4 wake */
++				<K3_PADCONF(78, 5)>;	/* pcie4 clkreq */
++
++			bias-pull-up;			/* normal bias disable */
++			drive-strength = <38>;		/* DS8 */
++			power-source = <3300>;
++		};
++	};
++
++	m2_wdis1_cfg: m2-wdis1-cfg {
++		m2-wdis1-pins {
++			pinmux = <K3_PADCONF(73, 0)>;
++
++			bias-pull-up;
++			drive-strength = <38>;
++			power-source = <3300>;
++		};
++	};
++
++	bt_reset_cfg: bt-reset-cfg {
++		bt-reset-pins {
++			pinmux = <K3_PADCONF(57, 0)>;
++
++			bias-pull-up;
++			drive-strength = <38>;
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	cam0_2_cfg: cam0-2-cfg {
++		cam0-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	cam_mux_cfg: cam-mux-cfg {
++		cam-mux-pins {
++			pinmux = <K3_PADCONF(103, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	mmc1_cd_cfg: mmc1-cd-cfg {
++		mmc1-cd-pins {
++			pinmux = <K3_PADCONF(4, 0)>;	/* cd gpio */
++
++			bias-pull-up = <1>;
++			drive-strength = <8>;
++			power-source = <3300>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1005000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1005000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++&lcds {
++	status = "okay";
++};
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&p5v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_3_cfg>;
++	status = "okay";
++};
++
++&adma3 {
++	status = "okay";
++};
++
++&ri2s3 {
++	status = "okay";
++};
++
++&sound_card_dp1 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp1";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp1_link_cpu>;
++		bitclock-master = <&dp1_link_cpu>;
++		dp1_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp1>;
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e0d81f3c48e32b3ad606a41b2246bac67be408a
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -0,0 +1,38 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3_com260.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 CoM260 IFX";
++	compatible = "spacemit,k3-com260-ifx", "spacemit,k3-com260", "spacemit,k3";
++
++	rfkill-pcie-wlan {
++		compatible = "rfkill-gpio";
++		label = "rfkill-pcie-wlan";
++		pinctrl-names = "default";
++		pinctrl-0 = <&m2_wdis1_cfg>;
++		radio-type = "wlan";
++		shutdown-gpios = <&gpio 2 9 GPIO_ACTIVE_LOW>;
++	};
++
++	hub_reset: hub-reset {
++		compatible = "regulator-fixed";
++		regulator-name = "hub-reset";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		regulator-boot-on;
++		gpio = <&gpio 1 21 0>;
++	};
++};
++
++&pinctrl {
++	can2-1-cfg {
++		can2-0-pins {
++			power-source = <3300>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e1dba6ddea81cf0f2cef95d85d028e728e70d20
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -0,0 +1,69 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3_com260.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 CoM260 IFX2";
++	compatible = "spacemit,k3-com260-ifx2", "spacemit,k3-com260", "spacemit,k3";
++
++	rfkill-pcie-wlan {
++		compatible = "rfkill-gpio";
++		label = "rfkill-pcie-wlan";
++		pinctrl-names = "default";
++		pinctrl-0 = <&m2_wdis1_cfg>;
++		radio-type = "wlan";
++		shutdown-gpios = <&gpio 2 9 GPIO_ACTIVE_LOW>;
++	};
++
++	hub_reset: hub-reset {
++		compatible = "regulator-fixed";
++		regulator-name = "hub-reset";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		regulator-boot-on;
++		gpio = <&gpio 1 21 0>;
++	};
++};
++
++&pinctrl {
++	uart4-0-cfg {
++		uart4-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	uart5-2-cfg {
++		uart5-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	can3-1-cfg {
++		can3-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	can4-1-cfg {
++		can4-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	rcan2-0-cfg {
++		rcan2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	/* BT reset is wired to GPIO60 on this baseboard, not GPIO57 */
++	bt-reset-cfg {
++		bt-reset-pins {
++			pinmux = <K3_PADCONF(60, 0)>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e33811ba41623d767672fc418f67ca5234822610
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+@@ -0,0 +1,94 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3_com260.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 CoM260 IFX TQ";
++	compatible = "spacemit,k3-com260-ifx-tq", "spacemit,k3-com260", "spacemit,k3";
++
++	pcie0_pwr_en: regulator-pcie0-pwr-en {
++		compatible = "regulator-fixed";
++		regulator-name = "pcie0 pwr en";
++		pinctrl-names = "default";
++		pinctrl-0 = <&pcie0_pwr_en_cfg>;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&gpio 2 9 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-boot-on;
++		status = "okay";
++	};
++
++	hub_reset: hub-reset {
++		compatible = "regulator-fixed";
++		regulator-name = "hub-reset";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		regulator-boot-on;
++		gpio = <&gpio 1 21 0>;
++	};
++
++	firefly_leds: leds {
++		compatible = "gpio-leds";
++		pinctrl-names = "default";
++		pinctrl-0 = <&led_power &led_user>;
++		status = "okay";
++
++		power_led: power {
++			label = ":power_green";
++			linux,default-trigger = "ir-power-click";
++			gpios = <&gpio K3_GPIO(48) GPIO_ACTIVE_HIGH>;
++			default-state = "on";
++		};
++
++		user_led: user {
++			label = ":user_red";
++			linux,default-trigger = "ir-user-click";
++			gpios = <&gpio K3_GPIO(49) GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++
++};
++
++&pinctrl {
++	pcie0_pwr_en_cfg: pcie0-pwr-en-cfg {
++		pcie0-pwr-en-pins {
++			pinmux = <K3_PADCONF(73, 0)>;
++
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <1800>;
++		};
++	};
++
++	can2-1-cfg {
++		can2-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	led_power: led-power-cfg {
++		led-power-pins {
++			pinmux = <K3_PADCONF(48, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	led_user: led-user-cfg {
++		led-user-pins {
++			pinmux = <K3_PADCONF(49, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..738c94b08ece7ace4ffc9992f8bf3efc19db3414
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -0,0 +1,58 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3_com260.dtsi"
++
++/ {
++	model = "SpacemiT K3 CoM260 Kit V02";
++	compatible = "spacemit,k3-com260-kit-v02", "spacemit,k3-com260", "spacemit,k3";
++
++	rfkill-pcie-wlan {
++		compatible = "rfkill-gpio";
++		label = "rfkill-pcie-wlan";
++		pinctrl-names = "default";
++		pinctrl-0 = <&m2_wdis1_cfg>;
++		radio-type = "wlan";
++		shutdown-gpios = <&gpio 2 9 GPIO_ACTIVE_LOW>;
++	};
++};
++
++&pinctrl {
++	uart4-0-cfg {
++		uart4-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	uart5-2-cfg {
++		uart5-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	can3-1-cfg {
++		can3-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	can4-1-cfg {
++		can4-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	rcan2-0-cfg {
++		rcan2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	/* BT reset is wired to GPIO60 on this baseboard, not GPIO57 */
++	bt-reset-cfg {
++		bt-reset-pins {
++			pinmux = <K3_PADCONF(60, 0)>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f68de44a5e75870480eb429dd3e5d68475ef0ce8
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -0,0 +1,93 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3_com260.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 CoM260 TQ";
++	compatible = "spacemit,k3-com260-tq", "spacemit,k3-com260", "spacemit,k3";
++
++	pcie0_pwr_en: regulator-pcie0-pwr-en {
++		compatible = "regulator-fixed";
++		regulator-name = "pcie0 pwr en";
++		pinctrl-names = "default";
++		pinctrl-0 = <&pcie0_pwr_en_cfg>;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&gpio 2 9 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-boot-on;
++		status = "okay";
++	};
++
++	hub_reset: hub-reset {
++		compatible = "regulator-fixed";
++		regulator-name = "hub-reset";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		regulator-boot-on;
++		gpio = <&gpio 1 21 0>;
++	};
++
++	firefly_leds: leds {
++		compatible = "gpio-leds";
++		pinctrl-names = "default";
++		pinctrl-0 = <&led_power &led_user>;
++		status = "okay";
++
++		power_led: power {
++			label = ":power_green";
++			linux,default-trigger = "ir-power-click";
++			gpios = <&gpio K3_GPIO(48) GPIO_ACTIVE_HIGH>;
++			default-state = "on";
++		};
++
++		user_led: user {
++			label = ":user_red";
++			linux,default-trigger = "ir-user-click";
++			gpios = <&gpio K3_GPIO(49) GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++};
++
++&pinctrl {
++	pcie0_pwr_en_cfg: pcie0-pwr-en-cfg {
++		pcie0-pwr-en-pins {
++			pinmux = <K3_PADCONF(73, 0)>;
++
++			bias-pull-up;
++			drive-strength = <33>;
++			power-source = <1800>;
++		};
++	};
++
++	can2-1-cfg {
++		can2-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	led_power: led-power-cfg {
++		led-power-pins {
++			pinmux = <K3_PADCONF(48, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	led_user: led-user-cfg {
++		led-user-pins {
++			pinmux = <K3_PADCONF(49, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_deb1.dts b/arch/riscv/boot/dts/spacemit/k3_deb1.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..74ca060b929d33a60eac6647018c426c27a861c4
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_deb1.dts
+@@ -0,0 +1,69 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3-pico.dtsi"
++
++/ {
++	model = "SpacemiT K3 Deb1";
++	compatible = "spacemit,k3-deb1", "spacemit,k3";
++};
++
++&pinctrl {
++	gmac0-cfg {
++		gmac0-0-pins {
++			drive-strength = <11>;
++		};
++
++		gmac0-1-pins {
++			drive-strength = <11>;
++		};
++
++		gmac0-3-pins {
++			drive-strength = <11>;
++		};
++
++		gmac0-6-pins {
++			drive-strength = <11>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			drive-strength = <11>;
++		};
++	};
++
++	espi0-2-cfg {
++		espi0-0-pins {
++			drive-strength = <9>;		/* DS4 */
++		};
++
++		espi0-1-pins {
++			drive-strength = <9>;		/* DS4 */
++		};
++	};
++};
++
++&espi0 {
++	ec@0 {
++		i2c-tunnel@1 {
++			rt7451: retimer@13 {
++				compatible = "retimer,rt7451";
++				reg = <0x13>;
++				primary-addr = <0x13>;
++				secondary-addr = <0x29>;
++				status = "okay";
++			};
++		};
++	};
++};
++
++&dp1 {
++	retimer-supply = <&rt7451>;
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a707fc97b6b6ed7ea74ef9a8e7dbcaf350dde6bc
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -0,0 +1,770 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "lcd_dsi_panel.dtsi"
++#include "lcd/lcd_icnl9911c_mipi.dtsi"
++#include "k3-dp0.dtsi"
++#include "k3-dp1.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 EVB";
++	compatible = "spacemit,k3-evb", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	p5v: p5v {
++		compatible = "regulator-fixed";
++		regulator-name = "p5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p4v: p4v {
++		compatible = "regulator-fixed";
++		regulator-name = "p4v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <4000000>;
++		regulator-max-microvolt = <4000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++	vmmc_sdio: regulator-vmmc-sdio {
++		compatible = "regulator-fixed";
++		regulator-name = "vmmc-sdio";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		gpio = <&gpio 3 6 GPIO_ACTIVE_HIGH>;
++	};
++
++	sdio_pwrseq: sdio-pwrseq {
++		compatible = "mmc-pwrseq-simple";
++
++		reset-gpios = <&gpio 3 4 GPIO_ACTIVE_LOW>;
++	};
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	i2c0-2-cfg {
++		i2c0-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c1-1-cfg {
++		i2c1-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c3-2-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c6-0-cfg {
++		i2c6-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	uart2-0-cfg {
++		uart2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	ssp0-2-cfg  {
++		ssp0-0-pins {
++			power-source = <3300>;
++		};
++
++		ssp0-1-pins {
++			power-source = <3300>;
++		};
++	};
++
++	usb20_host_drv-3-cfg {
++		usb20_host_drv-pins {
++			power-source  = <1800>;
++		};
++	};
++
++	usb30_drd-id-vbus-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(116, 2)>,	/* usb30 drd id */
++				 <K3_PADCONF(117, 2)>;	/* usb30 drd vbuson */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <47>;		/* DS8 */
++		};
++	};
++
++	gmac0-cfg {
++		/delete-node/ gmac0-2-pins;
++		/delete-node/ gmac0-4-pins;
++		/delete-node/ gmac0-5-pins;
++
++		gmac0-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-6-pins {
++			pinmux = <K3_PADCONF(15, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac1-cfg {
++		/delete-node/ gmac1-2-pins;
++		/delete-node/ gmac1-4-pins;
++		/delete-node/ gmac1-5-pins;
++
++		gmac1-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-6-pins {
++			pinmux = <K3_PADCONF(37, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac2-cfg {
++		/delete-node/ gmac2-3-pins;
++		/delete-node/ gmac2-4-pins;
++
++		gmac2-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-2-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-5-pins {
++			pinmux = <K3_PADCONF(58, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac3-cfg {
++		/delete-node/ gmac3-3-pins;
++		/delete-node/ gmac3-4-pins;
++
++		gmac3-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-2-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-5-pins {
++			pinmux = <K3_PADCONF(75, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	mmc2-cfg {
++		mmc2-0-pins {
++			power-source = <1800>;
++		};
++
++		mmc2-1-pins {
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			bias-pull-up = <1>;		/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie1-1-cfg {
++		pcie1-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie2-2-cfg {
++		pcie2-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie3-1-cfg {
++		pcie3-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie4-1-cfg {
++		pcie4-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc1_cd_cfg: mmc1-cd-cfg {
++		mmc1-cd-pins {
++			pinmux = <K3_PADCONF(86, 0)>;	/* cd gpio */
++
++			bias-pull-up = <1>;
++			drive-strength = <8>;
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	wifi_hostwake_cfg: wifi-hostwake-cfg {
++		wifi-hostwake-pins {
++			pinmux = <K3_PADCONF(101, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	bt_hostwake_cfg: bt-hostwake-cfg {
++		bt-hostwake-pins {
++			pinmux = <K3_PADCONF(62, 0)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	bt_enable_cfg: bt-enable-cfg {
++		bt-enable-pins {
++			pinmux = <K3_PADCONF(132, 1)>;
++
++			bias-pull-up;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++};
++
++/* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
++&usb3_portb {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++&usb3_portc {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
++&usb3_portd {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++*/
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <10000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&p4v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&lcds {
++	status = "disabled";
++};
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_4_cfg>;
++	status = "okay";
++};
++
++&adma2 {
++	status = "okay";
++};
++
++&ri2s2 {
++	status = "okay";
++};
++
++&sound_card_dp0 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp0";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp0_link_cpu>;
++		bitclock-master = <&dp0_link_cpu>;
++		dp0_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp0>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..11b138797aaa0e8359ea936f81ff0b0325ecf4db
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -0,0 +1,746 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "lcd_dsi_panel.dtsi"
++#include "lcd/lcd_icnl9911c_mipi.dtsi"
++#include "k3-dp0.dtsi"
++#include "k3-dp1.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 EVB2-1";
++	compatible = "spacemit,k3-evb2-1", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	p5v: p5v {
++		compatible = "regulator-fixed";
++		regulator-name = "p5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p4v: p4v {
++		compatible = "regulator-fixed";
++		regulator-name = "p4v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <4000000>;
++		regulator-max-microvolt = <4000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 clk_ignore_unused loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++	vmmc_sdio: regulator-vmmc-sdio {
++		compatible = "regulator-fixed";
++		regulator-name = "vmmc-sdio";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		gpio = <&gpio 3 6 GPIO_ACTIVE_HIGH>;
++	};
++
++	sdio_pwrseq: sdio-pwrseq {
++		compatible = "mmc-pwrseq-simple";
++
++		reset-gpios = <&gpio 3 4 GPIO_ACTIVE_LOW>;
++	};
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	i2c0-2-cfg {
++		i2c0-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c1-1-cfg {
++		i2c1-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c3-2-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c6-0-cfg {
++		i2c6-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	uart2-0-cfg {
++		uart2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	ssp0-2-cfg  {
++		ssp0-0-pins {
++			power-source = <3300>;
++		};
++
++		ssp0-1-pins {
++			power-source = <3300>;
++		};
++	};
++
++	usb20_host_drv-3-cfg {
++		usb20_host_drv-pins {
++			power-source  = <1800>;
++		};
++	};
++
++	usb30_drd-id-vbus-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(116, 2)>,	/* usb30 drd id */
++				 <K3_PADCONF(117, 2)>;	/* usb30 drd vbuson */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <47>;		/* DS8 */
++		};
++	};
++
++	gmac0-cfg {
++		/delete-node/ gmac0-2-pins;
++		/delete-node/ gmac0-4-pins;
++		/delete-node/ gmac0-5-pins;
++
++		gmac0-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-6-pins {
++			pinmux = <K3_PADCONF(15, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac1-cfg {
++		/delete-node/ gmac1-2-pins;
++		/delete-node/ gmac1-4-pins;
++		/delete-node/ gmac1-5-pins;
++
++		gmac1-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-6-pins {
++			pinmux = <K3_PADCONF(37, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac2-cfg {
++		/delete-node/ gmac2-3-pins;
++		/delete-node/ gmac2-4-pins;
++
++		gmac2-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-2-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-5-pins {
++			pinmux = <K3_PADCONF(58, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac3-cfg {
++		/delete-node/ gmac3-3-pins;
++		/delete-node/ gmac3-4-pins;
++
++		gmac3-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-2-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-5-pins {
++			pinmux = <K3_PADCONF(75, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	mmc2-cfg {
++		mmc2-0-pins {
++			power-source = <1800>;
++		};
++
++		mmc2-1-pins {
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			bias-pull-up = <1>;		/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie1-1-cfg {
++		pcie1-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie2-2-cfg {
++		pcie2-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie3-1-cfg {
++		pcie3-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie4-1-cfg {
++		pcie4-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc1_cd_cfg: mmc1-cd-cfg {
++		mmc1-cd-pins {
++			pinmux = <K3_PADCONF(86, 0)>;	/* cd gpio */
++
++			bias-pull-up = <1>;
++			drive-strength = <8>;
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++};
++
++/* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
++&usb3_portb {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++&usb3_portc {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
++&usb3_portd {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++*/
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&p4v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&lcds {
++	status = "disabled";
++};
++
++&dp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_2_cfg>;
++	status = "okay";
++};
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_4_cfg>;
++	status = "okay";
++};
++
++&adma2 {
++	status = "okay";
++};
++
++&ri2s2 {
++	status = "okay";
++};
++
++&sound_card_dp0 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp0";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp0_link_cpu>;
++		bitclock-master = <&dp0_link_cpu>;
++		dp0_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp0>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbbe1bfe8d825f19727d43f46b462062407f0edd
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -0,0 +1,746 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "lcd_dsi_panel.dtsi"
++#include "lcd/lcd_icnl9911c_mipi.dtsi"
++#include "k3-dp0.dtsi"
++#include "k3-dp1.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 EVB2-2";
++	compatible = "spacemit,k3-evb2-2", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	p5v: p5v {
++		compatible = "regulator-fixed";
++		regulator-name = "p5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p4v: p4v {
++		compatible = "regulator-fixed";
++		regulator-name = "p4v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <4000000>;
++		regulator-max-microvolt = <4000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 clk_ignore_unused loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++
++	vmmc_sdio: regulator-vmmc-sdio {
++		compatible = "regulator-fixed";
++		regulator-name = "vmmc-sdio";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		enable-active-high;
++		gpio = <&gpio 3 6 GPIO_ACTIVE_HIGH>;
++	};
++
++	sdio_pwrseq: sdio-pwrseq {
++		compatible = "mmc-pwrseq-simple";
++
++		reset-gpios = <&gpio 3 4 GPIO_ACTIVE_LOW>;
++	};
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	i2c0-2-cfg {
++		i2c0-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c1-1-cfg {
++		i2c1-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c2-1-cfg {
++		i2c2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	i2c3-2-cfg {
++		i2c3-0-pins {
++			power-source = <3300>;
++		};
++	};
++
++	i2c6-0-cfg {
++		i2c6-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	uart2-0-cfg {
++		uart2-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	ssp0-2-cfg  {
++		ssp0-0-pins {
++			power-source = <3300>;
++		};
++
++		ssp0-1-pins {
++			power-source = <3300>;
++		};
++	};
++
++	usb20_host_drv-3-cfg {
++		usb20_host_drv-pins {
++			power-source  = <1800>;
++		};
++	};
++
++	usb30_drd-id-vbus-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(116, 2)>,	/* usb30 drd id */
++				 <K3_PADCONF(117, 2)>;	/* usb30 drd vbuson */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <47>;		/* DS8 */
++		};
++	};
++
++	gmac0-cfg {
++		/delete-node/ gmac0-2-pins;
++		/delete-node/ gmac0-4-pins;
++		/delete-node/ gmac0-5-pins;
++
++		gmac0-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-6-pins {
++			pinmux = <K3_PADCONF(15, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac1-cfg {
++		/delete-node/ gmac1-2-pins;
++		/delete-node/ gmac1-4-pins;
++		/delete-node/ gmac1-5-pins;
++
++		gmac1-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-6-pins {
++			pinmux = <K3_PADCONF(37, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac2-cfg {
++		/delete-node/ gmac2-3-pins;
++		/delete-node/ gmac2-4-pins;
++
++		gmac2-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-2-pins {
++			power-source = <1800>;
++		};
++
++		gmac2-5-pins {
++			pinmux = <K3_PADCONF(58, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac3-cfg {
++		/delete-node/ gmac3-3-pins;
++		/delete-node/ gmac3-4-pins;
++
++		gmac3-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-2-pins {
++			power-source = <1800>;
++		};
++
++		gmac3-5-pins {
++			pinmux = <K3_PADCONF(75, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	mmc2-cfg {
++		mmc2-0-pins {
++			power-source = <1800>;
++		};
++
++		mmc2-1-pins {
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			bias-pull-up = <1>;		/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie1-1-cfg {
++		pcie1-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie2-2-cfg {
++		pcie2-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie3-1-cfg {
++		pcie3-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie4-1-cfg {
++		pcie4-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc1_cd_cfg: mmc1-cd-cfg {
++		mmc1-cd-pins {
++			pinmux = <K3_PADCONF(86, 0)>;	/* cd gpio */
++
++			bias-pull-up = <1>;
++			drive-strength = <8>;
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++};
++
++/* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
++
++&usb3_portb_u2phy {
++	status = "okay";
++};
++
++&usb3_portb_u3phy {
++	status = "okay";
++};
++
++&usb3_portb {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++
++&usb3_portc_u2phy {
++	status = "okay";
++};
++
++&usb3_portc_u3phy {
++	status = "okay";
++};
++
++&usb3_portc {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++
++&usb3_portd_u2phy {
++	status = "okay";
++};
++
++&usb3_portd_u3phy {
++	status = "okay";
++};
++
++&usb3_portd {
++	reset-on-resume;
++	// wakeup-source;
++	status = "okay";
++};
++*/
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&p4v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&lcds {
++	status = "disabled";
++};
++
++&dp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_2_cfg>;
++	status = "okay";
++};
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_4_cfg>;
++	status = "okay";
++};
++
++&adma2 {
++	status = "okay";
++};
++
++&ri2s2 {
++	status = "okay";
++};
++
++&sound_card_dp0 {
++	status = "okay";
++	simple-audio-card,name = "snd-dp0";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp0_link_cpu>;
++		bitclock-master = <&dp0_link_cpu>;
++		dp0_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp0>;
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab93bde6aaeb5c6c6fc0b1f596dcc5c526706803
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -0,0 +1,81 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "lcd_dsi_panel.dtsi"
++#include "lcd/lcd_gc9503v_mipi.dtsi"
++#include "k3-camera.dtsi"
++#include "k3-camera-sensor-fpga.dtsi"
++
++/ {
++	model = "SpacemiT K3 FPGA";
++	compatible = "spacemit,k3-fpga", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <10000000>;
++	};
++
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	aux_5v0: aux_5v0 {
++		compatible = "regulator-fixed";
++		regulator-name = "aux_5v0";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p1v8>;
++		status = "disabled";
++	};
++
++	aux_3v3: aux_3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "aux_3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&aux_5v0>;
++		status = "disabled";
++	};
++
++	firmware {
++	};
++};
++
++
++&lcds {
++	status = "disabled";
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..51f7bfdf70c04c48c8f9fe9146eddfa84679c25e
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -0,0 +1,594 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "lcd_dsi_panel.dtsi"
++#include "lcd/lcd_icnl9911c_mipi.dtsi"
++#include "k3-dp0.dtsi"
++#include "k3-dp1.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 Gemini C0";
++	compatible = "spacemit,k3-gemini-c0", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	p5v: p5v {
++		compatible = "regulator-fixed";
++		regulator-name = "p5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p4v: p4v {
++		compatible = "regulator-fixed";
++		regulator-name = "p4v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <4000000>;
++		regulator-max-microvolt = <4000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	i2c6-0-cfg {
++		i2c6-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	ssp0-2-cfg  {
++		ssp0-0-pins {
++			power-source = <3300>;
++		};
++
++		ssp0-1-pins {
++			power-source = <3300>;
++		};
++	};
++
++	usb20_host_drv-3-cfg {
++		usb20_host_drv-pins {
++			power-source  = <1800>;
++		};
++	};
++
++	usb30_drd-id-vbus-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(116, 2)>,	/* usb30 drd id */
++				 <K3_PADCONF(117, 2)>;	/* usb30 drd vbuson */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <47>;		/* DS8 */
++		};
++	};
++
++	gmac0-cfg {
++		/delete-node/ gmac0-2-pins;
++		/delete-node/ gmac0-4-pins;
++		/delete-node/ gmac0-5-pins;
++
++		gmac0-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac0-6-pins {
++			pinmux = <K3_PADCONF(15, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	gmac1-cfg {
++		/delete-node/ gmac1-2-pins;
++		/delete-node/ gmac1-4-pins;
++		/delete-node/ gmac1-5-pins;
++
++		gmac1-0-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-1-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-3-pins {
++			power-source = <1800>;
++		};
++
++		gmac1-6-pins {
++			pinmux = <K3_PADCONF(37, 0)>;
++
++			bias-disable;
++			drive-strength = <25>;
++			power-source = <1800>;
++		};
++	};
++
++	pcie0-1-cfg {
++		pcie0-0-pins {
++			bias-pull-up = <1>;		/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie1-1-cfg {
++		pcie1-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	pcie2-2-cfg {
++		pcie2-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie3-1-cfg {
++		pcie3-0-pins {
++			bias-pull-up;			/* pull up  */
++			drive-strength = <33>;		/* DS15 */
++			power-source = <1800>;
++		};
++	};
++
++	pcie4-1-cfg {
++		pcie4-0-pins {
++			bias-pull-up;			/* pull up */
++			drive-strength = <38>;		/* DS15 */
++			power-source = <3300>;
++		};
++	};
++
++	mmc1_cd_cfg: mmc1-cd-cfg {
++		mmc1-cd-pins {
++			pinmux = <K3_PADCONF(86, 0)>;	/* cd gpio */
++
++			bias-pull-up = <1>;
++			drive-strength = <8>;
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <10000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&p4v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
++
++&lcds {
++	status = "disabled";
++};
++
++&dp0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp0_2_cfg>;
++	status = "disabled";
++};
++
++&dp1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dp1_4_cfg>;
++	status = "disabled";
++};
++
++&adma2 {
++	status = "disabled";
++};
++
++&ri2s2 {
++	status = "disabled";
++};
++
++&sound_card_dp0 {
++	status = "disabled";
++	simple-audio-card,name = "snd-dp0";
++	simple-audio-card,mclk-fs = <512>;
++	simple-audio-card,dai-link@0 {
++		format = "left_j";
++		frame-master = <&dp0_link_cpu>;
++		bitclock-master = <&dp0_link_cpu>;
++		dp0_link_codec: codec {
++			playback-only;
++			sound-dai = <&dp0>;
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e5e6cd0cdfa38ce155180e2f8660bb8ec875949
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -0,0 +1,453 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++
++#include "k3.dtsi"
++#include "k3-rdomain.dtsi"
++#include "k3-pinctrl.dtsi"
++#include "k3_opp_table.dtsi"
++#include "lcd_dsi_panel.dtsi"
++#include "lcd/lcd_icnl9911c_mipi.dtsi"
++#include "k3-dp0.dtsi"
++#include "k3-dp1.dtsi"
++#include "k3-camera.dtsi"
++
++/ {
++	model = "SpacemiT K3 Gemini C1";
++	compatible = "spacemit,k3-gemini-c1", "spacemit,k3";
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <24000000>;
++	};
++
++/*
++	p12v: p12v {
++		compatible = "regulator-fixed";
++		regulator-name = "p12v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <12000000>;
++		regulator-max-microvolt = <12000000>;
++		status = "disabled";
++	};
++
++	p5v: p5v {
++		compatible = "regulator-fixed";
++		regulator-name = "p5v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p4v: p4v {
++		compatible = "regulator-fixed";
++		regulator-name = "p4v";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <4000000>;
++		regulator-max-microvolt = <4000000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p1v8: p1v8 {
++		compatible = "regulator-fixed";
++		regulator-name = "p1v8";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++
++	p3v3: p3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "p3v3";
++		regulator-always-on;
++		regulator-boot-on;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&p12v>;
++		status = "disabled";
++	};
++*/
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200 loglevel=8 random.trust_bootloader=1 unaligned_scalar_speed=fast unaligned_vector_speed=fast";
++		rng-seed = <0x25d69b2 0xff555073 0xd23238ea 0x57aa5455 0x792478ed 0xa744f28e 0x6ba4fc54 0xa2bf20fc>;
++		stdout-path = "serial0:115200";
++	};
++};
++
++&resmem {
++	/* global autoconfigured region for contiguous allocations */
++	cmamem: linux,cma {
++		compatible = "shared-dma-pool";
++		reusable;
++		size = <0 0x20000000>;
++		alloc-ranges = <1 0x40000000 0 0x20000000>;
++		linux,cma-default;
++	};
++};
++
++&pinctrl {
++	i2c6-0-cfg {
++		i2c6-0-pins {
++			power-source = <1800>;
++		};
++	};
++
++	usb20_host_drv-3-cfg {
++		usb20_host_drv-pins {
++			power-source  = <1800>;
++		};
++	};
++
++	usb30_drd-id-vbus-cfg {
++		usb30_drd-pins {
++			pinmux = <K3_PADCONF(116, 2)>,	/* usb30 drd id */
++				 <K3_PADCONF(117, 2)>;	/* usb30 drd vbuson */
++
++			bias-pull-down;			/* normal pull-down */
++			drive-strength = <47>;		/* DS8 */
++		};
++	};
++
++	mmc1_cd_cfg: mmc1-cd-cfg {
++		mmc1-cd-pins {
++			pinmux = <K3_PADCONF(86, 0)>;	/* cd gpio */
++
++			bias-pull-up = <1>;
++			drive-strength = <8>;
++			power-source = <3300>;
++		};
++	};
++
++	qspi-cfg {
++		qspi-pins {
++			power-source = <1800>;
++		};
++	};
++
++	qspi-cs0-cfg {
++		qspi-cs0-pins {
++			power-source = <1800>;
++		};
++	};
++};
++
++&rpmi_regulator {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg_rcpu>;
++
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <10000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc3: dcdc3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc4: dcdc4 {
++		regulator-min-microvolt = <2100000>;
++		regulator-max-microvolt = <2100000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc5: dcdc5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dcdc6: dcdc6 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <600000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo1: aldo1 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo2: aldo2 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	aldo3: aldo3 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo1: dldo1 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo2: dldo2 {
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <900000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo3: dldo3 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo4: dldo4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo5: dldo5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	dldo6: dldo6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	dldo7: dldo7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++/*
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_cfg>;
++	status = "disabled";
++
++	p1@41 {
++		compatible = "spacemit,p1";
++		reg = <0x41>;
++		status = "disabled";
++
++		vcc-supply = <&p4v>;
++
++		regulators {
++			compatible = "spacemit-p1-regulator";
++
++			buck1: buck1 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck2: buck2 {
++				regulator-min-microvolt = <1050000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck3: buck3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck4: buck4 {
++				regulator-min-microvolt = <2100000>;
++				regulator-max-microvolt = <2100000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck5: buck5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			buck6: buck6 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <500000>;
++				regulator-ramp-delay = <5000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo1: aldo1 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo2: aldo2 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			aldo3: aldo3 {
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <3400000>;
++			};
++
++			aldo4: aldo4 {
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo1: dldo1 {
++				regulator-min-microvolt = <1200000>;
++				regulator-max-microvolt = <1200000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo2: dldo2 {
++				regulator-min-microvolt = <900000>;
++				regulator-max-microvolt = <900000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo3: dldo3 {
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo4: dldo4 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo5: dldo5 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo6: dldo6 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++
++			dldo7: dldo7 {
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-always-on;
++				regulator-boot-on;
++			};
++		};
++	};
++};
++*/
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..68d9c2d5e8c2eb2aaef1feadb11b6680e1c042c0
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_gc9503v_mipi.dtsi
+@@ -0,0 +1,4 @@
++// SPDX-License-Identifier: GPL-2.0
++
++/ { lcds: lcds  {
++};};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..f508af8ff552db2559ddd69d1da17129bca511f2
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_icnl9911c_mipi.dtsi
+@@ -0,0 +1,4 @@
++// SPDX-License-Identifier: GPL-2.0
++
++/ { lcds: lcds {
++};};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..f508af8ff552db2559ddd69d1da17129bca511f2
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_nt36523_mipi.dtsi
+@@ -0,0 +1,4 @@
++// SPDX-License-Identifier: GPL-2.0
++
++/ { lcds: lcds {
++};};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi b/arch/riscv/boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..f508af8ff552db2559ddd69d1da17129bca511f2
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/lcd/lcd_tc358762xbg_dpi_800x480.dtsi
+@@ -0,0 +1,4 @@
++// SPDX-License-Identifier: GPL-2.0
++
++/ { lcds: lcds {
++};};
+diff --git a/arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi b/arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..71a7870d68bee0260fe13b0f277aba671b95c6a2
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/lcd_dsi_panel.dtsi
+@@ -0,0 +1,3 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2025 Spacemit, Inc */
++

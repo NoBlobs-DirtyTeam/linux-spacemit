@@ -1,0 +1,27 @@
+riscv: dts: spacemit: add EtherCAT nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index dfb74c1806c7b815d5923cc09f605830d844f3a0..3790c2195fe9f150b85d834e96e5b60e12d2a1ea 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1634,6 +1634,16 @@
+ 			snps,blen = <256 128 64 32 16 0 0>;
+ 		};
+ 
++                ec_master: ethercat_master {
++                        compatible = "spacemit,igh-ec-master";
++                        master-count = <1>;
++                        status = "disabled";
++
++                        master0 {
++                                main-device = <&eth0>;
++                        };
++		};
++
+ 		gmac_default_rxq_setup: rx-queues-config {
+ 			snps,rx-queues-to-use = <2>;
+ 			snps,rx-sched-sp;

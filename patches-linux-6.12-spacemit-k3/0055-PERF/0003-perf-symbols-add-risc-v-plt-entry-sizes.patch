@@ -1,0 +1,21 @@
+perf symbols: add RISC-V PLT entry sizes
+
+---
+ tools/perf/util/symbol-elf.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/tools/perf/util/symbol-elf.c b/tools/perf/util/symbol-elf.c
+index 61f931997f2ecfd77cb64c9ddb831fd617b83ec0..06aed86b628dfe5e53c482c7a4dfb31c51698766 100644
+--- a/tools/perf/util/symbol-elf.c
++++ b/tools/perf/util/symbol-elf.c
+@@ -447,6 +447,10 @@ static bool get_plt_sizes(struct dso *dso, GElf_Ehdr *ehdr, GElf_Shdr *shdr_plt,
+ 		*plt_header_size = 32;
+ 		*plt_entry_size = 16;
+ 		return true;
++	case EM_RISCV:
++		*plt_header_size = 32;
++		*plt_entry_size = 16;
++		return true;
+ 	case EM_SPARC:
+ 		*plt_header_size = 48;
+ 		*plt_entry_size = 12;

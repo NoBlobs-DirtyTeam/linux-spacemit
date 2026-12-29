@@ -1,0 +1,47 @@
+riscv: configs: enable trace on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 2 ++
+ arch/riscv/configs/k3_defconfig           | 2 ++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 2 ++
+ 3 files changed, 6 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index bfa5a97b0f1b6c5209bf4a952ff5d244d981e0b4..134a7d80a9b302f9f182d77734362c78cffc9739 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -992,6 +992,8 @@ CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_CORESIGHT=y
+ CONFIG_CORESIGHT_LINKS_AND_SINKS=y
+ CONFIG_CORESIGHT_LINK_AND_SINK_TMC=y
++CONFIG_RVTRACE=y
++CONFIG_RVTRACE_ENCODER=y
+ CONFIG_TEE=y
+ CONFIG_OPTEE=y
+ CONFIG_VALIDATE_FS_PARSER=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 18301296bf598a9dcd065788bd00ce728a2df1ab..7a7c3ae44053d88604f5fa8fa4aa651106b5770c 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -507,6 +507,8 @@ CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_CORESIGHT=y
+ CONFIG_CORESIGHT_LINKS_AND_SINKS=y
+ CONFIG_CORESIGHT_LINK_AND_SINK_TMC=y
++CONFIG_RVTRACE=y
++CONFIG_RVTRACE_ENCODER=y
+ CONFIG_TEE=y
+ CONFIG_OPTEE=y
+ CONFIG_EXT4_FS=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index b517c41e7716f8bc498bedb7540aad643cbf8e42..e67a3db517a75ae355d7277187771b02731a37dd 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -904,6 +904,8 @@ CONFIG_PHY_SPACEMIT_K3_PCIE=y
+ CONFIG_CORESIGHT=y
+ CONFIG_CORESIGHT_LINKS_AND_SINKS=y
+ CONFIG_CORESIGHT_LINK_AND_SINK_TMC=y
++CONFIG_RVTRACE=y
++CONFIG_RVTRACE_ENCODER=y
+ CONFIG_VALIDATE_FS_PARSER=y
+ CONFIG_EXT4_FS=y
+ CONFIG_EXT4_FS_POSIX_ACL=y

@@ -1,0 +1,318 @@
+riscv: KVM: trap guest TLB management on K3
+
+---
+ arch/riscv/include/asm/csr.h  |   3 ++
+ arch/riscv/include/asm/insn.h |   9 +++++
+ arch/riscv/kvm/Kconfig        |  10 +++++
+ arch/riscv/kvm/tlb.c          |  12 ++++--
+ arch/riscv/kvm/vcpu.c         |   3 ++
+ arch/riscv/kvm/vcpu_insn.c    | 131 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/kvm/vmid.c         |  11 +++++-
+ 7 files changed, 173 insertions(+), 6 deletions(-)
+
+diff --git a/arch/riscv/include/asm/csr.h b/arch/riscv/include/asm/csr.h
+index 3a334bb9e41e00cdf6abc60f2c7df6b7954bf00f..fa521d062cc02eb4ef3a9489b11a160ca9c3f227 100644
+--- a/arch/riscv/include/asm/csr.h
++++ b/arch/riscv/include/asm/csr.h
+@@ -68,6 +68,9 @@
+ #define SATP_ASID_SHIFT	44
+ #define SATP_ASID_MASK	_AC(0xFFFF, UL)
+ #endif
++#define SATP_MODE_MASK	(~(SATP_PPN | \
++			  ((unsigned long)SATP_ASID_MASK << \
++			   SATP_ASID_SHIFT)))
+ 
+ /* Exception cause high bit - is an interrupt if set */
+ #define CAUSE_IRQ_FLAG		(_AC(1, UL) << (__riscv_xlen - 1))
+diff --git a/arch/riscv/include/asm/insn.h b/arch/riscv/include/asm/insn.h
+index b4feda0622f631bdfa435cc738e1142639ec7f29..51584b0a9ecddf26e0b2eec01e731cfee2113c31 100644
+--- a/arch/riscv/include/asm/insn.h
++++ b/arch/riscv/include/asm/insn.h
+@@ -227,6 +227,15 @@
+ #define RVG_MASK_EBREAK		0xffffffff
+ #define RVG_MASK_SRET		0xffffffff
+ 
++#define RV_INSN_MATCH_SFENCE_VMA	0x12000073
++#define RV_INSN_MASK_SFENCE_VMA		0xfe00707f
++#define RV_INSN_MATCH_SINVAL_VMA	0x16000073
++#define RV_INSN_MASK_SINVAL_VMA		0xfe00707f
++#define RV_INSN_MATCH_SFENCE_W_INVAL	0x18000073
++#define RV_INSN_MASK_SFENCE_W_INVAL	0xffffffff
++#define RV_INSN_MATCH_SFENCE_INVAL_IR	0x18100073
++#define RV_INSN_MASK_SFENCE_INVAL_IR	0xffffffff
++
+ #define __INSN_LENGTH_MASK	_UL(0x3)
+ #define __INSN_LENGTH_GE_32	_UL(0x3)
+ #define __INSN_OPCODE_MASK	_UL(0x7F)
+diff --git a/arch/riscv/kvm/Kconfig b/arch/riscv/kvm/Kconfig
+index 26d1727f0550d3dbf8cf55ce9e1d3ca1e2d41fc4..79124614322907c3883173977d755ece7b9828da 100644
+--- a/arch/riscv/kvm/Kconfig
++++ b/arch/riscv/kvm/Kconfig
+@@ -37,4 +37,14 @@ config KVM
+ 
+ 	  If unsure, say N.
+ 
++config KVM_RISCV_VTVM
++	bool "Trap VS satp/TLB management with HSTATUS.VTVM"
++	depends on KVM && SOC_SPACEMIT_K3
++	default y
++	help
++	  Trap VS-mode page-table and TLB-management instructions through
++	  HSTATUS.VTVM and emulate them in HS-mode.
++
++	  If unsure, say Y.
++
+ endif # VIRTUALIZATION
+diff --git a/arch/riscv/kvm/tlb.c b/arch/riscv/kvm/tlb.c
+index 23c0e82b5103cdd950b2da266258260292c0cea5..8f14454d7d4a496b836fcdbbec32a382e4d6f696 100644
+--- a/arch/riscv/kvm/tlb.c
++++ b/arch/riscv/kvm/tlb.c
+@@ -87,7 +87,8 @@ void kvm_riscv_local_hfence_vvma_asid_gva(unsigned long vmid,
+ 		return;
+ 	}
+ 
+-	hgatp = csr_swap(CSR_HGATP, vmid << HGATP_VMID_SHIFT);
++	hgatp = csr_swap(CSR_HGATP, (csr_read(CSR_HGATP) & ~HGATP_VMID) |
++				(vmid << HGATP_VMID_SHIFT));
+ 
+ 	if (has_svinval()) {
+ 		asm volatile (SFENCE_W_INVAL() ::: "memory");
+@@ -109,7 +110,8 @@ void kvm_riscv_local_hfence_vvma_asid_all(unsigned long vmid,
+ {
+ 	unsigned long hgatp;
+ 
+-	hgatp = csr_swap(CSR_HGATP, vmid << HGATP_VMID_SHIFT);
++	hgatp = csr_swap(CSR_HGATP, (csr_read(CSR_HGATP) & ~HGATP_VMID) |
++				(vmid << HGATP_VMID_SHIFT));
+ 
+ 	asm volatile(HFENCE_VVMA(zero, %0) : : "r" (asid) : "memory");
+ 
+@@ -127,7 +129,8 @@ void kvm_riscv_local_hfence_vvma_gva(unsigned long vmid,
+ 		return;
+ 	}
+ 
+-	hgatp = csr_swap(CSR_HGATP, vmid << HGATP_VMID_SHIFT);
++	hgatp = csr_swap(CSR_HGATP, (csr_read(CSR_HGATP) & ~HGATP_VMID) |
++				(vmid << HGATP_VMID_SHIFT));
+ 
+ 	if (has_svinval()) {
+ 		asm volatile (SFENCE_W_INVAL() ::: "memory");
+@@ -148,7 +151,8 @@ void kvm_riscv_local_hfence_vvma_all(unsigned long vmid)
+ {
+ 	unsigned long hgatp;
+ 
+-	hgatp = csr_swap(CSR_HGATP, vmid << HGATP_VMID_SHIFT);
++	hgatp = csr_swap(CSR_HGATP, (csr_read(CSR_HGATP) & ~HGATP_VMID) |
++				(vmid << HGATP_VMID_SHIFT));
+ 
+ 	asm volatile(HFENCE_VVMA(zero, zero) : : : "memory");
+ 
+diff --git a/arch/riscv/kvm/vcpu.c b/arch/riscv/kvm/vcpu.c
+index e2be5be66d71b9937b0c89993da6ef1e54965ddd..849cce2f21648083a5d12d9639acbb5195133d0d 100644
+--- a/arch/riscv/kvm/vcpu.c
++++ b/arch/riscv/kvm/vcpu.c
+@@ -140,6 +140,9 @@ int kvm_arch_vcpu_create(struct kvm_vcpu *vcpu)
+ 	cntx->sstatus = SR_SPP | SR_SPIE;
+ 	cntx->hstatus = 0;
+ 	cntx->hstatus |= HSTATUS_VTW;
++#ifdef CONFIG_KVM_RISCV_VTVM
++	cntx->hstatus |= HSTATUS_VTVM;
++#endif
+ 	cntx->hstatus |= HSTATUS_SPVP;
+ 	cntx->hstatus |= HSTATUS_SPV;
+ 	spin_unlock(&vcpu->arch.reset_cntx_lock);
+diff --git a/arch/riscv/kvm/vcpu_insn.c b/arch/riscv/kvm/vcpu_insn.c
+index 3dbd6a09d48258563a8037bfd4b80887ad9dbd0d..42d1930593cd76d1b03e4158b0427bd5297eb555 100644
+--- a/arch/riscv/kvm/vcpu_insn.c
++++ b/arch/riscv/kvm/vcpu_insn.c
+@@ -135,6 +135,8 @@
+ #define IMM_I(insn)		((s32)(insn) >> 20)
+ #define IMM_S(insn)		(((s32)(insn) >> 25 << 5) | \
+ 				 (s32)(((insn) >> 7) & 0x1f))
++#include <asm/insn-def.h>
++#include <asm/pgtable.h>
+ 
+ struct insn_func {
+ 	unsigned long mask;
+@@ -213,6 +215,83 @@ static int wrs_insn(struct kvm_vcpu *vcpu, struct kvm_run *run, ulong insn)
+ 	return KVM_INSN_CONTINUE_NEXT_SEPC;
+ }
+ 
++#ifdef CONFIG_KVM_RISCV_VTVM
++#define RV_INSN_MATCH_SFENCE_VMA	0x12000073
++#define RV_INSN_MASK_SFENCE_VMA		0xfe00707f
++#define RV_INSN_MATCH_SINVAL_VMA	0x16000073
++#define RV_INSN_MASK_SINVAL_VMA		0xfe00707f
++#define RV_INSN_MATCH_SFENCE_W_INVAL	0x18000073
++#define RV_INSN_MASK_SFENCE_W_INVAL	0xffffffff
++#define RV_INSN_MATCH_SFENCE_INVAL_IR	0x18100073
++#define RV_INSN_MASK_SFENCE_INVAL_IR	0xffffffff
++
++static int sfence_vma_insn(struct kvm_vcpu *vcpu, struct kvm_run *run,
++			   ulong insn)
++{
++	unsigned long vmid = READ_ONCE(vcpu->kvm->arch.vmid.vmid);
++	unsigned long gva = GET_RS1(insn, &vcpu->arch.guest_context);
++	unsigned long asid = GET_RS2(insn, &vcpu->arch.guest_context);
++	unsigned int rs1_num = (insn >> SH_RS1) & MASK_RX;
++	unsigned int rs2_num = (insn >> SH_RS2) & MASK_RX;
++
++	asid &= SATP_ASID_MASK;
++
++	if (!rs1_num && !rs2_num) {
++		kvm_riscv_local_hfence_vvma_all(vmid);
++		kvm_riscv_local_hfence_vvma_all(vmid);
++	}
++	else if (!rs1_num) {
++		kvm_riscv_local_hfence_vvma_asid_all(vmid, asid);
++		kvm_riscv_local_hfence_vvma_asid_all(vmid, asid);
++	}
++	else if (!rs2_num) {
++		kvm_riscv_local_hfence_vvma_gva(vmid, gva, PAGE_SIZE,
++						PAGE_SHIFT);
++		kvm_riscv_local_hfence_vvma_gva(vmid, gva, PAGE_SIZE,
++						PAGE_SHIFT);
++	}
++	else {
++		kvm_riscv_local_hfence_vvma_asid_gva(vmid, asid, gva,
++						     PAGE_SIZE, PAGE_SHIFT);
++		kvm_riscv_local_hfence_vvma_asid_gva(vmid, asid, gva,
++						     PAGE_SIZE, PAGE_SHIFT);
++	}
++
++	return KVM_INSN_CONTINUE_NEXT_SEPC;
++}
++
++static int sinval_vma_insn(struct kvm_vcpu *vcpu, struct kvm_run *run,
++			   ulong insn)
++{
++	if (!riscv_isa_extension_available(vcpu->arch.isa, SVINVAL))
++		return KVM_INSN_ILLEGAL_TRAP;
++
++	return sfence_vma_insn(vcpu, run, insn);
++}
++
++static int sfence_w_inval_insn(struct kvm_vcpu *vcpu, struct kvm_run *run,
++			       ulong insn)
++{
++	if (!riscv_isa_extension_available(vcpu->arch.isa, SVINVAL))
++		return KVM_INSN_ILLEGAL_TRAP;
++
++	asm volatile (SFENCE_W_INVAL() ::: "memory");
++
++	return KVM_INSN_CONTINUE_NEXT_SEPC;
++}
++
++static int sfence_inval_ir_insn(struct kvm_vcpu *vcpu, struct kvm_run *run,
++				ulong insn)
++{
++	if (!riscv_isa_extension_available(vcpu->arch.isa, SVINVAL))
++		return KVM_INSN_ILLEGAL_TRAP;
++
++	asm volatile (SFENCE_INVAL_IR() ::: "memory");
++
++	return KVM_INSN_CONTINUE_NEXT_SEPC;
++}
++#endif
++
+ struct csr_func {
+ 	unsigned int base;
+ 	unsigned int count;
+@@ -235,9 +314,39 @@ static int seed_csr_rmw(struct kvm_vcpu *vcpu, unsigned int csr_num,
+ 	return KVM_INSN_EXIT_TO_USER_SPACE;
+ }
+ 
++#ifdef CONFIG_KVM_RISCV_VTVM
++static int satp_csr_rmw(struct kvm_vcpu *vcpu, unsigned int csr_num,
++			unsigned long *val, unsigned long new_val,
++			unsigned long wr_mask)
++{
++	unsigned long old_vsatp, next_vsatp, next_mode;
++
++	old_vsatp = csr_read(CSR_VSATP);
++	vcpu->arch.guest_csr.vsatp = old_vsatp;
++	if (val)
++		*val = old_vsatp;
++
++	if (!wr_mask)
++		return KVM_INSN_CONTINUE_NEXT_SEPC;
++
++	next_vsatp = (old_vsatp & ~wr_mask) | (new_val & wr_mask);
++	next_mode = next_vsatp & SATP_MODE_MASK;
++	if (next_mode && next_mode != (unsigned long)satp_mode)
++		return KVM_INSN_CONTINUE_NEXT_SEPC;
++
++	csr_write(CSR_VSATP, next_vsatp);
++	vcpu->arch.guest_csr.vsatp = csr_read(CSR_VSATP);
++
++	return KVM_INSN_CONTINUE_NEXT_SEPC;
++}
++#endif
++
+ static const struct csr_func csr_funcs[] = {
+ 	KVM_RISCV_VCPU_AIA_CSR_FUNCS
+ 	KVM_RISCV_VCPU_HPMCOUNTER_CSR_FUNCS
++#ifdef CONFIG_KVM_RISCV_VTVM
++	{ .base = CSR_SATP, .count = 1, .func = satp_csr_rmw },
++#endif
+ 	{ .base = CSR_SEED, .count = 1, .func = seed_csr_rmw },
+ };
+ 
+@@ -383,6 +492,28 @@ static const struct insn_func system_opcode_funcs[] = {
+ 		.match = INSN_MATCH_CSRRCI,
+ 		.func  = csr_insn,
+ 	},
++#ifdef CONFIG_KVM_RISCV_VTVM
++	{
++		.mask  = RV_INSN_MASK_SFENCE_VMA,
++		.match = RV_INSN_MATCH_SFENCE_VMA,
++		.func  = sfence_vma_insn,
++	},
++	{
++		.mask  = RV_INSN_MASK_SINVAL_VMA,
++		.match = RV_INSN_MATCH_SINVAL_VMA,
++		.func  = sinval_vma_insn,
++	},
++	{
++		.mask  = RV_INSN_MASK_SFENCE_W_INVAL,
++		.match = RV_INSN_MATCH_SFENCE_W_INVAL,
++		.func  = sfence_w_inval_insn,
++	},
++	{
++		.mask  = RV_INSN_MASK_SFENCE_INVAL_IR,
++		.match = RV_INSN_MATCH_SFENCE_INVAL_IR,
++		.func  = sfence_inval_ir_insn,
++	},
++#endif
+ 	{
+ 		.mask  = INSN_MASK_WFI,
+ 		.match = INSN_MATCH_WFI,
+diff --git a/arch/riscv/kvm/vmid.c b/arch/riscv/kvm/vmid.c
+index 38f30f5a608cf7fea114812cf11b4e06fcfd0761..39d3080408e03c4419af6ab9d31e33b02fef6f92 100644
+--- a/arch/riscv/kvm/vmid.c
++++ b/arch/riscv/kvm/vmid.c
+@@ -14,6 +14,7 @@
+ #include <linux/smp.h>
+ #include <linux/kvm_host.h>
+ #include <asm/csr.h>
++#include <linux/soc/spacemit/spacemit-hmp.h>
+ 
+ static unsigned long vmid_version = 1;
+ static unsigned long vmid_next;
+@@ -106,8 +107,14 @@ void kvm_riscv_gstage_vmid_update(struct kvm_vcpu *vcpu)
+ 		 * running, we force VM exits on all host CPUs using IPI and
+ 		 * flush all Guest TLBs.
+ 		 */
+-		on_each_cpu_mask(cpu_online_mask, __local_hfence_gvma_all,
+-				 NULL, 1);
++#ifndef CONFIG_SPACEMIT_HMP
++		on_each_cpu_mask(cpu_online_mask, __local_hfence_gvma_all, NULL, 1);
++#else
++		struct cpumask	cpumask;
++		hmp_get_cpumask(&cpumask, HMP_REGULAR);
++		cpumask_and(&cpumask, &cpumask, cpu_online_mask);
++		on_each_cpu_mask(&cpumask, __local_hfence_gvma_all, NULL, 1);
++#endif
+ 	}
+ 
+ 	vmid->vmid = vmid_next;

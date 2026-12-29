@@ -1,0 +1,87 @@
+riscv: dts: spacemit: add input devices nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi | 20 ++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi         | 31 +++++++++++++++++++++++++++++++
+ 2 files changed, 51 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index 7fe0e67d4b8f4301fff1ef79a00867220e0c8953..489284a13dec460f92057088da65eae41d55cc04 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -486,6 +486,26 @@
+ 		};
+ 	};
+ 
++	r_ircrx0: r-irc-rx0@c0887000 {
++		compatible = "spacemit-k1,irc";
++		reg = <0x0 0xc0887000 0x0 0x100>;
++		interrupts = <274 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-parent = <&saplic>;
++		clocks = <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RIRC0>;
++		resets = <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RIRC0>;
++		status = "disabled";
++	};
++
++	r_ircrx1: r-irc-rx1@c088e000 {
++		compatible = "spacemit-k1,irc";
++		reg = <0x0 0xc088e000 0x0 0x100>;
++		interrupts = <275 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-parent = <&saplic>;
++		clocks = <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RIRC1>;
++		resets = <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RIRC1>;
++		status = "disabled";
++	};
++
+ 	rspi0: rspi0@c0885000 {
+ 		compatible = "spacemit,k3-spi";
+ 		reg = <0x0 0xc0885000 0x0 0x30>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index a0435116e41bfcf8b3711a0ee0ae245dcb0b64e9..da543dad549d2b30131440796e17d8ab640b6b0a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1347,6 +1347,15 @@
+ 			status = "okay";
+ 		};
+ 
++		rpmi_pwrkey: rpmi_pwrkey@0 {
++			compatible = "riscv,rpmi-pwrkey";
++			mboxes = <&mpxy_mbox 0xf 0x0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <64 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "rpmi pwrkey";
++			status = "okay";
++		};
++
+ 		pwrkey_monitor: pwrkey_monitor@1101 {
+ 			compatible = "spacemit,k3-pwrkey-monitor";
+ 			status = "disabled";
+@@ -1451,6 +1460,28 @@
+ 			status = "okay";
+ 		};
+ 
++		ircrx0: irc-rx0@d4017e00 {
++			compatible = "spacemit-k1,irc";
++			reg = <0x0 0xd4017e00 0x0 0x100>;
++			interrupts = <69 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			clocks = <&syscon_apbc CLK_APBC_IR0>;
++			resets = <&syscon_apbc RESET_APBC_IR0>;
++			clock-frequency = <102400000>;
++			status = "disabled";
++		};
++
++		ircrx1: irc-rx1@d4017f00 {
++			compatible = "spacemit-k1,irc";
++			reg = <0x0 0xd4017f00 0x0 0x100>;
++			interrupts = <20 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			clocks = <&syscon_apbc CLK_APBC_IR1>;
++			resets = <&syscon_apbc RESET_APBC_IR1>;
++			clock-frequency = <102400000>;
++			status = "disabled";
++		};
++
+ 		usb2_host_u2phy: phy@c0a20000 {
+ 			compatible = "spacemit,k3-usb2-phy";
+ 			reg = <0x0 0xc0a20000 0x0 0x200>;

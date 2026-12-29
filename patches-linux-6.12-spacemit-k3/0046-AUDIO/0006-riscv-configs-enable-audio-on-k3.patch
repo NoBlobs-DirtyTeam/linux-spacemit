@@ -1,0 +1,52 @@
+riscv: configs: enable audio on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 4 ++++
+ arch/riscv/configs/k3_defconfig           | 4 ++++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 3 +++
+ 3 files changed, 11 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index e57df850214bc0ee143cc59865310a205313b949..6f4bfed0306fbc39e672be10612d3bc26da6ad95 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -808,6 +808,10 @@ CONFIG_SND_HDA_INTEL=m
+ CONFIG_SND_HDA_CODEC_HDMI=m
+ CONFIG_SND_USB_AUDIO=y
+ CONFIG_SND_USB_AUDIO_MIDI_V2=y
++CONFIG_SND_SOC=y
++CONFIG_SND_SOC_K1_I2S=y
++CONFIG_SND_SOC_K3_RI2S=y
++CONFIG_SND_SOC_K3_ACPI_CARD=y
+ CONFIG_SND_SOC_ES8326=m
+ CONFIG_SND_SIMPLE_CARD=y
+ CONFIG_HIDRAW=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 0b087c7d0b3858506a8b67a86585a5ed787a0a20..3f17a6d2d3c174995c48b765e6b64d1cd3b3fe77 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -335,6 +335,10 @@ CONFIG_SOUND=y
+ CONFIG_SND=y
+ CONFIG_SND_USB_AUDIO=y
+ CONFIG_SND_USB_AUDIO_MIDI_V2=y
++CONFIG_SND_SOC=y
++CONFIG_SND_SOC_K1_I2S=y
++CONFIG_SND_SOC_K3_RI2S=y
++CONFIG_SND_SOC_K3_ACPI_CARD=y
+ CONFIG_SND_SOC_ES8326=y
+ CONFIG_SND_SIMPLE_CARD=y
+ CONFIG_HIDRAW=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index cecdc74f8c2413fae6293c5331303c2644367f88..a1932d50f98fa6ce5f959830d260a1cfa1cc8767 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -740,6 +740,9 @@ CONFIG_SOUND=y
+ CONFIG_SND=y
+ CONFIG_SND_USB_AUDIO=y
+ CONFIG_SND_USB_AUDIO_MIDI_V2=y
++CONFIG_SND_SOC=y
++CONFIG_SND_SOC_K1_I2S=y
++CONFIG_SND_SOC_K3_RI2S=y
+ CONFIG_SND_SOC_ES8326=m
+ CONFIG_SND_SIMPLE_CARD=y
+ CONFIG_HIDRAW=y

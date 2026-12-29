@@ -1,0 +1,15 @@
+riscv: configs: enable TEE on K3
+
+---
+ arch/riscv/configs/defconfig | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/riscv/configs/defconfig b/arch/riscv/configs/defconfig
+index a8b2b25216856b1808f0555f7ff75f7247e62361..8098c42a7a4538339088088e1acf290bf0fd356e 100644
+--- a/arch/riscv/configs/defconfig
++++ b/arch/riscv/configs/defconfig
+@@ -320,3 +320,4 @@ CONFIG_OPTEE=y
+ CONFIG_DEBUG_INFO_DWARF5=y
+ CONFIG_READABLE_ASM=y
+ CONFIG_GDB_SCRIPTS=y
++CONFIG_RISCV_SBI_MPXY_MBOX=y

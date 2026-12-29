@@ -1,0 +1,164 @@
+coresight: prepare the core and TMC for RISC-V
+
+Also allow activating a sink at boot.
+
+---
+ drivers/hwtracing/coresight/coresight-core.c     |  9 +++++++++
+ drivers/hwtracing/coresight/coresight-funnel.c   |  5 +++--
+ drivers/hwtracing/coresight/coresight-platform.c |  1 -
+ drivers/hwtracing/coresight/coresight-tmc-core.c | 16 +++++++++++++++-
+ include/linux/coresight-pmu.h                    |  4 ++++
+ 5 files changed, 31 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/hwtracing/coresight/coresight-core.c b/drivers/hwtracing/coresight/coresight-core.c
+index f20d4cab8f1dfba7606d32a49086a08a1e768a0c..84b4e53dd7268281941a5e8b72add602bcf06056 100644
+--- a/drivers/hwtracing/coresight/coresight-core.c
++++ b/drivers/hwtracing/coresight/coresight-core.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2012, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/bitfield.h>
+ #include <linux/build_bug.h>
+ #include <linux/kernel.h>
+ #include <linux/init.h>
+@@ -115,14 +116,22 @@ static inline void coresight_set_claim_tags(struct coresight_device *csdev)
+ {
+ 	csdev_access_relaxed_write32(&csdev->access, CORESIGHT_CLAIM_SELF_HOSTED,
+ 				     CORESIGHT_CLAIMSET);
++#if defined(__riscv)
++	local_flush_icache_all();
++#else
+ 	isb();
++#endif
+ }
+ 
+ static inline void coresight_clear_claim_tags(struct coresight_device *csdev)
+ {
+ 	csdev_access_relaxed_write32(&csdev->access, CORESIGHT_CLAIM_SELF_HOSTED,
+ 				     CORESIGHT_CLAIMCLR);
++#if defined(__riscv)
++	local_flush_icache_all();
++#else
+ 	isb();
++#endif
+ }
+ 
+ /*
+diff --git a/drivers/hwtracing/coresight/coresight-funnel.c b/drivers/hwtracing/coresight/coresight-funnel.c
+index 8f451b051ddc339a7a42cafe2b4f7b2c5d433a1e..c7fe9aa094c90de796b2cc2c7f2383f235542a2e 100644
+--- a/drivers/hwtracing/coresight/coresight-funnel.c
++++ b/drivers/hwtracing/coresight/coresight-funnel.c
+@@ -325,6 +325,7 @@ static int funnel_runtime_resume(struct device *dev)
+ #endif
+ 
+ static const struct dev_pm_ops funnel_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(funnel_runtime_suspend, funnel_runtime_resume, NULL)
+ };
+ 
+@@ -383,7 +384,7 @@ static struct platform_driver funnel_driver = {
+ 		/* THIS_MODULE is taken care of by platform_driver_register() */
+ 		.of_match_table = funnel_match,
+ 		.acpi_match_table = ACPI_PTR(funnel_acpi_ids),
+-		.pm	= &funnel_dev_pm_ops,
++		.pm	= pm_ptr(&funnel_dev_pm_ops),
+ 		.suppress_bind_attrs = true,
+ 	},
+ };
+@@ -423,7 +424,7 @@ MODULE_DEVICE_TABLE(amba, dynamic_funnel_ids);
+ static struct amba_driver dynamic_funnel_driver = {
+ 	.drv = {
+ 		.name	= "coresight-dynamic-funnel",
+-		.pm	= &funnel_dev_pm_ops,
++		.pm	= pm_ptr(&funnel_dev_pm_ops),
+ 		.suppress_bind_attrs = true,
+ 	},
+ 	.probe		= dynamic_funnel_probe,
+diff --git a/drivers/hwtracing/coresight/coresight-platform.c b/drivers/hwtracing/coresight/coresight-platform.c
+index ebb1cbb79f3c978f2b6cbc2fb1e08acf49084a3b..e8c915a2b878df4417bf3e9840fb8e5f5866db3f 100644
+--- a/drivers/hwtracing/coresight/coresight-platform.c
++++ b/drivers/hwtracing/coresight/coresight-platform.c
+@@ -14,7 +14,6 @@
+ #include <linux/amba/bus.h>
+ #include <linux/coresight.h>
+ #include <linux/cpumask.h>
+-#include <asm/smp_plat.h>
+ 
+ #include "coresight-priv.h"
+ 
+diff --git a/drivers/hwtracing/coresight/coresight-tmc-core.c b/drivers/hwtracing/coresight/coresight-tmc-core.c
+index 6e503ca8920276f3955f9cfe5174ec0d173ad3e1..7143329a2d0ea97113b7ed50f159676034a518fe 100644
+--- a/drivers/hwtracing/coresight/coresight-tmc-core.c
++++ b/drivers/hwtracing/coresight/coresight-tmc-core.c
+@@ -30,6 +30,11 @@
+ #include "coresight-priv.h"
+ #include "coresight-tmc.h"
+ 
++static int sysfs_etb_activated, sysfs_etf_activated, sysfs_etr_activated;
++module_param_named(sysfs_etb_activated, sysfs_etb_activated, int, S_IRUGO);
++module_param_named(sysfs_etf_activated, sysfs_etf_activated, int, S_IRUGO);
++module_param_named(sysfs_etr_activated, sysfs_etr_activated, int, S_IRUGO);
++
+ DEFINE_CORESIGHT_DEVLIST(etb_devs, "tmc_etb");
+ DEFINE_CORESIGHT_DEVLIST(etf_devs, "tmc_etf");
+ DEFINE_CORESIGHT_DEVLIST(etr_devs, "tmc_etr");
+@@ -568,6 +573,11 @@ static int __tmc_probe(struct device *dev, struct resource *res)
+ 		goto out;
+ 	}
+ 
++	if ((drvdata->config_type == TMC_CONFIG_TYPE_ETB && sysfs_etb_activated) ||
++		(drvdata->config_type == TMC_CONFIG_TYPE_ETR && sysfs_etr_activated) ||
++		(drvdata->config_type == TMC_CONFIG_TYPE_ETF && sysfs_etf_activated))
++		drvdata->csdev->sysfs_sink_activated = true;
++
+ 	drvdata->miscdev.name = desc.name;
+ 	drvdata->miscdev.minor = MISC_DYNAMIC_MINOR;
+ 	drvdata->miscdev.fops = &tmc_fops;
+@@ -648,10 +658,13 @@ static const struct amba_id tmc_ids[] = {
+ 
+ MODULE_DEVICE_TABLE(amba, tmc_ids);
+ 
++static const struct dev_pm_ops tmc_dev_pm_ops;
++
+ static struct amba_driver tmc_driver = {
+ 	.drv = {
+ 		.name   = "coresight-tmc",
+ 		.suppress_bind_attrs = true,
++		.pm	= pm_ptr(&tmc_dev_pm_ops),
+ 	},
+ 	.probe		= tmc_probe,
+ 	.shutdown	= tmc_shutdown,
+@@ -728,6 +741,7 @@ static int tmc_runtime_resume(struct device *dev)
+ #endif
+ 
+ static const struct dev_pm_ops tmc_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(tmc_runtime_suspend, tmc_runtime_resume, NULL)
+ };
+ 
+@@ -747,7 +761,7 @@ static struct platform_driver tmc_platform_driver = {
+ 		.name			= "coresight-tmc-platform",
+ 		.acpi_match_table	= ACPI_PTR(tmc_acpi_ids),
+ 		.suppress_bind_attrs	= true,
+-		.pm			= &tmc_dev_pm_ops,
++		.pm			= pm_ptr(&tmc_dev_pm_ops),
+ 	},
+ };
+ 
+diff --git a/include/linux/coresight-pmu.h b/include/linux/coresight-pmu.h
+index 89b0ac0014b0dfe16dc435ae5834859c82025adb..a23f2f8fe5de7cdfff8a263a21adc381fc4385af 100644
+--- a/include/linux/coresight-pmu.h
++++ b/include/linux/coresight-pmu.h
+@@ -9,7 +9,11 @@
+ 
+ #include <linux/bits.h>
+ 
++#ifdef CONFIG_RVTRACE
++#define CORESIGHT_ETM_PMU_NAME "rvtrace"
++#else
+ #define CORESIGHT_ETM_PMU_NAME "cs_etm"
++#endif /* CONFIG_RVTRACE */
+ 
+ /*
+  * The legacy Trace ID system based on fixed calculation from the cpu

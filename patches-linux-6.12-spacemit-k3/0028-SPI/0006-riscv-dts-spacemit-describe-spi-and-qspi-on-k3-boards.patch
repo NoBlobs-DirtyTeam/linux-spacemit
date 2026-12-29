@@ -1,0 +1,356 @@
+riscv: dts: spacemit: describe SPI and QSPI on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                | 15 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 40 ++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      | 15 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 48 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               | 15 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                | 15 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts         |  5 ++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    |  6 +++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 |  6 +++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 |  6 +++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts               |  4 +++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              |  6 +++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              |  6 +++++
+ 13 files changed, 187 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 1c7d9f2145b9592c2285e10056d8de1b77a9479a..d1fae862a9e30a380c5809bfe61aa2413692a045 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -298,6 +298,21 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index e3ebe7b5b5c4ccc7d8e34c89fc6fd7b4582f5af8..41503778c733c85d13dc8dc82f4b8c567ba77064 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -297,6 +297,46 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			bootinfo@0 {
++				reg = <0x00000000 0x00020000>;
++			};
++			fsbl@20000 {
++				reg = <0x00020000 0x00080000>;
++			};
++			env@a0000 {
++				reg = <0x000a0000 0x00010000>;
++			};
++			esos@b0000 {
++				reg = <0x000b0000 0x00100000>;
++			};
++			opensbi@1b0000 {
++				reg = <0x001b0000 0x00060000>;
++			};
++			uboot@210000 {
++				reg = <0x00210000 0x005f0000>;
++			};
++		};
++	};
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index b097d370bfd1da1d00d5bad199f0341a0776ef2d..171b34d23f64994b6e69c2a8fc79f70aef5302d2 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -205,7 +205,22 @@
+ #ifdef FF_UART0
+ #endif
+ #ifdef FF_SPI_NOR
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
+ #endif
++
+ #ifdef FF_SDCARD
+ #endif
+ #ifdef FF_PCIE
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 6f37a034a3f85d770a08cb5d546f3c9532dc49bf..48278a16303c09805b50f1f2f165be425cfcc72d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -373,6 +373,46 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			bootinfo@0 {
++				reg = <0x00000000 0x00020000>;
++			};
++			fsbl@20000 {
++				reg = <0x00020000 0x00080000>;
++			};
++			env@a0000 {
++				reg = <0x000a0000 0x00010000>;
++			};
++			esos@b0000 {
++				reg = <0x000b0000 0x00100000>;
++			};
++			opensbi@1b0000 {
++				reg = <0x001b0000 0x00060000>;
++			};
++			uboot@210000 {
++				reg = <0x00210000 0x005f0000>;
++			};
++		};
++	};
++};
++
+ &espi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&espi0_2_cfg>;
+@@ -1121,6 +1161,14 @@
+ 
+ /* Extend IO - schematic sheet 48 */
+ 
++/* SPI0 (J2) - no slave is described, enable CS_HIGH for generic use */
++&spi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&ssp0_0_cfg>;
++	spi-cs-high;
++	status = "okay";
++};
++
+ /* R-domain I2C / UART / PWM (J1) */
+ &r_i2c1 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 9dcef0c844efdf39041aac30bfc1323675028e6f..4cb99a0096986a53168899f6346a2616ba51ab6e 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -186,6 +186,21 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 4a49a86dabdf98a4d78d95f8a122ee447e3ceded..4dc9df381c17b1958110cd11f4446bf48032e901 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -273,6 +273,21 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <26500000>;
++		m25p,fast-read;
++		broken-flash-reset;
++		status = "okay";
++	};
++};
++
+ &rpmi_regulator {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 4834690c30406a0cd03ef9c37810a5bd805cbfff..1a63734953fc7e30fd9849fe30a7f4226e210657 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -73,6 +73,11 @@
+ 	};
+ };
+ 
++&qspi {
++	spacemit,qspi-tx-dma = <0>;
++	spacemit,qspi-rx-dma = <0>;
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		wakeup-source;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index 7ba073f64f65edfe2b3c47ddb0cf8c2836dd7d0f..aaa53907dba923751db8003c23f49f9f6eec6e2a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -376,6 +376,12 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "disabled";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 9e00c0b704d784c35ff40bf04020e66064daf929..1d32b431b1492507542791a4741835611d1acbe7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -346,6 +346,12 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "disabled";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 858c0a88bfa09286e8b7b657eaee462aebb1f543..4c4e93736450e08f10972df7420e8fd78b135881 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -346,6 +346,12 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "disabled";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index 1d787e32ec2d57c51b430d932472dab79586372f..fa33b72ecd671625c2572ed19fee571c8e435ffb 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -95,6 +95,10 @@
+ 	};
+ };
+ 
++&qspi {
++	status = "disabled";
++};
++
+ &rpmi_regulator {
+ 	status = "disabled";
+ /*
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index 8e2923c08b3cb1787f31d40b46d93eb1e2650994..bed0633ebc72a5e6baf398243f881cf17089123f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -241,6 +241,12 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "disabled";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index 42b33bcd2a7f0f8df9cf3e1554f58092b8faf710..1421b60d74073a966a8d0ea5947a007a273a56e3 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -139,6 +139,12 @@
+ 	};
+ };
+ 
++&qspi {
++	pinctrl-names = "default";
++	pinctrl-0 = <&qspi_cfg &qspi_cs0_cfg>;
++	status = "disabled";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;

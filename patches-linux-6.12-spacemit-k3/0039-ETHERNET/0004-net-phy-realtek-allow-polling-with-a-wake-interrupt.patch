@@ -1,0 +1,71 @@
+net: phy: realtek: allow polling with a wake interrupt
+
+---
+ drivers/net/phy/realtek/realtek_main.c | 40 +++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 39 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/phy/realtek/realtek_main.c b/drivers/net/phy/realtek/realtek_main.c
+index c166be011f9f1d444b61323cf24c9946b25df468..42dd8eeb06dc9bf3f429f391e00749d6cd7792d2 100644
+--- a/drivers/net/phy/realtek/realtek_main.c
++++ b/drivers/net/phy/realtek/realtek_main.c
+@@ -10,6 +10,8 @@
+ #include <linux/bitops.h>
+ #include <linux/of.h>
+ #include <linux/phy.h>
++#include <linux/pm_wakeirq.h>
++#include <linux/property.h>
+ #include <linux/netdevice.h>
+ #include <linux/module.h>
+ #include <linux/delay.h>
+@@ -193,6 +195,42 @@ static int rtl821x_probe(struct phy_device *phydev)
+ 	return 0;
+ }
+ 
++static void rtl8211f_clear_wake_irq(void *data)
++{
++	dev_pm_clear_wake_irq(data);
++}
++
++static int rtl8211f_probe(struct phy_device *phydev)
++{
++	struct device *dev = &phydev->mdio.dev;
++	bool force_link_poll;
++	int ret;
++
++	ret = rtl821x_probe(phydev);
++	if (ret < 0)
++		return ret;
++
++	force_link_poll = device_property_read_bool(dev, "realtek,link-poll");
++	if (force_link_poll)
++		phydev->dev_flags |= PHY_F_NO_IRQ;
++
++	/* Link status is polled, so keep the interrupt as a wake-only IRQ */
++	if (force_link_poll && device_property_read_bool(dev, "wakeup-source") &&
++	    phy_interrupt_is_valid(phydev)) {
++		device_set_wakeup_capable(dev, true);
++
++		ret = dev_pm_set_dedicated_wake_irq(dev, phydev->irq);
++		if (ret)
++			return dev_err_probe(dev, ret,
++					     "failed to request wake IRQ %d\n",
++					     phydev->irq);
++
++		return devm_add_action_or_reset(dev, rtl8211f_clear_wake_irq, dev);
++	}
++
++	return 0;
++}
++
+ static int rtl8201_ack_interrupt(struct phy_device *phydev)
+ {
+ 	int err;
+@@ -1437,7 +1475,7 @@ static struct phy_driver realtek_drvs[] = {
+ 	}, {
+ 		PHY_ID_MATCH_EXACT(0x001cc916),
+ 		.name		= "RTL8211F Gigabit Ethernet",
+-		.probe		= rtl821x_probe,
++		.probe		= rtl8211f_probe,
+ 		.config_init	= &rtl8211f_config_init,
+ 		.read_status	= rtlgen_read_status,
+ 		.config_intr	= &rtl8211f_config_intr,

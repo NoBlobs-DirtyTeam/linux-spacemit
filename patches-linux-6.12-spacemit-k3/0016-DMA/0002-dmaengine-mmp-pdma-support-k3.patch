@@ -1,0 +1,852 @@
+dmaengine: mmp_pdma: support K3
+
+Clock, reset, power management and ACPI support, plus race fixes.
+
+---
+ drivers/dma/mmp_pdma.c | 474 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 420 insertions(+), 54 deletions(-)
+
+diff --git a/drivers/dma/mmp_pdma.c b/drivers/dma/mmp_pdma.c
+index 59227fbed9045d64e25c5b2bf2c0e64761670dd8..704e4c9f0afb86e05adc886f174bfdd31a2f1904 100644
+--- a/drivers/dma/mmp_pdma.c
++++ b/drivers/dma/mmp_pdma.c
+@@ -15,17 +15,26 @@
+ #include <linux/device.h>
+ #include <linux/platform_data/mmp_dma.h>
+ #include <linux/dmapool.h>
++#include <linux/clk.h>
++#include <linux/reset.h>
++#include <linux/acpi.h>
++#include <linux/acpi_dma.h>
++#include <linux/property.h>
+ #include <linux/of_dma.h>
+ #include <linux/of.h>
++#include <linux/delay.h>
+ 
+ #include "dmaengine.h"
+ 
+ #define DCSR		0x0000
+ #define DALGN		0x00a0
+ #define DINT		0x00f0
+-#define DDADR		0x0200
++#define DDADR(n)	(0x0200 + ((n) << 4))
+ #define DSADR(n)	(0x0204 + ((n) << 4))
+ #define DTADR(n)	(0x0208 + ((n) << 4))
++#define DDADRH(n)	(0x0300 + ((n) << 4))
++#define DSADRH(n)	(0x0304 + ((n) << 4))
++#define DTADRH(n)	(0x0308 + ((n) << 4))
+ #define DCMD		0x020c
+ 
+ #define DCSR_RUN	BIT(31)	/* Run Bit (read / write) */
+@@ -42,6 +51,7 @@
+ #define DCSR_EORSTOPEN	BIT(26)	/* STOP on an EOR */
+ #define DCSR_SETCMPST	BIT(25)	/* Set Descriptor Compare Status */
+ #define DCSR_CLRCMPST	BIT(24)	/* Clear Descriptor Compare Status */
++#define DCSR_LPAEEN	BIT(21)	/* Long Physical Address Extension Enable */
+ #define DCSR_CMPST	BIT(10)	/* The Descriptor Compare Status */
+ #define DCSR_EORINTR	BIT(9)	/* The end of Receive */
+ 
+@@ -62,6 +72,7 @@
+ #define DCMD_BURST8	(1 << 16)	/* 8 byte burst */
+ #define DCMD_BURST16	(2 << 16)	/* 16 byte burst */
+ #define DCMD_BURST32	(3 << 16)	/* 32 byte burst */
++#define DCMD_BURST64	(4 << 16)	/* 64 byte burst */
+ #define DCMD_WIDTH1	(1 << 14)	/* 1 byte width */
+ #define DCMD_WIDTH2	(2 << 14)	/* 2 byte width (HalfWord) */
+ #define DCMD_WIDTH4	(3 << 14)	/* 4 byte width (Word) */
+@@ -74,6 +85,16 @@ struct mmp_pdma_desc_hw {
+ 	u32 dsadr;	/* DSADR value for the current transfer */
+ 	u32 dtadr;	/* DTADR value for the current transfer */
+ 	u32 dcmd;	/* DCMD value for the current transfer */
++	/*
++	 * The following 32-bit words are only used in the 64-bit, ie.
++	 * LPAE (Long Physical Address Extension) mode.
++	 * They are used to specify the high 32 bits of the descriptor's
++	 * addresses.
++	 */
++	u32 ddadrh;	/* High 32-bit of DDADR */
++	u32 dsadrh;	/* High 32-bit of DSADR */
++	u32 dtadrh;	/* High 32-bit of DTADR */
++	u32 rsvd;	/* reserved */
+ } __aligned(32);
+ 
+ struct mmp_pdma_desc_sw {
+@@ -109,6 +130,7 @@ struct mmp_pdma_chan {
+ 	bool idle;			/* channel statue machine */
+ 	bool byte_align;
+ 
++	u32 bytes_residue;
+ 	struct dma_pool *desc_pool;	/* Descriptors pool */
+ };
+ 
+@@ -118,12 +140,57 @@ struct mmp_pdma_phy {
+ 	struct mmp_pdma_chan *vchan;
+ };
+ 
++/**
++ * struct mmp_pdma_ops - Operations for the MMP PDMA controller
++ *
++ * Hardware Register Operations (read/write hardware registers):
++ * @write_next_addr: Function to program address of next descriptor into
++ *                   DDADR/DDADRH
++ * @read_src_addr: Function to read the source address from DSADR/DSADRH
++ * @read_dst_addr: Function to read the destination address from DTADR/DTADRH
++ *
++ * Descriptor Memory Operations (manipulate descriptor structs in memory):
++ * @set_desc_next_addr: Function to set next descriptor address in descriptor
++ * @set_desc_src_addr: Function to set the source address in descriptor
++ * @set_desc_dst_addr: Function to set the destination address in descriptor
++ * @get_desc_src_addr: Function to get the source address from descriptor
++ * @get_desc_dst_addr: Function to get the destination address from descriptor
++ *
++ * Controller Configuration:
++ * @run_bits:   Control bits in DCSR register for channel start/stop
++ * @dma_width:  DMA addressing width in bits (32 or 64). Determines the
++ *              DMA mask capability of the controller hardware.
++ */
++struct mmp_pdma_ops {
++	/* Hardware Register Operations */
++	void (*write_next_addr)(struct mmp_pdma_phy *phy, dma_addr_t addr);
++	u64 (*read_src_addr)(struct mmp_pdma_phy *phy);
++	u64 (*read_dst_addr)(struct mmp_pdma_phy *phy);
++
++	/* Descriptor Memory Operations */
++	void (*set_desc_next_addr)(struct mmp_pdma_desc_hw *desc,
++				   dma_addr_t addr);
++	void (*set_desc_src_addr)(struct mmp_pdma_desc_hw *desc,
++				  dma_addr_t addr);
++	void (*set_desc_dst_addr)(struct mmp_pdma_desc_hw *desc,
++				  dma_addr_t addr);
++	u64 (*get_desc_src_addr)(const struct mmp_pdma_desc_hw *desc);
++	u64 (*get_desc_dst_addr)(const struct mmp_pdma_desc_hw *desc);
++
++	/* Controller Configuration */
++	u32 run_bits;
++	u32 dma_width;
++};
++
+ struct mmp_pdma_device {
+ 	int				dma_channels;
+ 	void __iomem			*base;
+ 	struct device			*dev;
+ 	struct dma_device		device;
+ 	struct mmp_pdma_phy		*phy;
++	const struct mmp_pdma_ops	*ops;
++	struct clk			*clk;
++	struct reset_control		*rst;
+ 	spinlock_t phy_lock; /* protect alloc/free phy channels */
+ };
+ 
+@@ -136,24 +203,112 @@ struct mmp_pdma_device {
+ #define to_mmp_pdma_dev(dmadev)					\
+ 	container_of(dmadev, struct mmp_pdma_device, device)
+ 
+-static int mmp_pdma_config_write(struct dma_chan *dchan,
+-			   struct dma_slave_config *cfg,
+-			   enum dma_transfer_direction direction);
++/* For 32-bit PDMA */
++static void write_next_addr_32(struct mmp_pdma_phy *phy, dma_addr_t addr)
++{
++	writel(addr, phy->base + DDADR(phy->idx));
++}
++
++static u64 read_src_addr_32(struct mmp_pdma_phy *phy)
++{
++	return readl(phy->base + DSADR(phy->idx));
++}
++
++static u64 read_dst_addr_32(struct mmp_pdma_phy *phy)
++{
++	return readl(phy->base + DTADR(phy->idx));
++}
++
++static void set_desc_next_addr_32(struct mmp_pdma_desc_hw *desc, dma_addr_t addr)
++{
++	desc->ddadr = addr;
++}
++
++static void set_desc_src_addr_32(struct mmp_pdma_desc_hw *desc, dma_addr_t addr)
++{
++	desc->dsadr = addr;
++}
++
++static void set_desc_dst_addr_32(struct mmp_pdma_desc_hw *desc, dma_addr_t addr)
++{
++	desc->dtadr = addr;
++}
++
++static u64 get_desc_src_addr_32(const struct mmp_pdma_desc_hw *desc)
++{
++	return desc->dsadr;
++}
++
++static u64 get_desc_dst_addr_32(const struct mmp_pdma_desc_hw *desc)
++{
++	return desc->dtadr;
++}
++
++/* For 64-bit PDMA */
++static void write_next_addr_64(struct mmp_pdma_phy *phy, dma_addr_t addr)
++{
++	writel(lower_32_bits(addr), phy->base + DDADR(phy->idx));
++	writel(upper_32_bits(addr), phy->base + DDADRH(phy->idx));
++}
++
++static u64 read_src_addr_64(struct mmp_pdma_phy *phy)
++{
++	u32 low = readl(phy->base + DSADR(phy->idx));
++	u32 high = readl(phy->base + DSADRH(phy->idx));
++
++	return ((u64)high << 32) | low;
++}
++
++static u64 read_dst_addr_64(struct mmp_pdma_phy *phy)
++{
++	u32 low = readl(phy->base + DTADR(phy->idx));
++	u32 high = readl(phy->base + DTADRH(phy->idx));
+ 
+-static void set_desc(struct mmp_pdma_phy *phy, dma_addr_t addr)
++	return ((u64)high << 32) | low;
++}
++
++static void set_desc_next_addr_64(struct mmp_pdma_desc_hw *desc, dma_addr_t addr)
+ {
+-	u32 reg = (phy->idx << 4) + DDADR;
++	desc->ddadr = lower_32_bits(addr);
++	desc->ddadrh = upper_32_bits(addr);
++}
+ 
+-	writel(addr, phy->base + reg);
++static void set_desc_src_addr_64(struct mmp_pdma_desc_hw *desc, dma_addr_t addr)
++{
++	desc->dsadr = lower_32_bits(addr);
++	desc->dsadrh = upper_32_bits(addr);
+ }
+ 
++static void set_desc_dst_addr_64(struct mmp_pdma_desc_hw *desc, dma_addr_t addr)
++{
++	desc->dtadr = lower_32_bits(addr);
++	desc->dtadrh = upper_32_bits(addr);
++}
++
++static u64 get_desc_src_addr_64(const struct mmp_pdma_desc_hw *desc)
++{
++	return ((u64)desc->dsadrh << 32) | desc->dsadr;
++}
++
++static u64 get_desc_dst_addr_64(const struct mmp_pdma_desc_hw *desc)
++{
++	return ((u64)desc->dtadrh << 32) | desc->dtadr;
++}
++
++static int mmp_pdma_config_write(struct dma_chan *dchan,
++				 struct dma_slave_config *cfg,
++				 enum dma_transfer_direction direction);
++
+ static void enable_chan(struct mmp_pdma_phy *phy)
+ {
+ 	u32 reg, dalgn;
++	struct mmp_pdma_device *pdev;
+ 
+ 	if (!phy->vchan)
+ 		return;
+ 
++	pdev = to_mmp_pdma_dev(phy->vchan->chan.device);
++
+ 	reg = DRCMR(phy->vchan->drcmr);
+ 	writel(DRCMR_MAPVLD | phy->idx, phy->base + reg);
+ 
+@@ -165,18 +320,42 @@ static void enable_chan(struct mmp_pdma_phy *phy)
+ 	writel(dalgn, phy->base + DALGN);
+ 
+ 	reg = (phy->idx << 2) + DCSR;
+-	writel(readl(phy->base + reg) | DCSR_RUN, phy->base + reg);
++	writel(readl(phy->base + reg) | pdev->ops->run_bits,
++	       phy->base + reg);
+ }
+ 
+ static void disable_chan(struct mmp_pdma_phy *phy)
+ {
+-	u32 reg;
++	u32 reg, dcsr, cnt = 1000;
+ 
+ 	if (!phy)
+ 		return;
+ 
+ 	reg = (phy->idx << 2) + DCSR;
+-	writel(readl(phy->base + reg) & ~DCSR_RUN, phy->base + reg);
++	dcsr = readl(phy->base + reg);
++
++	if (phy->vchan) {
++		struct mmp_pdma_device *pdev;
++
++		pdev = to_mmp_pdma_dev(phy->vchan->chan.device);
++		writel(dcsr & ~pdev->ops->run_bits, phy->base + reg);
++	} else {
++		/* If no vchan, just clear the RUN bit */
++		writel(dcsr & ~DCSR_RUN, phy->base + reg);
++	}
++
++	/* ensure dma is stopped. */
++	do {
++		u32 dcsr = readl(phy->base + reg);
++
++		if (dcsr & DCSR_STOPSTATE)
++			return;
++		udelay(10);
++	} while (--cnt);
++
++	if (!cnt)
++		dev_warn(phy->vchan ? phy->vchan->dev : NULL,
++			 "DMA channel %d failed to stop within timeout\n", phy->idx);
+ }
+ 
+ static int clear_chan_irq(struct mmp_pdma_phy *phy)
+@@ -204,6 +383,9 @@ static irqreturn_t mmp_pdma_chan_handler(int irq, void *dev_id)
+ 	if (clear_chan_irq(phy) != 0)
+ 		return IRQ_NONE;
+ 
++	if (!phy->vchan)
++		return IRQ_HANDLED;
++
+ 	tasklet_schedule(&phy->vchan->tasklet);
+ 	return IRQ_HANDLED;
+ }
+@@ -275,14 +457,16 @@ static void mmp_pdma_free_phy(struct mmp_pdma_chan *pchan)
+ 	unsigned long flags;
+ 	u32 reg;
+ 
+-	if (!pchan->phy)
++	spin_lock_irqsave(&pdev->phy_lock, flags);
++	if (!pchan->phy) {
++		spin_unlock_irqrestore(&pdev->phy_lock, flags);
+ 		return;
++	}
+ 
+ 	/* clear the channel mapping in DRCMR */
+ 	reg = DRCMR(pchan->drcmr);
+ 	writel(0, pchan->phy->base + reg);
+ 
+-	spin_lock_irqsave(&pdev->phy_lock, flags);
+ 	pchan->phy->vchan = NULL;
+ 	pchan->phy = NULL;
+ 	spin_unlock_irqrestore(&pdev->phy_lock, flags);
+@@ -295,6 +479,7 @@ static void mmp_pdma_free_phy(struct mmp_pdma_chan *pchan)
+ static void start_pending_queue(struct mmp_pdma_chan *chan)
+ {
+ 	struct mmp_pdma_desc_sw *desc;
++	struct mmp_pdma_device *pdev = to_mmp_pdma_dev(chan->chan.device);
+ 
+ 	/* still in running, irq will start the pending list */
+ 	if (!chan->idle) {
+@@ -329,9 +514,10 @@ static void start_pending_queue(struct mmp_pdma_chan *chan)
+ 	 * Program the descriptor's address into the DMA controller,
+ 	 * then start the DMA transaction
+ 	 */
+-	set_desc(chan->phy, desc->async_tx.phys);
++	pdev->ops->write_next_addr(chan->phy, desc->async_tx.phys);
+ 	enable_chan(chan->phy);
+ 	chan->idle = false;
++	chan->bytes_residue = 0;
+ }
+ 
+ 
+@@ -445,15 +631,14 @@ mmp_pdma_prep_memcpy(struct dma_chan *dchan,
+ 		     size_t len, unsigned long flags)
+ {
+ 	struct mmp_pdma_chan *chan;
++	struct mmp_pdma_device *pdev;
+ 	struct mmp_pdma_desc_sw *first = NULL, *prev = NULL, *new;
+ 	size_t copy = 0;
+ 
+-	if (!dchan)
+-		return NULL;
+-
+-	if (!len)
++	if (!dchan || !len)
+ 		return NULL;
+ 
++	pdev = to_mmp_pdma_dev(dchan->device);
+ 	chan = to_mmp_pdma_chan(dchan);
+ 	chan->byte_align = false;
+ 
+@@ -476,13 +661,14 @@ mmp_pdma_prep_memcpy(struct dma_chan *dchan,
+ 			chan->byte_align = true;
+ 
+ 		new->desc.dcmd = chan->dcmd | (DCMD_LENGTH & copy);
+-		new->desc.dsadr = dma_src;
+-		new->desc.dtadr = dma_dst;
++		pdev->ops->set_desc_src_addr(&new->desc, dma_src);
++		pdev->ops->set_desc_dst_addr(&new->desc, dma_dst);
+ 
+ 		if (!first)
+ 			first = new;
+ 		else
+-			prev->desc.ddadr = new->async_tx.phys;
++			pdev->ops->set_desc_next_addr(&prev->desc,
++						      new->async_tx.phys);
+ 
+ 		new->async_tx.cookie = 0;
+ 		async_tx_ack(&new->async_tx);
+@@ -526,6 +712,7 @@ mmp_pdma_prep_slave_sg(struct dma_chan *dchan, struct scatterlist *sgl,
+ 		       unsigned long flags, void *context)
+ {
+ 	struct mmp_pdma_chan *chan = to_mmp_pdma_chan(dchan);
++	struct mmp_pdma_device *pdev = to_mmp_pdma_dev(dchan->device);
+ 	struct mmp_pdma_desc_sw *first = NULL, *prev = NULL, *new = NULL;
+ 	size_t len, avail;
+ 	struct scatterlist *sg;
+@@ -535,7 +722,7 @@ mmp_pdma_prep_slave_sg(struct dma_chan *dchan, struct scatterlist *sgl,
+ 	if ((sgl == NULL) || (sg_len == 0))
+ 		return NULL;
+ 
+-	chan->byte_align = false;
++	chan->byte_align = true;
+ 
+ 	mmp_pdma_config_write(dchan, &chan->slave_config, dir);
+ 
+@@ -557,17 +744,18 @@ mmp_pdma_prep_slave_sg(struct dma_chan *dchan, struct scatterlist *sgl,
+ 
+ 			new->desc.dcmd = chan->dcmd | (DCMD_LENGTH & len);
+ 			if (dir == DMA_MEM_TO_DEV) {
+-				new->desc.dsadr = addr;
++				pdev->ops->set_desc_src_addr(&new->desc, addr);
+ 				new->desc.dtadr = chan->dev_addr;
+ 			} else {
+ 				new->desc.dsadr = chan->dev_addr;
+-				new->desc.dtadr = addr;
++				pdev->ops->set_desc_dst_addr(&new->desc, addr);
+ 			}
+ 
+ 			if (!first)
+ 				first = new;
+ 			else
+-				prev->desc.ddadr = new->async_tx.phys;
++				pdev->ops->set_desc_next_addr(&prev->desc,
++							   new->async_tx.phys);
+ 
+ 			new->async_tx.cookie = 0;
+ 			async_tx_ack(&new->async_tx);
+@@ -607,12 +795,15 @@ mmp_pdma_prep_dma_cyclic(struct dma_chan *dchan,
+ 			 unsigned long flags)
+ {
+ 	struct mmp_pdma_chan *chan;
++	struct mmp_pdma_device *pdev;
+ 	struct mmp_pdma_desc_sw *first = NULL, *prev = NULL, *new;
+ 	dma_addr_t dma_src, dma_dst;
+ 
+ 	if (!dchan || !len || !period_len)
+ 		return NULL;
+ 
++	pdev = to_mmp_pdma_dev(dchan->device);
++
+ 	/* the buffer length must be a multiple of period_len */
+ 	if (len % period_len != 0)
+ 		return NULL;
+@@ -649,13 +840,14 @@ mmp_pdma_prep_dma_cyclic(struct dma_chan *dchan,
+ 
+ 		new->desc.dcmd = (chan->dcmd | DCMD_ENDIRQEN |
+ 				  (DCMD_LENGTH & period_len));
+-		new->desc.dsadr = dma_src;
+-		new->desc.dtadr = dma_dst;
++		pdev->ops->set_desc_src_addr(&new->desc, dma_src);
++		pdev->ops->set_desc_dst_addr(&new->desc, dma_dst);
+ 
+ 		if (!first)
+ 			first = new;
+ 		else
+-			prev->desc.ddadr = new->async_tx.phys;
++			pdev->ops->set_desc_next_addr(&prev->desc,
++						      new->async_tx.phys);
+ 
+ 		new->async_tx.cookie = 0;
+ 		async_tx_ack(&new->async_tx);
+@@ -676,7 +868,7 @@ mmp_pdma_prep_dma_cyclic(struct dma_chan *dchan,
+ 	first->async_tx.cookie = -EBUSY;
+ 
+ 	/* make the cyclic link */
+-	new->desc.ddadr = first->async_tx.phys;
++	pdev->ops->set_desc_next_addr(&new->desc, first->async_tx.phys);
+ 	chan->cyclic_first = first;
+ 
+ 	return &first->async_tx;
+@@ -723,6 +915,8 @@ static int mmp_pdma_config_write(struct dma_chan *dchan,
+ 		chan->dcmd |= DCMD_BURST16;
+ 	else if (maxburst == 32)
+ 		chan->dcmd |= DCMD_BURST32;
++	else if (maxburst == 64)
++		chan->dcmd |= DCMD_BURST64;
+ 
+ 	chan->dir = direction;
+ 	chan->dev_addr = addr;
+@@ -739,6 +933,17 @@ static int mmp_pdma_config(struct dma_chan *dchan,
+ 	return 0;
+ }
+ 
++static int mmp_pdma_pause(struct dma_chan *dchan)
++{
++	struct mmp_pdma_chan *chan = to_mmp_pdma_chan(dchan);
++
++	if (!chan->phy)
++		return -EINVAL;
++
++	disable_chan(chan->phy);
++	return 0;
++}
++
+ static int mmp_pdma_terminate_all(struct dma_chan *dchan)
+ {
+ 	struct mmp_pdma_chan *chan = to_mmp_pdma_chan(dchan);
+@@ -754,6 +959,7 @@ static int mmp_pdma_terminate_all(struct dma_chan *dchan)
+ 	mmp_pdma_free_desc_list(chan, &chan->chain_running);
+ 	spin_unlock_irqrestore(&chan->desc_lock, flags);
+ 	chan->idle = true;
++	chan->bytes_residue = 0;
+ 
+ 	return 0;
+ }
+@@ -762,8 +968,10 @@ static unsigned int mmp_pdma_residue(struct mmp_pdma_chan *chan,
+ 				     dma_cookie_t cookie)
+ {
+ 	struct mmp_pdma_desc_sw *sw;
+-	u32 curr, residue = 0;
++	struct mmp_pdma_device *pdev = to_mmp_pdma_dev(chan->chan.device);
+ 	unsigned long flags;
++	u64 curr;
++	u32 residue = 0;
+ 	bool passed = false;
+ 	bool cyclic = chan->cyclic_first != NULL;
+ 
+@@ -772,22 +980,23 @@ static unsigned int mmp_pdma_residue(struct mmp_pdma_chan *chan,
+ 	 * been completed. Therefore, its residue is 0.
+ 	 */
+ 	if (!chan->phy)
+-		return 0;
++		return chan->bytes_residue; /* special case for EORIRQEN */
+ 
+ 	if (chan->dir == DMA_DEV_TO_MEM)
+-		curr = readl(chan->phy->base + DTADR(chan->phy->idx));
++		curr = pdev->ops->read_dst_addr(chan->phy);
+ 	else
+-		curr = readl(chan->phy->base + DSADR(chan->phy->idx));
++		curr = pdev->ops->read_src_addr(chan->phy);
+ 
+ 	spin_lock_irqsave(&chan->desc_lock, flags);
+ 
+ 	list_for_each_entry(sw, &chan->chain_running, node) {
+-		u32 start, end, len;
++		u64 start, end;
++		u32 len;
+ 
+ 		if (chan->dir == DMA_DEV_TO_MEM)
+-			start = sw->desc.dtadr;
++			start = pdev->ops->get_desc_dst_addr(&sw->desc);
+ 		else
+-			start = sw->desc.dsadr;
++			start = pdev->ops->get_desc_src_addr(&sw->desc);
+ 
+ 		len = sw->desc.dcmd & DCMD_LENGTH;
+ 		end = start + len;
+@@ -803,7 +1012,7 @@ static unsigned int mmp_pdma_residue(struct mmp_pdma_chan *chan,
+ 		if (passed) {
+ 			residue += len;
+ 		} else if (curr >= start && curr <= end) {
+-			residue += end - curr;
++			residue += (u32)(end - curr);
+ 			passed = true;
+ 		}
+ 
+@@ -844,10 +1053,13 @@ static enum dma_status mmp_pdma_tx_status(struct dma_chan *dchan,
+ {
+ 	struct mmp_pdma_chan *chan = to_mmp_pdma_chan(dchan);
+ 	enum dma_status ret;
++	unsigned long flags;
+ 
++	spin_lock_irqsave(&chan->desc_lock, flags);
+ 	ret = dma_cookie_status(dchan, cookie, txstate);
+ 	if (likely(ret != DMA_ERROR))
+ 		dma_set_residue(txstate, mmp_pdma_residue(chan, cookie));
++	spin_unlock_irqrestore(&chan->desc_lock, flags);
+ 
+ 	return ret;
+ }
+@@ -892,6 +1104,13 @@ static void dma_do_tasklet(struct tasklet_struct *t)
+ 
+ 	/* submit pending list; callback for each desc; free desc */
+ 	spin_lock_irqsave(&chan->desc_lock, flags);
++	list_for_each_entry(desc, &chan->chain_running, node) {
++		if (desc->desc.dcmd & DCMD_ENDIRQEN) {
++			chan->bytes_residue =
++				mmp_pdma_residue(chan, desc->async_tx.cookie);
++			break;
++		}
++	}
+ 
+ 	list_for_each_entry_safe(desc, _desc, &chan->chain_running, node) {
+ 		/*
+@@ -945,6 +1164,8 @@ static void mmp_pdma_remove(struct platform_device *op)
+ 
+ 	if (op->dev.of_node)
+ 		of_dma_controller_free(op->dev.of_node);
++	else if (IS_ENABLED(CONFIG_DMA_ACPI) && has_acpi_companion(&op->dev))
++		acpi_dma_controller_free(&op->dev);
+ 
+ 	for (i = 0; i < pdev->dma_channels; i++) {
+ 		if (platform_get_irq(op, i) > 0)
+@@ -994,18 +1215,60 @@ static int mmp_pdma_chan_init(struct mmp_pdma_device *pdev, int idx, int irq)
+ 	INIT_LIST_HEAD(&chan->chain_pending);
+ 	INIT_LIST_HEAD(&chan->chain_running);
+ 
++	chan->bytes_residue = 0;
+ 	/* register virt channel to dma engine */
+ 	list_add_tail(&chan->chan.device_node, &pdev->device.channels);
+ 
+ 	return 0;
+ }
+ 
++static const struct mmp_pdma_ops marvell_pdma_v1_ops = {
++	.write_next_addr = write_next_addr_32,
++	.read_src_addr = read_src_addr_32,
++	.read_dst_addr = read_dst_addr_32,
++	.set_desc_next_addr = set_desc_next_addr_32,
++	.set_desc_src_addr = set_desc_src_addr_32,
++	.set_desc_dst_addr = set_desc_dst_addr_32,
++	.get_desc_src_addr = get_desc_src_addr_32,
++	.get_desc_dst_addr = get_desc_dst_addr_32,
++	.run_bits = (DCSR_RUN),
++	.dma_width = 32,
++};
++
++static const struct mmp_pdma_ops spacemit_k1_pdma_ops = {
++	.write_next_addr = write_next_addr_64,
++	.read_src_addr = read_src_addr_64,
++	.read_dst_addr = read_dst_addr_64,
++	.set_desc_next_addr = set_desc_next_addr_64,
++	.set_desc_src_addr = set_desc_src_addr_64,
++	.set_desc_dst_addr = set_desc_dst_addr_64,
++	.get_desc_src_addr = get_desc_src_addr_64,
++	.get_desc_dst_addr = get_desc_dst_addr_64,
++	.run_bits = (DCSR_RUN | DCSR_LPAEEN | DCSR_EORIRQEN | DCSR_EORSTOPEN),
++	.dma_width = 64,
++};
++
+ static const struct of_device_id mmp_pdma_dt_ids[] = {
+-	{ .compatible = "marvell,pdma-1.0", },
+-	{}
++	{
++		.compatible = "marvell,pdma-1.0",
++		.data = &marvell_pdma_v1_ops
++	}, {
++		.compatible = "spacemit,k1-pdma",
++		.data = &spacemit_k1_pdma_ops
++	}, {
++		/* sentinel */
++	}
+ };
+ MODULE_DEVICE_TABLE(of, mmp_pdma_dt_ids);
+ 
++#if IS_ENABLED(CONFIG_ACPI)
++static const struct acpi_device_id mmp_pdma_acpi_ids[] = {
++	{ "SPMT0016", (kernel_ulong_t)&spacemit_k1_pdma_ops },
++	{ }
++};
++MODULE_DEVICE_TABLE(acpi, mmp_pdma_acpi_ids);
++#endif
++
+ static struct dma_chan *mmp_pdma_dma_xlate(struct of_phandle_args *dma_spec,
+ 					   struct of_dma *ofdma)
+ {
+@@ -1021,6 +1284,37 @@ static struct dma_chan *mmp_pdma_dma_xlate(struct of_phandle_args *dma_spec,
+ 	return chan;
+ }
+ 
++#if IS_ENABLED(CONFIG_DMA_ACPI)
++static struct dma_chan *mmp_pdma_acpi_xlate(struct acpi_dma_spec *dma_spec,
++						    struct acpi_dma *adma)
++{
++	struct mmp_pdma_device *pdev = dev_get_drvdata(adma->dev);
++	struct dma_chan *chan;
++
++	if (dma_spec->dev != pdev->dev || dma_spec->slave_id < 0)
++		return NULL;
++
++	chan = dma_get_any_slave_channel(&pdev->device);
++	if (!chan)
++		return NULL;
++
++	to_mmp_pdma_chan(chan)->drcmr = dma_spec->slave_id;
++
++	return chan;
++}
++#else
++static struct dma_chan *mmp_pdma_acpi_xlate(struct acpi_dma_spec *dma_spec,
++					    struct acpi_dma *adma)
++{
++	return NULL;
++}
++#endif
++
++static void mmp_pdma_reset_control_assert(void *data)
++{
++	reset_control_assert(data);
++}
++
+ static int mmp_pdma_probe(struct platform_device *op)
+ {
+ 	struct mmp_pdma_device *pdev;
+@@ -1043,17 +1337,38 @@ static int mmp_pdma_probe(struct platform_device *op)
+ 	if (IS_ERR(pdev->base))
+ 		return PTR_ERR(pdev->base);
+ 
+-	if (pdev->dev->of_node) {
+-		/* Parse new and deprecated dma-channels properties */
+-		if (of_property_read_u32(pdev->dev->of_node, "dma-channels",
+-					 &dma_channels))
+-			of_property_read_u32(pdev->dev->of_node, "#dma-channels",
+-					     &dma_channels);
+-	} else if (pdata && pdata->dma_channels) {
++	pdev->clk = devm_clk_get_optional_enabled(pdev->dev, NULL);
++	if (IS_ERR(pdev->clk))
++		return PTR_ERR(pdev->clk);
++
++	pdev->rst = devm_reset_control_get_optional_exclusive(pdev->dev, NULL);
++	if (IS_ERR(pdev->rst))
++		return PTR_ERR(pdev->rst);
++
++	if (pdev->rst) {
++		ret = reset_control_deassert(pdev->rst);
++		if (ret)
++			return ret;
++
++		ret = devm_add_action_or_reset(pdev->dev,
++					       mmp_pdma_reset_control_assert,
++					       pdev->rst);
++		if (ret)
++			return ret;
++	}
++
++	pdev->ops = device_get_match_data(&op->dev);
++	if (!pdev->ops)
++		return -ENODEV;
++
++	if (device_property_read_u32(&op->dev, "dma-channels", &dma_channels) &&
++	    op->dev.of_node)
++		device_property_read_u32(&op->dev, "#dma-channels", &dma_channels);
++
++	if (!dma_channels && pdata && pdata->dma_channels)
+ 		dma_channels = pdata->dma_channels;
+-	} else {
++	if (!dma_channels)
+ 		dma_channels = 32;	/* default 32 channel */
+-	}
+ 	pdev->dma_channels = dma_channels;
+ 
+ 	for (i = 0; i < dma_channels; i++) {
+@@ -1097,17 +1412,17 @@ static int mmp_pdma_probe(struct platform_device *op)
+ 	pdev->device.device_prep_dma_cyclic = mmp_pdma_prep_dma_cyclic;
+ 	pdev->device.device_issue_pending = mmp_pdma_issue_pending;
+ 	pdev->device.device_config = mmp_pdma_config;
++	pdev->device.device_pause = mmp_pdma_pause;
+ 	pdev->device.device_terminate_all = mmp_pdma_terminate_all;
+ 	pdev->device.copy_align = DMAENGINE_ALIGN_8_BYTES;
+ 	pdev->device.src_addr_widths = widths;
+ 	pdev->device.dst_addr_widths = widths;
+ 	pdev->device.directions = BIT(DMA_MEM_TO_DEV) | BIT(DMA_DEV_TO_MEM);
+-	pdev->device.residue_granularity = DMA_RESIDUE_GRANULARITY_DESCRIPTOR;
++	pdev->device.residue_granularity = DMA_RESIDUE_GRANULARITY_BURST;
+ 
+-	if (pdev->dev->coherent_dma_mask)
+-		dma_set_mask(pdev->dev, pdev->dev->coherent_dma_mask);
+-	else
+-		dma_set_mask(pdev->dev, DMA_BIT_MASK(64));
++	/* Set DMA mask based on controller hardware capabilities */
++	dma_set_mask_and_coherent(pdev->dev,
++				  DMA_BIT_MASK(pdev->ops->dma_width));
+ 
+ 	ret = dma_async_device_register(&pdev->device);
+ 	if (ret) {
+@@ -1115,6 +1430,13 @@ static int mmp_pdma_probe(struct platform_device *op)
+ 		return ret;
+ 	}
+ 
++	/*
++	 * Publish pdev before registering the controller: the ACPI xlate
++	 * callback resolves it through dev_get_drvdata() and may be invoked
++	 * as soon as the controller is added to the lookup list.
++	 */
++	platform_set_drvdata(op, pdev);
++
+ 	if (op->dev.of_node) {
+ 		/* Device-tree DMA controller registration */
+ 		ret = of_dma_controller_register(op->dev.of_node,
+@@ -1124,9 +1446,19 @@ static int mmp_pdma_probe(struct platform_device *op)
+ 			dma_async_device_unregister(&pdev->device);
+ 			return ret;
+ 		}
++	} else if (IS_ENABLED(CONFIG_DMA_ACPI) && has_acpi_companion(&op->dev)) {
++		ret = acpi_dma_controller_register(&op->dev,
++						   mmp_pdma_acpi_xlate, NULL);
++		if (ret) {
++			dev_err(&op->dev, "acpi_dma_controller_register failed: %d\n", ret);
++			dma_async_device_unregister(&pdev->device);
++			return ret;
++		}
++	} else {
++		dev_err(pdev->device.dev, "unable to register controller\n");
++		return -EINVAL;
+ 	}
+ 
+-	platform_set_drvdata(op, pdev);
+ 	dev_info(pdev->device.dev, "initialized %d channels\n", dma_channels);
+ 	return 0;
+ }
+@@ -1136,14 +1468,48 @@ static const struct platform_device_id mmp_pdma_id_table[] = {
+ 	{ },
+ };
+ 
++#ifdef CONFIG_PM_SLEEP
++static int mmp_pdma_suspend_noirq(struct device *dev)
++{
++	struct mmp_pdma_device *pdev = dev_get_drvdata(dev);
++
++	if (pdev->clk)
++		clk_disable_unprepare(pdev->clk);
++
++	return 0;
++}
++
++static int mmp_pdma_resume_noirq(struct device *dev)
++{
++	struct mmp_pdma_device *pdev = dev_get_drvdata(dev);
++	int ret;
++
++	if (pdev->clk) {
++		ret = clk_prepare_enable(pdev->clk);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static const struct dev_pm_ops mmp_pdma_pm_ops = {
++	NOIRQ_SYSTEM_SLEEP_PM_OPS(mmp_pdma_suspend_noirq, mmp_pdma_resume_noirq)
++};
++#endif
++
+ static struct platform_driver mmp_pdma_driver = {
+ 	.driver		= {
+ 		.name	= "mmp-pdma",
++#ifdef CONFIG_PM_SLEEP
++		.pm	= &mmp_pdma_pm_ops,
++#endif
+ 		.of_match_table = mmp_pdma_dt_ids,
++		.acpi_match_table = ACPI_PTR(mmp_pdma_acpi_ids),
+ 	},
+ 	.id_table	= mmp_pdma_id_table,
+ 	.probe		= mmp_pdma_probe,
+-	.remove_new	= mmp_pdma_remove,
++	.remove		= mmp_pdma_remove,
+ };
+ 
+ module_platform_driver(mmp_pdma_driver);

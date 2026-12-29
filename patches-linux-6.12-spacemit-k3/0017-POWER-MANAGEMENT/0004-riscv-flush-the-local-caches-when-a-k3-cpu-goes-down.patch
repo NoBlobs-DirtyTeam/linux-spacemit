@@ -1,0 +1,135 @@
+riscv: flush the local caches when a K3 CPU goes down
+
+---
+ arch/riscv/include/asm/sbi.h    | 26 ++++++++++++++++++++++++++
+ arch/riscv/kernel/cpu-hotplug.c |  7 +++++++
+ arch/riscv/kernel/sbi.c         |  9 +++++++++
+ arch/riscv/kernel/suspend.c     | 10 ++++++++++
+ 4 files changed, 52 insertions(+)
+
+diff --git a/arch/riscv/include/asm/sbi.h b/arch/riscv/include/asm/sbi.h
+index d0135f3ba3bfacf4fd885d66e31bba727c1c4bcc..64e995b8523126e75641a7173914d85d87578065 100644
+--- a/arch/riscv/include/asm/sbi.h
++++ b/arch/riscv/include/asm/sbi.h
+@@ -56,6 +56,9 @@ enum sbi_ext_base_fid {
+ 	SBI_EXT_BASE_GET_MVENDORID,
+ 	SBI_EXT_BASE_GET_MARCHID,
+ 	SBI_EXT_BASE_GET_MIMPID,
++#if defined(CONFIG_SOC_SPACEMIT)
++       SBI_EXT_BASE_FLUSH_CACHE_ALL,
++#endif
+ };
+ 
+ enum sbi_ext_time_fid {
+@@ -127,6 +130,7 @@ enum sbi_ext_susp_fid {
+ 
+ enum sbi_ext_susp_sleep_type {
+ 	SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_RAM = 0,
++	SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_DISK = 1,
+ };
+ 
+ enum sbi_ext_pmu_fid {
+@@ -372,6 +376,28 @@ int sbi_remote_hfence_vvma_asid(const struct cpumask *cpu_mask,
+ 				unsigned long asid);
+ long sbi_probe_extension(int ext);
+ 
++int sbi_fwft_set(u32 feature, unsigned long value, unsigned long flags);
++int sbi_fwft_set_cpumask(const cpumask_t *mask, u32 feature,
++			 unsigned long value, unsigned long flags);
++
++#if defined(CONFIG_SOC_SPACEMIT)
++void sbi_flush_local_dcache_all(void);
++#endif
++
++/**
++ * sbi_fwft_set_online_cpus() - Set a feature on all online cpus
++ * @feature: The feature to be set
++ * @value: The feature value to be set
++ * @flags: FWFT feature set flags
++ *
++ * Return: 0 on success, appropriate linux error code otherwise.
++ */
++static inline int sbi_fwft_set_online_cpus(u32 feature, unsigned long value,
++					   unsigned long flags)
++{
++	return sbi_fwft_set_cpumask(cpu_online_mask, feature, value, flags);
++}
++
+ /* Check if current SBI specification version is 0.1 or not */
+ static inline int sbi_spec_is_0_1(void)
+ {
+diff --git a/arch/riscv/kernel/cpu-hotplug.c b/arch/riscv/kernel/cpu-hotplug.c
+index 4570ff4b4e8ad62247d9a4e7914471ce879c654d..4926178aae77b4885b3fa614eb439f23a4c4f34d 100644
+--- a/arch/riscv/kernel/cpu-hotplug.c
++++ b/arch/riscv/kernel/cpu-hotplug.c
+@@ -15,6 +15,7 @@
+ #include <asm/cpu_ops.h>
+ #include <asm/numa.h>
+ #include <asm/smp.h>
++#include <asm/sbi.h>
+ 
+ bool cpu_has_hotplug(unsigned int cpu)
+ {
+@@ -69,8 +70,14 @@ void __noreturn arch_cpu_idle_dead(void)
+ {
+ 	idle_task_exit();
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++	sbi_flush_local_dcache_all();
++#endif
+ 	cpuhp_ap_report_dead();
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++	sbi_flush_local_dcache_all();
++#endif
+ 	cpu_ops->cpu_stop();
+ 	/* It should never reach here */
+ 	BUG();
+diff --git a/arch/riscv/kernel/sbi.c b/arch/riscv/kernel/sbi.c
+index 1989b8cade1b98c0ff0cb131359d7e29955b56c9..fa65288e2ed0714b57148088240a373c305350ce 100644
+--- a/arch/riscv/kernel/sbi.c
++++ b/arch/riscv/kernel/sbi.c
+@@ -76,6 +76,15 @@ int sbi_console_getchar(void)
+ }
+ EXPORT_SYMBOL(sbi_console_getchar);
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++void sbi_flush_local_dcache_all(void)
++{
++       sbi_ecall(SBI_EXT_BASE, SBI_EXT_BASE_FLUSH_CACHE_ALL, 0,
++                       0, 0, 0, 0, 0);
++}
++EXPORT_SYMBOL(sbi_flush_local_dcache_all);
++#endif
++
+ /**
+  * sbi_shutdown() - Remove all the harts from executing supervisor code.
+  *
+diff --git a/arch/riscv/kernel/suspend.c b/arch/riscv/kernel/suspend.c
+index 7f4e7669fc54c8e46722baa60e50a6d0ae401d1c..3c9814ddaf4c6e5977dea4fe6e05d97c9d53645b 100644
+--- a/arch/riscv/kernel/suspend.c
++++ b/arch/riscv/kernel/suspend.c
+@@ -125,6 +125,11 @@ static int sbi_system_suspend(unsigned long sleep_type,
+ {
+ 	struct sbiret ret;
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++        /* flush the local cache */
++        sbi_flush_local_dcache_all();
++#endif
++
+ 	ret = sbi_ecall(SBI_EXT_SUSP, SBI_EXT_SUSP_SYSTEM_SUSPEND,
+ 			sleep_type, resume_addr, opaque, 0, 0, 0);
+ 	if (ret.error)
+@@ -163,6 +168,11 @@ static int sbi_suspend_finisher(unsigned long suspend_type,
+ {
+ 	struct sbiret ret;
+ 
++#if defined(CONFIG_SOC_SPACEMIT)
++        /* flush the local cache */
++        sbi_flush_local_dcache_all();
++#endif
++
+ 	ret = sbi_ecall(SBI_EXT_HSM, SBI_EXT_HSM_HART_SUSPEND,
+ 			suspend_type, resume_addr, opaque, 0, 0, 0);
+ 

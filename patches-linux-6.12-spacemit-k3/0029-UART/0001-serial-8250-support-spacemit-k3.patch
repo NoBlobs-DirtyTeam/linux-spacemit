@@ -1,0 +1,572 @@
+serial: 8250: support SpacemiT K3
+
+DMA, gate clocks, high baud rates and FIFO settings.
+
+---
+ drivers/tty/serial/8250/8250_dma.c  |  31 ++++++++-
+ drivers/tty/serial/8250/8250_of.c   | 204 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ drivers/tty/serial/8250/8250_port.c |  93 ++++++++++++++++++++++++--
+ include/linux/serial_core.h         |  28 ++++++++
+ 4 files changed, 346 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/tty/serial/8250/8250_dma.c b/drivers/tty/serial/8250/8250_dma.c
+index 5a83e5269b4151970bcb462f985a5ba8722fb92d..5f38624af43668df66d3a464ae02ae556811c24d 100644
+--- a/drivers/tty/serial/8250/8250_dma.c
++++ b/drivers/tty/serial/8250/8250_dma.c
+@@ -77,9 +77,13 @@ static void dma_rx_complete(void *param)
+ 	/*
+ 	 * Cannot be combined with the previous check because __dma_rx_complete()
+ 	 * changes dma->rx_running.
++	 *
++	 * Restart RX DMA immediately to ensure continuous reception and prevent
++	 * data loss, especially for small packets that might not trigger interrupts.
+ 	 */
+-	if (!dma->rx_running && (serial_lsr_in(p) & UART_LSR_DR))
++	if (!dma->rx_running)
+ 		p->dma->rx_dma(p);
++
+ 	uart_port_unlock_irqrestore(&p->port, flags);
+ }
+ 
+@@ -307,6 +311,31 @@ int serial8250_request_dma(struct uart_8250_port *p)
+ 
+ 	dev_dbg_ratelimited(p->port.dev, "got both dma channels\n");
+ 
++	/* Configure FCR for XSCALE DMA mode */
++	if (p->port.type == PORT_XSCALE) {
++#if defined(CONFIG_SOC_SPACEMIT_K1)
++		/* K1: PXA-style FIFO configuration for DMA */
++		u8 fcr_val = UART_FCR_ENABLE_FIFO |
++			     UART_FCR_DMA_SELECT |  /* DMA Select */
++			     UART_FCR_PXA_TRAIL |   /* Trailing Bytes */
++			     UART_FCR_PXAR32;       /* 32-byte RX FIFO threshold */
++		serial_out(p, UART_FCR, fcr_val);
++
++#elif defined(CONFIG_SOC_SPACEMIT_K3)
++		/* K3: ITL-style FIFO configuration for DMA */
++		u8 fcr_val = UART_FCR_ENABLE_FIFO |
++			     UART_FCR_K3_TIL |      /* Transmitter Interrupt Level */
++			     UART_FCR_K3_TRAI |     /* Trailing Bytes enable */
++			     UART_FCR_K3_R_ITL_32B; /* 32-byte RX FIFO threshold */
++		serial_out(p, UART_FCR, fcr_val);
++#endif
++	}
++
++	/* Start RX DMA for K3/XSCALE to enable immediate reception */
++	if (p->port.type == PORT_XSCALE && dma->rx_dma) {
++		dma->rx_dma(p);
++	}
++
+ 	return 0;
+ err:
+ 	dma_release_channel(dma->txchan);
+diff --git a/drivers/tty/serial/8250/8250_of.c b/drivers/tty/serial/8250/8250_of.c
+index 86632ed561fa8c7d35665efe46a5ecdf50ed36e6..e70782c0743faa8fecc7b2ad8601dd16c4a39864 100644
+--- a/drivers/tty/serial/8250/8250_of.c
++++ b/drivers/tty/serial/8250/8250_of.c
+@@ -24,10 +24,16 @@
+ 
+ struct of_serial_info {
+ 	struct clk *clk;
++	struct clk *bus_clk;
++	struct clk *gate_clk;	/* Gate clock for register access */
+ 	struct reset_control *rst;
+ 	int type;
+ 	int line;
+ 	struct notifier_block clk_notifier;
++#ifdef CONFIG_SOC_SPACEMIT
++	struct clk *var_clk;	/* variable clk for uncommon baud rate */
++	struct work_struct clk_work;	/* Deferred clock update work */
++#endif
+ };
+ 
+ /* Nuvoton NPCM timeout register */
+@@ -65,10 +71,146 @@ static inline struct of_serial_info *clk_nb_to_info(struct notifier_block *nb)
+ 	return container_of(nb, struct of_serial_info, clk_notifier);
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++static inline struct of_serial_info *spacemit_8250_work_to_info(struct work_struct *work)
++{
++	return container_of(work, struct of_serial_info, clk_work);
++}
++
++/*
++ * Select optimal clock rate for ACPU UART based on baud rate.
++ * ACPU UART: 14.7MHz, 48MHz, 57.6MHz
++ */
++static unsigned long spacemit_acpu_match_clk_rate(struct device *dev, unsigned int baud)
++{
++	switch (baud) {
++	case 9600:
++	case 19200:
++	case 38400:
++	case 57600:
++	case 115200:
++	case 230400:
++		return 14700000;
++	case 500000:
++	case 1000000:
++	case 1500000:
++	case 3000000:
++		return 48000000;
++	case 460800:
++	case 576000:
++	case 921600:
++	case 1152000:
++	case 1800000:
++	case 3500000:
++	case 3600000:
++		return 57600000;
++	case 2000000:
++	case 4000000:
++		return 64000000;
++	default:
++		dev_warn(dev, "Baudrate: %d is unsupported", baud);
++		return 14700000;
++	}
++}
++
++/*
++ * Spacemit set_termios wrapper:
++ * - RCPU UART: pass baud*16 to clk framework (dynamic selection)
++ * - ACPU UART: use fixed lookup table (legacy method)
++ */
++static void spacemit_8250_set_termios(struct uart_port *port, struct ktermios *termios,
++				 const struct ktermios *old)
++{
++	struct platform_device *pdev = to_platform_device(port->dev);
++	struct of_serial_info *info = platform_get_drvdata(pdev);
++	unsigned int baud = tty_termios_baud_rate(termios);
++	bool is_rcpu = of_property_read_bool(port->dev->of_node, "spacemit,rcpu-uart");
++	unsigned long target_rate;
++	long rate;
++	int ret;
++
++	if (!info || !info->clk)
++		goto out;
++
++	if (is_rcpu) {
++		/* RCPU: Let clk framework select optimal clock source */
++		target_rate = baud * 16;
++
++		rate = clk_round_rate(info->clk, target_rate);
++		if (rate <= 0)
++			goto out;
++
++		ret = clk_set_rate(info->clk, rate);
++		if (ret)
++			goto out;
++
++		port->uartclk = rate;
++	} else {
++		/* ACPU: Use fixed lookup table */
++		target_rate = spacemit_acpu_match_clk_rate(&pdev->dev, baud);
++
++		/*
++		 * if target rate is not 14.7M or 57.6M,
++		 * switch the variable clk freq to target rate
++		 * and switch uart clk source
++		 */
++		if ((target_rate != 14700000) && (target_rate != 57600000)) {
++			if (info->var_clk == NULL) {
++				dev_warn(&pdev->dev, "uart clkrate %lu not support, please check dtb file\n", target_rate);
++				port->uartclk = clk_get_rate(info->clk);
++				goto out;
++			} else {
++				ret = clk_set_rate(info->var_clk, target_rate);
++				if (ret < 0)
++					goto out;
++			}
++		}
++
++		ret = clk_set_rate(info->clk, target_rate);
++		if (ret < 0)
++			goto out;
++
++		/* Update port with actual clock rate */
++		port->uartclk = clk_get_rate(info->clk);
++	}
++
++out:
++	serial8250_do_set_termios(port, termios, old);
++}
++
++static void spacemit_8250_of_serial_clk_work_cb(struct work_struct *work)
++{
++	struct of_serial_info *info = spacemit_8250_work_to_info(work);
++	struct uart_8250_port *port8250;
++	unsigned long rate;
++
++	if (!info->clk)
++		return;
++
++	rate = clk_get_rate(info->clk);
++	if (rate <= 0)
++		return;
++
++	port8250 = serial8250_get_port(info->line);
++	serial8250_update_uartclk(&port8250->port, rate);
++}
++#endif /* CONFIG_SOC_SPACEMIT */
++
+ static int of_platform_serial_clk_notifier_cb(struct notifier_block *nb, unsigned long event,
+ 					      void *data)
+ {
+ 	struct of_serial_info *info = clk_nb_to_info(nb);
++
++#ifdef CONFIG_SOC_SPACEMIT
++	/*
++	 * more details about why use queue_work()
++	 * please see: https://gitlab.dc.com:8443/-/snippets/1
++	 */
++	if (event == POST_RATE_CHANGE) {
++		queue_work(system_unbound_wq, &info->clk_work);
++		return NOTIFY_OK;
++	}
++#else
+ 	struct uart_8250_port *port8250 = serial8250_get_port(info->line);
+ 	struct clk_notifier_data *ndata = data;
+ 
+@@ -76,6 +218,7 @@ static int of_platform_serial_clk_notifier_cb(struct notifier_block *nb, unsigne
+ 		serial8250_update_uartclk(&port8250->port, ndata->new_rate);
+ 		return NOTIFY_OK;
+ 	}
++#endif
+ 
+ 	return NOTIFY_DONE;
+ }
+@@ -162,12 +305,34 @@ static int of_platform_serial_setup(struct platform_device *ofdev,
+ 
+ 	/* Get clk rate through clk driver if present */
+ 	if (!port->uartclk) {
+-		info->clk = devm_clk_get_enabled(dev, NULL);
++		/* Get optional gate clock (required for some platforms like SPACEMIT) */
++		info->gate_clk = devm_clk_get_optional_enabled(dev, "gate");
++		if (IS_ERR(info->gate_clk)) {
++			ret = dev_err_probe(dev, PTR_ERR(info->gate_clk), "failed to get gate clock\n");
++			goto err_pmruntime;
++		}
++
++		info->bus_clk = devm_clk_get_optional_enabled(dev, "bus");
++		if (IS_ERR(info->bus_clk)) {
++			ret = dev_err_probe(dev, PTR_ERR(info->bus_clk), "failed to get bus clock\n");
++			goto err_pmruntime;
++		}
++
++		/* If the bus clock is required, core clock must be named */
++		info->clk = devm_clk_get_enabled(dev, info->bus_clk ? "core" : NULL);
+ 		if (IS_ERR(info->clk)) {
+ 			ret = dev_err_probe(dev, PTR_ERR(info->clk), "failed to get clock\n");
+ 			goto err_pmruntime;
+ 		}
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++		info->var_clk = devm_clk_get_optional(dev, "var");
++		if (IS_ERR(info->var_clk)) {
++			ret = dev_err_probe(dev, PTR_ERR(info->var_clk), "failed to get var clock\n");
++			goto err_pmruntime;
++		}
++#endif
++
+ 		port->uartclk = clk_get_rate(info->clk);
+ 	}
+ 	/* If current-speed was set, then try not to change it. */
+@@ -194,6 +359,17 @@ static int of_platform_serial_setup(struct platform_device *ofdev,
+ 	up->rs485_start_tx = serial8250_em485_start_tx;
+ 	up->rs485_stop_tx = serial8250_em485_stop_tx;
+ 
++#if IS_ENABLED(CONFIG_SERIAL_8250_DMA)
++	if (of_property_present(np, "dmas") || of_property_present(np, "dma-names")) {
++		if (!up->dma) {
++			up->dma = devm_kzalloc(dev, sizeof(*up->dma), GFP_KERNEL);
++			if (!up->dma)
++				goto err_pmruntime;
++			dev_dbg(dev, "DMA enabled via DT (rx/tx)\n");
++        }
++    }
++#endif
++
+ 	switch (type) {
+ 	case PORT_RT2880:
+ 		ret = rt288x_setup(port);
+@@ -260,6 +436,18 @@ static int of_platform_serial_probe(struct platform_device *ofdev)
+ 	if (port8250.port.fifosize)
+ 		port8250.capabilities = UART_CAP_FIFO;
+ 
++	/* Add XScale-specific capabilities when FIFO is enabled */
++	if (port_type == PORT_XSCALE && (port8250.capabilities & UART_CAP_FIFO))
++		port8250.capabilities |= UART_CAP_UUE | UART_CAP_RTOIE;
++
++#ifdef CONFIG_SOC_SPACEMIT
++	INIT_WORK(&info->clk_work, spacemit_8250_of_serial_clk_work_cb);
++
++	/* Use spacemit_set_termios wrapper for dynamic clock switching */
++	if (port_type == PORT_XSCALE)
++		port8250.port.set_termios = spacemit_8250_set_termios;
++#endif
++
+ 	/* Check for TX FIFO threshold & set tx_loadsz */
+ 	if ((of_property_read_u32(ofdev->dev.of_node, "tx-threshold",
+ 				  &tx_threshold) == 0) &&
+@@ -289,6 +477,10 @@ static int of_platform_serial_probe(struct platform_device *ofdev)
+ 			dev_err_probe(port8250.port.dev, ret, "Failed to set the clock notifier\n");
+ 			goto err_unregister;
+ 		}
++#ifdef CONFIG_SOC_SPACEMIT
++		/* Queue initial work to set uartclk */
++		queue_work(system_unbound_wq, &info->clk_work);
++#endif
+ 	}
+ 
+ 	return 0;
+@@ -309,8 +501,12 @@ static void of_platform_serial_remove(struct platform_device *ofdev)
+ {
+ 	struct of_serial_info *info = platform_get_drvdata(ofdev);
+ 
+-	if (info->clk)
++	if (info->clk) {
+ 		clk_notifier_unregister(info->clk, &info->clk_notifier);
++#ifdef CONFIG_SOC_SPACEMIT
++		flush_work(&info->clk_work);
++#endif
++	}
+ 
+ 	serial8250_unregister_port(info->line);
+ 
+@@ -332,6 +528,8 @@ static int of_serial_suspend(struct device *dev)
+ 	if (!uart_console(port) || console_suspend_enabled) {
+ 		pm_runtime_put_sync(dev);
+ 		clk_disable_unprepare(info->clk);
++		clk_disable_unprepare(info->bus_clk);
++		clk_disable_unprepare(info->gate_clk);
+ 	}
+ 	return 0;
+ }
+@@ -344,6 +542,8 @@ static int of_serial_resume(struct device *dev)
+ 
+ 	if (!uart_console(port) || console_suspend_enabled) {
+ 		pm_runtime_get_sync(dev);
++		clk_prepare_enable(info->gate_clk);
++		clk_prepare_enable(info->bus_clk);
+ 		clk_prepare_enable(info->clk);
+ 	}
+ 
+diff --git a/drivers/tty/serial/8250/8250_port.c b/drivers/tty/serial/8250/8250_port.c
+index 0d9ff0d5b73a1eb8063651c91311ce81f5d14d7c..9fd0cb4e637b92e2c41d1deb0e00f2cc043182bd 100644
+--- a/drivers/tty/serial/8250/8250_port.c
++++ b/drivers/tty/serial/8250/8250_port.c
+@@ -32,7 +32,7 @@
+ #include <linux/uaccess.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/ktime.h>
+-
++#include <linux/iopoll.h>
+ #include <asm/io.h>
+ #include <asm/irq.h>
+ 
+@@ -1831,7 +1831,28 @@ void serial8250_tx_chars(struct uart_8250_port *up)
+ }
+ EXPORT_SYMBOL_GPL(serial8250_tx_chars);
+ 
+-/* Caller holds uart port lock */
++#ifdef CONFIG_SOC_SPACEMIT
++/* Helper used by read_poll_timeout_atomic in fast CTS handling */
++static inline unsigned int serial8250_read_msr_and_sideeffects(struct uart_8250_port *up,
++					   struct uart_port *port)
++{
++	unsigned int s = serial_in(up, UART_MSR);
++	if (s & UART_MSR_TERI)
++		port->icount.rng++;
++	if (s & UART_MSR_DDSR)
++		port->icount.dsr++;
++	if (s & UART_MSR_DDCD)
++		uart_handle_dcd_change(port, s & UART_MSR_DCD);
++	return s;
++}
++
++/* Wrapper to fit read_poll_timeout_atomic(..., up) style */
++static inline unsigned int serial8250_read_msr_sideeffects_wrapper(struct uart_8250_port *up)
++{
++	return serial8250_read_msr_and_sideeffects(up, &up->port);
++}
++#endif
++
+ unsigned int serial8250_modem_status(struct uart_8250_port *up)
+ {
+ 	struct uart_port *port = &up->port;
+@@ -1841,6 +1862,20 @@ unsigned int serial8250_modem_status(struct uart_8250_port *up)
+ 	up->msr_saved_flags = 0;
+ 	if (status & UART_MSR_ANY_DELTA && up->ier & UART_IER_MSI &&
+ 	    port->state != NULL) {
++#ifdef CONFIG_SOC_SPACEMIT
++	unsigned int dcts = 0;
++	if (status & UART_MSR_DCTS)
++		dcts = 1;
++
++	/* Use wrapper so the macro passes only (up) and wrapper supplies port */
++	read_poll_timeout_atomic(serial8250_read_msr_sideeffects_wrapper, status,
++				 !(status & UART_MSR_DCTS),
++				 1, 1000,
++				 false, up);
++
++	if (dcts)
++		uart_handle_cts_change(port, status & UART_MSR_CTS);
++#else
+ 		if (status & UART_MSR_TERI)
+ 			port->icount.rng++;
+ 		if (status & UART_MSR_DDSR)
+@@ -1849,12 +1884,13 @@ unsigned int serial8250_modem_status(struct uart_8250_port *up)
+ 			uart_handle_dcd_change(port, status & UART_MSR_DCD);
+ 		if (status & UART_MSR_DCTS)
+ 			uart_handle_cts_change(port, status & UART_MSR_CTS);
+-
++#endif
+ 		wake_up_interruptible(&port->state->port.delta_msr_wait);
+ 	}
+ 
+ 	return status;
+ }
++
+ EXPORT_SYMBOL_GPL(serial8250_modem_status);
+ 
+ static bool handle_rx_dma(struct uart_8250_port *up, unsigned int iir)
+@@ -2440,7 +2476,11 @@ dont_test_tx_en:
+ 	 * enable until after the FIFOs are enabled; otherwise, an already-
+ 	 * active sender can swamp the interrupt handler with "too much work".
+ 	 */
+-	up->ier = UART_IER_RLSI | UART_IER_RDI;
++
++	if (up->dma && port->type == PORT_XSCALE)
++		up->ier = UART_IER_DMAE;  /* DMA mode */
++	else
++		up->ier = UART_IER_RLSI | UART_IER_RDI;  /* Interrupts mode */
+ 
+ 	if (port->flags & UPF_FOURPORT) {
+ 		unsigned int icp;
+@@ -2824,7 +2864,8 @@ serial8250_do_set_termios(struct uart_port *port, struct ktermios *termios,
+ 		up->ier |= UART_IER_MSI;
+ 	if (up->capabilities & UART_CAP_UUE)
+ 		up->ier |= UART_IER_UUE;
+-	if (up->capabilities & UART_CAP_RTOIE)
++	/* Only add RTOIE in Interrupts mode; DMA mode uses DMAE instead */
++	if ((up->capabilities & UART_CAP_RTOIE) && !up->dma)
+ 		up->ier |= UART_IER_RTOIE;
+ 
+ 	serial_port_out(port, UART_IER, up->ier);
+@@ -3026,21 +3067,52 @@ static int serial8250_request_port(struct uart_port *port)
+ 	return serial8250_request_std_resource(up);
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K3
++/* K3 RX trigger level lookup table: ITL[8:6] index to bytes mapping */
++static const unsigned char k3_itl_bytes[] = {1, 8, 16, 32, 64, 128, 192};
++#endif
++
+ static int fcr_get_rxtrig_bytes(struct uart_8250_port *up)
+ {
+-	const struct serial8250_config *conf_type = &uart_config[up->port.type];
++	const struct serial8250_config *conf_type __maybe_unused = &uart_config[up->port.type];
+ 	unsigned char bytes;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K3
++	/* K3-style RX trigger level extraction from ITL[8:6] */
++	unsigned int index = (up->fcr & UART_FCR_K3_R_ITL) >> UART_FCR_K3_R_ITL_SHIFT;
++
++	if (index >= sizeof(k3_itl_bytes) / sizeof(k3_itl_bytes[0]))
++		return -EOPNOTSUPP;
++
++	bytes = k3_itl_bytes[index];
++#else
+ 	bytes = conf_type->rxtrig_bytes[UART_FCR_R_TRIG_BITS(up->fcr)];
++#endif
+ 
+ 	return bytes ? bytes : -EOPNOTSUPP;
+ }
+ 
+ static int bytes_to_fcr_rxtrig(struct uart_8250_port *up, unsigned char bytes)
+ {
+-	const struct serial8250_config *conf_type = &uart_config[up->port.type];
++	const struct serial8250_config *conf_type __maybe_unused = &uart_config[up->port.type];
+ 	int i;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K3
++	const int k3_itl_max = sizeof(k3_itl_bytes) / sizeof(k3_itl_bytes[0]);
++
++	/* Check if K3 supports configurable FIFO trigger levels */
++	if (!k3_itl_bytes[0])
++		return -EOPNOTSUPP;
++
++	/* K3-style RX trigger level conversion: map bytes to ITL[8:6] values */
++	for (i = 0; i < k3_itl_max; i++) {
++		if (bytes <= k3_itl_bytes[i])
++			return i << UART_FCR_K3_R_ITL_SHIFT;
++	}
++
++	/* If requested bytes exceed maximum, use highest available trigger level */
++	return (k3_itl_max - 1) << UART_FCR_K3_R_ITL_SHIFT;
++#else
+ 	if (!conf_type->rxtrig_bytes[UART_FCR_R_TRIG_BITS(UART_FCR_R_TRIG_00)])
+ 		return -EOPNOTSUPP;
+ 
+@@ -3051,6 +3123,7 @@ static int bytes_to_fcr_rxtrig(struct uart_8250_port *up, unsigned char bytes)
+ 	}
+ 
+ 	return UART_FCR_R_TRIG_11;
++#endif
+ }
+ 
+ static int do_get_rxtrig(struct tty_port *port)
+@@ -3104,7 +3177,13 @@ static int do_set_rxtrig(struct tty_port *port, unsigned char bytes)
+ 		return rxtrig;
+ 
+ 	serial8250_clear_fifos(up);
++#ifdef CONFIG_SOC_SPACEMIT_K3
++	/* K3-style RX trigger level setting: clear ITL[8:6] then set new value */
++	up->fcr &= ~UART_FCR_K3_R_ITL;
++#else
++	/* Original 8250 trigger level setting */
+ 	up->fcr &= ~UART_FCR_TRIGGER_MASK;
++#endif
+ 	up->fcr |= (unsigned char)rxtrig;
+ 	serial_out(up, UART_FCR, up->fcr);
+ 	return 0;
+diff --git a/include/linux/serial_core.h b/include/linux/serial_core.h
+index 4ab65874a850b4402ca3a7d3bdda597d7d5093f9..7feb133e4bd0910e2a87cad19e45379077389b41 100644
+--- a/include/linux/serial_core.h
++++ b/include/linux/serial_core.h
+@@ -410,6 +410,34 @@ struct uart_ops {
+ #define UART_CONFIG_TYPE	(1 << 0)
+ #define UART_CONFIG_IRQ		(1 << 1)
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1
++#define UART_FCR_PXA_BUS32	(0x20)	/* 32-Bit Peripheral Bus */
++#define UART_FCR_PXA_TRAIL	(0x10)	/* Trailing Bytes */
++
++#endif /* CONFIG_SOC_SPACEMIT_K1 */
++
++#ifdef CONFIG_SOC_SPACEMIT_K3
++/* K3 FCR layout extensions */
++
++#define UART_FCR_K3_TIL		0x08   /* Transmitter Interrupt Level (bit3) */
++#define UART_FCR_K3_TRAI	0x10   /* Trailing Bytes enable (bit4) */
++#define UART_FCR_K3_BUS		0x20   /* 32-Bit Peripheral Bus (bit5) */
++
++/* Receive Interrupt Trigger Level ITL [8:6] */
++#define UART_FCR_K3_R_ITL_SHIFT	6
++#define UART_FCR_K3_R_ITL		(0x7 << UART_FCR_K3_R_ITL_SHIFT)
++
++/* RX ITL encoded values for K3 */
++#define UART_FCR_K3_R_ITL_1B	(0x0 << UART_FCR_K3_R_ITL_SHIFT)  /* >=1 byte (invalid in DMA) */
++#define UART_FCR_K3_R_ITL_8B	(0x1 << UART_FCR_K3_R_ITL_SHIFT)  /* >=8 bytes */
++#define UART_FCR_K3_R_ITL_16B	(0x2 << UART_FCR_K3_R_ITL_SHIFT) /* >=16 bytes */
++#define UART_FCR_K3_R_ITL_32B	(0x3 << UART_FCR_K3_R_ITL_SHIFT) /* >=32 bytes */
++#define UART_FCR_K3_R_ITL_64B	(0x4 << UART_FCR_K3_R_ITL_SHIFT) /* >=64 bytes */
++#define UART_FCR_K3_R_ITL_128B	(0x5 << UART_FCR_K3_R_ITL_SHIFT) /* >=128 bytes */
++#define UART_FCR_K3_R_ITL_192B	(0x6 << UART_FCR_K3_R_ITL_SHIFT) /* >=192 bytes */
++
++#endif /* CONFIG_SOC_SPACEMIT_K3 */
++
+ struct uart_icount {
+ 	__u32	cts;
+ 	__u32	dsr;

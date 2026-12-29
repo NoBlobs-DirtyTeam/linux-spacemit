@@ -1,0 +1,116 @@
+riscv: dts: spacemit: add remote processor nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 92 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 92 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 2e3678dc0ca83c19ce05cd7cfe8f1b793949014c..556e75c149511d8b31e34ff46b9d40dc8627abfd 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -619,6 +619,92 @@
+ 			status = "disabled";
+ 		};
+ 
++		mailbox0: mailbox0@cac90000 {
++			compatible = "spacemit,k3-mailbox";
++			reg = <0x0 0xcac90000 0x0 0x400>;
++			interrupt-parent = <&saplic>;
++			interrupts = <210 IRQ_TYPE_LEVEL_HIGH>;
++			#mbox-cells = <1>;
++			status = "okay";
++		};
++
++		mailbox1: mailbox1@cac90400 {
++			compatible = "spacemit,k3-mailbox";
++			reg = <0x0 0xcac90400 0x0 0x400>;
++			interrupt-parent = <&saplic>;
++			interrupts = <212 IRQ_TYPE_LEVEL_HIGH>;
++			#mbox-cells = <1>;
++			status = "okay";
++		};
++
++		mailbox2: mailbox2@cac90800 {
++			compatible = "spacemit,k3-mailbox";
++			reg = <0x0 0xcac90800 0x0 0x400>;
++			interrupt-parent = <&saplic>;
++			interrupts = <214 IRQ_TYPE_LEVEL_HIGH>;
++			#mbox-cells = <1>;
++			status = "okay";
++		};
++
++		mailbox3: mailbox3@cac90c00 {
++			compatible = "spacemit,k3-mailbox";
++			reg = <0x0 0xcac90c00 0x0 0x400>;
++			interrupt-parent = <&saplic>;
++			interrupts = <216 IRQ_TYPE_LEVEL_HIGH>;
++			#mbox-cells = <1>;
++			status = "okay";
++		};
++
++		mailbox4: mailbox4@cac91000 {
++			compatible = "spacemit,k3-mailbox";
++			reg = <0x0 0xcac91000 0x0 0x400>;
++			interrupt-parent = <&saplic>;
++			interrupts = <217 IRQ_TYPE_LEVEL_HIGH>;
++			#mbox-cells = <1>;
++			status = "okay";
++		};
++
++		mailbox5: mailbox5@cac91400 {
++			compatible = "spacemit,k3-mailbox";
++			reg = <0x0 0xcac91400 0x0 0x400>;
++			interrupt-parent = <&saplic>;
++			interrupts = <226 IRQ_TYPE_LEVEL_HIGH>;
++			#mbox-cells = <1>;
++			status = "okay";
++		};
++
++		mailbox6: mailbox6@cac91800 {
++			compatible = "spacemit,k3-mailbox";
++			reg = <0x0 0xcac91800 0x0 0x400>;
++			interrupt-parent = <&saplic>;
++			interrupts = <227 IRQ_TYPE_LEVEL_HIGH>;
++			#mbox-cells = <1>;
++			status = "okay";
++		};
++
++		rcpu0: rcpu_rproc0@0 {
++			compatible = "spacemit,k3-rproc";
++			reg =  <0 0 0 0>;
++			mboxes = <&mailbox3 1>, <&mailbox3 2>;
++			mbox-names = "vq0", "vq1";
++			firmware-name = "rt24_os0_rcpu.elf";
++			memory-region = <&rcpu0_pwr>, <&rcpu0_heap>, <&rcpu0_vdev0vring0>, <&rcpu0_vdev0buffer>,
++					<&rcpu0_vdev0vring1>, <&rcpu0_rsc_table>;
++			status = "disabled";
++		};
++
++		rcpu1: rcpu_rproc1@1 {
++			compatible = "spacemit,k3-rproc";
++			reg =  <0 0 0 0>;
++			mboxes = <&mailbox4 0>, <&mailbox4 1>;
++			mbox-names = "vq0", "vq1";
++			firmware-name = "rt24_os1_rcpu.elf";
++			memory-region = <&rcpu1_runtime>, <&rcpu1_heap>, <&rcpu1_vdev0vring0>, <&rcpu1_vdev0buffer>,
++					<&rcpu1_vdev0vring1>, <&rcpu1_rsc_table>;
++			hibernation_snap = <&hibernation_nomap>, <&hibernation_snap_rcpu>;
++			status = "okay";
++		};
++
+ 		mpxy_mbox: mpxy_mbox@0 {
+ 			compatible = "riscv,sbi-mpxy-mbox";
+ 			#mbox-cells = <2>;
+@@ -857,6 +943,12 @@
+ 			compatible = "simple-audio-card";
+ 		};
+ 
++		hwspinlock: hwspin@cac91c00 {
++			compatible = "spacemit,hwspinlock";
++			reg = <0x0 0xcac91c00 0x0 0x100>;
++			status = "disabled";
++		};
++
+ 		ai_dmac0: hdma0@d8804000 {
+ 			compatible = "spacemit-ai-dmac";
+ 			reg = <0x0 0xd8804000 0x0 0x1000>;

@@ -1,0 +1,226 @@
+riscv: boot: build FIT images
+
+Optionally signed.
+
+---
+ arch/riscv/Kconfig                  | 24 ++++++++++++++++++++++++
+ arch/riscv/Kconfig.socs             | 11 +++++++++++
+ arch/riscv/boot/Makefile            |  5 +++++
+ arch/riscv/boot/Makefile.itb        | 39 +++++++++++++++++++++++++++++++++++++++
+ arch/riscv/generic/Image.its.S      | 28 ++++++++++++++++++++++++++++
+ arch/riscv/generic/Image_sign.its.S | 34 ++++++++++++++++++++++++++++++++++
+ arch/riscv/generic/Platform         | 19 +++++++++++++++++++
+ 7 files changed, 160 insertions(+)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index e23cd5fdd8d0fcca42ed13b52a5fff3ba0756332..20b2af9845bc840b2627b4dc1065371baa93af4a 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -1147,6 +1147,30 @@ config BUILTIN_DTB_SOURCE
+ 	  for the DTS file that will be used to produce the DTB linked into the
+ 	  kernel.
+ 
++config RISCV_BUILD_ITB_IMAGE
++	bool "Build FIT Image (ITB) support"
++	default n
++	help
++	  Enable building Flattened Image Tree (FIT/ITB) format images.
++	  This format allows packaging kernel image with device trees and
++	  other data in a single file, with optional signing support.
++
++	  If you need to build Image.itb or signed boot images, say Y.
++	  Otherwise, say N.
++
++config FIT_SIGNATURE
++	bool "Enable FIT image signature support"
++	depends on RISCV_BUILD_ITB_IMAGE
++	default n
++	help
++	  Enable signature verification for FIT images. This requires
++	  RSA keys to be present in arch/riscv/boot/key directory.
++
++	  Compressed images (.gz, .bz2, etc.) are not supported when
++	  signature is enabled.
++
++	  If unsure, say N.
++
+ endmenu # "Boot options"
+ 
+ config PORTABLE
+diff --git a/arch/riscv/Kconfig.socs b/arch/riscv/Kconfig.socs
+index e13f1fba134413f7f8f865035d4d8c805ba3cbf9..77e78d824793f4015deb6b48c275b96ecbe84970 100644
+--- a/arch/riscv/Kconfig.socs
++++ b/arch/riscv/Kconfig.socs
+@@ -102,4 +102,15 @@ config SOC_SPACEMIT_K3_FPGA
+ 	help
+ 	  This enable FPGA platform for K3 SoCs.
+ 
++config FIT_SIGNATURE
++	bool "Enable signature build for kernel FIT Images"
++	default n
++	help
++	  This option enables build signature for FIT Images,
++	  using a hash signed and verified using RSA.
++
++	  WARNING: When relying on signed FIT images with a required signature
++	  check the legacy image format is disabled by default, so that
++	  unsigned images can be loaded.
++
+ endmenu # "SoC selection"
+diff --git a/arch/riscv/boot/Makefile b/arch/riscv/boot/Makefile
+index b25d524ce5eb436f17744e3fa61778e8c1391ea7..b2acc4b82b34957bd658a1ea9f8d7f680b21f856 100644
+--- a/arch/riscv/boot/Makefile
++++ b/arch/riscv/boot/Makefile
+@@ -75,3 +75,8 @@ EFI_ZBOOT_BFD_TARGET	:= elf$(BITS)-littleriscv
+ EFI_ZBOOT_MACH_TYPE	:= RISCV$(BITS)
+ 
+ include $(srctree)/drivers/firmware/efi/libstub/Makefile.zboot
++
++# Include custom ITB image build rules if enabled
++ifdef CONFIG_RISCV_BUILD_ITB_IMAGE
++include $(src)/Makefile.itb
++endif
+diff --git a/arch/riscv/boot/Makefile.itb b/arch/riscv/boot/Makefile.itb
+new file mode 100755
+index 0000000000000000000000000000000000000000..2f96730a84ff0875bb4260e68a0a76f3bbddf176
+--- /dev/null
++++ b/arch/riscv/boot/Makefile.itb
+@@ -0,0 +1,39 @@
++#
++# arch/riscv/boot/Makefile.itb
++#
++# Custom ITB image build rules
++# This file is included when CONFIG_RISCV_BUILD_ITB_IMAGE is enabled
++#
++
++# Select .its template based on signature config
++ifeq ($(CONFIG_FIT_SIGNATURE),)
++its_template := $(srctree)/arch/riscv/generic/Image.its.S
++else
++its_template := $(srctree)/arch/riscv/generic/Image_sign.its.S
++endif
++
++# ITB image generation command
++quiet_cmd_itb-image = ITB     $@
++      cmd_itb-image = \
++	env PATH="$(objtree)/scripts/dtc:$(PATH)" \
++	$(BASH) $(MKIMAGE) \
++	-D "-I dts -O dtb -p 500 \
++		--include $(objtree)/arch/riscv \
++		--warning no-unit_address_vs_reg" \
++	-f $(2) $(3) $@
++
++# FIT signature support
++ifneq ($(CONFIG_FIT_SIGNATURE),)
++key_para := -k $(srctree)/arch/riscv/boot/key
++endif
++
++# Build Image.itb
++$(obj)/Image.itb: $(its_template) $(obj)/Image FORCE
++	$(call if_changed,itb-image,$<,$(key_para))
++
++# Build compressed Image.%.itb
++# NOT support compress image when enable signature
++ifeq ($(CONFIG_FIT_SIGNATURE),)
++$(obj)/Image.%.itb: $(its_template) $(obj)/Image.% FORCE
++	$(call if_changed,itb-image,$<,$(key_para))
++endif
+diff --git a/arch/riscv/generic/Image.its.S b/arch/riscv/generic/Image.its.S
+new file mode 100755
+index 0000000000000000000000000000000000000000..49448dc008f4f3048ee9826f7db37f0d8d82d866
+--- /dev/null
++++ b/arch/riscv/generic/Image.its.S
+@@ -0,0 +1,28 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/dts-v1/;
++/ {
++	description = KERNEL_NAME;
++	#address-cells = <ADDR_CELLS>;
++	images {
++		kernel {
++			description = KERNEL_NAME;
++			data = /incbin/(IMAGE_BINARY);
++			type = "kernel";
++			arch = "riscv";
++			os = "linux";
++			compression = IMAGE_COMPRESSION;
++			load = /bits/ ADDR_BITS <IMAGE_LOAD_ADDRESS>;
++			entry = /bits/ ADDR_BITS <IMAGE_ENTRY_ADDRESS>;
++			hash {
++				algo = "sha256";
++			};
++		};
++	};
++	configurations {
++		default = "conf-default";
++		conf-default {
++			description = "Generic Linux kernel";
++			kernel = "kernel";
++		};
++	};
++};
+diff --git a/arch/riscv/generic/Image_sign.its.S b/arch/riscv/generic/Image_sign.its.S
+new file mode 100644
+index 0000000000000000000000000000000000000000..101cf9fcff1c2a7c0fe3532674cea74f63c038f1
+--- /dev/null
++++ b/arch/riscv/generic/Image_sign.its.S
+@@ -0,0 +1,34 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/dts-v1/;
++/ {
++	description = KERNEL_NAME;
++	#address-cells = <ADDR_CELLS>;
++	images {
++		kernel {
++			description = KERNEL_NAME;
++			data = /incbin/(IMAGE_BINARY);
++			type = "kernel";
++			arch = "riscv";
++			os = "linux";
++			compression = IMAGE_COMPRESSION;
++			load = /bits/ ADDR_BITS <IMAGE_LOAD_ADDRESS>;
++			entry = /bits/ ADDR_BITS <IMAGE_ENTRY_ADDRESS>;
++			hash {
++				algo = "sha256";
++			};
++		};
++	};
++	configurations {
++		default = "conf-default";
++		conf-default {
++			description = "Generic Linux kernel";
++			kernel = "kernel";
++			signature {
++				algo = "sha256,rsa2048";
++				key-name-hint = "kernel_key_prv";
++				sign-images = "kernel";
++			};
++		};
++	};
++};
++
+diff --git a/arch/riscv/generic/Platform b/arch/riscv/generic/Platform
+new file mode 100644
+index 0000000000000000000000000000000000000000..520f42e16b97197c60bf7a7a595ff426dcb98f8d
+--- /dev/null
++++ b/arch/riscv/generic/Platform
+@@ -0,0 +1,19 @@
++#
++# SPDX-License-Identifier: GPL-2.0
++#
++# Copyright (C) 2024 Spacemit
++#
++# This software is licensed under the terms of the GNU General Public
++# License version 2, as published by the Free Software Foundation, and
++# may be copied, distributed, and modified under those terms.
++#
++# This program is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++ifeq ($(CONFIG_FIT_SIGNATURE),)
++its-y	:= Image.its.S
++else
++its-y	:= Image_sign.its.S
++endif
++

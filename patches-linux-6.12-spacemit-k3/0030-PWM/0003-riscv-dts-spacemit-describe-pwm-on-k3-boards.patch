@@ -1,0 +1,91 @@
+riscv: dts: spacemit: describe PWM on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 17 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               |  4 ++++
+ 4 files changed, 33 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 4c991ab453bca595058b2ef673f3c57c025bb687..8c4d84ea094124da00c78e54c0636fa8dc2557d9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -1043,6 +1043,12 @@
+ 
+ };
+ 
++&pwm18 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pwm18_2_cfg>;
++	status = "okay";
++};
++
+ &adma3 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index e445101e9da166adb98a15c04c887ca6c47fff6d..051b38dc8655ce8609ab162f78f6db3e99e9b5e7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -1176,6 +1176,12 @@
+ };
+ */
+ 
++&pwm18 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pwm18_2_cfg>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_1_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 703175b12713627b793807503cc8365332d26fcb..9c4a8fd03c7abb2f1b1e3165dbc8f13baf7fc783 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -1115,6 +1115,12 @@
+ };
+ */
+ 
++&pwm18 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pwm18_2_cfg>;
++	status = "okay";
++};
++
+ &dp1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&dp1_1_cfg>;
+@@ -1194,3 +1200,14 @@
+ 	status = "okay";
+ };
+ 
++&rpwm1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&rpwm1_1_cfg>;
++	status = "okay";
++};
++
++&rpwm2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&rpwm2_1_cfg>;
++	status = "okay";
++};
+\ No newline at end of file
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 1f011ba8ffcc3fcf9f6b26bc3c57918707ca8bba..1a4f80d44909f0dc0217a5ce69d13b28ea70292e 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -777,6 +777,10 @@
+ };
+ */
+ 
++&pwm18 {
++	status = "okay";
++};
++
+ &cpu_0 {
+ 	clst-supply = <&adcdc1>;
+ };

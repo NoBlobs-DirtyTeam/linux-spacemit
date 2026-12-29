@@ -20,6 +20,7 @@ apart from third-party drivers and binary blobs. The patches are not meant to be
 | [`patches-linux-6.12-spacemit-k1`](patches-linux-6.12-spacemit-k1/README.md) | K1 | v6.12.123 | Port of the 6.6 set | 56 | 330 |
 | [`patches-linux-6.18-spacemit-k1`](patches-linux-6.18-spacemit-k1/README.md) | K1 | v6.18.71 | Port of the 6.6 set | 56 | 328 |
 | [`patches-linux-7.3-spacemit-k1`](patches-linux-7.3-spacemit-k1/README.md) | K1 | v7.3.11 | Port of the 6.6 set | 56 | 326 |
+| [`patches-linux-6.12-spacemit-k3`](patches-linux-6.12-spacemit-k3/README.md) | K3 | v6.12.123 | Port of the 6.18 set | 58 | 286 |
 | [`patches-linux-6.18-spacemit-k3`](patches-linux-6.18-spacemit-k3/README.md) | K3 | v6.18.71 | SpacemiT 6.18, branch `k3-br-v1.0.y` | 59 | 286 |
 | [`patches-linux-7.3-spacemit-k3`](patches-linux-7.3-spacemit-k3/README.md) | K3 | v7.3.11 | Port of the 6.18 set | 58 | 273 |
 

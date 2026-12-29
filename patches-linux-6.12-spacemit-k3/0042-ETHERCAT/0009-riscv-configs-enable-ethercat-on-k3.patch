@@ -1,0 +1,53 @@
+riscv: configs: enable EtherCAT on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 4 ++++
+ arch/riscv/configs/k3_defconfig           | 4 ++++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 4 ++++
+ 3 files changed, 12 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index d8f9ec4d8caf7ecba07949e750e8b74223687c3a..5c4ed29ee9b220306414a4698238ce57a8e4f555 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -712,6 +712,10 @@ CONFIG_STMMAC_ETH=y
+ CONFIG_STMMAC_SELFTESTS=y
+ CONFIG_DWMAC_SPACEMIT_ETHQOS=y
+ CONFIG_STMMAC_UIO=m
++CONFIG_ETHERCAT=y
++CONFIG_EC_MASTER=y
++CONFIG_EC_DEVICE=y
++CONFIG_EC_K3_GMAC=y
+ CONFIG_LED_TRIGGER_PHY=y
+ CONFIG_SFP=y
+ CONFIG_REALTEK_PHY=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 711d0d2e998a7878f1af95b7b34c671b4a7fd77f..3404d883947c98cfc6e5474ee1dac0c410248bb0 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -112,6 +112,10 @@ CONFIG_STMMAC_ETH=y
+ CONFIG_STMMAC_SELFTESTS=y
+ CONFIG_DWMAC_SPACEMIT_ETHQOS=y
+ CONFIG_STMMAC_UIO=m
++CONFIG_ETHERCAT=y
++CONFIG_EC_MASTER=y
++CONFIG_EC_DEVICE=y
++CONFIG_EC_K3_GMAC=y
+ CONFIG_LED_TRIGGER_PHY=y
+ CONFIG_SFP=y
+ CONFIG_REALTEK_PHY=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index 6cc9915135a55b1f2838def882b32e6b193d070b..7ac39b85a71a86ec210fceb5fcf0eb96b030e852 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -654,6 +654,10 @@ CONFIG_R8127=m
+ CONFIG_STMMAC_ETH=y
+ CONFIG_STMMAC_SELFTESTS=y
+ CONFIG_DWMAC_SPACEMIT_ETHQOS=y
++CONFIG_ETHERCAT=y
++CONFIG_EC_MASTER=y
++CONFIG_EC_DEVICE=y
++CONFIG_EC_K3_GMAC=y
+ CONFIG_LED_TRIGGER_PHY=y
+ CONFIG_SFP=y
+ CONFIG_REALTEK_PHY=y

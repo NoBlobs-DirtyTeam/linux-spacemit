@@ -1,0 +1,47 @@
+syscore: add register_syscore_ops_first()
+
+---
+ drivers/base/syscore.c      | 17 +++++++++++++++++
+ include/linux/syscore_ops.h |  1 +
+ 2 files changed, 18 insertions(+)
+
+diff --git a/drivers/base/syscore.c b/drivers/base/syscore.c
+index 483adb796654f3c595ce47af152b0d5d8c52a944..ef54265bf42aed89963cb2f4fc6f9df67ae07e08 100644
+--- a/drivers/base/syscore.c
++++ b/drivers/base/syscore.c
+@@ -26,6 +26,23 @@ void register_syscore(struct syscore *syscore)
+ }
+ EXPORT_SYMBOL_GPL(register_syscore);
+ 
++/**
++ * register_syscore_first - Register system core operations to run last
++ *                          on suspend and first on resume.
++ * @syscore: System core operations to register.
++ *
++ * Inserts at the head of the list. syscore_suspend() iterates in reverse,
++ * so head entries run last on suspend; syscore_resume() iterates forward,
++ * so head entries run first on resume.
++ */
++void register_syscore_first(struct syscore *syscore)
++{
++	mutex_lock(&syscore_lock);
++	list_add(&syscore->node, &syscore_list);
++	mutex_unlock(&syscore_lock);
++}
++EXPORT_SYMBOL_GPL(register_syscore_first);
++
+ /**
+  * unregister_syscore - Unregister a set of system core operations.
+  * @syscore: System core operations to unregister.
+diff --git a/include/linux/syscore_ops.h b/include/linux/syscore_ops.h
+index ac6d71be5c38256374ffebaf3a72edacf4b84d40..63ee7dbf327aa3cfd6a341c376a9fba37e60356a 100644
+--- a/include/linux/syscore_ops.h
++++ b/include/linux/syscore_ops.h
+@@ -23,6 +23,7 @@ struct syscore {
+ };
+ 
+ extern void register_syscore(struct syscore *syscore);
++extern void register_syscore_first(struct syscore *syscore);
+ extern void unregister_syscore(struct syscore *syscore);
+ #ifdef CONFIG_PM_SLEEP
+ extern int syscore_suspend(void);

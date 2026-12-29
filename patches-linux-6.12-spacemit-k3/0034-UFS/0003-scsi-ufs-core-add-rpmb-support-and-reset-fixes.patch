@@ -1,0 +1,853 @@
+scsi: ufs: core: add RPMB support and reset fixes
+
+RPMB access goes through OP-TEE.
+
+---
+ drivers/ufs/core/Makefile      |   1 +
+ drivers/ufs/core/ufs-rpmb.c    | 308 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/ufs/core/ufs-sysfs.c   |  15 +++
+ drivers/ufs/core/ufshcd-priv.h |  13 +++
+ drivers/ufs/core/ufshcd.c      | 219 ++++++++++++++++++++++++++++++++++++++-----
+ include/ufs/ufs.h              |   5 +
+ include/ufs/ufshcd.h           |  11 +++
+ 7 files changed, 550 insertions(+), 22 deletions(-)
+
+diff --git a/drivers/ufs/core/Makefile b/drivers/ufs/core/Makefile
+index cf820fa09a0483a57409d5ff7f43dfff96cdb538..51e1867e524e170549d8c1688a05075b7d457e42 100644
+--- a/drivers/ufs/core/Makefile
++++ b/drivers/ufs/core/Makefile
+@@ -2,6 +2,7 @@
+ 
+ obj-$(CONFIG_SCSI_UFSHCD)		+= ufshcd-core.o
+ ufshcd-core-y				+= ufshcd.o ufs-sysfs.o ufs-mcq.o
++ufshcd-core-$(CONFIG_RPMB)		+= ufs-rpmb.o
+ ufshcd-core-$(CONFIG_DEBUG_FS)		+= ufs-debugfs.o
+ ufshcd-core-$(CONFIG_SCSI_UFS_BSG)	+= ufs_bsg.o
+ ufshcd-core-$(CONFIG_SCSI_UFS_CRYPTO)	+= ufshcd-crypto.o
+diff --git a/drivers/ufs/core/ufs-rpmb.c b/drivers/ufs/core/ufs-rpmb.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..4451d3af3c2568bcdec15cb852cb180ddd497834
+--- /dev/null
++++ b/drivers/ufs/core/ufs-rpmb.c
+@@ -0,0 +1,308 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * UFS OP-TEE based RPMB Driver
++ *
++ * Copyright (C) 2025 Micron Technology, Inc.
++ * Copyright (C) 2025 Qualcomm Technologies, Inc.
++ *
++ * Authors:
++ *	Bean Huo <beanhuo@micron.com>
++ *	Can Guo <can.guo@oss.qualcomm.com>
++ */
++
++#include <linux/module.h>
++#include <linux/device.h>
++#include <linux/kernel.h>
++#include <linux/types.h>
++#include <linux/rpmb.h>
++#include <linux/string.h>
++#include <linux/list.h>
++#include <ufs/ufshcd.h>
++#include <linux/unaligned.h>
++#include <crypto/blake2s.h>
++#include "ufshcd-priv.h"
++
++#define UFS_RPMB_SEC_PROTOCOL		0xEC	/* JEDEC UFS application */
++#define UFS_RPMB_SEC_PROTOCOL_ID	0x01	/* JEDEC UFS RPMB protocol ID, CDB byte3 */
++#define UFS_RPMB_ID_LEN			16	/* BLAKE2s-128 hash output size */
++
++static const struct bus_type ufs_rpmb_bus_type = {
++	.name = "ufs_rpmb",
++};
++
++/* UFS RPMB device structure */
++struct ufs_rpmb_dev {
++	u8 region_id;
++	struct device dev;
++	struct rpmb_dev *rdev;
++	struct ufs_hba *hba;
++	struct list_head node;
++};
++
++static int ufs_sec_submit(struct ufs_hba *hba, u16 spsp, void *buffer, size_t len, bool send)
++{
++	struct scsi_device *sdev = hba->ufs_rpmb_wlun;
++	u8 sense[SCSI_SENSE_BUFFERSIZE] = { };
++	struct scsi_sense_hdr sshdr = { };
++	/*
++	 * The first command to a freshly powered RPMB W-LUN reports a
++	 * "power on reset occurred" UNIT ATTENTION. Retry it, otherwise the
++	 * key/counter exchange fails before it even starts.
++	 */
++	struct scsi_failure failure_defs[] = {
++		{
++			.result = SAM_STAT_CHECK_CONDITION,
++			.sense_key = UNIT_ATTENTION,
++			.asc = SCMD_FAILURE_ASC_ANY,
++			.ascq = SCMD_FAILURE_ASCQ_ANY,
++			.allowed = 3,
++		},
++		{ .result = 0 },
++	};
++	struct scsi_failures failures = {
++		.failure_definitions = failure_defs,
++	};
++	struct scsi_exec_args args = {
++		.sense = sense,
++		.sense_len = SCSI_SENSE_BUFFERSIZE,
++		.sshdr = &sshdr,
++		.failures = &failures,
++	};
++	u8 cdb[12] = { };
++	int ret;
++
++	cdb[0] = send ? SECURITY_PROTOCOL_OUT : SECURITY_PROTOCOL_IN;
++	cdb[1] = UFS_RPMB_SEC_PROTOCOL;
++	put_unaligned_be16(spsp, &cdb[2]);
++	put_unaligned_be32(len, &cdb[6]);
++
++	ret = scsi_execute_cmd(sdev, cdb, send ? REQ_OP_DRV_OUT : REQ_OP_DRV_IN,
++			       buffer, len, /*timeout=*/30 * HZ, 0, &args);
++	if (ret)
++		dev_err(hba->dev,
++			"RPMB SEC_PROTO%s spsp=0x%04x ret=0x%08x status=0x%02x sense(key/asc/ascq)=0x%02x/0x%02x/0x%02x",
++			send ? "_OUT" : "_IN", spsp, ret,
++			status_byte(ret), sshdr.sense_key, sshdr.asc, sshdr.ascq);
++
++	return ret;
++}
++
++/* UFS RPMB route frames implementation */
++static int ufs_rpmb_route_frames(struct device *dev, u8 *req, unsigned int req_len, u8 *resp,
++					unsigned int resp_len)
++{
++	struct ufs_rpmb_dev *ufs_rpmb = dev_get_drvdata(dev);
++	struct rpmb_frame *frm_out = (struct rpmb_frame *)req;
++	bool need_result_read = true;
++	u16 req_type, protocol_id;
++	struct ufs_hba *hba;
++	int ret;
++
++	if (!ufs_rpmb) {
++		dev_err(dev, "Missing driver data\n");
++		return -ENODEV;
++	}
++
++	hba = ufs_rpmb->hba;
++
++	req_type = be16_to_cpu(frm_out->req_resp);
++
++	switch (req_type) {
++	case RPMB_PROGRAM_KEY:
++		if (req_len != sizeof(struct rpmb_frame) || resp_len != sizeof(struct rpmb_frame))
++			return -EINVAL;
++		break;
++	case RPMB_GET_WRITE_COUNTER:
++		if (req_len != sizeof(struct rpmb_frame) || resp_len != sizeof(struct rpmb_frame))
++			return -EINVAL;
++		need_result_read = false;
++		break;
++	case RPMB_WRITE_DATA:
++		if (req_len % sizeof(struct rpmb_frame) || resp_len != sizeof(struct rpmb_frame))
++			return -EINVAL;
++		break;
++	case RPMB_READ_DATA:
++		if (req_len != sizeof(struct rpmb_frame) || resp_len % sizeof(struct rpmb_frame))
++			return -EINVAL;
++		need_result_read = false;
++		break;
++	default:
++		dev_err(dev, "Unknown request type=0x%04x\n", req_type);
++		return -EINVAL;
++	}
++
++	protocol_id = ufs_rpmb->region_id << 8 | UFS_RPMB_SEC_PROTOCOL_ID;
++
++	ret = ufs_sec_submit(hba, protocol_id, req, req_len, true);
++	if (ret) {
++		dev_err(dev, "Command failed with ret=%d\n", ret);
++		return ret;
++	}
++
++	if (need_result_read) {
++		struct rpmb_frame *frm_resp = (struct rpmb_frame *)resp;
++
++		memset(frm_resp, 0, sizeof(*frm_resp));
++		frm_resp->req_resp = cpu_to_be16(RPMB_RESULT_READ);
++		ret = ufs_sec_submit(hba, protocol_id, resp, resp_len, true);
++		if (ret) {
++			dev_err(dev, "Result read request failed with ret=%d\n", ret);
++			return ret;
++		}
++	}
++
++	if (!ret) {
++		ret = ufs_sec_submit(hba, protocol_id, resp, resp_len, false);
++		if (ret)
++			dev_err(dev, "Response read failed with ret=%d\n", ret);
++	}
++
++	return ret;
++}
++
++static void ufs_rpmb_device_release(struct device *dev)
++{
++	struct ufs_rpmb_dev *ufs_rpmb = dev_get_drvdata(dev);
++
++	rpmb_dev_unregister(ufs_rpmb->rdev);
++}
++
++/* UFS RPMB device registration */
++int ufs_rpmb_probe(struct ufs_hba *hba)
++{
++	struct ufs_rpmb_dev *ufs_rpmb, *it, *tmp;
++	struct rpmb_dev *rdev;
++	char *cid = NULL;
++	u8 *dev_id = NULL;
++	int region;
++	u32 cap;
++	int ret;
++
++	if (!hba->ufs_rpmb_wlun || hba->dev_info.b_advanced_rpmb_en) {
++		dev_info(hba->dev, "Skip OP-TEE RPMB registration\n");
++		return -ENODEV;
++	}
++
++	/* Check if device_id is available */
++	if (!hba->dev_info.device_id) {
++		dev_err(hba->dev, "UFS Device ID not available\n");
++		return -EINVAL;
++	}
++
++	INIT_LIST_HEAD(&hba->rpmbs);
++
++	struct rpmb_descr descr = {
++		.type = RPMB_TYPE_UFS,
++		.route_frames = ufs_rpmb_route_frames,
++		.reliable_wr_count = hba->dev_info.rpmb_io_size,
++	};
++
++	for (region = 0; region < ARRAY_SIZE(hba->dev_info.rpmb_region_size); region++) {
++		cap = hba->dev_info.rpmb_region_size[region];
++		if (!cap)
++			continue;
++
++		ufs_rpmb = devm_kzalloc(hba->dev, sizeof(*ufs_rpmb), GFP_KERNEL);
++		if (!ufs_rpmb) {
++			ret = -ENOMEM;
++			goto err_out;
++		}
++
++		ufs_rpmb->hba = hba;
++		ufs_rpmb->dev.parent = &hba->ufs_rpmb_wlun->sdev_gendev;
++		ufs_rpmb->dev.bus = &ufs_rpmb_bus_type;
++		ufs_rpmb->dev.release = ufs_rpmb_device_release;
++		dev_set_name(&ufs_rpmb->dev, "ufs_rpmb%d", region);
++
++		/* Set driver data BEFORE device_register */
++		dev_set_drvdata(&ufs_rpmb->dev, ufs_rpmb);
++
++		ret = device_register(&ufs_rpmb->dev);
++		if (ret) {
++			dev_err(hba->dev, "Failed to register UFS RPMB device %d\n", region);
++			put_device(&ufs_rpmb->dev);
++			goto err_out;
++		}
++
++		/* Create unique ID by appending region number to device_id */
++		cid = kasprintf(GFP_KERNEL, "%s-R%d", hba->dev_info.device_id, region);
++		if (!cid) {
++			device_unregister(&ufs_rpmb->dev);
++			ret = -ENOMEM;
++			goto err_out;
++		}
++
++		/* Hash the device_id string to a fixed 16 bytes for OP-TEE
++		 * compatibility: the secure world RPMB probe expects a 16-byte
++		 * CID (the size of an eMMC CID), while a UFS device id is a
++		 * variable-length string.
++		 */
++		dev_id = kmalloc(UFS_RPMB_ID_LEN, GFP_KERNEL);
++		if (!dev_id) {
++			kfree(cid);
++			device_unregister(&ufs_rpmb->dev);
++			ret = -ENOMEM;
++			goto err_out;
++		}
++		blake2s(dev_id, cid, NULL, UFS_RPMB_ID_LEN, strlen(cid), 0);
++		kfree(cid);
++		cid = NULL;
++
++		descr.dev_id = dev_id;
++		descr.dev_id_len = UFS_RPMB_ID_LEN;
++		descr.capacity = cap;
++
++		/* Register RPMB device */
++		rdev = rpmb_dev_register(&ufs_rpmb->dev, &descr);
++		if (IS_ERR(rdev)) {
++			dev_err(hba->dev, "Failed to register UFS RPMB device.\n");
++			kfree(dev_id);
++			device_unregister(&ufs_rpmb->dev);
++			ret = PTR_ERR(rdev);
++			goto err_out;
++		}
++
++		kfree(dev_id);
++		dev_id = NULL;
++
++		ufs_rpmb->rdev = rdev;
++		ufs_rpmb->region_id = region;
++
++		list_add_tail(&ufs_rpmb->node, &hba->rpmbs);
++
++		dev_info(hba->dev, "UFS RPMB region %d registered (capacity=%u)\n", region, cap);
++	}
++
++	return 0;
++err_out:
++	kfree(cid);
++	list_for_each_entry_safe(it, tmp, &hba->rpmbs, node) {
++		list_del(&it->node);
++		device_unregister(&it->dev);
++	}
++
++	return ret;
++}
++
++/* UFS RPMB remove handler */
++void ufs_rpmb_remove(struct ufs_hba *hba)
++{
++	struct ufs_rpmb_dev *ufs_rpmb, *tmp;
++
++	if (list_empty(&hba->rpmbs))
++		return;
++
++	/* Remove all registered RPMB devices */
++	list_for_each_entry_safe(ufs_rpmb, tmp, &hba->rpmbs, node) {
++		dev_info(hba->dev, "Removing UFS RPMB region %d\n", ufs_rpmb->region_id);
++		/* Remove from list first */
++		list_del(&ufs_rpmb->node);
++		/* Unregister device */
++		device_unregister(&ufs_rpmb->dev);
++	}
++
++	dev_info(hba->dev, "All UFS RPMB devices unregistered\n");
++}
++
++MODULE_LICENSE("GPL v2");
++MODULE_DESCRIPTION("OP-TEE UFS RPMB driver");
+diff --git a/drivers/ufs/core/ufs-sysfs.c b/drivers/ufs/core/ufs-sysfs.c
+index b5544cdd27d46c0bc935f70c64b2e7ee58e98be9..719e7f370d2babb25d9d83f1ac2b7dbfb357439b 100644
+--- a/drivers/ufs/core/ufs-sysfs.c
++++ b/drivers/ufs/core/ufs-sysfs.c
+@@ -1721,8 +1721,23 @@ static struct attribute *ufs_sysfs_lun_attributes[] = {
+ 	NULL,
+ };
+ 
++static umode_t ufs_sysfs_lun_attributes_is_visible(struct kobject *kobj,
++		struct attribute *attr, int n)
++{
++	struct device *dev = container_of(kobj, struct device, kobj);
++	struct scsi_device *sdev = to_scsi_device(dev);
++	u8 lun = ufshcd_scsi_to_upiu_lun(sdev->lun);
++
++	/* Well-Known LUNs (e.g. RPMB 0xC4) don't support dDynCapNeeded */
++	if (lun & UFS_UPIU_WLUN_ID)
++		return 0;
++
++	return attr->mode;
++}
++
+ const struct attribute_group ufs_sysfs_lun_attributes_group = {
+ 	.attrs = ufs_sysfs_lun_attributes,
++	.is_visible = ufs_sysfs_lun_attributes_is_visible,
+ };
+ 
+ void ufs_sysfs_add_nodes(struct device *dev)
+diff --git a/drivers/ufs/core/ufshcd-priv.h b/drivers/ufs/core/ufshcd-priv.h
+index 96676465e371b8d0e817499f2c445818ea75bcb7..f21e8be8bc922b991d15d12cca9aff029247c523 100644
+--- a/drivers/ufs/core/ufshcd-priv.h
++++ b/drivers/ufs/core/ufshcd-priv.h
+@@ -412,4 +412,17 @@ static inline u32 ufshcd_mcq_get_sq_head_slot(struct ufs_hw_queue *q)
+ 	return val / sizeof(struct utp_transfer_req_desc);
+ }
+ 
++#if IS_ENABLED(CONFIG_RPMB)
++int ufs_rpmb_probe(struct ufs_hba *hba);
++void ufs_rpmb_remove(struct ufs_hba *hba);
++#else
++static inline int ufs_rpmb_probe(struct ufs_hba *hba)
++{
++	return 0;
++}
++static inline void ufs_rpmb_remove(struct ufs_hba *hba)
++{
++}
++#endif
++
+ #endif /* _UFSHCD_PRIV_H_ */
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index 1ebcabde02d21d80dabc73ed2c575a087135742e..c9966b94c71a63dd39905a31a6c7ed55f7ac6ac6 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -23,6 +23,7 @@
+ #include <linux/pm_opp.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/sched/clock.h>
++#include <linux/sizes.h>
+ #include <linux/iopoll.h>
+ #include <scsi/scsi_cmnd.h>
+ #include <scsi/scsi_dbg.h>
+@@ -705,7 +706,7 @@ static void ufshcd_print_pwr_info(struct ufs_hba *hba)
+ 		 hba->pwr_info.hs_rate);
+ }
+ 
+-static void ufshcd_device_reset(struct ufs_hba *hba)
++static int ufshcd_device_reset(struct ufs_hba *hba)
+ {
+ 	int err;
+ 
+@@ -720,8 +721,12 @@ static void ufshcd_device_reset(struct ufs_hba *hba)
+ 		if (hba->dev_info.rtc_type == UFS_RTC_RELATIVE)
+ 			hba->dev_info.rtc_time_baseline = 0;
+ 	}
+-	if (err != -EOPNOTSUPP)
+-		ufshcd_update_evt_hist(hba, UFS_EVT_DEV_RESET, err);
++	if (err == -EOPNOTSUPP)
++		return 0;
++
++	ufshcd_update_evt_hist(hba, UFS_EVT_DEV_RESET, err);
++
++	return err;
+ }
+ 
+ void ufshcd_delay_us(unsigned long us, unsigned long tolerance)
+@@ -2305,18 +2310,59 @@ static void ufshcd_update_monitor(struct ufs_hba *hba, const struct ufshcd_lrb *
+ 	spin_unlock_irqrestore(hba->host->host_lock, flags);
+ }
+ 
++static bool ufshcd_has_mixed_scsi_data_dir(struct ufs_hba *hba,
++					   unsigned int task_tag)
++{
++	struct scsi_cmnd *cmd = hba->lrb[task_tag].cmd;
++	int tag;
++
++	lockdep_assert_held(&hba->outstanding_lock);
++
++	if (!cmd || (cmd->sc_data_direction != DMA_TO_DEVICE &&
++		     cmd->sc_data_direction != DMA_FROM_DEVICE))
++		return false;
++
++	for_each_set_bit(tag, &hba->outstanding_reqs, hba->nutrs) {
++		struct scsi_cmnd *outstanding_cmd = hba->lrb[tag].cmd;
++
++		if (!outstanding_cmd)
++			continue;
++		if (cmd->sc_data_direction == DMA_TO_DEVICE &&
++		    outstanding_cmd->sc_data_direction == DMA_FROM_DEVICE)
++			return true;
++		if (cmd->sc_data_direction == DMA_FROM_DEVICE &&
++		    outstanding_cmd->sc_data_direction == DMA_TO_DEVICE)
++			return true;
++	}
++
++	return false;
++}
++
+ /**
+  * ufshcd_send_command - Send SCSI or device management commands
+  * @hba: per adapter instance
+  * @task_tag: Task tag of the command
+  * @hwq: pointer to hardware queue instance
++ *
++ * Return: 0 if the command was submitted or -EBUSY if it must be requeued.
+  */
+-static inline
+-void ufshcd_send_command(struct ufs_hba *hba, unsigned int task_tag,
+-			 struct ufs_hw_queue *hwq)
++static inline int ufshcd_send_command(struct ufs_hba *hba,
++				      unsigned int task_tag,
++				      struct ufs_hw_queue *hwq)
+ {
+ 	struct ufshcd_lrb *lrbp = &hba->lrb[task_tag];
+ 	unsigned long flags;
++	bool locked = false;
++
++	if (!hba->mcq_enabled &&
++	    (hba->quirks & UFSHCD_QUIRK_BROKEN_MIXED_DATA_DIR)) {
++		spin_lock_irqsave(&hba->outstanding_lock, flags);
++		locked = true;
++		if (ufshcd_has_mixed_scsi_data_dir(hba, task_tag)) {
++			spin_unlock_irqrestore(&hba->outstanding_lock, flags);
++			return -EBUSY;
++		}
++	}
+ 
+ 	lrbp->issue_time_stamp = ktime_get();
+ 	lrbp->issue_time_stamp_local_clock = local_clock();
+@@ -2339,7 +2385,8 @@ void ufshcd_send_command(struct ufs_hba *hba, unsigned int task_tag,
+ 		ufshcd_inc_sq_tail(hwq);
+ 		spin_unlock(&hwq->sq_lock);
+ 	} else {
+-		spin_lock_irqsave(&hba->outstanding_lock, flags);
++		if (!locked)
++			spin_lock_irqsave(&hba->outstanding_lock, flags);
+ 		if (hba->vops && hba->vops->setup_xfer_req)
+ 			hba->vops->setup_xfer_req(hba, lrbp->task_tag,
+ 						  !!lrbp->cmd);
+@@ -2348,6 +2395,8 @@ void ufshcd_send_command(struct ufs_hba *hba, unsigned int task_tag,
+ 			      REG_UTP_TRANSFER_REQ_DOOR_BELL);
+ 		spin_unlock_irqrestore(&hba->outstanding_lock, flags);
+ 	}
++
++	return 0;
+ }
+ 
+ /**
+@@ -3038,7 +3087,13 @@ static int ufshcd_queuecommand(struct Scsi_Host *host, struct scsi_cmnd *cmd)
+ 	if (hba->mcq_enabled)
+ 		hwq = ufshcd_mcq_req_to_hwq(hba, scsi_cmd_to_rq(cmd));
+ 
+-	ufshcd_send_command(hba, tag, hwq);
++	err = ufshcd_send_command(hba, tag, hwq);
++	if (err) {
++		scsi_dma_unmap(cmd);
++		ufshcd_crypto_clear_prdt(hba, lrbp);
++		ufshcd_release(hba);
++		err = SCSI_MLQUEUE_HOST_BUSY;
++	}
+ 
+ out:
+ 	if (ufs_trigger_eh(hba)) {
+@@ -4456,9 +4511,9 @@ int ufshcd_link_recovery(struct ufs_hba *hba)
+ 	spin_unlock_irqrestore(hba->host->host_lock, flags);
+ 
+ 	/* Reset the attached device */
+-	ufshcd_device_reset(hba);
+-
+-	ret = ufshcd_host_reset_and_restore(hba);
++	ret = ufshcd_device_reset(hba);
++	if (!ret)
++		ret = ufshcd_host_reset_and_restore(hba);
+ 
+ 	spin_lock_irqsave(hba->host->host_lock, flags);
+ 	if (ret)
+@@ -4711,8 +4766,18 @@ static int ufshcd_change_power_mode(struct ufs_hba *hba,
+ 				DL_AFC0ReqTimeOutVal_Default);
+ 	}
+ 
++#if defined(CONFIG_SCSI_UFS_SPACEMIT_K3)
++	ret = ufshcd_uic_change_pwr_mode(hba, FASTAUTO_MODE << 4 |
++					 FASTAUTO_MODE);
++	if (ret)
++		return ret;
++	mdelay(1);
++	ret = ufshcd_uic_change_pwr_mode(hba, FAST_MODE << 4 |
++					 FAST_MODE);
++#else
+ 	ret = ufshcd_uic_change_pwr_mode(hba, pwr_mode->pwr_rx << 4
+ 			| pwr_mode->pwr_tx);
++#endif
+ 
+ 	if (ret) {
+ 		dev_err(hba->dev,
+@@ -5233,10 +5298,34 @@ static void ufshcd_lu_init(struct ufs_hba *hba, struct scsi_device *sdev)
+ 	    desc_buf[UNIT_DESC_PARAM_LU_WR_PROTECT] == UFS_LU_POWER_ON_WP)
+ 		hba->dev_info.is_lu_power_on_wp = true;
+ 
+-	/* In case of RPMB LU, check if advanced RPMB mode is enabled */
+-	if (desc_buf[UNIT_DESC_PARAM_UNIT_INDEX] == UFS_UPIU_RPMB_WLUN &&
+-	    desc_buf[RPMB_UNIT_DESC_PARAM_REGION_EN] & BIT(4))
+-		hba->dev_info.b_advanced_rpmb_en = true;
++	/* In case of RPMB LU, check if advanced RPMB mode is enabled, and get region size */
++	if (desc_buf[UNIT_DESC_PARAM_UNIT_INDEX] == UFS_UPIU_RPMB_WLUN) {
++		if (desc_buf[RPMB_UNIT_DESC_PARAM_REGION_EN] & BIT(4))
++			hba->dev_info.b_advanced_rpmb_en = true;
++		hba->dev_info.rpmb_region_size[0] = desc_buf[RPMB_UNIT_DESC_PARAM_REGION0_SIZE];
++		hba->dev_info.rpmb_region_size[1] = desc_buf[RPMB_UNIT_DESC_PARAM_REGION1_SIZE];
++		hba->dev_info.rpmb_region_size[2] = desc_buf[RPMB_UNIT_DESC_PARAM_REGION2_SIZE];
++		hba->dev_info.rpmb_region_size[3] = desc_buf[RPMB_UNIT_DESC_PARAM_REGION3_SIZE];
++
++		if (hba->dev_info.wspecversion <= 0x0220) {
++			/*
++			 * These older spec chips have only one RPMB region,
++			 * sized between 128 kB minimum and 16 MB maximum.
++			 * No per region size fields are provided (respective
++			 * REGIONX_SIZE fields always contain zeros), so get
++			 * it from the logical block count and size fields for
++			 * compatibility
++			 *
++			 * (See JESD220C-2_2 Section 14.1.4.6
++			 * RPMB Unit Descriptor,* offset 13h, 4 bytes)
++			 */
++			hba->dev_info.rpmb_region_size[0] =
++				(get_unaligned_be64(desc_buf
++					+ RPMB_UNIT_DESC_PARAM_LOGICAL_BLK_COUNT)
++				<< desc_buf[RPMB_UNIT_DESC_PARAM_LOGICAL_BLK_SIZE])
++				/ SZ_128K;
++		}
++	}
+ 
+ 
+ 	kfree(desc_buf);
+@@ -7856,9 +7945,9 @@ static int ufshcd_reset_and_restore(struct ufs_hba *hba)
+ 		spin_unlock_irqrestore(hba->host->host_lock, flags);
+ 
+ 		/* Reset the attached device */
+-		ufshcd_device_reset(hba);
+-
+-		err = ufshcd_host_reset_and_restore(hba);
++		err = ufshcd_device_reset(hba);
++		if (!err)
++			err = ufshcd_host_reset_and_restore(hba);
+ 
+ 		spin_lock_irqsave(hba->host->host_lock, flags);
+ 		if (err)
+@@ -8112,8 +8201,11 @@ static int ufshcd_scsi_add_wlus(struct ufs_hba *hba)
+ 		ufshcd_upiu_wlun_to_scsi_wlun(UFS_UPIU_RPMB_WLUN), NULL);
+ 	if (IS_ERR(sdev_rpmb)) {
+ 		ret = PTR_ERR(sdev_rpmb);
++		hba->ufs_rpmb_wlun = NULL;
++		dev_err(hba->dev, "%s: RPMB WLUN not found\n", __func__);
+ 		goto remove_ufs_device_wlun;
+ 	}
++	hba->ufs_rpmb_wlun = sdev_rpmb;
+ 	ufshcd_blk_pm_runtime_init(sdev_rpmb);
+ 	scsi_device_put(sdev_rpmb);
+ 
+@@ -8387,6 +8479,67 @@ static void ufs_init_rtc(struct ufs_hba *hba, u8 *desc_buf)
+ 	dev_info->rtc_update_period = 0;
+ }
+ 
++/**
++ * ufshcd_create_device_id - Generate unique device identifier string
++ * @hba: per-adapter instance
++ * @desc_buf: device descriptor buffer
++ *
++ * Creates a unique device ID string combining manufacturer ID, spec version,
++ * model name, serial number (as hex), device version, and manufacture date.
++ *
++ * Returns: Allocated device ID string on success, NULL on failure
++ */
++static char *ufshcd_create_device_id(struct ufs_hba *hba, u8 *desc_buf)
++{
++	struct ufs_dev_info *dev_info = &hba->dev_info;
++	u16 manufacture_date;
++	u16 device_version;
++	u8 *serial_number;
++	char *serial_hex;
++	char *device_id;
++	u8 serial_index;
++	int serial_len;
++	int ret;
++
++	serial_index = desc_buf[DEVICE_DESC_PARAM_SN];
++
++	ret = ufshcd_read_string_desc(hba, serial_index, &serial_number, SD_RAW);
++	if (ret < 0) {
++		dev_err(hba->dev, "Failed reading Serial Number. err = %d\n", ret);
++		return NULL;
++	}
++
++	device_version = get_unaligned_be16(&desc_buf[DEVICE_DESC_PARAM_DEV_VER]);
++	manufacture_date = get_unaligned_be16(&desc_buf[DEVICE_DESC_PARAM_MANF_DATE]);
++
++	serial_len = ret;
++	/* Allocate buffer for hex string: 2 chars per byte + null terminator */
++	serial_hex = kzalloc(serial_len * 2 + 1, GFP_KERNEL);
++	if (!serial_hex) {
++		kfree(serial_number);
++		return NULL;
++	}
++
++	bin2hex(serial_hex, serial_number, serial_len);
++
++	/*
++	 * Device ID format is ABI with secure world - do not change without firmware
++	 * coordination.
++	 */
++	device_id = kasprintf(GFP_KERNEL, "%04X-%04X-%s-%s-%04X-%04X",
++			      dev_info->wmanufacturerid, dev_info->wspecversion,
++			      dev_info->model, serial_hex, device_version,
++			      manufacture_date);
++
++	kfree(serial_hex);
++	kfree(serial_number);
++
++	if (!device_id)
++		dev_warn(hba->dev, "Failed to allocate unique device ID\n");
++
++	return device_id;
++}
++
+ static int ufs_get_device_desc(struct ufs_hba *hba)
+ {
+ 	int err;
+@@ -8432,6 +8585,9 @@ static int ufs_get_device_desc(struct ufs_hba *hba)
+ 		goto out;
+ 	}
+ 
++	/* Generate unique device ID */
++	dev_info->device_id = ufshcd_create_device_id(hba, desc_buf);
++
+ 	hba->luns_avail = desc_buf[DEVICE_DESC_PARAM_NUM_LU] +
+ 		desc_buf[DEVICE_DESC_PARAM_NUM_WLU];
+ 
+@@ -8463,6 +8619,8 @@ static void ufs_put_device_desc(struct ufs_hba *hba)
+ 
+ 	kfree(dev_info->model);
+ 	dev_info->model = NULL;
++	kfree(dev_info->device_id);
++	dev_info->device_id = NULL;
+ }
+ 
+ /**
+@@ -8606,6 +8764,8 @@ static int ufshcd_device_geo_params_init(struct ufs_hba *hba)
+ 	else if (desc_buf[GEOMETRY_DESC_PARAM_MAX_NUM_LUN] == 0)
+ 		hba->dev_info.max_lu_supported = 8;
+ 
++	hba->dev_info.rpmb_io_size = desc_buf[GEOMETRY_DESC_PARAM_RPMB_RW_SIZE];
++
+ out:
+ 	kfree(desc_buf);
+ 	return err;
+@@ -8792,6 +8952,7 @@ static int ufshcd_add_lus(struct ufs_hba *hba)
+ 
+ 	ufs_bsg_probe(hba);
+ 	scsi_scan_host(hba->host);
++	ufs_rpmb_probe(hba);
+ 
+ out:
+ 	return ret;
+@@ -8991,7 +9152,9 @@ static int ufshcd_probe_hba(struct ufs_hba *hba, bool init_dev_params)
+ 	if (!hba->pm_op_in_progress &&
+ 	    (hba->quirks & UFSHCD_QUIRK_REINIT_AFTER_MAX_GEAR_SWITCH)) {
+ 		/* Reset the device and controller before doing reinit */
+-		ufshcd_device_reset(hba);
++		ret = ufshcd_device_reset(hba);
++		if (ret)
++			return ret;
+ 		ufs_put_device_desc(hba);
+ 		ufshcd_hba_stop(hba);
+ 		ret = ufshcd_hba_enable(hba);
+@@ -9772,6 +9935,7 @@ static void ufshcd_hba_vreg_set_hpm(struct ufs_hba *hba)
+ static int __ufshcd_wl_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op)
+ {
+ 	int ret = 0;
++	int reset_err;
+ 	bool check_for_bkops;
+ 	enum ufs_pm_level pm_lvl;
+ 	enum ufs_dev_pwr_mode req_dev_pwr_mode;
+@@ -9919,7 +10083,11 @@ set_link_active:
+ 	 * further below.
+ 	 */
+ 	if (ufshcd_is_ufs_dev_deepsleep(hba)) {
+-		ufshcd_device_reset(hba);
++		reset_err = ufshcd_device_reset(hba);
++		if (reset_err) {
++			ret = reset_err;
++			goto enable_scaling;
++		}
+ 		WARN_ON(!ufshcd_is_link_off(hba));
+ 	}
+ 	if (ufshcd_is_link_hibern8(hba) && !ufshcd_uic_hibern8_exit(hba))
+@@ -9929,7 +10097,11 @@ set_link_active:
+ set_dev_active:
+ 	/* Can also get here needing to exit DeepSleep */
+ 	if (ufshcd_is_ufs_dev_deepsleep(hba)) {
+-		ufshcd_device_reset(hba);
++		reset_err = ufshcd_device_reset(hba);
++		if (reset_err) {
++			ret = reset_err;
++			goto enable_scaling;
++		}
+ 		ufshcd_host_reset_and_restore(hba);
+ 	}
+ 	if (!ufshcd_set_dev_pwr_mode(hba, UFS_ACTIVE_PWR_MODE))
+@@ -10389,6 +10561,7 @@ void ufshcd_remove(struct ufs_hba *hba)
+ 	disable_work_sync(&hba->eeh_work);
+ 	ufs_hwmon_remove(hba);
+ 	ufs_bsg_remove(hba);
++	ufs_rpmb_remove(hba);
+ 	ufs_sysfs_remove_nodes(hba->dev);
+ 	cancel_delayed_work_sync(&hba->ufs_rtc_update_work);
+ 	blk_mq_destroy_queue(hba->tmf_queue);
+@@ -10738,7 +10911,9 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
+ 	}
+ 
+ 	/* Reset the attached device */
+-	ufshcd_device_reset(hba);
++	err = ufshcd_device_reset(hba);
++	if (err)
++		goto out_disable;
+ 
+ 	ufshcd_init_crypto(hba);
+ 
+diff --git a/include/ufs/ufs.h b/include/ufs/ufs.h
+index f0c6111160e7af49413c574300c309a9864cda0b..f6036282eb49b891df9c031bf2b54e32e4cf81e4 100644
+--- a/include/ufs/ufs.h
++++ b/include/ufs/ufs.h
+@@ -594,6 +594,11 @@ struct ufs_dev_info {
+ 	u32 rtc_update_period;
+ 
+ 	u8 rtt_cap; /* bDeviceRTTCap */
++
++	/* Unique device ID string (manufacturer+model+serial+version+date) */
++	char *device_id;
++	u8 rpmb_io_size;
++	u8 rpmb_region_size[4];
+ };
+ 
+ /*
+diff --git a/include/ufs/ufshcd.h b/include/ufs/ufshcd.h
+index 70dcc13d136d6d5300f5a13ec779f715e8bec67d..5e8cfbc3d5ae0617a55a5fe604cb37a119434717 100644
+--- a/include/ufs/ufshcd.h
++++ b/include/ufs/ufshcd.h
+@@ -694,6 +694,13 @@ enum ufshcd_quirks {
+ 	 * because it causes link startup to become unreliable.
+ 	 */
+ 	UFSHCD_QUIRK_PERFORM_LINK_STARTUP_ONCE		= 1 << 26,
++
++	/*
++	 * This quirk indicates that the controller cannot have SCSI data
++	 * transfers in opposite directions outstanding at the same time in
++	 * legacy single doorbell mode.
++	 */
++	UFSHCD_QUIRK_BROKEN_MIXED_DATA_DIR		= 1 << 27,
+ };
+ 
+ enum ufshcd_caps {
+@@ -856,6 +863,7 @@ enum ufshcd_mcq_opr {
+  * @host: Scsi_Host instance of the driver
+  * @dev: device handle
+  * @ufs_device_wlun: WLUN that controls the entire UFS device.
++ * @ufs_rpmb_wlun: RPMB WLUN SCSI device
+  * @hwmon_device: device instance registered with the hwmon core.
+  * @curr_dev_pwr_mode: active UFS device power mode.
+  * @uic_link_state: active state of the link to the UFS device.
+@@ -969,6 +977,7 @@ enum ufshcd_mcq_opr {
+  * @pm_qos_req: PM QoS request handle
+  * @pm_qos_enabled: flag to check if pm qos is enabled
+  * @pm_qos_mutex: synchronizes PM QoS request and status updates
++ * @rpmbs: list of OP-TEE RPMB devices (one per RPMB region)
+  */
+ struct ufs_hba {
+ 	void __iomem *mmio_base;
+@@ -986,6 +995,7 @@ struct ufs_hba {
+ 	struct Scsi_Host *host;
+ 	struct device *dev;
+ 	struct scsi_device *ufs_device_wlun;
++	struct scsi_device *ufs_rpmb_wlun;
+ 
+ #ifdef CONFIG_SCSI_UFS_HWMON
+ 	struct device *hwmon_device;
+@@ -1141,6 +1151,7 @@ struct ufs_hba {
+ 	bool pm_qos_enabled;
+ 	/* synchronizes PM QoS request and status updates */
+ 	struct mutex pm_qos_mutex;
++	struct list_head rpmbs;
+ };
+ 
+ /**

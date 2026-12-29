@@ -1,0 +1,151 @@
+drm/ttm: do not use cached mappings for non-coherent devices
+
+Remember whether the device is DMA coherent and downgrade cached mappings to
+write-combined when it is not.
+
+---
+ drivers/gpu/drm/ttm/ttm_bo_util.c  | 13 +++++++++++++
+ drivers/gpu/drm/ttm/ttm_device.c   |  6 ++++++
+ drivers/gpu/drm/ttm/ttm_resource.c | 13 +++++++++++--
+ drivers/gpu/drm/ttm/ttm_tt.c       |  8 ++++++++
+ include/drm/ttm/ttm_caching.h      |  3 ++-
+ include/drm/ttm/ttm_device.h       |  9 +++++++++
+ 6 files changed, 49 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/ttm/ttm_bo_util.c b/drivers/gpu/drm/ttm/ttm_bo_util.c
+index 0d99d6df7592ef041ab52a24c8589ebbb8bf46b5..f3dc7802a493a372a8edd8659af7fd766dd9a4e0 100644
+--- a/drivers/gpu/drm/ttm/ttm_bo_util.c
++++ b/drivers/gpu/drm/ttm/ttm_bo_util.c
+@@ -323,6 +323,14 @@ pgprot_t ttm_io_prot(struct ttm_buffer_object *bo, struct ttm_resource *res,
+ 		caching = res->bus.caching;
+ 	}
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/* Downgrade cached mapping for non-snooping devices */
++	if (!bo->bdev->dma_coherent && caching == ttm_cached)
++		caching = ttm_write_combined;
++#endif
++
+ 	return ttm_prot_from_caching(caching, tmp);
+ }
+ EXPORT_SYMBOL(ttm_io_prot);
+@@ -380,6 +388,11 @@ static int ttm_bo_kmap_ttm(struct ttm_buffer_object *bo,
+ 		return -EINVAL;
+ 
+ 	if (num_pages == 1 && ttm->caching == ttm_cached &&
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	    bo->bdev->dma_coherent &&
++#endif
+ 	    !(man->use_tt && (ttm->page_flags & TTM_TT_FLAG_DECRYPTED))) {
+ 		/*
+ 		 * We're mapping a single page, and the desired
+diff --git a/drivers/gpu/drm/ttm/ttm_device.c b/drivers/gpu/drm/ttm/ttm_device.c
+index e7cc4954c1bc3634765490f197347c891bfd4b03..8bc2b1e8729c4ee2ee8115ce9c369efd3fa7661e 100644
+--- a/drivers/gpu/drm/ttm/ttm_device.c
++++ b/drivers/gpu/drm/ttm/ttm_device.c
+@@ -222,6 +222,12 @@ int ttm_device_init(struct ttm_device *bdev, const struct ttm_device_funcs *func
+ 	list_add_tail(&bdev->device_list, &glob->device_list);
+ 	mutex_unlock(&ttm_global_mutex);
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	bdev->dma_coherent = dev->dma_coherent;
++#endif
++
+ 	return 0;
+ }
+ EXPORT_SYMBOL(ttm_device_init);
+diff --git a/drivers/gpu/drm/ttm/ttm_resource.c b/drivers/gpu/drm/ttm/ttm_resource.c
+index 53f258f39ceb523775d9c8496e74b350ae98dd9b..11cce01c3bbba194afd0d6c7da9e0f950afe5eab 100644
+--- a/drivers/gpu/drm/ttm/ttm_resource.c
++++ b/drivers/gpu/drm/ttm/ttm_resource.c
+@@ -774,8 +774,17 @@ ttm_kmap_iter_linear_io_init(struct ttm_kmap_iter_linear_io *iter_io,
+ 			     struct ttm_device *bdev,
+ 			     struct ttm_resource *mem)
+ {
++	enum ttm_caching caching = mem->bus.caching;
+ 	int ret;
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/* Downgrade cached mapping for non-snooping devices */
++	if (!bdev->dma_coherent && caching == ttm_cached)
++		caching = ttm_write_combined;
++#endif
++
+ 	ret = ttm_mem_io_reserve(bdev, mem);
+ 	if (ret)
+ 		goto out_err;
+@@ -790,11 +799,11 @@ ttm_kmap_iter_linear_io_init(struct ttm_kmap_iter_linear_io *iter_io,
+ 	} else {
+ 		iter_io->needs_unmap = true;
+ 		memset(&iter_io->dmap, 0, sizeof(iter_io->dmap));
+-		if (mem->bus.caching == ttm_write_combined)
++		if (caching == ttm_write_combined)
+ 			iosys_map_set_vaddr_iomem(&iter_io->dmap,
+ 						  ioremap_wc(mem->bus.offset,
+ 							     mem->size));
+-		else if (mem->bus.caching == ttm_cached)
++		else if (caching == ttm_cached)
+ 			iosys_map_set_vaddr(&iter_io->dmap,
+ 					    memremap(mem->bus.offset, mem->size,
+ 						     MEMREMAP_WB |
+diff --git a/drivers/gpu/drm/ttm/ttm_tt.c b/drivers/gpu/drm/ttm/ttm_tt.c
+index 4b51b9023126726d6446ab0a993473086d268aa0..8ed09c9750397972a2f08338bd82a54fcdca049b 100644
+--- a/drivers/gpu/drm/ttm/ttm_tt.c
++++ b/drivers/gpu/drm/ttm/ttm_tt.c
+@@ -152,6 +152,14 @@ static void ttm_tt_init_fields(struct ttm_tt *ttm,
+ 			       enum ttm_caching caching,
+ 			       unsigned long extra_pages)
+ {
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/* Downgrade cached mapping for non-snooping devices */
++	if (!bo->bdev->dma_coherent && caching == ttm_cached)
++		caching = ttm_write_combined;
++#endif
++
+ 	ttm->num_pages = (PAGE_ALIGN(bo->base.size) >> PAGE_SHIFT) + extra_pages;
+ 	ttm->page_flags = page_flags;
+ 	ttm->dma_address = NULL;
+diff --git a/include/drm/ttm/ttm_caching.h b/include/drm/ttm/ttm_caching.h
+index a18f43e93abab4e73244079018d9bd87ac68758b..f92d7911f50e4dbbe75bd6402c40ba0ef3ce6e8e 100644
+--- a/include/drm/ttm/ttm_caching.h
++++ b/include/drm/ttm/ttm_caching.h
+@@ -47,7 +47,8 @@ enum ttm_caching {
+ 
+ 	/**
+ 	 * @ttm_cached: Fully cached like normal system memory, requires that
+-	 * devices snoop the CPU cache on accesses.
++	 * devices snoop the CPU cache on accesses. Downgraded to
++	 * ttm_write_combined when the snooping capaiblity is missing.
+ 	 */
+ 	ttm_cached
+ };
+diff --git a/include/drm/ttm/ttm_device.h b/include/drm/ttm/ttm_device.h
+index c22f30535c84859cc13ca693999b34588e1140ba..baf484ea173970b032fed8bde0bc787cb205c996 100644
+--- a/include/drm/ttm/ttm_device.h
++++ b/include/drm/ttm/ttm_device.h
+@@ -225,6 +225,15 @@ struct ttm_device {
+ 	 */
+ 	const struct ttm_device_funcs *funcs;
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/**
++	 * @dma_coherent: if the device backed is dma-coherent.
++	 */
++	bool dma_coherent;
++#endif
++
+ 	/**
+ 	 * @sysman: Resource manager for the system domain.
+ 	 * Access via ttm_manager_type.

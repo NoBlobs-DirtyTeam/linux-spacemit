@@ -1,0 +1,330 @@
+riscv: dts: spacemit: describe PMIC and RTC on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi |   5 ++
+ arch/riscv/boot/dts/spacemit/k3_com260.dts            |  17 ++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts        |   9 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts       |  10 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts     |   9 +++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts    |  17 ++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts         |  17 ++++++
+ arch/riscv/boot/dts/spacemit/k3_deb1.dts              |  16 +++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts          | 125 ++++++++++++++++++++++++++++++++++++++
+ 9 files changed, 225 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index 55c2c998b2c33f736add693fa3e3a9a7ded013f7..04ffbcd4e0ff512a95d31885f344cdf7c097bec3 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -196,7 +196,12 @@
+ };
+ 
+ #ifdef FF_RTC
++// only use pcf8563 rtc
++&rpmi_rtc {
++	status = "disalbed";
++};
+ #endif
++
+ #ifdef FF_UART0
+ #endif
+ #ifdef FF_SPI_NOR
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dts b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+index 0f5af2823745d0be4bb3d7d222809ac9cfa5f5b4..024603dd606c99e4a0486d24811c17f1fc7b0500 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+@@ -36,6 +36,23 @@
+ 	};
+ };
+ 
++/* Override dtsi default voltages */
++&rpmi_regulator {
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+index de496d3669f6df083e1728e5a5fb8d216ba00c80..fa7333d283ead5d75aab365db4ceedba2cda2659 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -53,3 +53,12 @@
+ 	};
+ };
+ 
++&rpmi_regulator {
++	edcdc2: edcdc2 {
++		regulator-max-microvolt = <1100000>;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-max-microvolt = <1100000>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index 1a26ab0b176e6ee1583a484e936f9bbf9ddfcc2c..2196309229efe6a18f26a590b51ce01172593240 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -84,3 +84,13 @@
+ 	};
+ };
+ 
++&rpmi_regulator {
++	edcdc2: edcdc2 {
++		regulator-max-microvolt = <1100000>;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-max-microvolt = <1100000>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+index 9cf119ed64b0b05f03cdb82cb1e246fe6016ef71..d23c0f3d7b9a1825d8b3da36b630713f4a7d68c0 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+@@ -106,3 +106,12 @@
+ 	status = "disabled";
+ };
+ 
++&rpmi_regulator {
++	edcdc2: edcdc2 {
++		regulator-max-microvolt = <1100000>;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-max-microvolt = <1100000>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 02ae764bc601b862aab6ec53f53ad9b97ef2dcdc..9617e6e81c6c14fd5ed05cae73c2d414f6d10500 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -56,6 +56,23 @@
+ 	};
+ };
+ 
++/* Override dtsi default voltages */
++&rpmi_regulator {
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		wakeup-source;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+index f80485b6aa72e9ea67f0d4bb097545e90caa1be7..e55ac81ac5ebf6cd8f528e71c0802fe65e2461f3 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -91,6 +91,23 @@
+ 	};
+ };
+ 
++/* Override dtsi default voltages */
++&rpmi_regulator {
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_deb1.dts b/arch/riscv/boot/dts/spacemit/k3_deb1.dts
+index 74ca060b929d33a60eac6647018c426c27a861c4..39a9b66d6fc30ecd740d37db5fcd3dae0fdba4ca 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_deb1.dts
+@@ -50,6 +50,22 @@
+ 	};
+ };
+ 
++&rpmi_regulator {
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <534000>;
++		regulator-max-microvolt = <1000000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
+ &espi0 {
+ 	ec@0 {
+ 		i2c-tunnel@1 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index a589d215ada23e679a31121050b0a03d109ff7d7..1a10d2d606370c51735ce63d6fa67231c9092f37 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -75,6 +75,131 @@
+ 	};
+ };
+ 
++&rpmi_regulator {
++	status = "disabled";
++/*
++	pvin: pvin {
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++	};
++
++	edcdc2: edcdc2 {
++		regulator-min-microvolt = <800000>;
++		regulator-max-microvolt = <800000>;
++	};
++
++	edcdc1: edcdc1 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3450000>;
++	};
++
++	p3v3: p3v3 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	p1v8: p1v8 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	dcdc1: dcdc1 {
++		regulator-min-microvolt = <500000>;
++		regulator-max-microvolt = <3450000>;
++	};
++
++	dcdc3: dcdc3 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <1800000>;
++	};
++
++	dcdc4: dcdc4 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3300000>;
++	};
++
++	dcdc5: dcdc5 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3450000>;
++	};
++
++	dcdc6: dcdc6 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3450000>;
++	};
++
++	aldo1: aldo1 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	aldo2: aldo2 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	aldo3: aldo3 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	aldo4: aldo4 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	dldo1: dldo1 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	dldo2: dldo2 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	dldo3: dldo3 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	dldo4: dldo4 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	dldo5: dldo5 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	dldo6: dldo6 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	dldo7: dldo7 {
++                regulator-min-microvolt = <500000>;
++                regulator-max-microvolt = <3400000>;
++	};
++
++	pwr_x100: pwr_x100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	pwr_a100: pwr_a100 {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	pwr_ext: pwr_ext {
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++	};
++*/
++};
++
+ &i2c8 {
+ 	/* pinctrl-names = "default"; */
+ 	/* pinctrl-0 = <&pinctrl_i2c8>; */

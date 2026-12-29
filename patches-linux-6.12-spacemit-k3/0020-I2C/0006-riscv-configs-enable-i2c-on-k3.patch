@@ -1,0 +1,31 @@
+riscv: configs: enable I2C on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig | 1 +
+ arch/riscv/configs/k3_defconfig        | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index d14b734f6e44d5bc1bebdbfca920d740917d323c..d78b07383fdb55879b983ae8f5c56b154d4e5cd2 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -751,6 +751,7 @@ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_I2C_CHARDEV=y
+ CONFIG_I2C_CROS_EC_TUNNEL=y
+ CONFIG_I2C_SLAVE=y
++CONFIG_I2C_SPACEMIT_SLAVE=y
+ CONFIG_SPI=y
+ CONFIG_SPI_FSL_QUADSPI=y
+ CONFIG_SPI_SPIDEV=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index b3224ebcb4c00de9bf1f212ac644f73d915a0891..9a9b00ac46a8ea5c519d773c3daeb26e464eddd7 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -143,6 +143,7 @@ CONFIG_NTSYNC=y
+ CONFIG_I2C_CHARDEV=y
+ CONFIG_I2C_CROS_EC_TUNNEL=y
+ CONFIG_I2C_SLAVE=y
++CONFIG_I2C_SPACEMIT_SLAVE=y
+ CONFIG_SPI=y
+ CONFIG_SPI_FSL_QUADSPI=y
+ CONFIG_SPI_SPIDEV=y

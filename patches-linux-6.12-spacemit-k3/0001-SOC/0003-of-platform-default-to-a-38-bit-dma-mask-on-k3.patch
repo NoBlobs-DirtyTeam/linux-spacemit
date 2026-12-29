@@ -1,0 +1,22 @@
+of: platform: default to a 38-bit DMA mask on K3
+
+---
+ drivers/of/platform.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/of/platform.c b/drivers/of/platform.c
+index 052d7aceec97d1abd86f70f4d79e0fbb25bb3120..22d8b0ccc8f325191cb1712f5fce55af39027948 100644
+--- a/drivers/of/platform.c
++++ b/drivers/of/platform.c
+@@ -176,7 +176,11 @@ static struct platform_device *of_platform_device_create_pdata(
+ 	if (!dev)
+ 		goto err_clear_flag;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K3
++	dev->dev.coherent_dma_mask = DMA_BIT_MASK(38);
++#else
+ 	dev->dev.coherent_dma_mask = DMA_BIT_MASK(32);
++#endif
+ 	if (!dev->dev.dma_mask)
+ 		dev->dev.dma_mask = &dev->dev.coherent_dma_mask;
+ 	dev->dev.bus = &platform_bus_type;

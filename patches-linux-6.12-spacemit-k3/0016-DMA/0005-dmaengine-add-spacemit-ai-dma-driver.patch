@@ -1,0 +1,1182 @@
+dmaengine: add SpacemiT AI DMA driver
+
+---
+ drivers/dma/Kconfig       |   6 +
+ drivers/dma/Makefile      |   1 +
+ drivers/dma/ai_dma.h      | 103 ++++++++++++
+ drivers/dma/ai_dma_ctrl.c | 457 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/dma/ai_dma_dev.c  | 565 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 1132 insertions(+)
+
+diff --git a/drivers/dma/Kconfig b/drivers/dma/Kconfig
+index 4493cf34c19e36f013da0742a836c7be875c091e..0f6d2acb409ae2d1c3e46418bb564e8ff6309168 100644
+--- a/drivers/dma/Kconfig
++++ b/drivers/dma/Kconfig
+@@ -748,6 +748,12 @@ config XILINX_ZYNQMP_DPDMA
+ 	  driver provides the dmaengine required by the DisplayPort subsystem
+ 	  display driver.
+ 
++config SPACEMIT_HDMA
++	bool "spacemit hdma driver support"
++	depends on DMA_ENGINE || SOC_SPACEMIT
++	help
++	  Enable spacemit hdma(high-speed dma) driver
++
+ config SPACEMIT_ADMA
+ 	tristate "Spacmit ADMA support"
+ 	depends on DMA_ENGINE && SOC_SPACEMIT
+diff --git a/drivers/dma/Makefile b/drivers/dma/Makefile
+index 971c13cf41d4d7a02acebc6218869c7d0431014f..f3bf95a15ac24da22c23aa687290985efe1cc3ab 100644
+--- a/drivers/dma/Makefile
++++ b/drivers/dma/Makefile
+@@ -85,6 +85,7 @@ obj-$(CONFIG_XGENE_DMA) += xgene-dma.o
+ obj-$(CONFIG_ST_FDMA) += st_fdma.o
+ obj-$(CONFIG_FSL_DPAA2_QDMA) += fsl-dpaa2-qdma/
+ obj-$(CONFIG_INTEL_LDMA) += lgm/
++obj-$(CONFIG_SPACEMIT_HDMA) += ai_dma_ctrl.o ai_dma_dev.o
+ obj-$(CONFIG_SPACEMIT_ADMA) += adma-spacemit.o
+ 
+ obj-y += amd/
+diff --git a/drivers/dma/ai_dma.h b/drivers/dma/ai_dma.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1a208d51d9a5cdf89f6bc1abd95ae22a5f043e80
+--- /dev/null
++++ b/drivers/dma/ai_dma.h
+@@ -0,0 +1,103 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit hdmac driver support
++ *
++ * Copyright (c) 2025 SPACEMIT, Co. Ltd.
++ */
++
++struct ai_dmac {
++	struct device *dev;
++	void __iomem *base;
++	int irq;
++	int id;
++
++	struct clk *clk;
++	struct reset_control *resets;
++
++	unsigned int src_width;
++	unsigned int dest_width;
++	unsigned int max_length;
++	unsigned int address_align_mask;
++	unsigned int length_align_mask;
++};
++
++enum aipack_element {
++	ELEMENT_SIZE_BIT4,
++	ELEMENT_SIZE_BIT8,
++	ELEMENT_SIZE_BIT16,
++};
++
++enum dma_req_status {
++	DMA_REQ_FREE = 0,
++	DMA_REQ_SUBMIT = 1,
++	DMA_REQ_PROCESS = 2,
++	DMA_REQ_DONE = 3,
++};
++
++struct ai_pack_param {
++	bool sgdg;
++	bool pack;
++	bool transpose;
++	bool pad;
++	enum aipack_element ele_size;
++	u32 pad_value;
++	u32 m_size;
++	u32 k_size;
++	u32 mr_size;
++	u32 kr_size;
++};
++
++struct req_addr_info {
++	void *req_list;
++	dma_addr_t req_addr;
++};
++
++struct req_node {
++	struct req_addr_info *info;
++	struct list_head list;
++};
++
++struct aipack_param {
++	size_t k_size;
++	size_t m_size;
++	size_t kr_size;
++	size_t mr_size;
++	bool pack;
++	bool transpose;
++	unsigned int pad_value;
++	enum aipack_element ele_size;
++};
++
++struct dma_transfer_param {
++	void *src;
++	void *dst;
++	pid_t pid;
++	bool is_sgdg;
++	size_t size;
++	struct aipack_param ai_param;
++};
++
++struct aidma_req {
++	struct dma_transfer_param params;
++	enum dma_req_status status;
++} __attribute__((aligned(64)));
++
++struct axi_dmac_info {
++	struct ai_dmac *dma;
++	int work_id;
++	bool work;
++	void *req;
++};
++
++#define AXI_DMAC_NUM	8
++#define AIDMA_MAX_REQ	32
++extern struct axi_dmac_info aidma_info[AXI_DMAC_NUM];
++void start_transfer(void);
++
++int ai_dmac_pack_start(struct ai_dmac *c, struct ai_pack_param *param,
++		       dma_addr_t dma_dst, dma_addr_t dma_src);
++
++int ai_dmac_memcpy(struct ai_dmac *c, dma_addr_t dma_dst,
++		   dma_addr_t dma_src, size_t len);
++
++int ai_dmac_memcpy_by_2d(struct ai_dmac *c, dma_addr_t dma_dst, dma_addr_t dma_src, size_t len);
+diff --git a/drivers/dma/ai_dma_ctrl.c b/drivers/dma/ai_dma_ctrl.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..55ddfb76f7b952ffac7ddd87ce35af71b243a817
+--- /dev/null
++++ b/drivers/dma/ai_dma_ctrl.c
+@@ -0,0 +1,457 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit hdma controller driver support
++ *
++ * Copyright (c) 2025 SPACEMIT, Co. Ltd.
++ */
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/reset.h>
++#include <linux/device.h>
++#include <linux/dma-mapping.h>
++#include <linux/dmaengine.h>
++#include <linux/err.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_dma.h>
++#include <linux/of_address.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/slab.h>
++#include <linux/fpga/adi-axi-common.h>
++
++#include "ai_dma.h"
++
++#define AXI_DMAC_REG_INTERFACE_DESC	0x10
++#define AXI_DMAC_DMA_SRC_TYPE_MSK	GENMASK(13, 12)
++#define AXI_DMAC_DMA_SRC_TYPE_GET(x)	FIELD_GET(AXI_DMAC_DMA_SRC_TYPE_MSK, x)
++#define AXI_DMAC_DMA_SRC_WIDTH_MSK	GENMASK(11, 8)
++#define AXI_DMAC_DMA_SRC_WIDTH_GET(x)	FIELD_GET(AXI_DMAC_DMA_SRC_WIDTH_MSK, x)
++#define AXI_DMAC_DMA_DST_TYPE_MSK	GENMASK(5, 4)
++#define AXI_DMAC_DMA_DST_TYPE_GET(x)	FIELD_GET(AXI_DMAC_DMA_DST_TYPE_MSK, x)
++#define AXI_DMAC_DMA_DST_WIDTH_MSK	GENMASK(3, 0)
++#define AXI_DMAC_DMA_DST_WIDTH_GET(x)	FIELD_GET(AXI_DMAC_DMA_DST_WIDTH_MSK, x)
++#define AXI_DMAC_REG_COHERENCY_DESC	0x14
++#define AXI_DMAC_DST_COHERENT_MSK	BIT(0)
++#define AXI_DMAC_DST_COHERENT_GET(x)	FIELD_GET(AXI_DMAC_DST_COHERENT_MSK, x)
++
++#define AXI_DMAC_REG_IRQ_MASK		0x80
++#define AXI_DMAC_REG_IRQ_PENDING	0x84
++#define AXI_DMAC_REG_IRQ_SOURCE		0x88
++
++#define AXI_DMAC_REG_CTRL		0x400
++#define AXI_DMAC_REG_TRANSFER_ID	0x404
++#define AXI_DMAC_REG_START_TRANSFER	0x408
++#define AXI_DMAC_REG_FLAGS		0x40c
++#define AXI_DMAC_REG_DEST_ADDRESS	0x410
++#define AXI_DMAC_REG_SRC_ADDRESS	0x414
++#define AXI_DMAC_REG_X_LENGTH		0x418
++#define AXI_DMAC_REG_Y_LENGTH		0x41c
++#define AXI_DMAC_REG_DEST_STRIDE	0x420
++#define AXI_DMAC_REG_SRC_STRIDE		0x424
++#define AXI_DMAC_REG_TRANSFER_DONE	0x428
++#define AXI_DMAC_REG_ACTIVE_TRANSFER_ID 0x42c
++#define AXI_DMAC_REG_STATUS		0x430
++#define AXI_DMAC_REG_CURRENT_SRC_ADDR	0x434
++#define AXI_DMAC_REG_CURRENT_DEST_ADDR	0x438
++#define AXI_DMAC_REG_PARTIAL_XFER_LEN	0x44c
++#define AXI_DMAC_REG_PARTIAL_XFER_ID	0x450
++#define AXI_DMAC_REG_CURRENT_SG_ID	0x454
++#define AXI_DMAC_REG_SG_ADDRESS		0x47c
++#define AXI_DMAC_REG_DEST_ADDRESS_HIGH	0x490
++#define AXI_DMAC_REG_SRC_ADDRESS_HIGH	0x494
++#define AXI_DMAC_REG_CUR_DEST_ADDR_HIGH	0x498
++#define AXI_DMAC_REG_CUR_SRC_ADDR_HIGH	0x498
++#define AXI_DMAC_REG_SG_ADDRESS_HIGH	0x4bc
++#define AXI_DMAC_REG_SGDG_CFG		0x600
++#define AXI_DMAC_REG_PAD_VALUE		0x604
++#define AXI_DMAC_REG_SGDG_M_SIZE	0x608
++#define AXI_DMAC_REG_SGDG_K_SIZE	0x60c
++#define AXI_DMAC_REG_SGDG_MR_SIZE	0x610
++#define AXI_DMAC_REG_SGDG_KR_SIZE	0x614
++#define AXI_DMAC_REG_SGDG_MP_SIZE	0x618
++#define AXI_DMAC_REG_SGDG_KP_SIZE	0x61c
++#define AXI_DMAC_REG_SGDG_MB_SIZE	0x624
++
++#define AXI_DMAC_REG_SGDG_MODE		BIT(0)
++#define AXI_DMAC_REG_PACK_MODE		BIT(1)
++#define AXI_DMAC_REG_TRANSPOSE		BIT(2)
++#define AXI_DMAC_REG_PAD_MODE		BIT(3) | BIT(8)
++#define AXI_DMAC_REG_ELE_SIZE_OFFSET	4
++
++#define AXI_DMAC_CTRL_ENABLE		BIT(0)
++#define AXI_DMAC_CTRL_PAUSE		BIT(1)
++#define AXI_DMAC_CTRL_ENABLE_SG		BIT(2)
++
++#define AXI_DMAC_IRQ_SOT		BIT(0)
++#define AXI_DMAC_IRQ_EOT		BIT(1)
++
++#define AXI_DMAC_FLAG_CYCLIC		BIT(0)
++#define AXI_DMAC_FLAG_LAST		BIT(1)
++#define AXI_DMAC_FLAG_PARTIAL_REPORT	BIT(2)
++
++#define AXI_DMAC_FLAG_PARTIAL_XFER_DONE BIT(31)
++
++/* The maximum ID allocated by the hardware is 31 */
++#define AXI_DMAC_SG_UNUSED 32U
++
++/* Flags for axi_dmac_hw_desc.flags */
++#define AXI_DMAC_HW_FLAG_LAST		BIT(0)
++#define AXI_DMAC_HW_FLAG_IRQ		BIT(1)
++
++int dma_id = 0;
++struct axi_dmac_info aidma_info[AXI_DMAC_NUM];
++extern spinlock_t aidma_lock;
++
++struct ai_dmac_hw_desc {
++	u32 flags;
++	u32 id;
++	u64 dest_addr;
++	u64 src_addr;
++	u64 next_sg_addr;
++	u32 y_len;
++	u32 x_len;
++	u32 src_stride;
++	u32 dst_stride;
++	u64 __pad[2];
++};
++
++struct ai_dmac_sg {
++	struct ai_dmac_hw_desc *hw;
++	dma_addr_t hw_phys;
++};
++
++struct ai_dmac_desc {
++	unsigned int num_sgs;
++	struct ai_dmac_sg sg[] __counted_by(num_sgs);
++};
++
++static void ai_dmac_write(struct ai_dmac *ai_dmac, unsigned int reg, unsigned int val)
++{
++	writel(val, ai_dmac->base + reg);
++}
++
++static int ai_dmac_read(struct ai_dmac *ai_dmac, unsigned int reg)
++{
++	return readl(ai_dmac->base + reg);
++}
++
++static struct ai_dmac_desc *axi_dmac_alloc_desc(struct ai_dmac *c, unsigned int num_sgs)
++{
++	struct ai_dmac_desc *desc;
++	struct ai_dmac_hw_desc *hws;
++	struct device *dev = c->dev;
++	dma_addr_t hw_phys;
++	unsigned int i;
++
++	desc = kzalloc(struct_size(desc, sg, num_sgs), GFP_NOWAIT);
++	if (!desc)
++		return NULL;
++
++	desc->num_sgs = num_sgs;
++
++	hws = dma_alloc_coherent(dev, PAGE_ALIGN(num_sgs * sizeof(*hws)),
++				&hw_phys, GFP_ATOMIC);
++	if (!hws) {
++		kfree(desc);
++		return NULL;
++	}
++
++	for (i = 0; i < num_sgs; i++) {
++		desc->sg[i].hw = &hws[i];
++		desc->sg[i].hw_phys = hw_phys + i * sizeof(*hws);
++		hws[i].id = AXI_DMAC_SG_UNUSED;
++		hws[i].flags = 0;
++		/* Link hardware descriptors */
++		hws[i].next_sg_addr = hw_phys + (i + 1) * sizeof(*hws);
++	}
++
++	desc->sg[num_sgs - 1].hw->flags = AXI_DMAC_HW_FLAG_LAST | AXI_DMAC_HW_FLAG_IRQ;
++	return desc;
++}
++
++int ai_dmac_memcpy(struct ai_dmac *c, dma_addr_t dma_dst,
++		   dma_addr_t dma_src, size_t len)
++{
++	struct ai_dmac_desc *desc;
++	struct ai_dmac_sg *dsg;
++	int num_sgs = DIV_ROUND_UP(len, c->max_length);
++	unsigned int i;
++	unsigned int segment_size = DIV_ROUND_UP(len, num_sgs);
++	unsigned int flags = 0;
++	segment_size = ((segment_size - 1) | c->length_align_mask) + 1;
++
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_CFG, 0);
++	if (!c || !len)
++		return -1;
++
++	desc = axi_dmac_alloc_desc(c, num_sgs);
++	if (!desc)
++		return -1;
++	dsg = desc->sg;
++	for (i = 0; i < num_sgs; i++) {
++		dsg->hw->x_len = len > segment_size ? segment_size : len - 1;
++		dsg->hw->y_len = 0;
++		dsg->hw->src_addr = dma_src;
++		dsg->hw->dest_addr = dma_dst;
++		dma_src += segment_size;
++		dma_dst += segment_size;
++		dsg++;
++		len -= segment_size;
++	}
++
++	dsg = desc->sg;
++	dsg->hw->id = ai_dmac_read(c, AXI_DMAC_REG_TRANSFER_ID);
++	ai_dmac_write(c, AXI_DMAC_REG_CTRL, AXI_DMAC_CTRL_ENABLE | AXI_DMAC_CTRL_ENABLE_SG);
++
++	ai_dmac_write(c, AXI_DMAC_REG_SG_ADDRESS, (u32)dsg->hw_phys);
++	ai_dmac_write(c, AXI_DMAC_REG_SG_ADDRESS_HIGH, (u64)dsg->hw_phys >> 32);
++	ai_dmac_write(c, AXI_DMAC_REG_IRQ_PENDING, 3);
++	ai_dmac_write(c, AXI_DMAC_REG_FLAGS, flags);
++	ai_dmac_write(c, AXI_DMAC_REG_START_TRANSFER, 1);
++	return 0;
++}
++
++int ai_dmac_memcpy_by_2d(struct ai_dmac *c, dma_addr_t dma_dst, dma_addr_t dma_src, size_t len)
++{
++	struct ai_dmac_desc *desc;
++	struct ai_dmac_sg *dsg;
++	u32 y_length = len / 512;
++	u32 residue = len % 512;
++	int num_sgs = residue == 0 ? 2 : 3;
++	unsigned int i;
++	unsigned int flags = 0;
++
++	desc = axi_dmac_alloc_desc(c, num_sgs);
++	if (!desc)
++		return -1;
++	dsg = desc->sg;
++	for (i = 0; i < 2; i++) {
++		dsg->hw->x_len = 255;
++		dsg->hw->y_len = y_length - 1;
++		dsg->hw->src_stride = 512;
++		dsg->hw->dst_stride = 512;
++		if (c->id % 2) {
++			if (i == 0) {
++				dsg->hw->src_addr = dma_src;
++				dsg->hw->dest_addr = dma_dst;
++			} else {
++				dsg->hw->src_addr = dma_src + 256;
++				dsg->hw->dest_addr = dma_dst + 256;
++			}
++		} else {
++			if (i == 0) {
++				dsg->hw->src_addr = dma_src + 256;
++				dsg->hw->dest_addr = dma_dst + 256;
++			} else {
++				dsg->hw->src_addr = dma_src;
++				dsg->hw->dest_addr = dma_dst;
++			}
++		}
++		dsg++;
++	}
++
++	if (num_sgs == 3) {
++		dsg->hw->x_len = residue;
++		dsg->hw->y_len = 0;
++		dsg->hw->src_addr = dma_src + len - residue;
++		dsg->hw->dest_addr = dma_dst + len - residue;
++	}
++
++	dsg = desc->sg;
++	dsg->hw->id = ai_dmac_read(c, AXI_DMAC_REG_TRANSFER_ID);
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_CFG, 0);
++	ai_dmac_write(c, AXI_DMAC_REG_CTRL, AXI_DMAC_CTRL_ENABLE | AXI_DMAC_CTRL_ENABLE_SG);
++
++	ai_dmac_write(c, AXI_DMAC_REG_SG_ADDRESS, (u32)dsg->hw_phys);
++	ai_dmac_write(c, AXI_DMAC_REG_SG_ADDRESS_HIGH, (u64)dsg->hw_phys >> 32);
++	ai_dmac_write(c, AXI_DMAC_REG_IRQ_PENDING, 3);
++	ai_dmac_write(c, AXI_DMAC_REG_FLAGS, flags);
++	ai_dmac_write(c, AXI_DMAC_REG_START_TRANSFER, 1);
++
++	return 0;
++}
++
++int ai_dmac_pack_start(struct ai_dmac *c, struct ai_pack_param *param,
++		       dma_addr_t dma_dst, dma_addr_t dma_src)
++{
++	u32 kp, mp;
++	u32 reg = 0;
++
++	kp = (param->k_size % param->kr_size) ? (param->kr_size - (param->k_size % param->kr_size)) : 0;
++	mp = (param->m_size % param->mr_size) ? (param->mr_size - (param->m_size % param->mr_size)) : 0;
++
++	ai_dmac_write(c, AXI_DMAC_REG_SRC_ADDRESS, dma_src & 0xffffffff);
++	ai_dmac_write(c, AXI_DMAC_REG_DEST_ADDRESS, dma_dst & 0xffffffff);
++	ai_dmac_write(c, AXI_DMAC_REG_SRC_ADDRESS_HIGH, dma_src >> 32);
++	ai_dmac_write(c, AXI_DMAC_REG_DEST_ADDRESS_HIGH, dma_dst >> 32);
++	if (param->sgdg == true)
++		reg |= AXI_DMAC_REG_SGDG_MODE;
++	if (param->pack == false)
++		reg |= AXI_DMAC_REG_PACK_MODE;
++	if (param->transpose == true)
++		reg |= AXI_DMAC_REG_TRANSPOSE;
++	if (kp || mp)
++		reg |= AXI_DMAC_REG_PAD_MODE;
++	reg |= param->ele_size << AXI_DMAC_REG_ELE_SIZE_OFFSET;
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_CFG, reg);
++	ai_dmac_write(c, AXI_DMAC_REG_CTRL, AXI_DMAC_CTRL_ENABLE | AXI_DMAC_CTRL_ENABLE_SG);
++
++	ai_dmac_write(c, AXI_DMAC_REG_PAD_VALUE, param->pad_value);
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_M_SIZE, param->m_size);
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_K_SIZE, param->k_size);
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_MR_SIZE, param->mr_size);
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_KR_SIZE, param->kr_size);
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_MP_SIZE, mp);
++	ai_dmac_write(c, AXI_DMAC_REG_SGDG_KP_SIZE, kp);
++	if ((param->pack == false) && (mp == 0))
++		ai_dmac_write(c, AXI_DMAC_REG_SGDG_MB_SIZE, param->m_size / param->mr_size);
++	else if ((param->pack == false) && (mp != 0))
++		ai_dmac_write(c, AXI_DMAC_REG_SGDG_MB_SIZE, (param->m_size / param->mr_size) + 1);
++
++	ai_dmac_write(c, AXI_DMAC_REG_FLAGS, 0);
++	ai_dmac_write(c, AXI_DMAC_REG_IRQ_PENDING, 3);
++	ai_dmac_write(c, AXI_DMAC_REG_SRC_STRIDE, 0);
++	ai_dmac_write(c, AXI_DMAC_REG_DEST_STRIDE, 0);
++	ai_dmac_write(c, AXI_DMAC_REG_X_LENGTH, 0);
++	ai_dmac_write(c, AXI_DMAC_REG_Y_LENGTH, 0);
++	ai_dmac_write(c, AXI_DMAC_REG_START_TRANSFER, 1);
++
++	return 0;
++}
++
++static irqreturn_t axi_dmac_start_next_handler(int irq, void *devid)
++{
++	struct ai_dmac *dma = (struct ai_dmac *)devid;
++	struct aidma_req *req;
++	unsigned long flags;
++	unsigned int pending;
++	int id;
++
++	spin_lock_irqsave(&aidma_lock, flags);
++	pending = ai_dmac_read(dma, AXI_DMAC_REG_IRQ_PENDING);
++	if (!pending) {
++		spin_unlock_irqrestore(&aidma_lock, flags);
++		return IRQ_NONE;
++	}
++
++	ai_dmac_write(dma, AXI_DMAC_REG_IRQ_PENDING, pending);
++	req = aidma_info[dma->id].req;
++	id = aidma_info[dma->id].work_id;
++	req[id].status = DMA_REQ_DONE;
++	aidma_info[dma->id].work = false;
++	spin_unlock_irqrestore(&aidma_lock, flags);
++	start_transfer();
++
++	return IRQ_HANDLED;
++}
++
++static int axi_dmac_get_config(struct device *dev, struct ai_dmac *dma)
++{
++	unsigned int val, reg;
++
++	reg = ai_dmac_read(dma, AXI_DMAC_REG_INTERFACE_DESC);
++	if (reg == 0) {
++		dev_err(dev, "DMA interface register reads zero\n");
++		return -EFAULT;
++	}
++
++	val = AXI_DMAC_DMA_SRC_WIDTH_GET(reg);
++	if (val == 0) {
++		dev_err(dev, "Source bus width is zero\n");
++		return -EINVAL;
++	}
++	dma->src_width = 1 << val;
++
++	val = AXI_DMAC_DMA_DST_WIDTH_GET(reg);
++        if (val == 0) {
++		dev_err(dev, "Destination bus width is zero\n");
++		return -EINVAL;
++	}
++	dma->dest_width = 1 << val;
++
++	ai_dmac_write(dma, AXI_DMAC_REG_X_LENGTH, 0xffffffff);
++	dma->max_length = ai_dmac_read(dma, AXI_DMAC_REG_X_LENGTH);
++	if (dma->max_length != UINT_MAX)
++		dma->max_length++;
++
++	ai_dmac_write(dma, AXI_DMAC_REG_X_LENGTH, 0x00);
++	dma->length_align_mask =
++		ai_dmac_read(dma, AXI_DMAC_REG_X_LENGTH);
++
++	return 0;
++}
++
++static int ai_dmac_probe(struct platform_device *pdev)
++{
++	struct ai_dmac *dma_dev;
++	u32 irq_mask = 0;
++	int ret;
++
++	dma_dev = devm_kzalloc(&pdev->dev, sizeof(struct ai_dmac), GFP_KERNEL);
++	if (!dma_dev)
++		return -ENOMEM;
++
++	dma_dev->irq = platform_get_irq(pdev, 0);
++	if (dma_dev->irq < 0)
++		return dma_dev->irq;
++
++	dma_dev->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(dma_dev->base))
++		return PTR_ERR(dma_dev->base);
++
++	dma_dev->clk = devm_clk_get(&pdev->dev, NULL);
++	if (IS_ERR(dma_dev->clk))
++		return PTR_ERR(dma_dev->clk);
++	clk_prepare_enable(dma_dev->clk);
++
++	dma_dev->resets = devm_reset_control_array_get_optional_shared(&pdev->dev);
++	if (IS_ERR(dma_dev->resets))
++		return PTR_ERR(dma_dev->resets);
++	ret = reset_control_deassert(dma_dev->resets);
++	if (ret)
++		return ret;
++
++	dma_dev->dev = &pdev->dev;
++	ret = axi_dmac_get_config(&pdev->dev, dma_dev);
++	if (ret < 0)
++		return ret;
++
++	dma_set_max_seg_size(&pdev->dev, UINT_MAX);
++
++	irq_mask |= AXI_DMAC_IRQ_SOT;
++	ai_dmac_write(dma_dev, AXI_DMAC_REG_IRQ_MASK, irq_mask);
++
++	ret = devm_request_irq(&pdev->dev, dma_dev->irq, axi_dmac_start_next_handler,
++				IRQF_SHARED, dev_name(&pdev->dev), dma_dev);
++	if (ret)
++		return ret;
++
++	aidma_info[dma_id].dma = dma_dev;
++	aidma_info[dma_id].work_id = -1;
++	aidma_info[dma_id].req = NULL;
++	aidma_info[dma_id].work = false;
++	dma_dev->id = dma_id;
++	dma_id++;
++
++	dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(38));
++	return 0;
++}
++
++static const struct of_device_id ai_dmac_of_match_table[] = {
++	{ .compatible = "spacemit-ai-dmac" },
++	{ },
++};
++MODULE_DEVICE_TABLE(of, ai_dmac_of_match_table);
++
++static struct platform_driver ai_dmac_driver = {
++	.driver = {
++		.name = "ai-dmac",
++		.of_match_table = ai_dmac_of_match_table,
++	},
++	.probe = ai_dmac_probe,
++};
++module_platform_driver(ai_dmac_driver);
+diff --git a/drivers/dma/ai_dma_dev.c b/drivers/dma/ai_dma_dev.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..64b079b5786d8175327b188793b8ea6361abaa59
+--- /dev/null
++++ b/drivers/dma/ai_dma_dev.c
+@@ -0,0 +1,565 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Spacemit hdma service driver support
++ *
++ * Copyright (c) 2025 SPACEMIT, Co. Ltd.
++ */
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/fs.h>
++#include <linux/sched.h>
++#include <linux/device.h>
++#include <linux/string.h>
++#include <linux/errno.h>
++#include <linux/types.h>
++#include <linux/slab.h>
++#include <linux/dmaengine.h>
++#include <linux/dma-mapping.h>
++#include <linux/module.h>
++#include <linux/msi.h>
++#include <linux/of_irq.h>
++#include <linux/platform_device.h>
++#include <asm/uaccess.h>
++#include <linux/mutex.h>
++#include <linux/pid.h>
++#include "ai_dma.h"
++
++#define DEVICE_NAME	"ai_dma"
++#define REQLIST_NAME	"aidma_list"
++#define DMAMSI_NAME	"dma_msi"
++#define IOC_MAGIC	"c"
++#define MAP_SIZE	4096
++#define GET_MSI_HWIRQ	0
++
++spinlock_t aidma_lock;
++static struct list_head dma_req_list;
++unsigned long msi_addr;
++unsigned int msi_hwirq;
++
++typedef struct {
++	size_t			size;
++	unsigned long		user_addr;
++	void			*kern_addr;
++	dma_addr_t		dma_addr;
++	struct list_head	list;
++} dma_map_info_t;
++
++typedef struct {
++	dma_addr_t		addr;
++	size_t			size;
++} va2pa_t;
++
++static int va2pa(void *va, size_t size, va2pa_t **va2pa, pid_t pid)
++{
++	pmd_t *pmd;
++	pte_t *pte;
++	struct task_struct *task;
++	struct mm_struct *mm;
++	unsigned long pg_offset;
++	unsigned long pg_address;
++	int flag = 0;
++	va2pa_t *p;
++
++	unsigned long vaddr = (unsigned long)va;
++
++	task = get_pid_task(find_get_pid(pid), PIDTYPE_PID);
++	if (!task) {
++		return -ESRCH;
++	}
++	mm = get_task_mm(task);
++	if (!mm) {
++		return -EINVAL;
++	}
++
++	p = kmalloc(sizeof(va2pa_t), GFP_ATOMIC);
++	if (!p)
++		printk("failed to alloc for pages\n");
++	*va2pa = p;
++
++	memset(p, 0x00, sizeof(va2pa_t));
++	pmd = pmd_off(mm, vaddr);
++	if (pmd_none(*pmd)) {
++		printk("not in the pmd!\n");
++		flag = -1;
++	}
++
++	pte = pte_offset_map(pmd, vaddr);
++	if (pte_none(*pte)) {
++		printk("not in the pte!\n");
++		flag = -1;
++	}
++
++	pg_offset = offset_in_page(vaddr);
++	pg_address = pte_pfn(__pte(pte_val(*pte))) << PAGE_SHIFT;
++	p->addr = pg_address | pg_offset;
++	p->size = size;
++	pte_unmap(pte);
++
++	return flag;
++}
++
++static int dma_malloc(struct ai_dmac *dma, dma_map_info_t *dma_info, struct vm_area_struct *vma)
++{
++	dma_info->kern_addr = kmalloc(dma_info->size, GFP_KERNEL);
++	if (!dma_info->kern_addr) {
++		dev_err(dma->dev,"kmalloc failed\n");
++		return -ENOMEM;
++	}
++
++	dma_info->dma_addr = dma_map_single(dma->dev, dma_info->kern_addr, dma_info->size, DMA_BIDIRECTIONAL);
++	if (dma_mapping_error(dma->dev, dma_info->dma_addr)) {
++		dev_err(dma->dev,"mapping buffer failed\n");
++		return -1;
++	}
++
++	vma->vm_page_prot = vm_get_page_prot(vma->vm_flags);
++	if (remap_pfn_range(vma, vma->vm_start, (virt_to_phys(dma_info->kern_addr) >> PAGE_SHIFT),
++			    vma->vm_end - vma->vm_start, vma->vm_page_prot)) {
++		dma_unmap_single(dma->dev, dma_info->dma_addr, dma_info->size, DMA_BIDIRECTIONAL);
++		kfree(dma_info->kern_addr);
++		return -EAGAIN;
++	}
++
++	return 0;
++}
++
++static void dma_free(struct ai_dmac *dma, dma_map_info_t *dma_info)
++{
++	dma_unmap_single(dma->dev, dma_info->dma_addr, dma_info->size, DMA_BIDIRECTIONAL);
++	kfree(dma_info->kern_addr);
++}
++
++static int dma_open(struct inode *inode, struct file *filp)
++{
++	return 0;
++}
++
++static int dma_release(struct inode *inode, struct file *filp)
++{
++	return 0;
++}
++
++static void dma_vma_close(struct vm_area_struct *vma)
++{
++	dma_map_info_t *dma_info;
++	struct ai_dmac *dma = aidma_info[0].dma;;
++
++	dma_info = vma->vm_private_data;
++	dma_free(dma, dma_info);
++}
++
++static const struct vm_operations_struct dma_vm_ops = {
++	.close = dma_vma_close,
++};
++
++static int dma_mmap(struct file *file, struct vm_area_struct *vma)
++{
++	int ret;
++	dma_map_info_t *dma_info;
++	struct ai_dmac *dma;
++
++	if (aidma_info[0].dma == NULL)
++		return -1;
++	else
++		dma = aidma_info[0].dma;
++
++	dma_info = kmalloc(sizeof(*dma_info), GFP_KERNEL);
++	if (dma_info == NULL) {
++		printk("Unable to allocate VMA data structure.\n");
++		return -ENOMEM;
++	}
++	dma_info->size = vma->vm_end - vma->vm_start;
++	dma_info->user_addr = vma->vm_start;
++	ret = dma_malloc(dma, dma_info, vma);
++	if (ret < 0)
++		return -1;
++
++	vma->vm_ops = &dma_vm_ops;
++	vma->vm_private_data = dma_info;
++	vm_flags_set(vma, VM_DONTCOPY);
++
++	return 0;
++}
++
++static int dma_list_open(struct inode *inode, struct file *filp)
++{
++	struct ai_dmac *dma;
++	struct req_addr_info *info;
++	struct req_node *node;
++	unsigned long flags;
++
++	if (aidma_info[0].dma == NULL)
++		return -1;
++	else
++		dma = aidma_info[0].dma;
++
++	info = kmalloc(sizeof(struct req_addr_info), GFP_KERNEL);
++	if (!info)
++		return -ENOMEM;
++
++	node = kmalloc(sizeof(struct req_node), GFP_KERNEL);
++	if (!node) {
++		kfree(info);
++		return -ENOMEM;
++	}
++
++	info->req_list = dma_alloc_coherent(dma->dev, AIDMA_MAX_REQ * sizeof(struct aidma_req),
++					    &info->req_addr, GFP_KERNEL);
++	if (!info->req_list) {
++		kfree(node);
++		kfree(info);
++		return -ENOMEM;
++	}
++
++	node->info = info;
++	INIT_LIST_HEAD(&node->list);
++
++	spin_lock_irqsave(&aidma_lock, flags);
++	list_add_tail(&node->list, &dma_req_list);
++	spin_unlock_irqrestore(&aidma_lock, flags);
++
++	filp->private_data = info;
++
++	return 0;
++}
++
++static int dma_list_mmap(struct file *file, struct vm_area_struct *vma)
++{
++	struct ai_dmac *dma;
++	struct req_addr_info *info = file->private_data;
++
++	if (aidma_info[0].dma == NULL)
++		return -1;
++	else
++		dma = aidma_info[0].dma;
++
++	dma_mmap_coherent(dma->dev, vma, info->req_list, info->req_addr, AIDMA_MAX_REQ * sizeof(struct aidma_req));
++	return 0;
++}
++
++static int dma_list_release(struct inode *inode, struct file *filp)
++{
++	struct req_addr_info *info = filp->private_data;
++	struct req_node *node, *tmp;
++	unsigned long flags;
++
++	spin_lock_irqsave(&aidma_lock, flags);
++	list_for_each_entry_safe(node, tmp, &dma_req_list, list) {
++		if (node->info->req_addr == info->req_addr) {
++			list_del(&node->list);
++			kfree(node);
++			break;
++		}
++	}
++	spin_unlock_irqrestore(&aidma_lock, flags);
++
++	dma_free_coherent(aidma_info[0].dma->dev, AIDMA_MAX_REQ * sizeof(struct aidma_req),
++				info->req_list, info->req_addr);
++	kfree(info);
++	return 0;
++}
++
++static const struct file_operations ai_dma_fops = {
++	.owner		= THIS_MODULE,
++	.open		= dma_open,
++	.release	= dma_release,
++	.mmap		= dma_mmap,
++};
++
++static const struct file_operations req_fops = {
++	.owner		= THIS_MODULE,
++	.open		= dma_list_open,
++	.release	= dma_list_release,
++	.mmap		= dma_list_mmap,
++};
++
++void start_transfer() {
++	struct aidma_req *req;
++	struct dma_transfer_param *param;
++	struct ai_pack_param *params;
++	struct ai_dmac *dma;
++	struct req_node *node;
++	int i, j, ret;
++	size_t size = 0;
++	dma_addr_t src_addr, dst_addr;
++	va2pa_t *s_pa_l, *d_pa_l;
++	unsigned long flags;
++
++	spin_lock_irqsave(&aidma_lock, flags);
++	list_for_each_entry(node, &dma_req_list, list) {
++		req = node->info->req_list;
++		for (i = 0; i < AIDMA_MAX_REQ; i++) {
++			if (req[i].status == DMA_REQ_SUBMIT) {
++				for (j = 0; j < AXI_DMAC_NUM; j++) {
++					if (aidma_info[j].work != true) {
++						aidma_info[j].work = true;
++						aidma_info[j].work_id = i;
++						aidma_info[j].req = req;
++						dma = aidma_info[j].dma;
++						req[i].status = DMA_REQ_PROCESS;
++						break;
++					}
++				}
++				if (dma == NULL) {
++					spin_unlock_irqrestore(&aidma_lock, flags);
++					return;
++				}
++				param = &req[i].params;
++				if (param->is_sgdg == true) {
++					size = param->ai_param.m_size * param->ai_param.k_size;
++				} else {
++					size = param->size;
++				}
++
++				ret = va2pa(param->src, size, &s_pa_l, param->pid);
++				if (ret != 0) {
++					pr_info("src va2pa error, addr:%llx, ret = %d\n",(unsigned long long)param->src,ret);
++					if (s_pa_l)
++						kfree(s_pa_l);
++					spin_unlock_irqrestore(&aidma_lock, flags);
++					return;
++				}
++
++				ret = va2pa(param->dst, size, &d_pa_l, param->pid);
++				if (ret != 0) {
++					pr_info("dst va2pa error, addr:%llx, ret = %d\n", (unsigned long long)param->dst,ret);
++					if (d_pa_l)
++						kfree(d_pa_l);
++					kfree(s_pa_l);
++					spin_unlock_irqrestore(&aidma_lock, flags);
++					return;
++				}
++				src_addr = s_pa_l->addr;
++				dst_addr = d_pa_l->addr;
++				pr_debug("src_addr:%llx dst_addr:%llx\n",src_addr,dst_addr);
++
++				if (param->is_sgdg == true) {
++					params = kmalloc(sizeof(struct ai_pack_param), GFP_ATOMIC);
++					if (!params) {
++						kfree(s_pa_l);
++						kfree(d_pa_l);
++						spin_unlock_irqrestore(&aidma_lock, flags);
++						return;
++					}
++					params->sgdg = true;
++					params->pack = param->ai_param.pack;
++					params->pad_value = param->ai_param.pad_value;
++					params->transpose = param->ai_param.transpose;
++					params->ele_size = param->ai_param.ele_size;
++					params->m_size = param->ai_param.m_size;
++					params->k_size = param->ai_param.k_size;
++					params->mr_size = param->ai_param.mr_size;
++					params->kr_size = param->ai_param.kr_size;
++					ai_dmac_pack_start(dma, params, dst_addr, src_addr);
++				} else {
++					ai_dmac_memcpy_by_2d(dma, dst_addr, src_addr, param->size);
++				}
++			}
++		}
++	}
++	spin_unlock_irqrestore(&aidma_lock, flags);
++	return;
++}
++
++static void dma_msi_write(struct msi_desc *desc, struct msi_msg *msg)
++{
++	unsigned int msi_addr_lo = msg->address_lo;
++	unsigned int msi_addr_hi = msg->address_hi;
++	msi_addr = ((unsigned long)msi_addr_hi << 32) + msi_addr_lo;
++	msi_hwirq = msg->data;
++}
++
++static int dma_msi_open(struct inode *inode, struct file *filp)
++{
++	return 0;
++}
++
++static int dma_msi_release(struct inode *inode, struct file *filp)
++{
++	return 0;
++}
++
++static int dma_msi_mmap(struct file *file, struct vm_area_struct *vma)
++{
++	unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
++	unsigned long pfn = msi_addr >> PAGE_SHIFT;
++	unsigned long vsize = vma->vm_end - vma->vm_start;
++	unsigned long psize = MAP_SIZE - offset;
++	int ret;
++
++	if (vsize > psize)
++		return -EINVAL;
++
++	ret = remap_pfn_range(vma, vma->vm_start, pfn, vsize, vma->vm_page_prot);
++	if (ret)
++		return -EAGAIN;
++
++	pr_debug("Successfully mapped physical 0x%lx to user virtual 0x%lx\n",
++			msi_addr, vma->vm_start);
++	return 0;
++}
++
++static long dma_msi_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
++{
++	switch (cmd) {
++	case GET_MSI_HWIRQ:
++		if (copy_to_user((unsigned int __user *)arg, &msi_hwirq, sizeof(msi_hwirq)))
++			return -EFAULT;
++		return 0;
++	default:
++		return -ENOTTY;
++	};
++}
++
++static const struct file_operations dma_msi_fops = {
++	.owner		= THIS_MODULE,
++	.open		= dma_msi_open,
++	.release	= dma_msi_release,
++	.mmap		= dma_msi_mmap,
++	.unlocked_ioctl	= dma_msi_ioctl,
++};
++
++static irqreturn_t ai_dma_start_transfer(int irq, void *devid)
++{
++	start_transfer();
++	return IRQ_HANDLED;
++}
++
++static char *ai_dma_devnode(const struct device *dev, umode_t *mode)
++{
++	if (mode)
++		*mode = 0666;
++	return NULL;
++}
++
++static int ai_dmadev_probe(struct platform_device *pdev) {
++	struct device *dev;
++	static unsigned char dma_major, dma_req, msi_major;
++	static struct class *dma_class, *req_class, *msi_class;
++	int msi_irq, ret = 0;
++
++	dev = &pdev->dev;
++	if (!dev_get_msi_domain(dev)) {
++		if (is_of_node(dev->fwnode))
++			of_msi_configure(dev, to_of_node(dev->fwnode));
++	}
++	ret = platform_device_msi_init_and_alloc_irqs(dev, 1, dma_msi_write);
++	if (ret) {
++		return dev_err_probe(&pdev->dev, ret, "Failed to allocate 1 MSI\n");
++	}
++	msi_irq = msi_get_virq(&pdev->dev, 0);
++	ret = request_irq(msi_irq, ai_dma_start_transfer, IRQF_SHARED, dev_name(&pdev->dev), &pdev->dev);
++	if (ret) {
++		dev_err(&pdev->dev, "failed to request msi irq\n");
++		goto err_free_msi;
++	}
++
++	msi_major = register_chrdev(0, DMAMSI_NAME, &dma_msi_fops);
++	if (msi_major < 0) {
++		ret = msi_major;
++		goto err_free_irq;
++	}
++
++	msi_class = class_create(DMAMSI_NAME);
++	if (IS_ERR(msi_class)) {
++		ret = PTR_ERR(msi_class);
++		goto err_unregister_msi_chrdev;
++	}
++
++	msi_class->devnode = ai_dma_devnode;
++
++	dev = device_create(msi_class, NULL, MKDEV(msi_major, 0), NULL, DMAMSI_NAME);
++	if (IS_ERR(dev)) {
++		ret = PTR_ERR(dev);
++		goto err_destroy_msi_class;
++	}
++
++	dma_major = register_chrdev(0 , DEVICE_NAME, &ai_dma_fops);
++	if (dma_major < 0) {
++		ret = dma_major;
++		goto err_destroy_msi_device;
++	}
++
++	dma_class = class_create(DEVICE_NAME);
++	if (IS_ERR(dma_class)) {
++		ret = PTR_ERR(dma_class);
++		goto err_unregister_dma_chrdev;
++	}
++
++	dma_class->devnode = ai_dma_devnode;
++
++	dev = device_create(dma_class, NULL, MKDEV(dma_major, 0), NULL, DEVICE_NAME);
++	if (IS_ERR(dev)) {
++		ret = PTR_ERR(dev);
++		goto err_destroy_dma_class;
++	}
++
++	dma_req = register_chrdev(0, REQLIST_NAME, &req_fops);
++	if (dma_req < 0) {
++		ret = dma_req;
++		goto err_destroy_dma_device;
++	}
++
++	req_class = class_create(REQLIST_NAME);
++	if (IS_ERR(req_class)) {
++		ret = PTR_ERR(req_class);
++		goto err_unregister_req_chrdev;
++	}
++
++	req_class->devnode = ai_dma_devnode;
++
++	dev = device_create(req_class, NULL, MKDEV(dma_req, 0), NULL, REQLIST_NAME);
++	if (IS_ERR(dev)) {
++		ret = PTR_ERR(dev);
++		goto err_destroy_req_class;
++	}
++
++	INIT_LIST_HEAD(&dma_req_list);
++	spin_lock_init(&aidma_lock);
++
++	return 0;
++
++err_destroy_req_class:
++	class_destroy(req_class);
++err_unregister_req_chrdev:
++	unregister_chrdev(dma_req, REQLIST_NAME);
++err_destroy_dma_device:
++	device_destroy(dma_class, MKDEV(dma_major, 0));
++err_destroy_dma_class:
++	class_destroy(dma_class);
++err_unregister_dma_chrdev:
++	unregister_chrdev(dma_major, DEVICE_NAME);
++err_destroy_msi_device:
++	device_destroy(msi_class, MKDEV(msi_major, 0));
++err_destroy_msi_class:
++	class_destroy(msi_class);
++err_unregister_msi_chrdev:
++	unregister_chrdev(msi_major, DMAMSI_NAME);
++err_free_irq:
++	free_irq(msi_irq, &pdev->dev);
++err_free_msi:
++	platform_device_msi_free_irqs_all(dev);
++
++	return ret;
++}
++
++static void ai_dmadev_remove(struct platform_device *pdev)
++{
++	platform_device_msi_free_irqs_all(&pdev->dev);
++}
++
++static const struct of_device_id ai_dmadev_of_match[] = {
++	{ .compatible = "ai-dma-dev", },
++	{},
++};
++MODULE_DEVICE_TABLE(of, ai_dmadev_of_match);
++
++static struct platform_driver ai_dma_driver = {
++	.driver		= {
++		.name	= "ai_dma_dev",
++		.of_match_table = ai_dmadev_of_match,
++	},
++	.probe		= ai_dmadev_probe,
++	.remove		= ai_dmadev_remove,
++};
++module_platform_driver(ai_dma_driver);

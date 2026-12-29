@@ -1,0 +1,58 @@
+ACPI: PCI: add K3 ECAM quirks
+
+---
+ drivers/acpi/pci_mcfg.c | 13 +++++++++++++
+ drivers/pci/pci-acpi.c  |  2 +-
+ drivers/pci/pci.h       |  2 +-
+ 3 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/acpi/pci_mcfg.c b/drivers/acpi/pci_mcfg.c
+index 58e10a9801148e132400699168ca37e7f1f3d275..fde39906f3b9ee22484502910d6ea49f35f5534f 100644
+--- a/drivers/acpi/pci_mcfg.c
++++ b/drivers/acpi/pci_mcfg.c
+@@ -41,6 +41,19 @@ struct mcfg_fixup {
+ static struct mcfg_fixup mcfg_quirks[] = {
+ /*	{ OEM_ID, OEM_TABLE_ID, REV, SEGMENT, BUS_RANGE, ops, cfgres }, */
+ 
++#ifdef CONFIG_RISCV
++
++#define SPACEMIT_ECAM(table_id, rev, seg) \
++	{ "SPMT  ", table_id, rev, seg, MCFG_BUS_ANY, &al_pcie_ops }
++
++	/* K3 Platform */
++	SPACEMIT_ECAM("K3      ", 1,  0),
++	SPACEMIT_ECAM("K3      ", 1,  1),
++	SPACEMIT_ECAM("K3      ", 1,  2),
++	SPACEMIT_ECAM("K3      ", 1,  3),
++	SPACEMIT_ECAM("K3      ", 1,  4),
++#endif /* RISC-V */
++
+ #ifdef CONFIG_ARM64
+ 
+ #define AL_ECAM(table_id, rev, seg, ops) \
+diff --git a/drivers/pci/pci-acpi.c b/drivers/pci/pci-acpi.c
+index 3d02959e222fc68e5cbffd1cc13bdd3d80469250..0d6b6d03128907c24cc9a3799e684bf74f7ec177 100644
+--- a/drivers/pci/pci-acpi.c
++++ b/drivers/pci/pci-acpi.c
+@@ -30,7 +30,7 @@ const guid_t pci_acpi_dsm_guid =
+ 	GUID_INIT(0xe5c937d0, 0x3553, 0x4d7a,
+ 		  0x91, 0x17, 0xea, 0x4d, 0x19, 0xc3, 0x43, 0x4d);
+ 
+-#if defined(CONFIG_PCI_QUIRKS) && defined(CONFIG_ARM64)
++#if defined(CONFIG_PCI_QUIRKS) && (defined(CONFIG_ARM64) || defined(CONFIG_RISCV))
+ static int acpi_get_rc_addr(struct acpi_device *adev, struct resource *res)
+ {
+ 	struct device *dev = &adev->dev;
+diff --git a/drivers/pci/pci.h b/drivers/pci/pci.h
+index a61b387aa5220c58ee437f26e54da03cdb01ad73..4f563e197d1fc09d342719cdf19145196b1592dd 100644
+--- a/drivers/pci/pci.h
++++ b/drivers/pci/pci.h
+@@ -755,7 +755,7 @@ static inline int pci_dev_specific_reset(struct pci_dev *dev, bool probe)
+ }
+ #endif
+ 
+-#if defined(CONFIG_PCI_QUIRKS) && defined(CONFIG_ARM64)
++#if defined(CONFIG_PCI_QUIRKS) && (defined(CONFIG_ARM64) || defined(CONFIG_RISCV))
+ int acpi_get_rc_resources(struct device *dev, const char *hid, u16 segment,
+ 			  struct resource *res);
+ #else

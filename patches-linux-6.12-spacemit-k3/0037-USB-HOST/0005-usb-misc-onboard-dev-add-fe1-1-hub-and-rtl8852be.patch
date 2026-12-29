@@ -1,0 +1,105 @@
+usb: misc: onboard_dev: add FE1.1 hub and RTL8852BE
+
+---
+ drivers/usb/misc/onboard_usb_dev.c | 17 +++++++++++++++++
+ drivers/usb/misc/onboard_usb_dev.h | 17 +++++++++++++++++
+ 2 files changed, 34 insertions(+)
+
+diff --git a/drivers/usb/misc/onboard_usb_dev.c b/drivers/usb/misc/onboard_usb_dev.c
+index cf716ae870b80ccbbdb1006a433adb7cdb74e13c..5c878be05b3d9b5fc0cd2bcf4deec9ecf449d754 100644
+--- a/drivers/usb/misc/onboard_usb_dev.c
++++ b/drivers/usb/misc/onboard_usb_dev.c
+@@ -443,6 +443,9 @@ static int onboard_dev_probe(struct platform_device *pdev)
+ 	if (!onboard_dev->pdata->is_hub)
+ 		onboard_dev->always_powered_in_suspend = true;
+ 
++	if (device_property_read_bool(dev, "always-powered-in-suspend"))
++		onboard_dev->always_powered_in_suspend = true;
++
+ 	onboard_dev->dev = dev;
+ 
+ 	err = onboard_dev_get_regulators(onboard_dev);
+@@ -559,6 +562,17 @@ static struct platform_driver onboard_dev_driver = {
+ 		.of_match_table = onboard_dev_match,
+ 		.pm = pm_ptr(&onboard_dev_pm_ops),
+ 		.dev_groups = onboard_dev_groups,
++		/*
++		 * Power sequencing here is mostly blind delay - the
++		 * RTL8852BE entry alone waits 200ms after power on.
++		 * driver_attach() probes synchronously, so on this
++		 * driver that sequence blocks the tail of kernel init.
++		 * Probe asynchronously overlaps those waits with the
++		 * initcalls; the kernel still synchronizes async probing
++		 * before handing over to userspace, so enumeration sees
++		 * the device fully powered either way.
++		 */
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
+ 	},
+ };
+ 
+@@ -571,6 +585,7 @@ static struct platform_driver onboard_dev_driver = {
+ #define VENDOR_ID_TI		0x0451
+ #define VENDOR_ID_VIA		0x2109
+ #define VENDOR_ID_XMOS		0x20B1
++#define VENDOR_ID_TERMINUS	0x1a40
+ 
+ /*
+  * Returns the onboard_dev platform device that is associated with the USB
+@@ -667,6 +682,7 @@ static const struct usb_device_id onboard_dev_id_table[] = {
+ 	{ USB_DEVICE(VENDOR_ID_REALTEK, 0x5411) }, /* RTS5411 USB 2.1 HUB */
+ 	{ USB_DEVICE(VENDOR_ID_REALTEK, 0x0414) }, /* RTS5414 USB 3.2 HUB */
+ 	{ USB_DEVICE(VENDOR_ID_REALTEK, 0x5414) }, /* RTS5414 USB 2.1 HUB */
++	{ USB_DEVICE(VENDOR_ID_REALTEK, 0xb85b) }, /* RTL8852BE Bluetooth */
+ 	{ USB_DEVICE(VENDOR_ID_TI, 0x8025) }, /* TI USB8020B 3.0 HUB */
+ 	{ USB_DEVICE(VENDOR_ID_TI, 0x8027) }, /* TI USB8020B 2.0 HUB */
+ 	{ USB_DEVICE(VENDOR_ID_TI, 0x8140) }, /* TI USB8041 3.0 HUB */
+@@ -674,6 +690,7 @@ static const struct usb_device_id onboard_dev_id_table[] = {
+ 	{ USB_DEVICE(VENDOR_ID_VIA, 0x0817) }, /* VIA VL817 3.1 HUB */
+ 	{ USB_DEVICE(VENDOR_ID_VIA, 0x2817) }, /* VIA VL817 2.0 HUB */
+ 	{ USB_DEVICE(VENDOR_ID_XMOS, 0x0013) }, /* XMOS XVF3500 Voice Processor */
++	{ USB_DEVICE(VENDOR_ID_TERMINUS, 0x0101) }, /* Terminus Technology FE1.1 2.0 HUB */
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(usb, onboard_dev_id_table);
+diff --git a/drivers/usb/misc/onboard_usb_dev.h b/drivers/usb/misc/onboard_usb_dev.h
+index 317b3eb99c0255269bb0dbf27b9aa29ef1bc15bd..9202b9351050de0c78df4e531e87e7ed4ef33cc2 100644
+--- a/drivers/usb/misc/onboard_usb_dev.h
++++ b/drivers/usb/misc/onboard_usb_dev.h
+@@ -38,6 +38,14 @@ static const struct onboard_dev_pdata realtek_rts5411_data = {
+ 	.is_hub = true,
+ };
+ 
++static const struct onboard_dev_pdata realtek_rtl8852be_data = {
++	.reset_us = 200000,
++	.power_on_delay_us = 0,
++	.num_supplies = 1,
++	.supply_names = { "vdd" },
++	.is_hub = false,
++};
++
+ static const struct onboard_dev_pdata ti_tusb8020b_data = {
+ 	.reset_us = 3000,
+ 	.num_supplies = 1,
+@@ -94,6 +102,13 @@ static const struct onboard_dev_pdata xmos_xvf3500_data = {
+ 	.is_hub = false,
+ };
+ 
++static const struct onboard_dev_pdata terminus_fe11s_data = {
++	.reset_us = 10,
++	.num_supplies = 1,
++	.supply_names = { "vdd" },
++	.is_hub = true,
++};
++
+ static const struct of_device_id onboard_dev_match[] = {
+ 	{ .compatible = "usb424,2412", .data = &microchip_usb424_data, },
+ 	{ .compatible = "usb424,2514", .data = &microchip_usb424_data, },
+@@ -118,6 +133,8 @@ static const struct of_device_id onboard_dev_match[] = {
+ 	{ .compatible = "usb2109,817", .data = &vialab_vl817_data, },
+ 	{ .compatible = "usb2109,2817", .data = &vialab_vl817_data, },
+ 	{ .compatible = "usb20b1,0013", .data = &xmos_xvf3500_data, },
++	{ .compatible = "usb1a40,101", .data = &terminus_fe11s_data, },
++	{ .compatible = "usbbda,b85b", .data = &realtek_rtl8852be_data, },
+ 	{}
+ };
+ 

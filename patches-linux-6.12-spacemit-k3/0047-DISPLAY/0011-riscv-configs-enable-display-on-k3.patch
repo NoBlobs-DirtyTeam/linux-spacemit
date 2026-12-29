@@ -1,0 +1,51 @@
+riscv: configs: enable display on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 3 +++
+ arch/riscv/configs/k3_defconfig           | 4 ++++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 3 +++
+ 3 files changed, 10 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 6f4bfed0306fbc39e672be10612d3bc26da6ad95..894297afd85fd8123b330fcbd522b14ca4279530 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -800,6 +800,9 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_INNO_DP=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ CONFIG_SOUND=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 3f17a6d2d3c174995c48b765e6b64d1cd3b3fe77..9726649a36856faf6ab3b39a5d777ef060fe3db2 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -329,6 +329,10 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_INNO_DP=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
++CONFIG_DRM_SPACEMIT_BACKLIGHT=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ CONFIG_SOUND=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index a1932d50f98fa6ce5f959830d260a1cfa1cc8767..f3070c12c932265865064bb16deb692a7e65d3fe 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -734,6 +734,9 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_INNO_DP=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ CONFIG_SOUND=y

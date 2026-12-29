@@ -1,0 +1,63 @@
+riscv: configs: enable camera on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 7 +++++++
+ arch/riscv/configs/k3_defconfig           | 8 ++++++++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 7 +++++++
+ 3 files changed, 22 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 2f4932c3ea4fe120e10e2688fb4998a0c29ff6f9..8abf6088234ab66502ebc19b36a6fb6c0a7ce228 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -800,6 +800,13 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_VIDEO_LINLON_K3=y
++CONFIG_SPACEMIT_K3_CCIC=y
++CONFIG_SPACEMIT_K3_CCIC_IOMMU=y
++CONFIG_SPACEMIT_K3_CAM_IMX219=y
++CONFIG_SPACEMIT_K3_CAM_IMX415=y
++CONFIG_SPACEMIT_K3_CAM_OV5647=y
++CONFIG_SPACEMIT_K3_CAM_OV2735=y
++CONFIG_SPACEMIT_K3_CAM_OV5640_MAX96724_MAX9295=y
+ CONFIG_DRM=y
+ CONFIG_DRM_RADEON=m
+ CONFIG_DRM_AMDGPU=m
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 88f6940755d19bd5b620ed3292fec29d3d295076..8f2a253a322546f7caa1fd41650fa2aa6d4e1f4e 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -188,6 +188,14 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_VIDEO_LINLON_K3=y
++CONFIG_SPACEMIT_K3_CCIC=y
++CONFIG_SPACEMIT_K3_CCIC_V4L2_EXTENSION=y
++CONFIG_SPACEMIT_K3_CCIC_IOMMU=y
++CONFIG_SPACEMIT_K3_CAM_IMX219=y
++CONFIG_SPACEMIT_K3_CAM_IMX415=y
++CONFIG_SPACEMIT_K3_CAM_OV5647=y
++CONFIG_SPACEMIT_K3_CAM_OV2735=y
++CONFIG_SPACEMIT_K3_CAM_OV5640_MAX96724_MAX9295=y
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set
+ # CONFIG_MEDIA_TUNER_FC0012 is not set
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index e3ff9f95399b8cbbe9693fac493800bb55e3eee0..aec66c49cb04ee2e3cf9f578045320d132880ea5 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -734,6 +734,13 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_VIDEO_LINLON_K3=y
++CONFIG_SPACEMIT_K3_CCIC=y
++CONFIG_SPACEMIT_K3_CCIC_IOMMU=y
++CONFIG_SPACEMIT_K3_CAM_IMX219=y
++CONFIG_SPACEMIT_K3_CAM_IMX415=y
++CONFIG_SPACEMIT_K3_CAM_OV5647=y
++CONFIG_SPACEMIT_K3_CAM_OV2735=y
++CONFIG_SPACEMIT_K3_CAM_OV5640_MAX96724_MAX9295=y
+ CONFIG_DRM=y
+ CONFIG_POWERVR_ROGUE=y
+ CONFIG_POWERVR_DVFS=y

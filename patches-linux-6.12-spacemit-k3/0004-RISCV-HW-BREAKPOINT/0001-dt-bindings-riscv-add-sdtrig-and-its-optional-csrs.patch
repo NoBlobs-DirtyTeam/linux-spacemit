@@ -1,0 +1,54 @@
+dt-bindings: riscv: add Sdtrig and its optional CSRs
+
+---
+ Documentation/devicetree/bindings/riscv/cpus.yaml       | 18 ++++++++++++++++++
+ Documentation/devicetree/bindings/riscv/extensions.yaml |  7 +++++++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/riscv/cpus.yaml b/Documentation/devicetree/bindings/riscv/cpus.yaml
+index 8edc8261241adc36f056bbe0fd14889284782928..435cb7e2283b0bd634ec41a720c6f93cf1770203 100644
+--- a/Documentation/devicetree/bindings/riscv/cpus.yaml
++++ b/Documentation/devicetree/bindings/riscv/cpus.yaml
+@@ -119,6 +119,24 @@ properties:
+       DMIPS/MHz, relative to highest capacity-dmips-mhz
+       in the system.
+ 
++  debug:
++    type: object
++    properties:
++      compatible:
++        const: riscv,debug-v1.0.0
++      trigger-module:
++        type: object
++        description: |
++          An indication set of optional CSR existence from
++          riscv-debug-spec Sdtrig extension
++        properties:
++          mcontext-present:
++            type: boolean
++          hcontext-present:
++            type: boolean
++          scontext-present:
++            type: boolean
++
+ anyOf:
+   - required:
+       - riscv,isa
+diff --git a/Documentation/devicetree/bindings/riscv/extensions.yaml b/Documentation/devicetree/bindings/riscv/extensions.yaml
+index 2cf2026cff574d39793157418a4d4211df87315f..d14cbf4f302905ef9ae4d2bb943134d334ce3044 100644
+--- a/Documentation/devicetree/bindings/riscv/extensions.yaml
++++ b/Documentation/devicetree/bindings/riscv/extensions.yaml
+@@ -121,6 +121,13 @@ properties:
+             version of the privileged ISA specification.
+ 
+         # multi-letter extensions, sorted alphanumerically
++        - const: sdtrig
++          description: |
++            The standard Sdtrig extension for introduce trigger CSRs for
++            cause a breakpoint exception, entry into Debug Mode,
++            or trace action as frozen at commit 359bedc ("Freeze Candidate")
++            of riscv-debug-spec
++
+         - const: smaia
+           description: |
+             The standard Smaia supervisor-level extension for the advanced

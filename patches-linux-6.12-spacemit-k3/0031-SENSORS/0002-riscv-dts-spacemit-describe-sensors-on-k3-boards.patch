@@ -1,0 +1,23 @@
+riscv: dts: spacemit: describe sensors on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 051b38dc8655ce8609ab162f78f6db3e99e9b5e7..9a566a4fdf72b6cf9c75bc634e882a74b81b9d01 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -1026,6 +1026,12 @@
+ 		status = "okay";
+ 	};
+ 
++	light_sensor: cm32183@29 {
++		compatible = "capella,cm32183";
++		reg = <0x29>;
++		status = "okay";
++	};
++
+         light_sensor2: cm32181@10 {
+ 		compatible = "capella,cm32181";
+ 		reg = <0x10>;
