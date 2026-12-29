@@ -1,0 +1,67 @@
+usb: gadget: allocate mass storage and UVC buffers below 4 GB
+
+---
+ drivers/usb/gadget/function/f_mass_storage.c | 11 +++++++++++
+ drivers/usb/gadget/function/storage_common.h |  3 +++
+ drivers/usb/gadget/function/uvc_queue.c      |  3 +++
+ 3 files changed, 17 insertions(+)
+
+diff --git a/drivers/usb/gadget/function/f_mass_storage.c b/drivers/usb/gadget/function/f_mass_storage.c
+index 2ee199c8e6412f0a72abd28e83e29feb08410677..557c3f2135b5313ed882329c830654dd503e433e 100644
+--- a/drivers/usb/gadget/function/f_mass_storage.c
++++ b/drivers/usb/gadget/function/f_mass_storage.c
+@@ -2742,7 +2742,12 @@ static void _fsg_common_free_buffers(struct fsg_buffhd *buffhds, unsigned n)
+ 	if (buffhds) {
+ 		struct fsg_buffhd *bh = buffhds;
+ 		while (n--) {
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++			put_page(bh->page);
++			bh->page = NULL;
++#else
+ 			kfree(bh->buf);
++#endif
+ 			++bh;
+ 		}
+ 		kfree(buffhds);
+@@ -2769,7 +2774,13 @@ int fsg_common_set_num_buffers(struct fsg_common *common, unsigned int n)
+ 		bh->next = bh + 1;
+ 		++bh;
+ buffhds_first_it:
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++		bh->page = alloc_pages(GFP_KERNEL | __GFP_COMP | __GFP_NOWARN | GFP_DMA32,
++			get_order(FSG_BUFLEN));
++		bh->buf = page_address(bh->page);
++#else
+ 		bh->buf = kmalloc(FSG_BUFLEN, GFP_KERNEL);
++#endif
+ 		if (unlikely(!bh->buf))
+ 			goto error_release;
+ 	} while (--i);
+diff --git a/drivers/usb/gadget/function/storage_common.h b/drivers/usb/gadget/function/storage_common.h
+index 7b94712f41bbe926ed730550e40ce38ca50953f0..4dbede6d09bfae9380aed8d2f0ab9566b2133e84 100644
+--- a/drivers/usb/gadget/function/storage_common.h
++++ b/drivers/usb/gadget/function/storage_common.h
+@@ -141,6 +141,9 @@ enum fsg_buffer_state {
+ };
+ 
+ struct fsg_buffhd {
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++	struct page			*page;
++#endif
+ 	void				*buf;
+ 	enum fsg_buffer_state		state;
+ 	struct fsg_buffhd		*next;
+diff --git a/drivers/usb/gadget/function/uvc_queue.c b/drivers/usb/gadget/function/uvc_queue.c
+index 0aa3d7e1f3cc32c696e422196cf1d1e9ab9a34de..963a5ab35290df7ee5766e20e69548c9ac99c05a 100644
+--- a/drivers/usb/gadget/function/uvc_queue.c
++++ b/drivers/usb/gadget/function/uvc_queue.c
+@@ -153,6 +153,9 @@ int uvcg_queue_init(struct uvc_video_queue *queue, struct device *dev, enum v4l2
+ 	queue->queue.timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY
+ 				     | V4L2_BUF_FLAG_TSTAMP_SRC_EOF;
+ 	queue->queue.dev = dev;
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++	queue->queue.gfp_flags |= GFP_DMA32;
++#endif
+ 
+ 	ret = vb2_queue_init(&queue->queue);
+ 	if (ret)

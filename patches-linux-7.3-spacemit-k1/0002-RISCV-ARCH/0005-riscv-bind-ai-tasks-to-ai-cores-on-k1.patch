@@ -1,0 +1,195 @@
+riscv: bind AI tasks to AI cores on K1
+
+Tasks trapping on an AI instruction are moved to the cores implementing it. The trap
+code also emulates misaligned user accesses to the PCIe I/O area.
+
+---
+ arch/riscv/include/asm/processor.h |   2 +
+ arch/riscv/kernel/traps.c          | 120 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ kernel/smp.c                       |   4 ++
+ 3 files changed, 125 insertions(+), 1 deletion(-)
+
+diff --git a/arch/riscv/include/asm/processor.h b/arch/riscv/include/asm/processor.h
+index 815715c67f9407cb1f6944db16441e0b0b9cb3a3..a397e5fff2915c0e5ee581ded0ed08d61fb1d4aa 100644
+--- a/arch/riscv/include/asm/processor.h
++++ b/arch/riscv/include/asm/processor.h
+@@ -199,6 +199,8 @@ int riscv_of_parent_hartid(struct device_node *node, unsigned long *hartid);
+ 
+ extern void riscv_fill_hwcap(void);
+ extern int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src);
++extern void ai_core_mask_get(void);
++extern struct cpumask	ai_cpu_mask;
+ 
+ extern unsigned long signal_minsigstksz __ro_after_init;
+ 
+diff --git a/arch/riscv/kernel/traps.c b/arch/riscv/kernel/traps.c
+index f8292adda099911debbce2cd8d0623723945d1b9..c9e2013e11d3483b53c92646c6eb22bdf0280e6c 100644
+--- a/arch/riscv/kernel/traps.c
++++ b/arch/riscv/kernel/traps.c
+@@ -167,6 +167,41 @@ DO_ERROR_INFO(do_trap_insn_misaligned,
+ DO_ERROR_INFO(do_trap_insn_fault,
+ 	SIGSEGV, SEGV_ACCERR, "instruction access fault");
+ 
++#ifdef CONFIG_BIND_THREAD_TO_AICORES
++#include <linux/cpumask.h>
++
++#define AI_OPCODE_MASK0  0xFE0000FF
++#define AI_OPCODE_MATCH0 0xE200002B
++#define AI_OPCODE_MASK1  0xFE0000FF
++#define AI_OPCODE_MATCH1 0xE600002B
++
++/* Move the task to the AI cores if it was trapped by an AI instruction */
++static bool bind_to_ai_cores(struct pt_regs *regs)
++{
++	struct cpumask ai_affinity;
++	u32 epc;
++
++	if (__get_user(epc, (u32 __user *)regs->epc))
++		return false;
++
++	if ((epc & AI_OPCODE_MASK0) != AI_OPCODE_MATCH0 &&
++	    (epc & AI_OPCODE_MASK1) != AI_OPCODE_MATCH1)
++		return false;
++
++	if (sched_getaffinity(0, &ai_affinity))
++		return false;
++
++	cpumask_and(&ai_affinity, &ai_affinity, &ai_cpu_mask);
++
++	return cpumask_weight(&ai_affinity) && !sched_setaffinity(0, &ai_affinity);
++}
++#else
++static inline bool bind_to_ai_cores(struct pt_regs *regs)
++{
++	return false;
++}
++#endif
++
+ asmlinkage __visible __trap_section void do_trap_insn_illegal(struct pt_regs *regs)
+ {
+ 	bool handled;
+@@ -175,7 +210,7 @@ asmlinkage __visible __trap_section void do_trap_insn_illegal(struct pt_regs *re
+ 		irqentry_enter_from_user_mode(regs);
+ 		local_irq_enable();
+ 
+-		handled = riscv_v_first_use_handler(regs);
++		handled = bind_to_ai_cores(regs) || riscv_v_first_use_handler(regs);
+ 		if (!handled)
+ 			do_trap_error(regs, SIGILL, ILL_ILLOPC, regs->epc,
+ 				      "Oops - illegal instruction");
+@@ -192,8 +227,66 @@ asmlinkage __visible __trap_section void do_trap_insn_illegal(struct pt_regs *re
+ 	}
+ }
+ 
++#ifdef CONFIG_SPACEMIT_K1_PCIE_USR_MISALIGNED
++#define SPACEMIT_K1_PCIE_DATA_LOW	(0x80000000)
++#define SPACEMIT_K1_PCIE_DATA_HIGH	(0xB7FFFFFF)
++
++static int check_if_user_io_area_misaligned(struct pt_regs *regs)
++{
++	pte_t *ptep;
++	spinlock_t *ptl;
++	unsigned long v_addr = regs->badaddr, phy_addr;
++	struct mm_struct *mm = current->mm;
++
++	/* try to get the pte of the trap address */
++	ptep = get_locked_pte(mm, v_addr, &ptl);
++	if (!ptep)
++		return 0;
++
++	/* check if the area is _PAGE_IO attribute */
++	if (!pte_present(*ptep) || !(pte_val(*ptep) & _PAGE_IO)) {
++		pte_unmap_unlock(ptep, ptl);
++		return 0;
++	}
++
++	/* release the pte */
++	pte_unmap_unlock(ptep, ptl);
++
++	/* check if the area is in pcie memory area */
++	phy_addr = (pte_pfn(*ptep) << PAGE_SHIFT) | (v_addr & ~PAGE_MASK);
++	if ((phy_addr < SPACEMIT_K1_PCIE_DATA_LOW) || (phy_addr > SPACEMIT_K1_PCIE_DATA_HIGH)) {
++		return 0;
++	}
++
++	return 1;
++}
++
++DO_ERROR_INFO(do_trap_load_fault_inner,
++	SIGSEGV, SEGV_ACCERR, "load access fault");
++asmlinkage __visible __trap_section void do_trap_load_fault(struct pt_regs *regs)
++{
++	/* Try to process the exception as a load misaligned on io memory area */
++	if (user_mode(regs)) {
++		bool handled;
++
++		irqentry_enter_from_user_mode(regs);
++		local_irq_enable();
++
++		handled = check_if_user_io_area_misaligned(regs) && !handle_misaligned_load(regs);
++
++		local_irq_disable();
++		irqentry_exit_to_user_mode(regs);
++
++		if (handled)
++			return;
++	}
++
++	do_trap_load_fault_inner(regs);
++}
++#else
+ DO_ERROR_INFO(do_trap_load_fault,
+ 	SIGSEGV, SEGV_ACCERR, "load access fault");
++#endif
+ 
+ enum misaligned_access_type {
+ 	MISALIGNED_STORE,
+@@ -246,8 +339,33 @@ asmlinkage __visible __trap_section void do_trap_store_misaligned(struct pt_regs
+ 	do_trap_misaligned(regs, MISALIGNED_STORE);
+ }
+ 
++#ifdef CONFIG_SPACEMIT_K1_PCIE_USR_MISALIGNED
++DO_ERROR_INFO(do_trap_store_fault_inner,
++	SIGSEGV, SEGV_ACCERR, "store (or AMO) access fault");
++asmlinkage __visible __trap_section void do_trap_store_fault(struct pt_regs *regs)
++{
++	/* Try to process the exception as a store misaligned on io memory area */
++	if (user_mode(regs)) {
++		bool handled;
++
++		irqentry_enter_from_user_mode(regs);
++		local_irq_enable();
++
++		handled = check_if_user_io_area_misaligned(regs) && !handle_misaligned_store(regs);
++
++		local_irq_disable();
++		irqentry_exit_to_user_mode(regs);
++
++		if (handled)
++			return;
++	}
++
++	do_trap_store_fault_inner(regs);
++}
++#else
+ DO_ERROR_INFO(do_trap_store_fault,
+ 	SIGSEGV, SEGV_ACCERR, "store (or AMO) access fault");
++#endif
+ DO_ERROR_INFO(do_trap_ecall_s,
+ 	SIGILL, ILL_ILLTRP, "environment call from S-mode");
+ DO_ERROR_INFO(do_trap_ecall_m,
+diff --git a/kernel/smp.c b/kernel/smp.c
+index b696bcc60c08fcf2205738fb3a39eb941312bc5e..153dc56fc0028e6771383cc15410da8f380efe8c 100644
+--- a/kernel/smp.c
++++ b/kernel/smp.c
+@@ -1131,6 +1131,10 @@ void __init smp_init(void)
+ 
+ 	/* Any cleanup work */
+ 	smp_cpus_done(setup_max_cpus);
++
++#ifdef CONFIG_BIND_THREAD_TO_AICORES
++	ai_core_mask_get();
++#endif
+ }
+ 
+ /**

@@ -1,0 +1,28 @@
+riscv: module: add the remaining relocations
+
+Backport, plus a faster section header walk while loading modules.
+
+---
+ arch/riscv/kernel/module-sections.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/arch/riscv/kernel/module-sections.c b/arch/riscv/kernel/module-sections.c
+index 91d0b355ceeff62e63e8d24ca8d935b9e17d25f7..ff434d2c70bfc43fa576a564a413ffa88efab626 100644
+--- a/arch/riscv/kernel/module-sections.c
++++ b/arch/riscv/kernel/module-sections.c
+@@ -77,11 +77,13 @@ static void count_max_entries(Elf_Rela *relas, int num,
+ 		switch (ELF_R_TYPE(relas[i].r_info)) {
+ 		case R_RISCV_CALL_PLT:
+ 		case R_RISCV_PLT32:
+-			if (!duplicate_rela(relas, i))
++			/* The duplicate check is slow and not necessary */
++			if (IS_ENABLED(CONFIG_SOC_SPACEMIT) || !duplicate_rela(relas, i))
+ 				(*plts)++;
+ 			break;
+ 		case R_RISCV_GOT_HI20:
+-			if (!duplicate_rela(relas, i))
++			/* The duplicate check is slow and not necessary */
++			if (IS_ENABLED(CONFIG_SOC_SPACEMIT) || !duplicate_rela(relas, i))
+ 				(*gots)++;
+ 			break;
+ 		}

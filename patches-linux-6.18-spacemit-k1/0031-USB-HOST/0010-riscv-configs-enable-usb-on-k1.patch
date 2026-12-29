@@ -1,0 +1,127 @@
+riscv: configs: enable USB on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 2 ++
+ arch/riscv/configs/k1-x_fpga_defconfig   | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 3 +++
+ arch/riscv/configs/k1_defconfig          | 3 +++
+ arch/riscv/configs/k1_nulldisp_defconfig | 3 +++
+ arch/riscv/configs/k1_rt_defconfig       | 3 +++
+ 6 files changed, 15 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index d64d8d6e34dc59cb4d6b12001f0a70ed0b622470..6e6664b89fe0e9b7b3cd910409be60a82a6ea9fc 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -368,6 +368,7 @@ CONFIG_USB_HIDDEV=y
+ CONFIG_USB=y
+ CONFIG_USB_XHCI_HCD=y
+ CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_K1X=y
+ CONFIG_USB_STORAGE=y
+ CONFIG_USB_UAS=y
+ CONFIG_USB_DWC3=y
+@@ -380,6 +381,7 @@ CONFIG_USB_DWC3=y
+ # CONFIG_USB_DWC3_QCOM is not set
+ # CONFIG_USB_DWC3_IMX8MP is not set
+ # CONFIG_USB_DWC3_AM62 is not set
++CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+diff --git a/arch/riscv/configs/k1-x_fpga_defconfig b/arch/riscv/configs/k1-x_fpga_defconfig
+index d68c611b5f654749277478c7e2e318b0aa347207..605d9742e5269b7a5fa2b5b61e067073e57a65ab 100644
+--- a/arch/riscv/configs/k1-x_fpga_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_defconfig
+@@ -298,6 +298,7 @@ CONFIG_USB_DWC3=y
+ # CONFIG_USB_DWC3_QCOM is not set
+ # CONFIG_USB_DWC3_IMX8MP is not set
+ # CONFIG_USB_DWC3_AM62 is not set
++CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index e74a8f3400cefbd4f36e89c904eb5f94e6d0a320..68bada441b08eced4146b63fff34c1cce14cbbb5 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -885,6 +885,7 @@ CONFIG_USB=y
+ CONFIG_USB_OTG=y
+ CONFIG_USB_XHCI_HCD=y
+ CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_K1X=y
+ CONFIG_USB_STORAGE=y
+ CONFIG_USB_UAS=y
+ CONFIG_USB_DWC3=y
+@@ -951,6 +952,8 @@ CONFIG_USB_SERIAL_QT2=m
+ CONFIG_USB_SERIAL_UPD78F0730=m
+ CONFIG_USB_SERIAL_XR=m
+ CONFIG_USB_SERIAL_DEBUG=m
++CONFIG_USB_K1XCI_OTG=y
++CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_NCM=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index d12873d17d7054b3a522aee97636cf89a3b1cd82..04ed863d6d2d3c6f2e73c1878149982f2031f74d 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -894,6 +894,7 @@ CONFIG_USB_ANNOUNCE_NEW_DEVICES=y
+ CONFIG_USB_OTG=y
+ CONFIG_USB_XHCI_HCD=y
+ CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_K1X=y
+ CONFIG_USB_ACM=m
+ CONFIG_USB_STORAGE=y
+ CONFIG_USB_UAS=y
+@@ -961,6 +962,8 @@ CONFIG_USB_SERIAL_QT2=m
+ CONFIG_USB_SERIAL_UPD78F0730=m
+ CONFIG_USB_SERIAL_XR=m
+ CONFIG_USB_SERIAL_DEBUG=m
++CONFIG_USB_K1XCI_OTG=y
++CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_NCM=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 3e749e616122f86857a5292b92bcd7b2fa169046..58b96df395ba1daa8f1e84d25a3f6cfb6a718de8 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -885,6 +885,7 @@ CONFIG_USB=y
+ CONFIG_USB_OTG=y
+ CONFIG_USB_XHCI_HCD=y
+ CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_K1X=y
+ CONFIG_USB_STORAGE=y
+ CONFIG_USB_UAS=y
+ CONFIG_USB_DWC3=y
+@@ -951,6 +952,8 @@ CONFIG_USB_SERIAL_QT2=m
+ CONFIG_USB_SERIAL_UPD78F0730=m
+ CONFIG_USB_SERIAL_XR=m
+ CONFIG_USB_SERIAL_DEBUG=m
++CONFIG_USB_K1XCI_OTG=y
++CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index d3c2d97d528ab00adb20dd4a521308071d42095c..8c0d72c089df88f70f9ea06fe06ca6c644b8e4d1 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -877,6 +877,7 @@ CONFIG_USB=y
+ CONFIG_USB_OTG=y
+ CONFIG_USB_XHCI_HCD=y
+ CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_K1X=y
+ CONFIG_USB_STORAGE=y
+ CONFIG_USB_UAS=y
+ CONFIG_USB_DWC3=y
+@@ -943,6 +944,8 @@ CONFIG_USB_SERIAL_QT2=m
+ CONFIG_USB_SERIAL_UPD78F0730=m
+ CONFIG_USB_SERIAL_XR=m
+ CONFIG_USB_SERIAL_DEBUG=m
++CONFIG_USB_K1XCI_OTG=y
++CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y

@@ -1,0 +1,171 @@
+riscv: rearrange cpufeature and detect more ISA extensions
+
+Backport of the hwcap.h/cpufeature.h split and of the parsing of many extensions.
+It also carries the detection of the K1 AI cores and enables Zicbom in user mode.
+
+---
+ arch/riscv/Kconfig             | 41 +++++++++++++++++++++++++++++++++++++++--
+ arch/riscv/Makefile            |  5 +++++
+ arch/riscv/include/asm/csr.h   |  6 ++++++
+ arch/riscv/kernel/cpufeature.c | 28 ++++++++++++++++++++++++++++
+ 4 files changed, 78 insertions(+), 2 deletions(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index 5874ca30f4f6d3cb3a5aeb7afd2ae09b1d69392f..1b58d57607253e10ad80bf00ca33d2b519edf5fd 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -173,7 +173,7 @@ config RISCV
+ 	select HAVE_GUP_FAST if MMU
+ 	select HAVE_FUNCTION_ARG_ACCESS_API
+ 	select HAVE_FUNCTION_ERROR_INJECTION
+-	select HAVE_GCC_PLUGINS
++	# select HAVE_GCC_PLUGINS
+ 	select HAVE_IRQ_TIME_ACCOUNTING
+ 	select HAVE_KERNEL_BZIP2 if !EFI_ZBOOT
+ 	select HAVE_KERNEL_GZIP if !EFI_ZBOOT
+@@ -232,7 +232,7 @@ config RISCV
+ 	select VDSO_DATASTORE if MMU
+ 	select VDSO_GETRANDOM if MMU && 64BIT
+ 	select USER_STACKTRACE_SUPPORT
+-	select ZONE_DMA32 if 64BIT
++	select ZONE_DMA32 if 64BIT && !SOC_SPACEMIT_K1PRO
+ 
+ config RUSTC_SUPPORTS_RISCV
+ 	def_bool y
+@@ -305,6 +305,19 @@ config KASAN_SHADOW_OFFSET
+ 	default 0xdfffffff00000000 if 64BIT
+ 	default 0xffffffff if 32BIT
+ 
++config ARCH_FORCE_MAX_ORDER
++	int "Order of maximal physically contiguous allocations"
++	default "11"
++	help
++	  The kernel page allocator limits the size of maximal physically
++	  contiguous allocations. The limit is called MAX_ORDER and it
++	  defines the maximal power of two of number of pages that can be
++	  allocated as a single contiguous block. This option allows
++	  overriding the default setting when ability to allocate very
++	  large blocks of physically contiguous memory is required.
++
++	  Don't change if unsure.
++
+ config ARCH_FLATMEM_ENABLE
+ 	def_bool !NUMA
+ 
+@@ -823,6 +836,26 @@ config RISCV_ISA_ZBKB
+ 	   The Zbkb extension provides instructions to accelerate a number
+ 	   of common cryptography operations (pack, zip, etc).
+ 
++config RISCV_ISA_ZBS
++	bool "Zbs extension support for single-bit instructions"
++	depends on MMU
++	depends on RISCV_ALTERNATIVE
++	default y
++	help
++	   Adds support to dynamically detect the presence of the Zbs
++	   extension (single-bit) and enable its usage.
++
++	   If you don't know what to do here, say Y.
++
++config RISCV_ISA_ZICOND
++	bool "Zicond extension support for conditional arithmetic and conditional-select/move operations"
++	depends on MMU
++	depends on RISCV_ALTERNATIVE
++	default y
++	help
++	   Adds support to dynamically detect the presence of the Zicond
++	   extension and enable its usage.
++
+ 	   If you don't know what to do here, say Y.
+ 
+ config RISCV_ISA_ZICBOM
+@@ -1387,6 +1420,10 @@ config ARCH_USERFLAGS
+ 	default "-march=rv32g -mabi=ilp32d" if FPU
+ 	default "-march=rv32g -mabi=ilp32"
+ 
++config ARCH_SUSPEND_POSSIBLE
++	depends on SOC_SPACEMIT
++	def_bool y
++
+ menu "Power management options"
+ 
+ source "kernel/power/Kconfig"
+diff --git a/arch/riscv/Makefile b/arch/riscv/Makefile
+index 44f5a439741a9192726c3117beac34660af81e27..3db28f9822aa2dd25c6fbe7e5a648c78c3107bb2 100644
+--- a/arch/riscv/Makefile
++++ b/arch/riscv/Makefile
+@@ -63,6 +63,11 @@ riscv-march-$(CONFIG_ARCH_RV64I)	:= rv64ima
+ riscv-march-$(CONFIG_FPU)		:= $(riscv-march-y)fd
+ riscv-march-$(CONFIG_RISCV_ISA_C)	:= $(riscv-march-y)c
+ riscv-march-$(CONFIG_RISCV_ISA_V)	:= $(riscv-march-y)v
++riscv-march-$(CONFIG_RISCV_ISA_ZBA)	:= $(riscv-march-y)_zba
++riscv-march-$(CONFIG_RISCV_ISA_ZBB)	:= $(riscv-march-y)_zbb
++riscv-march-$(CONFIG_RISCV_ISA_ZBC)	:= $(riscv-march-y)_zbc
++riscv-march-$(CONFIG_RISCV_ISA_ZBS)	:= $(riscv-march-y)_zbs
++riscv-march-$(CONFIG_RISCV_ISA_ZICOND)	:= $(riscv-march-y)_zicond
+ 
+ ifneq ($(CONFIG_RISCV_ISA_C),y)
+ 	KBUILD_RUSTFLAGS += -Ctarget-feature=-c
+diff --git a/arch/riscv/include/asm/csr.h b/arch/riscv/include/asm/csr.h
+index 621f84d1898f43b0f0e95d2d4301251005909153..8cd34842241d03506bafc659f495610a8ccc9683 100644
+--- a/arch/riscv/include/asm/csr.h
++++ b/arch/riscv/include/asm/csr.h
+@@ -540,6 +540,12 @@
+ #define SEED_OPST_DEAD		_AC(0xC0000000, UL)
+ #define SEED_ENTROPY_MASK	_AC(0xFFFF, UL)
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++/* TCM enable register */
++#define CSR_TCMCFG		0x5db
++#define TCM_EN			_AC(0x00000001, UL) /* TCM Access Enable */
++#endif
++
+ #ifdef CONFIG_RISCV_M_MODE
+ # define CSR_STATUS	CSR_MSTATUS
+ # define CSR_IE		CSR_MIE
+diff --git a/arch/riscv/kernel/cpufeature.c b/arch/riscv/kernel/cpufeature.c
+index 7329792978cc0f3ca3b9e1b791801908aba99e3d..b1c96153aa2b3180a61844371e29287850c04aee 100644
+--- a/arch/riscv/kernel/cpufeature.c
++++ b/arch/riscv/kernel/cpufeature.c
+@@ -90,6 +90,28 @@ static int riscv_ext_f_depends(const struct riscv_isa_ext_data *data,
+ 	return -EPROBE_DEFER;
+ }
+ 
++struct cpumask ai_cpu_mask;
++
++void ai_core_mask_get(void)
++{
++	struct device_node *node;
++	const char *cpu_ai;
++	unsigned long hartid;
++
++	cpumask_clear(&ai_cpu_mask);
++
++	for_each_of_cpu_node(node) {
++		if (riscv_of_processor_hartid(node, &hartid) < 0)
++			continue;
++
++		if (of_property_read_string(node, "cpu-ai", &cpu_ai))
++			continue;
++
++		if (!strcmp(cpu_ai, "true"))
++			cpumask_set_cpu(hartid, &ai_cpu_mask);
++	}
++}
++
+ static int riscv_ext_zicbom_validate(const struct riscv_isa_ext_data *data,
+ 				     const unsigned long *isa_bitmap)
+ {
+@@ -1231,6 +1253,12 @@ void __init riscv_user_isa_enable(void)
+ 	if (!riscv_has_extension_unlikely(RISCV_ISA_EXT_ZICBOP) &&
+ 	    any_cpu_has_zicbop)
+ 		pr_warn("Zicbop disabled as it is unavailable on some harts\n");
++
++#ifdef CONFIG_SOC_SPACEMIT
++	/* Let user space invalidate cache blocks, as a flush */
++	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_ZICBOM))
++		current->thread.envcfg |= ENVCFG_CBIE_FLUSH << ENVCFG_CBIE_SHIFT;
++#endif
+ }
+ 
+ void riscv_clear_hypervisor_csr(void)

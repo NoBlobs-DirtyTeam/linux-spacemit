@@ -1,0 +1,60 @@
+soc: spacemit: add driver directory
+
+---
+ arch/riscv/Kconfig.socs      | 6 ++++++
+ drivers/soc/Kconfig          | 1 +
+ drivers/soc/Makefile         | 1 +
+ drivers/soc/spacemit/Kconfig | 8 ++++++++
+ 4 files changed, 16 insertions(+)
+
+diff --git a/arch/riscv/Kconfig.socs b/arch/riscv/Kconfig.socs
+index 64ffde2c49dbdc07cf8eb7115fb0a66abbf98e18..a9135da9f158b69482ff1d9262deb8217918b570 100644
+--- a/arch/riscv/Kconfig.socs
++++ b/arch/riscv/Kconfig.socs
+@@ -98,6 +98,12 @@ config SOC_CANAAN_K210
+ 	help
+ 	  This enables support for Canaan Kendryte K210 SoC platform hardware.
+ 
++config SOC_SPACEMIT
++	bool "Spacemit SoCs"
++	select SIFIVE_PLIC
++	help
++	  This enables support for Spacemit SoCs platform hardware.
++
+ if SOC_SPACEMIT
+ 
+ choice
+diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
+index a2d65adffb8052c0ac5a6b60bf33fa9c644701bb..285108a8b80e61b14886b6b910bc89adb290281e 100644
+--- a/drivers/soc/Kconfig
++++ b/drivers/soc/Kconfig
+@@ -31,5 +31,6 @@ source "drivers/soc/ux500/Kconfig"
+ source "drivers/soc/versatile/Kconfig"
+ source "drivers/soc/vt8500/Kconfig"
+ source "drivers/soc/xilinx/Kconfig"
++source "drivers/soc/spacemit/Kconfig"
+ 
+ endmenu
+diff --git a/drivers/soc/Makefile b/drivers/soc/Makefile
+index c9e689080ceb759384f690c2b65a82b3cb451c74..d41e27cbc9f0f85ed59671f98ebb167417dcf351 100644
+--- a/drivers/soc/Makefile
++++ b/drivers/soc/Makefile
+@@ -37,3 +37,4 @@ obj-$(CONFIG_ARCH_U8500)	+= ux500/
+ obj-y				+= versatile/
+ obj-y				+= vt8500/
+ obj-y				+= xilinx/
++obj-$(CONFIG_SOC_SPACEMIT)	+= spacemit/
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7323f739d1890ece81b5e4be286f36acfa7716f
+--- /dev/null
++++ b/drivers/soc/spacemit/Kconfig
+@@ -0,0 +1,8 @@
++# SPDX-License-Identifier: GPL-2.0-only
++if SOC_SPACEMIT
++
++#
++# spacemit Soc drivers
++#
++endif
++

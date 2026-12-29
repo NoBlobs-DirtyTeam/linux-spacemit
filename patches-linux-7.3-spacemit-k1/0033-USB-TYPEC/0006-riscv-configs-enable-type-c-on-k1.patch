@@ -1,0 +1,89 @@
+riscv: configs: enable Type-C on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 2 ++
+ arch/riscv/configs/k1_defconfig          | 2 ++
+ arch/riscv/configs/k1_nulldisp_defconfig | 2 ++
+ arch/riscv/configs/k1_rt_defconfig       | 2 ++
+ 4 files changed, 8 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 1fec0afd4f690985b72a16d79c9b348cbe34c3cb..6aeb5a803bacad89f1cc77e185ff24d5beaa020c 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -968,6 +968,7 @@ CONFIG_USB_CONFIGFS_F_HID=y
+ CONFIG_USB_CONFIGFS_F_UVC=y
+ CONFIG_USB_CONFIGFS_F_TCM=y
+ CONFIG_TYPEC=m
++CONFIG_TYPEC_HUSB239=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
+@@ -1014,6 +1015,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index e6a3dbaec9b23e1eaf1bd313a8c98d39896cdbf6..6cf8fc1e7ea6da3a25bc9f2a9a065ea312196675 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -978,6 +978,7 @@ CONFIG_USB_CONFIGFS_F_HID=y
+ CONFIG_USB_CONFIGFS_F_UVC=y
+ CONFIG_USB_CONFIGFS_F_TCM=y
+ CONFIG_TYPEC=m
++CONFIG_TYPEC_HUSB239=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
+@@ -1026,6 +1027,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 774c3c742f6ec1ae7a2d15bff01355912c340ad8..63fa9523331185734b3c86701b5cca5c323733d7 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -966,6 +966,7 @@ CONFIG_USB_CONFIGFS_F_UAC2=y
+ CONFIG_USB_CONFIGFS_F_UVC=y
+ CONFIG_USB_CONFIGFS_F_TCM=y
+ CONFIG_TYPEC=m
++CONFIG_TYPEC_HUSB239=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
+@@ -1012,6 +1013,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index f0620a7749a6ddc61297bef0afdabeb85a9c5115..d9b0d9103d9802382901b095b8b5d086aa758804 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -958,6 +958,7 @@ CONFIG_USB_CONFIGFS_F_UAC2=y
+ CONFIG_USB_CONFIGFS_F_UVC=y
+ CONFIG_USB_CONFIGFS_F_TCM=y
+ CONFIG_TYPEC=m
++CONFIG_TYPEC_HUSB239=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
+@@ -1004,6 +1005,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+ CONFIG_MXC4005=y

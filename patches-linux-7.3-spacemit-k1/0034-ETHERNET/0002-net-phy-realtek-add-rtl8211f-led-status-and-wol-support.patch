@@ -1,0 +1,54 @@
+net: phy: realtek: add RTL8211F LED, status and WOL support
+
+---
+ drivers/net/phy/realtek/realtek_main.c | 19 +++++++++++++++++--
+ 1 file changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/phy/realtek/realtek_main.c b/drivers/net/phy/realtek/realtek_main.c
+index 07d38451a397e900a22b2f2195c6ed616a17a073..ed906d16669a7147b6b28e2c4a7c1e67577c3165 100644
+--- a/drivers/net/phy/realtek/realtek_main.c
++++ b/drivers/net/phy/realtek/realtek_main.c
+@@ -1442,6 +1442,9 @@ static int rtl8211f_led_hw_control_get(struct phy_device *phydev, u8 index,
+ 	if (index >= RTL8211x_LED_COUNT)
+ 		return -EINVAL;
+ 
++	if (phydev->state == PHY_HALTED)
++		return 0;
++
+ 	val = phy_read_paged(phydev, RTL8211F_LEDCR_PAGE, RTL8211F_LEDCR);
+ 	if (val < 0)
+ 		return val;
+@@ -1477,10 +1480,14 @@ static int rtl8211f_led_hw_control_set(struct phy_device *phydev, u8 index,
+ {
+ 	const u16 mask = RTL8211F_LEDCR_MASK << (RTL8211F_LEDCR_SHIFT * index);
+ 	u16 reg = 0;
++	int ret;
+ 
+ 	if (index >= RTL8211x_LED_COUNT)
+ 		return -EINVAL;
+ 
++	if (phydev->state == PHY_HALTED)
++		return 0;
++
+ 	if (test_bit(TRIGGER_NETDEV_LINK, &rules) ||
+ 	    test_bit(TRIGGER_NETDEV_LINK_10, &rules)) {
+ 		reg |= RTL8211F_LEDCR_LINK_10;
+@@ -1504,8 +1511,16 @@ static int rtl8211f_led_hw_control_set(struct phy_device *phydev, u8 index,
+ 	reg <<= RTL8211F_LEDCR_SHIFT * index;
+ 	reg |= RTL8211F_LEDCR_MODE;	 /* Mode B */
+ 
+-	return phy_modify_paged(phydev, RTL8211F_LEDCR_PAGE, RTL8211F_LEDCR,
+-				mask, reg);
++	ret = phy_modify_paged(phydev, RTL8211F_LEDCR_PAGE, RTL8211F_LEDCR, mask, reg);
++	if (ret < 0)
++		return ret;
++
++	if (test_bit(TRIGGER_NETDEV_LINK_10, &rules) ||
++	    test_bit(TRIGGER_NETDEV_LINK_100, &rules) ||
++	    test_bit(TRIGGER_NETDEV_LINK_1000, &rules))
++		ret = phy_modify_paged(phydev, RTL8211F_LEDCR_PAGE, 0x11, BIT(index + 1), 0);
++
++	return ret;
+ }
+ 
+ static int rtl8211e_led_hw_control_get(struct phy_device *phydev, u8 index,

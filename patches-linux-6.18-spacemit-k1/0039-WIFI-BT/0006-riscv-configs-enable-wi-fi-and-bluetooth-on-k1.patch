@@ -1,0 +1,57 @@
+riscv: configs: enable Wi-Fi and Bluetooth on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 4 files changed, 4 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index d099ada10ee952c48ee41b8dbbe0b2a2d78f242e..53aefb26b95abe9aa4f6228fdbf3a8f91dd09803 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -1017,6 +1017,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 94e32296cf0212fe505f0f1f20abd86c9270cef2..10492299107c74d4530fdb5dd1aabb722b532589 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -1032,6 +1032,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 0ccfff60fcc304d12d2617848878fac4711aebba..feb4f2025ea445d90495deaf4d27bc193b50a2e0 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -1015,6 +1015,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 125d4ec6397cf2b26ff3196b017ae6f7163fbafa..a1945c36f5ca1293b0f028a05419708a624fa793 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -1009,6 +1009,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+ CONFIG_IIO=y

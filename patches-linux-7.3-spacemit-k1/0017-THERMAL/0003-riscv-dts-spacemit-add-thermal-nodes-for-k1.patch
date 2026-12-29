@@ -1,0 +1,41 @@
+riscv: dts: spacemit: add thermal nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index b6a8c94ef8e37a895c8158bc89c0a0feab044fde..8a275ab06bc80c2c30b1aa852b4973b97639ead2 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -1331,6 +1331,30 @@
+ 			};
+ 		};
+ 
++		thermal: thermal@d4018000 {
++			compatible = "spacemit,k1x-tsensor";
++			reg = <0x0 0xd4018000 0x0 0x100>;
++			interrupt-parent = <&intc>;
++			interrupts = <61>;
++			clocks = <&ccu CLK_TSEN>;
++			clock-names = "thermal_core";
++			resets = <&reset RESET_TSEN>;
++			reset-names = "tsen_reset";
++			/* bjt-tsensor map:
++			 * bjt0: local,		bjt1: top,
++			 * bjt2: gpu,		bjt3: cluster0,
++			 * bjt4: cluster1,
++			 */
++			sensor_range = <0x3 0x4>;
++			/* emergent_reboot_threshold = <110>; */
++			#thermal-sensor-cells = <1>;
++			status = "okay";
++		};
++
++		thermal_zones: thermal-zones {
++
++		};
++
+ 		efuse: fuse@f0702800 {
+ 			compatible = "simple-mfd";
+ 			#address-cells = <1>;

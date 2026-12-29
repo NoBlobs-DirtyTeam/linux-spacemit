@@ -1,0 +1,86 @@
+riscv: dts: spacemit: add Ethernet nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 62 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 62 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index d70c1ce569a3d81974bddbe0fee3f48c828d81d8..73be2fc00b74260cf52251a933f022009cac1977 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -35,6 +35,8 @@
+ 		mmc0 = &sdhci0;
+ 		mmc1 = &sdhci1;
+ 		mmc2 = &sdhci2;
++		ethernet0 = &eth0;
++		ethernet1 = &eth1;
+ 	};
+ 
+ 	cpus: cpus {
+@@ -1895,6 +1897,66 @@
+ 			};
+ 		};
+ 
++		emac_uio0: uio@cac80000 {
++			compatible = "k1x,uio-emac";
++			reg = <0x0 0xcac80000 0x0 0x1000>;
++			k1x,ethernet = <&eth0>;
++			status = "disabled";
++		};
++
++		emac_uio1: uio@cac81000 {
++			compatible = "k1x,uio-emac";
++			reg = <0x0 0xcac81000 0x0 0x1000>;
++			k1x,ethernet = <&eth1>;
++			status = "disabled";
++		};
++
++		eth0: ethernet@cac80000 {
++			compatible = "spacemit,k1x-emac";
++			reg = <0x00000000 0xCAC80000 0x00000000 0x00000420>;
++			k1x,apmu-base-reg = <0xD4282800>;
++			ctrl-reg = <0x3e4>;
++			dline-reg = <0x3e8>;
++			clocks = <&ccu CLK_EMAC0_BUS>,
++				<&ccu CLK_EMAC0_PTP>;
++			clock-names = "emac-clk", "ptp-clk";
++			resets = <&reset RESET_EMAC0>;
++			reset-names = "emac-reset";
++			interrupts-extended = <&intc 131>;
++			mac-address = [ 00 00 00 00 00 00 ];
++			ptp-support;
++			ptp-clk-rate = <10000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range5>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		eth1: ethernet@cac81000 {
++			compatible = "spacemit,k1x-emac";
++			reg = <0x00000000 0xCAC81000 0x00000000 0x00000420>;
++			k1x,apmu-base-reg = <0xD4282800>;
++			ctrl-reg = <0x3ec>;
++			dline-reg = <0x3f0>;
++			clocks = <&ccu CLK_EMAC1_BUS>,
++				<&ccu CLK_EMAC1_PTP>;
++			clock-names = "emac-clk", "ptp-clk";
++			resets = <&reset RESET_EMAC1>;
++			reset-names = "emac-reset";
++			interrupts-extended = <&intc 133>;
++			mac-address = [ 00 00 00 00 00 00 ];
++			ptp-support;
++			ptp-clk-rate = <10000000>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			interconnects = <&dram_range5>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
+ 		extcon: extcon@d428287c {
+ 			compatible = "spacemit,vbus-id";
+ 			reg =  <0x0 0xd428287c 0x0 0x4>,

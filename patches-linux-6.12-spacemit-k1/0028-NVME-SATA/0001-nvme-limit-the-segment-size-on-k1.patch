@@ -1,0 +1,22 @@
+nvme: limit the segment size on K1
+
+The block layer check is skipped on the K1 to avoid a warning.
+
+---
+ drivers/nvme/host/core.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/nvme/host/core.c b/drivers/nvme/host/core.c
+index 77b01aee10967da8a6569ff38599176fa42f21d8..fbf7cd59a3a03e309c553a2223abebae3be50bf4 100644
+--- a/drivers/nvme/host/core.c
++++ b/drivers/nvme/host/core.c
+@@ -2086,6 +2086,9 @@ static bool nvme_update_disk_info(struct nvme_ns *ns, struct nvme_id_ns *id,
+ 	 */
+ 	lim->logical_block_size = bs;
+ 	lim->physical_block_size = min(phys_bs, atomic_bs);
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++	lim->max_segment_size = 0x80000;
++#endif
+ 	lim->io_min = phys_bs;
+ 	lim->io_opt = io_opt;
+ 	if ((ns->ctrl->quirks & NVME_QUIRK_DEALLOCATE_ZEROES) &&

@@ -1,0 +1,71 @@
+net: ethercat: hook the master into Kbuild
+
+---
+ drivers/net/Kconfig           |  2 ++
+ drivers/net/Makefile          |  1 +
+ drivers/net/ethercat/Kconfig  | 18 ++++++++++++++++++
+ drivers/net/ethercat/Makefile |  7 +++++++
+ 4 files changed, 28 insertions(+)
+
+diff --git a/drivers/net/Kconfig b/drivers/net/Kconfig
+index 9920b3a68ed1582ab3af1cf9d4f6ae7bfd68ba7a..980a72a998c81fb87ac981018eb44d019e3be302 100644
+--- a/drivers/net/Kconfig
++++ b/drivers/net/Kconfig
+@@ -512,6 +512,8 @@ source "drivers/net/dsa/Kconfig"
+ 
+ source "drivers/net/ethernet/Kconfig"
+ 
++source "drivers/net/ethercat/Kconfig"
++
+ source "drivers/net/fddi/Kconfig"
+ 
+ source "drivers/net/hippi/Kconfig"
+diff --git a/drivers/net/Makefile b/drivers/net/Makefile
+index 13743d0e83b5fde479e9b30ad736be402d880dee..b8faccd9160b513f24a292c76de74d15e489db25 100644
+--- a/drivers/net/Makefile
++++ b/drivers/net/Makefile
+@@ -53,6 +53,7 @@ ifdef CONFIG_NET_DSA
+ obj-y += dsa/
+ endif
+ obj-$(CONFIG_ETHERNET) += ethernet/
++obj-$(CONFIG_ETHERCAT) += ethercat/
+ obj-$(CONFIG_FDDI) += fddi/
+ obj-$(CONFIG_HIPPI) += hippi/
+ obj-$(CONFIG_HAMRADIO) += hamradio/
+diff --git a/drivers/net/ethercat/Kconfig b/drivers/net/ethercat/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..07748d7a700f44e87d0ebefad891bf469b8ff2d6
+--- /dev/null
++++ b/drivers/net/ethercat/Kconfig
+@@ -0,0 +1,18 @@
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# Ethercat device configuration
++#
++
++menuconfig ETHERCAT
++	bool "Ethercat native network driver support"
++	depends on NET
++	default y
++	help
++	  This section contains all the Ethercat drivers.
++
++if ETHERCAT
++
++source "drivers/net/ethercat/master/Kconfig"
++source "drivers/net/ethercat/device/Kconfig"
++
++endif # ETHERCAT
+diff --git a/drivers/net/ethercat/Makefile b/drivers/net/ethercat/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5ef8bc88afb4f890a5e359bd7dbbaf710963db4
+--- /dev/null
++++ b/drivers/net/ethercat/Makefile
+@@ -0,0 +1,7 @@
++# SPDX-License-Identifier: GPL-2.0
++#
++# Makefile for the Linux network Ethernet device drivers.
++#
++
++obj-y += master/ 
++obj-y += device/

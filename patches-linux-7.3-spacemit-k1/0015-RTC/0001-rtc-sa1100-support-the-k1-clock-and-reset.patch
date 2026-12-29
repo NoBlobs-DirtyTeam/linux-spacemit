@@ -1,0 +1,91 @@
+rtc: sa1100: support the K1 clock and reset
+
+---
+ drivers/rtc/rtc-sa1100.c | 18 ++++++++++++++++++
+ drivers/rtc/rtc-sa1100.h |  1 +
+ 2 files changed, 19 insertions(+)
+
+diff --git a/drivers/rtc/rtc-sa1100.c b/drivers/rtc/rtc-sa1100.c
+index 26b2f4184eccf71df0f78d694b5f31bbdfefc9e2..8f07d35ad47442f784d3a68d8cf0f4e42862f289 100644
+--- a/drivers/rtc/rtc-sa1100.c
++++ b/drivers/rtc/rtc-sa1100.c
+@@ -20,6 +20,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/module.h>
+ #include <linux/clk.h>
++#include <linux/reset.h>
+ #include <linux/rtc.h>
+ #include <linux/init.h>
+ #include <linux/fs.h>
+@@ -78,7 +79,10 @@ static irqreturn_t sa1100_rtc_interrupt(int irq, void *dev_id)
+ 
+ 	/* update irq data & counter */
+ 	if (rtsr & RTSR_AL)
++	{
+ 		events |= RTC_AF | RTC_IRQF;
++		printk("rtc hit alarm\n");
++	}
+ 	if (rtsr & RTSR_HZ)
+ 		events |= RTC_UF | RTC_IRQF;
+ 
+@@ -184,6 +188,10 @@ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info)
+ 	ret = clk_prepare_enable(info->clk);
+ 	if (ret)
+ 		return ret;
++
++	ret = reset_control_deassert(info->reset);
++	if(ret)
++		goto free_clk;
+ 	/*
+ 	 * According to the manual we should be able to let RTTR be zero
+ 	 * and then a default diviser for a 32.768KHz clock is used.
+@@ -204,6 +212,7 @@ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info)
+ 
+ 	ret = devm_rtc_register_device(info->rtc);
+ 	if (ret) {
++		reset_control_assert(info->reset);
+ 		clk_disable_unprepare(info->clk);
+ 		return ret;
+ 	}
+@@ -233,6 +242,10 @@ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info)
+ 	writel_relaxed(RTSR_AL | RTSR_HZ, info->rtsr);
+ 
+ 	return 0;
++
++free_clk:
++	clk_disable_unprepare(info->clk);
++	return ret;
+ }
+ EXPORT_SYMBOL_GPL(sa1100_rtc_init);
+ 
+@@ -271,6 +284,10 @@ static int sa1100_rtc_probe(struct platform_device *pdev)
+ 		return ret;
+ 	}
+ 
++	info->reset = devm_reset_control_get_optional(&pdev->dev, NULL);
++	if(IS_ERR(info->reset))
++		return PTR_ERR(info->reset);
++
+ 	base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(base))
+ 		return PTR_ERR(base);
+@@ -302,6 +319,7 @@ static void sa1100_rtc_remove(struct platform_device *pdev)
+ 		spin_lock_irq(&info->lock);
+ 		writel_relaxed(0, info->rtsr);
+ 		spin_unlock_irq(&info->lock);
++		reset_control_assert(info->reset);
+ 		clk_disable_unprepare(info->clk);
+ 	}
+ }
+diff --git a/drivers/rtc/rtc-sa1100.h b/drivers/rtc/rtc-sa1100.h
+index cc724f5b07bc5c7da4d0ae8331593460dc929f54..db39caa6482475327ed2f9adfd83044f2353188f 100644
+--- a/drivers/rtc/rtc-sa1100.h
++++ b/drivers/rtc/rtc-sa1100.h
+@@ -17,6 +17,7 @@ struct sa1100_rtc {
+ 	int			irq_alarm;
+ 	struct rtc_device	*rtc;
+ 	struct clk		*clk;
++	struct reset_control	*reset;
+ };
+ 
+ int sa1100_rtc_init(struct platform_device *pdev, struct sa1100_rtc *info);

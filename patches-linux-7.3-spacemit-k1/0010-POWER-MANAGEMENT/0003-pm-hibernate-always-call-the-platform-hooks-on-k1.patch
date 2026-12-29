@@ -1,0 +1,52 @@
+PM: hibernate: always call the platform hooks on K1
+
+---
+ kernel/power/hibernate.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/kernel/power/hibernate.c b/kernel/power/hibernate.c
+index c13f68ab7f6e050c9a65172be3c10889c6860b42..abf73224107d97232ff0a5a2b6602c629ab82076 100644
+--- a/kernel/power/hibernate.c
++++ b/kernel/power/hibernate.c
+@@ -202,8 +202,13 @@ static void platform_end(int platform_mode)
+ 
+ static int platform_pre_snapshot(int platform_mode)
+ {
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	return (/* platform_mode && */ hibernation_ops) ?
++		hibernation_ops->pre_snapshot() : 0;
++#else
+ 	return (platform_mode && hibernation_ops) ?
+ 		hibernation_ops->pre_snapshot() : 0;
++#endif
+ }
+ 
+ /**
+@@ -232,8 +237,13 @@ static void platform_leave(int platform_mode)
+  */
+ static void platform_finish(int platform_mode)
+ {
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (/* platform_mode && */ hibernation_ops)
++		hibernation_ops->finish();
++#else
+ 	if (platform_mode && hibernation_ops)
+ 		hibernation_ops->finish();
++#endif
+ }
+ 
+ /**
+@@ -248,8 +258,13 @@ static void platform_finish(int platform_mode)
+  */
+ static int platform_pre_restore(int platform_mode)
+ {
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	return (/* platform_mode && */ hibernation_ops) ?
++		hibernation_ops->pre_restore() : 0;
++#else
+ 	return (platform_mode && hibernation_ops) ?
+ 		hibernation_ops->pre_restore() : 0;
++#endif
+ }
+ 
+ /**

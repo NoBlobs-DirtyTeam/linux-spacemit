@@ -1,0 +1,83 @@
+riscv: configs: enable USB gadget on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 1 +
+ arch/riscv/configs/k1-x_fpga_defconfig   | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 6 files changed, 6 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 6e6664b89fe0e9b7b3cd910409be60a82a6ea9fc..e54d0df15beda491fb145fe7e73f1a1385d27976 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -383,6 +383,7 @@ CONFIG_USB_DWC3=y
+ # CONFIG_USB_DWC3_AM62 is not set
+ CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
++CONFIG_USB_K1X_UDC=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+ CONFIG_USB_CONFIGFS_MASS_STORAGE=y
+diff --git a/arch/riscv/configs/k1-x_fpga_defconfig b/arch/riscv/configs/k1-x_fpga_defconfig
+index 605d9742e5269b7a5fa2b5b61e067073e57a65ab..2b5ee1f082c500f5ccabc081ec27c7ab7abd1f7b 100644
+--- a/arch/riscv/configs/k1-x_fpga_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_defconfig
+@@ -300,6 +300,7 @@ CONFIG_USB_DWC3=y
+ # CONFIG_USB_DWC3_AM62 is not set
+ CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
++CONFIG_USB_K1X_UDC=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+ CONFIG_USB_CONFIGFS_MASS_STORAGE=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 404152778541c02f3a6e4de91b7d1b5472602bd9..f902321a8380442672400ea59256c96acbe74e76 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -953,6 +953,7 @@ CONFIG_USB_SERIAL_DEBUG=m
+ CONFIG_USB_K1XCI_OTG=y
+ CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
++CONFIG_USB_K1X_UDC=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_NCM=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 2a4005a323c798050096cda7a4986a45f967958c..12069794e1a47639783b134e2c65586082e38825 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -963,6 +963,7 @@ CONFIG_USB_SERIAL_DEBUG=m
+ CONFIG_USB_K1XCI_OTG=y
+ CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
++CONFIG_USB_K1X_UDC=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_NCM=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 4b0ad8ab56ac0eab738bf8ac96e112cb87e062e8..9d6061b9de563dc8b1eecd5b23e49866f01c6930 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -953,6 +953,7 @@ CONFIG_USB_SERIAL_DEBUG=m
+ CONFIG_USB_K1XCI_OTG=y
+ CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
++CONFIG_USB_K1X_UDC=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+ CONFIG_USB_CONFIGFS_MASS_STORAGE=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index d4fccfb5b9cf26f6e94fc9ea0e26f4bfb5b313a5..c2597f2a0d0bfdd81f8fe7dbfd7d1f6a8e0fe25d 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -945,6 +945,7 @@ CONFIG_USB_SERIAL_DEBUG=m
+ CONFIG_USB_K1XCI_OTG=y
+ CONFIG_K1XCI_USB2_PHY=y
+ CONFIG_USB_GADGET=y
++CONFIG_USB_K1X_UDC=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_CONFIGFS_RNDIS=y
+ CONFIG_USB_CONFIGFS_MASS_STORAGE=y

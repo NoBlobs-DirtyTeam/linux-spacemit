@@ -1,0 +1,766 @@
+riscv: dts: spacemit: describe UART on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi                 |  1 +
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts             |  5 +++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts         |  5 +++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts         |  5 +++++
+ arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts             |  1 +
+ arch/riscv/boot/dts/spacemit/k1-pro_sim.dts              |  3 +++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts           |  5 +++++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 24 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 24 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 24 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 16 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 16 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       |  6 ++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 24 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 18 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 36 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 12 ++++++++++++
+ 31 files changed, 387 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index 7810482af6b81acb259f5132c3129e84076217a3..6193374d4023fa5fbd035f2fbca1424ca246c11d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -15,6 +15,7 @@
+ 	#size-cells = <2>;
+ 
+ 	aliases {
++		serial0 = &uart0;
+ 	};
+ 
+ 	cpus: cpus {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts
+index 1e3e9560bcae8445152f9e00dbf8afc9c78b0cf8..9ef07fa51d7e2ea205e9ce8770576fd33ed3533f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts
+@@ -25,3 +25,8 @@
+ 	};
+ };
+ 
++&uart0 {
++	clock-frequency = <50000000>;
++	status = "okay";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+index b26176256506287e739458b6bdfcabf406bff1da..dd76820e3417e8f4a8bc18e526d8906784db0baf 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -62,6 +62,11 @@
+ 	};
+ };
+ 
++&uart0 {
++    clock-frequency = <50000000>;
++	status = "okay";
++};
++
+ &qspi0 {
+        pinctrl-names = "default";
+        pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+index d58a26d24fe69119d25fc7948f502d938259149a..47b5edcfa087277a08b877babcf0f4fb48ce12f7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -63,6 +63,11 @@
+ 	};
+ };
+ 
++&uart0 {
++    clock-frequency = <50000000>;
++	status = "okay";
++};
++
+ &qspi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts b/arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts
+index 57440346a0e746165d2bc8dc9e6e13b2a3bad325..b2a04f9388b035f3a70d13af48b97bf30b04fe10 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts
+@@ -7,6 +7,7 @@
+ 	model = "riscv-virtio,qemu";
+ 
+ 	aliases {
++		serial0 = &uart0;
+ 	};
+ 
+ 	chosen {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_sim.dts b/arch/riscv/boot/dts/spacemit/k1-pro_sim.dts
+index d155a3e686209959a04402899ed3bd6ace9ae356..bdfdaf1f862782887e980ba8d6767e877a8f29cf 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_sim.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_sim.dts
+@@ -18,3 +18,6 @@
+ 	};
+ };
+ 
++&uart0 {
++	status = "okay";
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+index 83707f7b2497504f6e8fc29c990f6ee65d979189..bfea355f4c24b50aa01466fe37947dc84448708d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -34,6 +34,11 @@
+ 	};
+ };
+ 
++&uart0 {
++	clock-frequency = <50000000>;
++	status = "okay";
++};
++
+ &qspi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 28342af88d2536185593162af99fd0819e4134f8..7322cb3d6e0d7394a0391f8b677326610fa58380 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -213,6 +213,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &i2c2 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c2_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 63935148df2f28a8d46348364a4222818d70ee25..3cc3fddfb6a30e935b95d6bff31b60fbd501562e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -169,6 +169,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+@@ -616,3 +628,15 @@
+ 	};
+ };
+ 
++&uart5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart5_4>;
++	status = "disabled";
++};
++
++&uart9 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart9_2>;
++	status = "disabled";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 3e6221988c8bbee604379e6dfe6f614fe39b6f7a..d83b62c0d40fe5f9df7553140f02af5d219ed31f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -160,6 +160,30 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "disabled";
++};
++
++&uart5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart5_4>;
++	status = "okay";
++};
++
++&uart9 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart9_2>;
++	status = "okay";
++};
++
+ &i2c0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 4ace3edfc69abb2426b0c60d0cba934d7a27f3bf..a69c27862c53f9bb544f2e49457fee3f1fc6389c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -215,6 +215,30 @@
+ 	>;
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
++&uart6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart6_2>;
++	status = "okay";
++};
++
++&uart9 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart9_2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 5e29738c386007cf1a44ef4e0f7de91f432ae61d..18b8efe7a9dca417ae1cfce94857a9390cb400fc 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -154,6 +154,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart3_0>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 8f8147cfe78a1b26c78159fd2b973e9990559118..b1d37b71b2924584895a89c76cc10527b400f5de 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -152,6 +152,12 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index f919541343341e10e3e54ab92c206adef88cb7f0..984d902ac010715ac202b6cc49013492f80ad8f8 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -148,6 +148,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &i2c2 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c2_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 627f8a27417c10aa78be8d9ce1f6ca1a053a4319..ba119498c2ddc5bf78b39d36d0f2965d16b9a6a7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -189,6 +189,18 @@
+ 	};*/
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index b5c6e45b083069ba61062ce7b317cb437bfb8f67..be262a0c8731db5b7327759e6d1ac6dec8fc4830 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -205,6 +205,18 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index 4eff04f6b42274da03aea9dc134390d739cbf0e7..f126ff0779473a66c1cb1d39f4a03892c0935178 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -152,6 +152,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+@@ -612,3 +624,7 @@
+ 	status = "okay";
+ };
+ 
++&r_uart0 {
++	status = "okay";
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index cd14ce1ccc168c903848b974b1af425a972ecd70..7ba6f29e7f62ec362178a3055c52999372f33884 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -152,6 +152,22 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
++&r_uart0 {
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 8b05a29b336ef0bfddf302d25be14d8de031c72b..1e28cc06ca7c8c0d4e22ba2519ecc503b8718710 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -139,6 +139,12 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
+ &i2c2 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c2_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 3a3664547d7198321a78d5e09b192cf61750b9b0..e36e2990a2aeac716f6b1baef9e340a9118408ec 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -152,6 +152,30 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
++&r_uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_r_uart0_0>;
++	status = "okay";
++};
++
++&r_uart1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_r_uart1_0>;
++	status = "disabled";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 7e6a6793c1fbed6442bb4cb4a1ea6bff8446886e..2db3f6df95fbd2316e097161d4ce49c7a5a84348 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -146,6 +146,18 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 1c6a004a68f3a26b6bdfc3f3ef3d166b3d9b75e1..63859c8dbd0fa696586ec11f3258a4447f9d69ee 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -174,6 +174,18 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index eb2cacdbb37de044c90575c1f4bfdf57053ced4f..f94f71400ae56fe743b13808eb60b3168a1459be 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -152,6 +152,24 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart5_0>;
++	status = "okay";
++};
++
++
++&uart8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart8_2>;
++	status = "okay";
++};
+ 
+ &lcds {
+ 	status = "disabled";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 46535c4fb6ad00febc72617640ae62f003256633..4821db4680fdeb2e53e29e3b563df27fbdb64d3c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -152,6 +152,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index cfb55b3dbc3abf78c3dbe3a5f996f64129fbb030..a7d07bab507dd27a5f29f018cec71b89f8cf913e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -160,6 +160,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 60018eca726cd12d6bd14a8636b90f431d3b42d4..f5ccb77c2c3ab63880d8aff2fba5f589f3bd38fb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -141,6 +141,18 @@
+ 
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 584f5ea0d0648547c737777262584ada78c30027..32b185a8973f32bee94d1b93db995e7dad8f394b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -181,6 +181,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 6cebb13c8429f1e1c8de52572ee2fc78cea6e559..89b88871d3b2055a360f602179c92cedb250fd18 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -166,6 +166,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index ada7fa657d7efadf64e73872b96d8c29e3c98f56..92db58c4673674f6d568af1de45581390572cf1a 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -147,6 +147,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &i2c0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index a9b1a3ba1ce84939879155f4418c577596259aa7..64675a12f2bca1f1eb05c536d3848e5672de612e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -167,6 +167,42 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "disabled";
++};
++
++&uart3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart3_3>;
++	status = "okay";
++};
++
++&r_uart1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_r_uart1>;
++	status = "disabled";
++};
++
++&uart5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart5_0>;
++	status = "okay";
++};
++
++&uart8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart8_3>;
++	status = "okay";
++};
++
+ &i2c0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c0>;
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index 03080f14364ad7f85bf1ff869095fea6efd1eb56..61dd5d9d1decffdb1806539034312c7ee4b898df 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -166,6 +166,18 @@
+ 	};
+ };
+ 
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart0_2>;
++	status = "okay";
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_uart2>;
++	status = "okay";
++};
++
+ &lcds {
+ 	status = "disabled";
+ };

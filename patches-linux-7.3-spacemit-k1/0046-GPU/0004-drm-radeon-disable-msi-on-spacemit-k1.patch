@@ -1,0 +1,25 @@
+drm/radeon: disable MSI on SpacemiT K1
+
+GCN1 and older chips cannot get MSI to work on the K1; fall back to legacy
+interrupts.
+
+---
+ drivers/gpu/drm/radeon/radeon_irq_kms.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/drivers/gpu/drm/radeon/radeon_irq_kms.c b/drivers/gpu/drm/radeon/radeon_irq_kms.c
+index 839d619e5602b3eb761f58271b218186c7945221..1f7538c02d84bcb4d6bf569825ec2f8e306cf657 100644
+--- a/drivers/gpu/drm/radeon/radeon_irq_kms.c
++++ b/drivers/gpu/drm/radeon/radeon_irq_kms.c
+@@ -245,6 +245,11 @@ static bool radeon_msi_ok(struct radeon_device *rdev)
+ 	if (rdev->flags & RADEON_IS_AGP)
+ 		return false;
+ 
++#if IS_ENABLED(CONFIG_SOC_SPACEMIT_K1X)
++	/* Chips <= GCN1 cannot get MSI to work on K1 */
++	return false;
++#endif
++
+ 	/* force MSI on */
+ 	if (radeon_msi == 1)
+ 		return true;

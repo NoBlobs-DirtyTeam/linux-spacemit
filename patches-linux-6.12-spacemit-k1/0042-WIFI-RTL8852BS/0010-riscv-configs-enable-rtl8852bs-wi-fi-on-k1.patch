@@ -1,0 +1,57 @@
+riscv: configs: enable RTL8852BS Wi-Fi on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 4 files changed, 4 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 2bca350e7596d0d29894e1bc89568338494d65e6..8b049270832b997992736c2f66fc9e1074f11948 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -662,6 +662,7 @@ CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_RALINK is not set
+ CONFIG_RTW89=y
+ CONFIG_RTW89_8852BE=m
++CONFIG_RTL8852BS=m
+ # CONFIG_WLAN_VENDOR_RSI is not set
+ # CONFIG_WLAN_VENDOR_SILABS is not set
+ # CONFIG_WLAN_VENDOR_ST is not set
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 922ee0e7437ab2a6c5b7941df098b35447306feb..eeab21ed82cc9a237d10cec052f702d397efb509 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -668,6 +668,7 @@ CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_RALINK is not set
+ CONFIG_RTW89=y
+ CONFIG_RTW89_8852BE=m
++CONFIG_RTL8852BS=m
+ # CONFIG_WLAN_VENDOR_RSI is not set
+ # CONFIG_WLAN_VENDOR_SILABS is not set
+ # CONFIG_WLAN_VENDOR_ST is not set
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index bc3269d3371595a6bbc1de7ab609e42a0863b665..e221bc8bb9bd728d137b4b9f03654b46dc73544f 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -663,6 +663,7 @@ CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_RALINK is not set
+ CONFIG_RTW89=y
+ CONFIG_RTW89_8852BE=m
++CONFIG_RTL8852BS=m
+ # CONFIG_WLAN_VENDOR_RSI is not set
+ # CONFIG_WLAN_VENDOR_SILABS is not set
+ # CONFIG_WLAN_VENDOR_ST is not set
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 1b66019b5c5aa9610135c219f98679b96d5ed7eb..ee62b4cd29cfed31e2bc883ce45a91b6f683e9e4 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -659,6 +659,7 @@ CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_MICROCHIP is not set
+ # CONFIG_WLAN_VENDOR_PURELIFI is not set
+ # CONFIG_WLAN_VENDOR_RALINK is not set
++CONFIG_RTL8852BS=m
+ # CONFIG_WLAN_VENDOR_RSI is not set
+ # CONFIG_WLAN_VENDOR_SILABS is not set
+ # CONFIG_WLAN_VENDOR_ST is not set

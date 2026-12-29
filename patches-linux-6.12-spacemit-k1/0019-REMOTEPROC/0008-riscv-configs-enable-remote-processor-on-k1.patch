@@ -1,0 +1,125 @@
+riscv: configs: enable remote processor on K1
+
+---
+ arch/riscv/configs/k1-pro_fpga_1x4_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_2x2_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_defconfig     | 1 +
+ arch/riscv/configs/k1-pro_verify_defconfig   | 1 +
+ arch/riscv/configs/k1_debug_defconfig        | 3 +++
+ arch/riscv/configs/k1_defconfig              | 3 +++
+ arch/riscv/configs/k1_nulldisp_defconfig     | 3 +++
+ arch/riscv/configs/k1_rt_defconfig           | 3 +++
+ 8 files changed, 16 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+index e0190c38ee23b4f23f6e3e9aec1906d04f1f68db..35799338bb4408f8bb12d3a215344742618f7d92 100644
+--- a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+@@ -217,6 +217,7 @@ CONFIG_UDMABUF=y
+ # CONFIG_VIRTIO_MENU is not set
+ # CONFIG_VHOST_MENU is not set
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
+ CONFIG_SPACEMIT_REMOTEPROC=y
+diff --git a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+index e0190c38ee23b4f23f6e3e9aec1906d04f1f68db..35799338bb4408f8bb12d3a215344742618f7d92 100644
+--- a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+@@ -217,6 +217,7 @@ CONFIG_UDMABUF=y
+ # CONFIG_VIRTIO_MENU is not set
+ # CONFIG_VHOST_MENU is not set
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
+ CONFIG_SPACEMIT_REMOTEPROC=y
+diff --git a/arch/riscv/configs/k1-pro_fpga_defconfig b/arch/riscv/configs/k1-pro_fpga_defconfig
+index e1c3e6a1baf50db461a66467969c1bced9d82c4c..6bb62ee88c47bc4c38db4e408f7450c7d5746f64 100644
+--- a/arch/riscv/configs/k1-pro_fpga_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_defconfig
+@@ -222,6 +222,7 @@ CONFIG_UDMABUF=y
+ # CONFIG_VHOST_MENU is not set
+ CONFIG_SPACEMIT_K1PRO_CCU=y
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
+ CONFIG_SPACEMIT_REMOTEPROC=y
+diff --git a/arch/riscv/configs/k1-pro_verify_defconfig b/arch/riscv/configs/k1-pro_verify_defconfig
+index 41e3b45d035b10bdb0ccf8ff7d32a7431655d544..f4dc0aa05213d04cdef11745342cab0cae52b831 100644
+--- a/arch/riscv/configs/k1-pro_verify_defconfig
++++ b/arch/riscv/configs/k1-pro_verify_defconfig
+@@ -209,6 +209,7 @@ CONFIG_UDMABUF=y
+ # CONFIG_VIRTIO_MENU is not set
+ # CONFIG_VHOST_MENU is not set
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
+ CONFIG_SPACEMIT_REMOTEPROC=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index f15b32859a37773b9519172019aeb5cfccf49d01..54b17a5d542936a92d64d20a781999f5f914d62b 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -989,8 +989,11 @@ CONFIG_DMABUF_HEAPS_CMA=y
+ # CONFIG_SURFACE_PLATFORMS is not set
+ CONFIG_SPACEMIT_K1X_CCU=y
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
++CONFIG_K1X_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
++CONFIG_K1X_REMOTEPROC=y
+ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index c8e2f1b4355930cbf1fc9520ad9b87e8aadf86c5..a644841300a2311b808cab8f95caa9dd238d4aac 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -1001,8 +1001,11 @@ CONFIG_DMABUF_HEAPS_CMA=y
+ # CONFIG_SURFACE_PLATFORMS is not set
+ CONFIG_SPACEMIT_K1X_CCU=y
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
++CONFIG_K1X_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
++CONFIG_K1X_REMOTEPROC=y
+ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 5f2b41103f9588788528da25e30704cce79d5333..42c71bf248594e9fb0de45c6ec1f8bad30f79d71 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -987,8 +987,11 @@ CONFIG_DMABUF_HEAPS_CMA=y
+ # CONFIG_SURFACE_PLATFORMS is not set
+ CONFIG_SPACEMIT_K1X_CCU=y
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
++CONFIG_K1X_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
++CONFIG_K1X_REMOTEPROC=y
+ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 0ad5cc186b38645d13348e955455d57c231af922..5bab4f59752760b3890089c59071f8758d07ba21 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -980,8 +980,11 @@ CONFIG_DMABUF_HEAPS_CMA=y
+ # CONFIG_SURFACE_PLATFORMS is not set
+ CONFIG_SPACEMIT_K1X_CCU=y
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
++CONFIG_K1X_MAILBOX=y
+ # CONFIG_IOMMU_SUPPORT is not set
+ CONFIG_REMOTEPROC=y
++CONFIG_K1X_REMOTEPROC=y
+ CONFIG_RPMSG_VIRTIO=y
+ # CONFIG_DPAA2_CONSOLE is not set
+ CONFIG_SPACEMIT_PM_DOMAINS=y

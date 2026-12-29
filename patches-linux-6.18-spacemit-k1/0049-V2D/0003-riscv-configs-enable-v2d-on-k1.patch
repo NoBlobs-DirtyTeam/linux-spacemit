@@ -1,0 +1,83 @@
+riscv: configs: enable V2D on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 1 +
+ arch/riscv/configs/k1-x_fpga_defconfig   | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 6 files changed, 6 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 1fee77ddb52d54bfb700b485fd44e130a0be5c00..f4fdd2feb5e0ed6c5c14d6cad83569f21acf2ea5 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -218,6 +218,7 @@ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_RADIO_ADAPTERS is not set
+ CONFIG_VIDEO_LINLON_K1X=y
++CONFIG_SPACEMIT_V2D=y
+ # CONFIG_CXD2880_SPI_DRV is not set
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set
+diff --git a/arch/riscv/configs/k1-x_fpga_defconfig b/arch/riscv/configs/k1-x_fpga_defconfig
+index 8f22ab52e423fee4dd46deeae168d964048eb8ed..825a1a0e1a83d70f086c0984ce1e2038f3aa29e6 100644
+--- a/arch/riscv/configs/k1-x_fpga_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_defconfig
+@@ -142,6 +142,7 @@ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_DVB_DYNAMIC_MINORS is not set
+ # CONFIG_RADIO_ADAPTERS is not set
+ CONFIG_VIDEO_LINLON_K1X=y
++CONFIG_SPACEMIT_V2D=y
+ # CONFIG_MEDIA_TUNER_E4000 is not set
+ # CONFIG_MEDIA_TUNER_FC0011 is not set
+ # CONFIG_MEDIA_TUNER_FC0012 is not set
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 21cdc9daae497014175dee7e3a91c0e4c3bd512c..b22ae49854a926161f90fac26673d5ade165a70c 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -1027,6 +1027,7 @@ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_CHIP_MEDIA_JPU=y
++CONFIG_SPACEMIT_V2D=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 6575ed051679a9840c67ad9b4fa4463e18646072..e278e3ee16ad78edd42168583c24865b6c7092d6 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -1048,6 +1048,7 @@ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_CHIP_MEDIA_JPU=y
++CONFIG_SPACEMIT_V2D=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index c30e9675e87d7d2f8e0ca99f0a698480664d1b04..b7c1b57da65dd5ac2bd9e89860fd9322bb90c72e 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -1024,6 +1024,7 @@ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_CHIP_MEDIA_JPU=y
++CONFIG_SPACEMIT_V2D=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 321806920d7746c6e6f0ae996d54638a802fdd8a..84be870930f63b598f4865f2ac42c3a3bcf7d0c2 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -1019,6 +1019,7 @@ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
+ CONFIG_CHIP_MEDIA_JPU=y
++CONFIG_SPACEMIT_V2D=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y

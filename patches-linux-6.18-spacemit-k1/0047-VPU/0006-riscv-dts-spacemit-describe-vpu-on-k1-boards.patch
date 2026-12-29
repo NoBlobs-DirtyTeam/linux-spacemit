@@ -1,0 +1,74 @@
+riscv: dts: spacemit: describe VPU on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi         | 9 +++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts   | 4 ++++
+ 4 files changed, 21 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index d146c5278b29100e00d54c4abe2c396e3789fa02..a92355ba6e223c6b6a874415a2be89171883e5fc 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -730,6 +730,15 @@
+ 			status = "okay";
+ 		};
+ 
++		vpu: linlon-v5@0x2C100000 {
++			compatible = "arm china,linlon-v5";
++			reg = <0x0 0x2C100000 0x0 0x10000>;
++			interrupts = <120>;
++			interrupt-parent = <&intc>;
++			resets = <&reset RESET_VPU>;
++			status = "disabled";
++		};
++
+ 		i2s0_mst: i2s0_mst@2cfe0000{
+ 			compatible = "snps,designware-i2s-master";
+ 			reg = <0x0 0x2cfe0000 0x0 0x4000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+index bcb7db8b142e19595c179aa471c95fd32ca6d19d..3f6cceb656b52b0ab603a16d5f009d029e696775 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -140,6 +140,10 @@
+ 	memory-region = <&esos_dram>;
+ };
+ 
++&vpu {
++        status = "disabled";
++};
++
+ &cpu_0 {
+ 	clocks = <&scmi_dvfs 0>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+index 98ad69c3c4e3d2b22c1e062fd7fdf9b5e13e41be..7256e67782f5722db3667f67a52a0d350697030e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -141,6 +141,10 @@
+ 	memory-region = <&esos_dram>;
+ };
+ 
++&vpu {
++	status = "disabled";
++};
++
+ &cpu_0 {
+ 	clocks = <&scmi_dvfs 0>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+index 4b4a1ea85a06b3d3c9d93c32a8cec9139b938f3f..4cef8850f7519e71c28f2a47ec8094fb5e5da02c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -112,6 +112,10 @@
+ 	memory-region = <&esos_dram>;
+ };
+ 
++&vpu {
++	status = "disabled";
++};
++
+ &cpu_0 {
+ 	clocks = <&scmi_dvfs 0>;
+ };

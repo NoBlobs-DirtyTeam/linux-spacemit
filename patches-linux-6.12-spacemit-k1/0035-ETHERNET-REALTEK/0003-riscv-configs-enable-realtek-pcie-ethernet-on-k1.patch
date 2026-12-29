@@ -1,0 +1,19 @@
+riscv: configs: enable Realtek PCIe Ethernet on K1
+
+---
+ arch/riscv/configs/k1_defconfig | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 7c3769adb779f11cce10bd40b4a61d08511c5d2a..6f88239c9bba8eb7a52e30ed937566f8071fb301 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -606,6 +606,8 @@ CONFIG_NET_VRF=m
+ # CONFIG_NET_VENDOR_NETRONOME is not set
+ # CONFIG_NET_VENDOR_PENSANDO is not set
+ # CONFIG_NET_VENDOR_QUALCOMM is not set
++CONFIG_R8125=m
++CONFIG_R8168=m
+ # CONFIG_NET_VENDOR_RENESAS is not set
+ # CONFIG_NET_VENDOR_ROCKER is not set
+ # CONFIG_NET_VENDOR_SAMSUNG is not set

@@ -1,0 +1,24 @@
+riscv: add shadow call stack and separate IRQ stack support
+
+Backport, together with the consolidated IRQ stack switching and global pointer
+loading.
+
+---
+ arch/riscv/kernel/head.S | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/riscv/kernel/head.S b/arch/riscv/kernel/head.S
+index bdf3352acf4cb48aaaa47f7b0e5fc98c0c5b1712..92903bf9064a838767cd2b6349913884f881bb9b 100644
+--- a/arch/riscv/kernel/head.S
++++ b/arch/riscv/kernel/head.S
+@@ -43,8 +43,8 @@ SYM_CODE_START(_start)
+ 	.dword 0
+ #else
+ #if __riscv_xlen == 64
+-	/* Image load offset(2MB) from start of RAM */
+-	.dword 0x200000
++	/* Image load offset from start of RAM, 2MB by default */
++	.dword CONFIG_IMAGE_LOAD_OFFSET
+ #else
+ 	/* Image load offset(4MB) from start of RAM */
+ 	.dword 0x400000

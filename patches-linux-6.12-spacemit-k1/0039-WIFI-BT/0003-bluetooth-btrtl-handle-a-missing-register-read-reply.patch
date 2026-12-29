@@ -1,0 +1,19 @@
+Bluetooth: btrtl: handle a missing register read reply
+
+---
+ drivers/bluetooth/btrtl.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/bluetooth/btrtl.c b/drivers/bluetooth/btrtl.c
+index b794ca637d928237568afa45a1344175cbb8a6fc..e109e2b913bddfbcd6e78b10543087235d214c27 100644
+--- a/drivers/bluetooth/btrtl.c
++++ b/drivers/bluetooth/btrtl.c
+@@ -429,7 +429,7 @@ static int btrtl_vendor_read_reg16(struct hci_dev *hdev,
+ 
+ 	skb = __hci_cmd_sync(hdev, 0xfc61, sizeof(*cmd), cmd,
+ 			     HCI_INIT_TIMEOUT);
+-	if (IS_ERR(skb)) {
++	if (IS_ERR_OR_NULL(skb)) {
+ 		err = PTR_ERR(skb);
+ 		rtl_dev_err(hdev, "RTL: Read reg16 failed (%d)", err);
+ 		return err;

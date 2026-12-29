@@ -1,0 +1,22 @@
+drm/radeon: limit DMA addressing to 32 bits
+
+Lower the default DMA mask from 40 to 32 bits, as needed by PCIe devices on the
+SpacemiT K1. Note that the change is not conditional on the platform.
+
+---
+ drivers/gpu/drm/radeon/radeon_device.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/radeon/radeon_device.c b/drivers/gpu/drm/radeon/radeon_device.c
+index 554b236c2328a4d281e6bcaad8e1a558abdc0e10..04a82027b2f1f3ce987ec64ce32007aa74828427 100644
+--- a/drivers/gpu/drm/radeon/radeon_device.c
++++ b/drivers/gpu/drm/radeon/radeon_device.c
+@@ -1358,7 +1358,7 @@ int radeon_device_init(struct radeon_device *rdev,
+ 	 * AGP - generally dma32 is safest
+ 	 * PCI - dma32 for legacy pci gart, 40 bits on newer asics
+ 	 */
+-	dma_bits = 40;
++	dma_bits = 32;
+ 	if (rdev->flags & RADEON_IS_AGP)
+ 		dma_bits = 32;
+ 	if ((rdev->flags & RADEON_IS_PCI) &&

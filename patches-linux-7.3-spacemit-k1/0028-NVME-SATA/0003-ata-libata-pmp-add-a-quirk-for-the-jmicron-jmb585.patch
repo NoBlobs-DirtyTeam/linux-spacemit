@@ -1,0 +1,28 @@
+ata: libata-pmp: add a quirk for the JMicron JMB585
+
+---
+ drivers/ata/libata-pmp.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/ata/libata-pmp.c b/drivers/ata/libata-pmp.c
+index 43991e54eb0816b3edf2a266b13c6269a1d3a038..40520f2a9dd530b2e865e5329c195d46f84b0960 100644
+--- a/drivers/ata/libata-pmp.c
++++ b/drivers/ata/libata-pmp.c
+@@ -458,7 +458,8 @@ static void sata_pmp_quirks(struct ata_port *ap)
+ 		 */
+ 		ap->pmp_link[ap->nr_pmp_links - 1].flags |= ATA_LFLAG_NO_RETRY;
+ 	} else if (vendor == 0x197b &&
+-		   (devid == 0x0562 || devid == 0x2352 || devid == 0x0325)) {
++		   (devid == 0x0562 || devid == 0x2352 || devid == 0x0325 ||
++		    devid == 0x0585)) {
+ 		/*
+ 		 * 0x0562: JMicron JMS562, as used in QNAP QDA-A2AR RAID1
+ 		 *         adapters.  The exported device may stay not ready
+@@ -466,6 +467,7 @@ static void sata_pmp_quirks(struct ata_port *ap)
+ 		 *         time out before the RAID volume is exported.
+ 		 * 0x2352: found in Thermaltake BlackX Duet, jmicron JMB350?
+ 		 * 0x0325: jmicron JMB394.
++		 * 0x0325: jmicron JMB585.
+ 		 */
+ 		ata_for_each_link(link, ap, EDGE) {
+ 			/* SRST breaks detection and disks get misclassified

@@ -1,0 +1,598 @@
+riscv: dts: spacemit: describe PMIC on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 11 +++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 15 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 15 +++++++++++++++
+ 23 files changed, 317 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 27025e5e2f8edde74ca6f0512bab960496322435..eb3446665e880a6c075e0c440c704e5100a1bd82 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -410,6 +410,17 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++			gpadc2_pins: gpadc2-pins {
++				pins = "PIN2";
++				function = "adcin";
++			};
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 6fb4bef21074f75c0eb8a67256d5e42f7e4b9b1c..212883d46866a43c017df17ada59f0c9f19f4632 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -433,6 +433,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index eb72dc3c0c13e922d4a49078603d9990f74458ec..a7bbc02d6a912ed650c3ada26c6ae2d87c3cc475 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -415,6 +415,13 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index fda6183649a560054ce062a7bbd6cc1c4e3746de..03a2217e935466f485cedab41e7ebab05c5e2da0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -476,6 +476,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 4e9c14047cd9cb8076d9d6a8926370561e4c72cd..3347f721caf92e5ec1da98a3fd222e9463db640a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -413,6 +413,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 70ed1d0d26d460692ce5b5d3dd550db0975a8b73..fa4c1cdf017b8e57a5c44f232af4f7b3630b7c9e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -415,6 +415,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index c148735921cc3d13a9ec689778f828d7ef22faeb..52ec4654438c020f5aeb8e52486bb4fd2bdd46a4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -330,6 +330,13 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 38366a578c4ec7450dc3baf8a99447d066678343..1c128b3159ea9f6b0e55534bb937ee28fe639ad1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -488,6 +488,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ 
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index b81fc0d4ef80b0aca33f2703c0b89768f0ef0c22..467567e4cb5b2e0a88ba70329ed6a56348b2a7d4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -550,6 +550,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ 
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index df7227b23ecb64a44349aa71910947ce264366c5..e485768d70482e4374aac5b9d2f559c0ab2ecee3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -428,6 +428,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 5c9045f99adc6fd2502fd847831e4d7e426f5428..41490b6751b0a616da75f129e13acb2c292db941 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -422,6 +422,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 8d2f111a53657f290f46d0f0af6b80e24e35ff5b..21ee771b46a14036e4580b57cd9ed529d22f1347 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -359,6 +359,13 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 54997ed1b252a5b260cbf635a5c194671a13962f..9fd4bdcc329e46b8c265764a5a009a0044f71f93 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -414,6 +414,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 3fbc472da2bd49f7dcd2fbdd5e0cfb066066e79e..b9fa00d75ab03ae6e7384557136db759578bf43b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -411,6 +411,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ 
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 310b9011c03aaa0e9da27e10b4907b7bafc69b65..537228470859fb8c29292cd4464a0418dbefcbdd 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -465,6 +465,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ 
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 0c5f850a764f244254d9b7234bd720eac5a25a5b..8f3cd8f8e5c8f389db177a8acacad906cff03a12 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -416,6 +416,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 2cc14015ac4223e3c9ce066f4deff736d5079f5c..a3f3ffd4ba2b4fe78a4a45d8c97e1e97f7e24648 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -415,6 +415,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 0766b7465b78dad032ce3da9ccad923a1a911656..45dd4013378b9b8d2dbc0c0634a8a913b0300650 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -414,6 +414,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index f642111e607b68bf3b4605779bc1a0ce274477db..309a8f8db2c2b903db604528f307613e69f09e3a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -490,6 +490,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 741ecabf4aee42e3f38fe83d17283c7d6b28dd08..d214ac666bab4b32c16390f7a7b595cd9b5b359b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -436,6 +436,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index 2b11fa6e63c21cc686c94e41f8aceedd5efa37ef..3af5b4d3037bcc538cd674a5070143338212a3ff 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -360,6 +360,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 9f7e1e48394186a2de09a20da0e25d466dba816c..1e83b5bdd95e9ff3db7f57d45b3538ccf6c7d13c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -434,6 +434,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index ec2d066da449e98ed8d55e9267405bf1d9c6c76e..0b6c6d7b37c4acb8aa2152d8cd49a46160140527 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -436,6 +436,21 @@
+ 			};
+ 		};
+ 
++		pmic_pinctrl: pinctrl {
++			compatible = "pmic,pinctrl,spm8821";
++			gpio-controller;
++			#gpio-cells = <2>;
++			spacemit,npins = <6>;
++/**
++ *			led_pins: led-pins {
++ *				pins = "PIN3";
++ *				function = "sleep";
++ *				bias-disable = <0>;
++ *				drive-open-drain = <0x1>;
++ *			};
++ */
++		};
++
+ 	};
+ };
+ 

@@ -1,0 +1,160 @@
+drm/amdgpu: limit DMA addressing to 34 bits on SpacemiT K1
+
+PCIe devices on the K1 can address at most 34 bits of physical memory. Reduce
+the DMA mask and the swiotlb threshold accordingly in GMC v6 to v11.
+
+---
+ drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c  | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c  | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c  | 8 ++++++++
+ drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c  | 4 ++++
+ 6 files changed, 44 insertions(+)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
+index c70657bc089b530df300650e80259502b902f14d..7d6de247a4082b2b6bdbe24d7b210044e6aa4e66 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
+@@ -841,13 +841,21 @@ static int gmc_v10_0_sw_init(struct amdgpu_ip_block *ip_block)
+ 	adev->gmc.mc_mask = 0xffffffffffffULL; /* 48 bit MC */
+ 	adev->gmc.pte_addr_mask = 0x0000FFFFFFFFF000ULL; /* 48 bit PA */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(44));
++#endif
+ 	if (r) {
+ 		drm_warn(adev_to_drm(adev), "No suitable DMA available.\n");
+ 		return r;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(44);
++#endif
+ 
+ 	r = gmc_v10_0_mc_init(adev);
+ 	if (r)
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c
+index 7e612f947349f08dc84442cae5a69ce26560597a..d03e814270b601fdd7e962d35fc345b36feb9bb1 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v11_0.c
+@@ -823,13 +823,21 @@ static int gmc_v11_0_sw_init(struct amdgpu_ip_block *ip_block)
+ 	adev->gmc.mc_mask = 0xffffffffffffULL; /* 48 bit MC */
+ 	adev->gmc.pte_addr_mask = 0x0000FFFFFFFFF000ULL; /* 48 bit PA */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(44));
++#endif
+ 	if (r) {
+ 		drm_warn(adev_to_drm(adev), "No suitable DMA available.\n");
+ 		return r;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(44);
++#endif
+ 
+ 	r = gmc_v11_0_mc_init(adev);
+ 	if (r)
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c
+index b49098931d1971574ab9c29a555b0aba51024f98..797e1cf92894a442a7d3b58f1f389ef63718ac05 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c
+@@ -832,12 +832,20 @@ static int gmc_v6_0_sw_init(struct amdgpu_ip_block *ip_block)
+ 	adev->gmc.mc_mask = 0xffffffffffULL;
+ 	adev->gmc.pte_addr_mask = 0x000000FFFFFFF000ULL;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(40));
++#endif
+ 	if (r) {
+ 		dev_warn(adev->dev, "No suitable DMA available.\n");
+ 		return r;
+ 	}
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(40);
++#endif
+ 
+ 	r = gmc_v6_0_init_microcode(adev);
+ 	if (r) {
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c
+index 98db62cc87186d9b0ada65bd928ac244e3752e1f..e8240c05835aa913b6ef7ab7a5d88331b92cf857 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c
+@@ -1012,12 +1012,20 @@ static int gmc_v7_0_sw_init(struct amdgpu_ip_block *ip_block)
+ 	adev->gmc.mc_mask = 0xffffffffffULL; /* 40 bit MC */
+ 	adev->gmc.pte_addr_mask = 0x000000FFFFFFF000ULL; /* 40 bit PA */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(40));
++#endif
+ 	if (r) {
+ 		pr_warn("No suitable DMA available\n");
+ 		return r;
+ 	}
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(40);
++#endif
+ 
+ 	r = gmc_v7_0_init_microcode(adev);
+ 	if (r) {
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c
+index 64ebedc595b5005bd32963d3d9513b27e1031849..8bc3bba0c0fbfe5b45603e811253b1587061d886 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c
+@@ -1089,12 +1089,20 @@ static int gmc_v8_0_sw_init(struct amdgpu_ip_block *ip_block)
+ 	adev->gmc.mc_mask = 0xffffffffffULL; /* 40 bit MC */
+ 	adev->gmc.pte_addr_mask = 0x000000FFFFFFF000ULL; /* 40 bit PA */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(34));
++#else
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(40));
++#endif
+ 	if (r) {
+ 		pr_warn("No suitable DMA available\n");
+ 		return r;
+ 	}
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	adev->need_swiotlb = drm_need_swiotlb(34);
++#else
+ 	adev->need_swiotlb = drm_need_swiotlb(40);
++#endif
+ 
+ 	r = gmc_v8_0_init_microcode(adev);
+ 	if (r) {
+diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c
+index fb564d448f27026759ba859a6b45dd279c10b71d..aa80b308e5a09985f6da0d1a53c2f57b2290cd0f 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gmc_v9_0.c
+@@ -1995,10 +1995,14 @@ static int gmc_v9_0_sw_init(struct amdgpu_ip_block *ip_block)
+ 	adev->gmc.mc_mask = 0xffffffffffffULL; /* 48 bit MC */
+ 	adev->gmc.pte_addr_mask = 0x0000FFFFFFFFF000ULL; /* 48 bit PA */
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	dma_addr_bits = 34;
++#else
+ 	dma_addr_bits = amdgpu_ip_version(adev, GC_HWIP, 0) >=
+ 					IP_VERSION(9, 4, 2) ?
+ 				48 :
+ 				44;
++#endif
+ 	r = dma_set_mask_and_coherent(adev->dev, DMA_BIT_MASK(dma_addr_bits));
+ 	if (r) {
+ 		drm_warn(adev_to_drm(adev), "No suitable DMA available.\n");

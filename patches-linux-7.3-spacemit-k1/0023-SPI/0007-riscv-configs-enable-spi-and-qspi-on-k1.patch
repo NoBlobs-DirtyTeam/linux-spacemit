@@ -1,0 +1,127 @@
+riscv: configs: enable SPI and QSPI on K1
+
+---
+ arch/riscv/configs/k1-pro_fpga_1x4_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_2x2_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_defconfig     | 1 +
+ arch/riscv/configs/k1-pro_verify_defconfig   | 1 +
+ arch/riscv/configs/k1-x_evb_defconfig        | 2 ++
+ arch/riscv/configs/k1_debug_defconfig        | 2 ++
+ arch/riscv/configs/k1_defconfig              | 2 ++
+ arch/riscv/configs/k1_nulldisp_defconfig     | 2 ++
+ arch/riscv/configs/k1_rt_defconfig           | 2 ++
+ 9 files changed, 14 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+index 35799338bb4408f8bb12d3a215344742618f7d92..ea08dfef3c2d6f9d693c01ed23505400cfee0086 100644
+--- a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+@@ -166,6 +166,7 @@ CONFIG_I2C_DESIGNWARE_PLATFORM=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_DESIGNWARE_EXT=y
+ CONFIG_PINCTRL=y
+ # CONFIG_PINCTRL_MESON is not set
+ CONFIG_PINCTRL_K1PRO=y
+diff --git a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+index 35799338bb4408f8bb12d3a215344742618f7d92..ea08dfef3c2d6f9d693c01ed23505400cfee0086 100644
+--- a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+@@ -166,6 +166,7 @@ CONFIG_I2C_DESIGNWARE_PLATFORM=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_DESIGNWARE_EXT=y
+ CONFIG_PINCTRL=y
+ # CONFIG_PINCTRL_MESON is not set
+ CONFIG_PINCTRL_K1PRO=y
+diff --git a/arch/riscv/configs/k1-pro_fpga_defconfig b/arch/riscv/configs/k1-pro_fpga_defconfig
+index 6bb62ee88c47bc4c38db4e408f7450c7d5746f64..1610ed1b1abcdda961f784bf0937b94e8944c07b 100644
+--- a/arch/riscv/configs/k1-pro_fpga_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_defconfig
+@@ -163,6 +163,7 @@ CONFIG_I2C_DESIGNWARE_PLATFORM=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_DESIGNWARE_EXT=y
+ CONFIG_PINCTRL=y
+ # CONFIG_PINCTRL_MESON is not set
+ CONFIG_PINCTRL_K1PRO=y
+diff --git a/arch/riscv/configs/k1-pro_verify_defconfig b/arch/riscv/configs/k1-pro_verify_defconfig
+index f4dc0aa05213d04cdef11745342cab0cae52b831..22702c9685cff439461c5b0dca72cda08a0bc8ee 100644
+--- a/arch/riscv/configs/k1-pro_verify_defconfig
++++ b/arch/riscv/configs/k1-pro_verify_defconfig
+@@ -157,6 +157,7 @@ CONFIG_SERIAL_EARLYCON_RISCV_SBI=y
+ CONFIG_VIRTIO_CONSOLE=y
+ # CONFIG_HW_RANDOM is not set
+ CONFIG_SPI=y
++CONFIG_SPI_DESIGNWARE_EXT=y
+ CONFIG_SPI_LOOPBACK_TEST=m
+ CONFIG_PINCTRL=y
+ # CONFIG_PINCTRL_MESON is not set
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 7bd32557ba4c800fdd1e2fcfaeae0fe65caeb0a8..a3caa1f64dd70f6da2bd9a31ea27a8f63461bafa 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -188,6 +188,8 @@ CONFIG_I2C_SPACEMIT_K1X=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_K1X=y
++CONFIG_SPI_K1X_QSPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
+ CONFIG_PINCTRL_SINGLE=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index e16e7d176356c43c4d7291b953c8e7adbfc2bc1f..b17c870db49511d79e7c6963ab826b7737bba67f 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -687,6 +687,8 @@ CONFIG_I2C_SPACEMIT_K1X=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_K1X=y
++CONFIG_SPI_K1X_QSPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
+ CONFIG_PINCTRL_SPACEMIT_PMIC=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index a228913c0bd85af191bcf9b3f126521d2cd6a296..ca9f0bc4aea8c1b3871e50192b0753ea358860e3 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -691,6 +691,8 @@ CONFIG_I2C_SPACEMIT_K1X=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_K1X=y
++CONFIG_SPI_K1X_QSPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
+ CONFIG_PINCTRL_SPACEMIT_PMIC=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 42d3e10f3960b15dc28c1d6e6a86ecec0129e98f..d59a927786973e4afe3c00fc2214c75b2d52e5bc 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -688,6 +688,8 @@ CONFIG_I2C_SPACEMIT_K1X=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_K1X=y
++CONFIG_SPI_K1X_QSPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
+ CONFIG_PINCTRL_SPACEMIT_PMIC=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 378829a4b6182e03d18c9362b62a732854770a5d..06f517c90a518bfbf0d4be2834c90e9381e3bcc8 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -680,6 +680,8 @@ CONFIG_I2C_SPACEMIT_K1X=y
+ CONFIG_I2C_SLAVE=y
+ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
++CONFIG_SPI_K1X=y
++CONFIG_SPI_K1X_QSPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
+ CONFIG_PINCTRL_SPACEMIT_PMIC=y

@@ -1,0 +1,99 @@
+riscv: configs: enable crypto engine and RNG on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 2 ++
+ arch/riscv/configs/k1_debug_defconfig    | 3 +++
+ arch/riscv/configs/k1_defconfig          | 3 +++
+ arch/riscv/configs/k1_nulldisp_defconfig | 3 +++
+ arch/riscv/configs/k1_rt_defconfig       | 2 ++
+ 5 files changed, 13 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index fb955009f84aa72ea6a5c1db405d858bf2fb9db5..9eec2e2dabc54ebbf70330d10b1002903903d6f1 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -465,6 +465,8 @@ CONFIG_CRYPTO_LZO=y
+ CONFIG_CRYPTO_ZSTD=y
+ CONFIG_CRYPTO_USER_API_HASH=y
+ CONFIG_CRYPTO_USER_API_SKCIPHER=y
++CONFIG_SPACEMIT_REE_ENGINE=y
++CONFIG_SPACEMIT_REE_AES=y
+ CONFIG_XZ_DEC=y
+ CONFIG_DMA_CMA=y
+ CONFIG_PRINTK_TIME=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 98e07af6d43fb84a94f48386766d824437e093fe..3ae41eb81af157d0889b7d3d4100d923d3ea65fc 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -680,6 +680,7 @@ CONFIG_SERIAL_PXA_CONSOLE=y
+ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_VIRTIO_CONSOLE=y
+ CONFIG_HW_RANDOM=y
++CONFIG_HW_RANDOM_SPACEMIT=y
+ CONFIG_I2C_CHARDEV=y
+ CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+@@ -1254,6 +1255,8 @@ CONFIG_CRYPTO_USER_API_SKCIPHER=m
+ CONFIG_CRYPTO_USER_API_RNG=m
+ CONFIG_CRYPTO_USER_API_AEAD=m
+ # CONFIG_CRYPTO_USER_API_ENABLE_OBSOLETE is not set
++CONFIG_SPACEMIT_REE_ENGINE=y
++CONFIG_SPACEMIT_REE_AES=y
+ CONFIG_CORDIC=m
+ CONFIG_DMA_CMA=y
+ CONFIG_IRQ_POLL=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 0c7f436b0c2a57dcb770a7fb03f6e072911a26e7..3cdf310fe2fd2858ee934ef429070784ee604522 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -684,6 +684,7 @@ CONFIG_SERIAL_PXA_CONSOLE=y
+ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_VIRTIO_CONSOLE=y
+ CONFIG_HW_RANDOM=y
++CONFIG_HW_RANDOM_SPACEMIT=y
+ CONFIG_I2C_CHARDEV=y
+ CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+@@ -1264,6 +1265,8 @@ CONFIG_CRYPTO_USER_API_SKCIPHER=m
+ CONFIG_CRYPTO_USER_API_RNG=m
+ CONFIG_CRYPTO_USER_API_AEAD=m
+ # CONFIG_CRYPTO_USER_API_ENABLE_OBSOLETE is not set
++CONFIG_SPACEMIT_REE_ENGINE=y
++CONFIG_SPACEMIT_REE_AES=y
+ CONFIG_CORDIC=m
+ CONFIG_DMA_CMA=y
+ CONFIG_IRQ_POLL=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index b9d28b7913375a35376d8468384affb742c56087..eb6e3bb858139a9719f4118e1841572f269c802e 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -681,6 +681,7 @@ CONFIG_SERIAL_PXA_CONSOLE=y
+ CONFIG_SERIAL_DEV_BUS=y
+ CONFIG_VIRTIO_CONSOLE=y
+ CONFIG_HW_RANDOM=y
++CONFIG_HW_RANDOM_SPACEMIT=y
+ CONFIG_I2C_CHARDEV=y
+ CONFIG_I2C_SPACEMIT_K1X=y
+ # CONFIG_I2C_BRCMSTB is not set
+@@ -1252,6 +1253,8 @@ CONFIG_CRYPTO_USER_API_SKCIPHER=m
+ CONFIG_CRYPTO_USER_API_RNG=m
+ CONFIG_CRYPTO_USER_API_AEAD=m
+ # CONFIG_CRYPTO_USER_API_ENABLE_OBSOLETE is not set
++CONFIG_SPACEMIT_REE_ENGINE=y
++CONFIG_SPACEMIT_REE_AES=y
+ CONFIG_CORDIC=m
+ CONFIG_DMA_CMA=y
+ CONFIG_IRQ_POLL=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index eed56fa91c6677348440fbf2425c5fab24ed97db..e0b43062cc6d92c5a5e26ad601e8f5e58d701e16 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -1245,6 +1245,8 @@ CONFIG_CRYPTO_USER_API_SKCIPHER=m
+ CONFIG_CRYPTO_USER_API_RNG=m
+ CONFIG_CRYPTO_USER_API_AEAD=m
+ # CONFIG_CRYPTO_USER_API_ENABLE_OBSOLETE is not set
++CONFIG_SPACEMIT_REE_ENGINE=y
++CONFIG_SPACEMIT_REE_AES=y
+ CONFIG_CORDIC=m
+ CONFIG_XZ_DEC=y
+ CONFIG_DMA_CMA=y

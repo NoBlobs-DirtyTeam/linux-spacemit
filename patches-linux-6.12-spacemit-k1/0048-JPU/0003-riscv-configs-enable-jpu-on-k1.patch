@@ -1,0 +1,70 @@
+riscv: configs: enable JPU on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 5 files changed, 5 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 42cbc48a56cdf7376edfbf9f6653980d7c4ed43f..1fee77ddb52d54bfb700b485fd44e130a0be5c00 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -424,6 +424,7 @@ CONFIG_SPACEMIT_K1X_CCU=y
+ CONFIG_SPACEMIT_PM_DOMAINS=y
+ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
++CONFIG_CHIP_MEDIA_JPU=y
+ CONFIG_PWM=y
+ CONFIG_PWM_PXA=y
+ CONFIG_RESET_CONTROLLER=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index e4836033e79c06457b090211ba8d40762600eea8..a8810ae42cce5904911070d0e05e5a2e8b08a774 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -1024,6 +1024,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_CHIP_MEDIA_JPU=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index c285d8009513589ef8d110e84747669c911a230e..6a1e9fe5f13ac7d4a88bff466024c17604a9875e 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -1045,6 +1045,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_CHIP_MEDIA_JPU=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 8f3716f7ed25f6ac12f2f06f8c4f068dfee68048..82af972439557f509e31a0a9399a9aad19a688b8 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -1021,6 +1021,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_CHIP_MEDIA_JPU=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 1d4141a9f52b632220febfdf80102df2021f3c3b..9379707d6ff92cf2b2f6dcd0b923fb925f1990ec 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -1016,6 +1016,7 @@ CONFIG_SPACEMIT_REBOOT_CONTROL=y
+ CONFIG_SPACEMI_K1X_DMA_RANGE=y
+ CONFIG_SPACEMI_SOCINFO=y
+ CONFIG_SPACEMIT_DDRBW=y
++CONFIG_CHIP_MEDIA_JPU=y
+ CONFIG_SPACEMIT_RFKILL=y
+ CONFIG_EXTCON_USB_K1XCI=y
+ CONFIG_EXTCON_USB_GPIO=y

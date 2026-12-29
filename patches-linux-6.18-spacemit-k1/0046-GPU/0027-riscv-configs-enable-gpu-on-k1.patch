@@ -1,0 +1,100 @@
+riscv: configs: enable GPU on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 1 +
+ arch/riscv/configs/k1-x_fpga_defconfig   | 1 +
+ arch/riscv/configs/k1_debug_defconfig    | 3 +++
+ arch/riscv/configs/k1_defconfig          | 7 +++++++
+ arch/riscv/configs/k1_nulldisp_defconfig | 4 ++++
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 6 files changed, 17 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 89907913750e2a81170800d58f7d3611dfb9d6bf..7cf1568339a067c8bb5f5b22c34ab231bc2ae537 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -364,6 +364,7 @@ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_DRM=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y
++CONFIG_POWERVR_ROGUE=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set
+diff --git a/arch/riscv/configs/k1-x_fpga_defconfig b/arch/riscv/configs/k1-x_fpga_defconfig
+index 7c19f3936b14bf4bcae972df7c5a78f187f63dd4..da88689668d60c636c8ae4525c3e055264cb3c75 100644
+--- a/arch/riscv/configs/k1-x_fpga_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_defconfig
+@@ -285,6 +285,7 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_DRM=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y
++CONFIG_POWERVR_ROGUE=y
+ CONFIG_FB=y
+ # CONFIG_VGA_CONSOLE is not set
+ # CONFIG_HID_GENERIC is not set
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index b80702a20f2cbdda3d0f13a7a58f11e414f9c206..b18f7431c52c775ef151050008e9640859249be6 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -873,8 +873,11 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_SP2 is not set
+ # CONFIG_DRM_DEBUG_MODESET_LOCK is not set
+ CONFIG_DRM=y
++CONFIG_DRM_RADEON=m
++CONFIG_DRM_RADEON_USERPTR=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y
++CONFIG_POWERVR_ROGUE=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index d3d3342a0bc839e8c3010fc1575726ccfa631352..83bbb1a0683aad9906fd1c2bf814eef564dbdcb5 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -879,10 +879,17 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_DRX39XYJ is not set
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
++CONFIG_DRM_RADEON=m
++CONFIG_DRM_RADEON_USERPTR=y
++CONFIG_DRM_AMDGPU=m
++CONFIG_DRM_AMDGPU_SI=y
++CONFIG_DRM_AMDGPU_CIK=y
++CONFIG_DRM_AMDGPU_USERPTR=y
+ CONFIG_DRM=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y
+ CONFIG_SPACEMIT_HDMI=y
++CONFIG_POWERVR_ROGUE=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 6dc86304827de4602c6d965214a7e39cee277d16..43501be903e9f3c0da338a1cd0bb75ff20cb94da 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -873,6 +873,10 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
+ CONFIG_DRM=y
++CONFIG_DRM_RADEON=m
++CONFIG_DRM_RADEON_USERPTR=y
++CONFIG_POWERVR_ROGUE_NULLDRMDISP=y
++CONFIG_POWERVR_ROGUE=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=m
+ # CONFIG_VGA_CONSOLE is not set
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index a207b369db125bf60c626bc4d131fe0e97e61f81..0f74457a5e9d72b7fedb8466f774b4e0a27e985b 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -871,6 +871,7 @@ CONFIG_DRM=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y
+ CONFIG_SPACEMIT_HDMI=y
++CONFIG_POWERVR_ROGUE=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set

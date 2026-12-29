@@ -1,0 +1,78 @@
+riscv: configs: enable touchscreens on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 5 +++++
+ arch/riscv/configs/k1_defconfig          | 6 ++++++
+ arch/riscv/configs/k1_nulldisp_defconfig | 5 +++++
+ arch/riscv/configs/k1_rt_defconfig       | 5 +++++
+ 4 files changed, 21 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index e552f0eeb11de9f857e3b54e5b61107d17abf179..ffb31d650503398449bce6ede865e575116efb2b 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -675,7 +675,12 @@ CONFIG_INPUT_EVDEV=y
+ CONFIG_KEYBOARD_GPIO=y
+ # CONFIG_INPUT_MOUSE is not set
+ CONFIG_INPUT_TOUCHSCREEN=y
++CONFIG_TOUCHSCREEN_GT9XX=y
+ CONFIG_TOUCHSCREEN_GOODIX=y
++CONFIG_TOUCHSCREEN_CHIPONE_TDDI=y
++CONFIG_TOUCHSCREEN_CHSC5XXX=y
++CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
++CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
+ # CONFIG_LEGACY_PTYS is not set
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 2b5690084e29fdaf0415209f7669a26a6a747b44..8a8d5ce1972fc4caaecd197ae1cb9f28894be239 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -683,7 +683,13 @@ CONFIG_KEYBOARD_GPIO=y
+ CONFIG_KEYBOARD_PXA27x=y
+ # CONFIG_INPUT_MOUSE is not set
+ CONFIG_INPUT_TOUCHSCREEN=y
++CONFIG_TOUCHSCREEN_GT9XX=y
+ CONFIG_TOUCHSCREEN_GOODIX=y
++CONFIG_TOUCHSCREEN_RASPITS_FT5426=y
++CONFIG_TOUCHSCREEN_CHIPONE_TDDI=y
++CONFIG_TOUCHSCREEN_CHSC5XXX=y
++CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
++CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
+ # CONFIG_LEGACY_PTYS is not set
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 5ab41bb0fe334edd7f8d07c1576ba72325aa5eb6..938c367d5a41c33c1d45c88b6f67f11a92e8f733 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -676,7 +676,12 @@ CONFIG_INPUT_EVDEV=y
+ CONFIG_KEYBOARD_GPIO=y
+ # CONFIG_INPUT_MOUSE is not set
+ CONFIG_INPUT_TOUCHSCREEN=y
++CONFIG_TOUCHSCREEN_GT9XX=y
+ CONFIG_TOUCHSCREEN_GOODIX=y
++CONFIG_TOUCHSCREEN_CHIPONE_TDDI=y
++CONFIG_TOUCHSCREEN_CHSC5XXX=y
++CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
++CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
+ # CONFIG_LEGACY_PTYS is not set
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index a7915701691cd8f5d6cfd1047c4242a4c07b8616..7124b7060d1c7d5b5e8a58051c69b56cc2835828 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -673,7 +673,12 @@ CONFIG_INPUT_EVDEV=y
+ CONFIG_KEYBOARD_GPIO=y
+ # CONFIG_INPUT_MOUSE is not set
+ CONFIG_INPUT_TOUCHSCREEN=y
++CONFIG_TOUCHSCREEN_GT9XX=y
+ CONFIG_TOUCHSCREEN_GOODIX=y
++CONFIG_TOUCHSCREEN_CHIPONE_TDDI=y
++CONFIG_TOUCHSCREEN_CHSC5XXX=y
++CONFIG_SEMI_TOUCH_AUTO_UPDATE_EN=y
++CONFIG_TOUCHSCREEN_FTS=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=y
+ CONFIG_SERIAL_EARLYCON_RISCV_SBI=y

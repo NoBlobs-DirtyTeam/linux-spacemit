@@ -1,0 +1,22 @@
+riscv: hwprobe: export more extensions and add which-cpus
+
+Backport.
+
+---
+ arch/riscv/kernel/sys_riscv.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/arch/riscv/kernel/sys_riscv.c b/arch/riscv/kernel/sys_riscv.c
+index 795b2e815ac9232c87a521e87970866c0c9e165c..d92de11b8f74b3dce3971d6b30e2c98f4b41cb12 100644
+--- a/arch/riscv/kernel/sys_riscv.c
++++ b/arch/riscv/kernel/sys_riscv.c
+@@ -63,7 +63,8 @@ SYSCALL_DEFINE3(riscv_flush_icache, uintptr_t, start, uintptr_t, end,
+ 	if (unlikely(flags & ~SYS_RISCV_FLUSH_ICACHE_ALL))
+ 		return -EINVAL;
+ 
+-	flush_icache_mm(current->mm, flags & SYS_RISCV_FLUSH_ICACHE_LOCAL);
++	//flush_icache_mm(current->mm, flags & SYS_RISCV_FLUSH_ICACHE_LOCAL);
++	flush_icache_mm(current->mm, false);
+ 
+ 	return 0;
+ }

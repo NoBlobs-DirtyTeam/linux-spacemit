@@ -1,0 +1,19 @@
+firmware_loader: do not warn about missing optional firmware
+
+---
+ drivers/base/firmware_loader/main.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/base/firmware_loader/main.c b/drivers/base/firmware_loader/main.c
+index b894687b059ca99984bab90596cfe05754ef6f95..bf664bfae77fb5d6d4e418e1e7971b3554418133 100644
+--- a/drivers/base/firmware_loader/main.c
++++ b/drivers/base/firmware_loader/main.c
+@@ -1273,7 +1273,7 @@ int request_firmware_nowait(
+ 	void (*cont)(const struct firmware *fw, void *context))
+ {
+ 	return _request_firmware_nowait(module, uevent, name, device, gfp,
+-					context, cont, false);
++					context, cont, true);
+ 
+ }
+ EXPORT_SYMBOL(request_firmware_nowait);

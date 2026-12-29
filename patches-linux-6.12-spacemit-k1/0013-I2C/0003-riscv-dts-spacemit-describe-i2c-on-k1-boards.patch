@@ -1,0 +1,2003 @@
+riscv: dts: spacemit: describe I2C on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 41 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 65 +++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 74 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 75 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 76 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 69 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 33 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 74 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 80 +++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 82 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 76 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 25 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 76 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 71 ++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 65 +++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 69 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 70 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 69 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 63 ++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts                | 64 +++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 92 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 76 +++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 32 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 77 ++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 76 +++++++++++++++++++++++++++++
+ 25 files changed, 1670 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 54974f44f268100b8c9f345793530df195abe378..27025e5e2f8edde74ca6f0512bab960496322435 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -213,6 +213,47 @@
+ 	};
+ };
+ 
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "disabled";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++
++	clock-frequency = <400000>;
++	status = "disabled";
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_1>;
++
++	clock-frequency = <400000>;
++	status = "okay";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 5ca43feddb1e34002b0165c97addf69f05181d34..6fb4bef21074f75c0eb8a67256d5e42f7e4b9b1c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -173,6 +173,71 @@
+ 	status = "okay";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_1>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 5ec17d336c440eaf9e5af21a65baf45c2d739c10..eb72dc3c0c13e922d4a49078603d9990f74458ec 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -160,6 +160,80 @@
+ 
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [00];
++		everest,mic2-src = [00];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "okay";
++
++	hym8563: rtc@51 {
++		compatible = "haoyu,hym8563";
++		reg = <0x51>;
++		interrupt-parent = <&gpio>;
++		interrupts = <50 IRQ_TYPE_EDGE_FALLING>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&pinctrl_rtc>;
++		#clock-cells = <0>;
++		clock-output-names = "xin32k";
++		status = "okay";
++	};
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 9752220fb634b8a08acae91a2282e2de8cc4cf1d..fda6183649a560054ce062a7bbd6cc1c4e3746de 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -219,6 +219,81 @@
+ 	status = "okay";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	status = "disabled";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		hp-detect-gpio = <&gpio 58 0>;
++		mic-detect-gpio = <&gpio 114 0>;
++		everest,mic1-src = [00];
++		everest,mic2-src = [00];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	clock-frequency = <100000>;
++	status = "okay";
++
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index e5dd051c99807d89cc814b96998e4eb2a144b7a3..4e9c14047cd9cb8076d9d6a8926370561e4c72cd 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -153,6 +153,82 @@
+ 	status = "okay";
+ };
+ 
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,jack-detect-inverted;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "okay";
++
++	touchpad: hid@2d {
++		compatible = "hid-over-i2c";
++		reg = <0x2d>;
++		hid-descr-addr = <0x0020>;
++		post-power-on-delay-ms = <200>;
++
++		interrupt-parent = <&gpio>;
++		interrupts = <50 2>;
++		status = "okay";
++	};
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_1>;
++	status = "okay";
++
++	battery: battery@b {
++		compatible = "sbs,sbs-battery";
++		reg = <0x0b>;
++		sbs,i2c-retry-count = <2>;
++		sbs,poll-retry-count = <1>;
++	};
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	clock-frequency = <100000>;
++	status = "okay";
++
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 3595121d444dabe5ef5b049bffe8625da8f4a4d4..70ed1d0d26d460692ce5b5d3dd550db0975a8b73 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -156,6 +156,75 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_0>;
++	status = "okay";
++
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "okay";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 8262e77ef947fa4adf3c36713623c2ed398e13e6..c148735921cc3d13a9ec689778f828d7ef22faeb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -148,6 +148,39 @@
+ 	};
+ };
+ 
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++
++	clock-frequency = <400000>;
++	status = "okay";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index f339b153c60e86c1a814450d5535965c45285cf8..38366a578c4ec7450dc3baf8a99447d066678343 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -193,6 +193,59 @@
+ 	status = "okay";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,jack-detect-inverted;
++		everest,mic1-src = [66];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
+ &i2c4 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c4_2>;
+@@ -224,6 +277,27 @@
+ 
+ };
+ 
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_0>;
++	status = "okay";
++
++	accelerometer: accel@15 {
++		compatible = "memsic,mxc4005";
++		reg = <0x15>;
++		status = "disabled";
++	};
++
++};
++
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_0>;
++	clock-frequency = <100000>;
++	status = "okay";
++
++};
+ 
+ &i2c8 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 04847e02f2cbcfe1cf2655b83d3595b31f7e8431..b81fc0d4ef80b0aca33f2703c0b89768f0ef0c22 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -208,6 +208,56 @@
+ &lcds {
+ 	status = "okay";
+ };
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,jack-detect-inverted;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
+ &i2c4 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c4_2>;
+@@ -271,6 +321,36 @@
+ 	};
+ };
+ 
++&i2c5 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_i2c5_0>;
++        status = "okay";
++
++	accelerometer: accel@15 {
++		compatible = "memsic,mxc4005";
++		reg = <0x15>;
++		status = "okay";
++	};
++
++	light: light-sensor@48 {
++		compatible = "sensortek,stk3311";
++		reg = <0x48>;
++		proximity-near-level = <25>;
++		interrupt-parent = <&gpio>;
++		interrupts = <72 2>; /* PB0 */
++		pwr-gpios = <&gpio 73 0>;
++		status = "okay";
++	};
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_0>;
++	clock-frequency = <100000>;
++	status = "okay";
++
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index a620d795a3057514c3287597cc7aa36632c7fb3a..df7227b23ecb64a44349aa71910947ce264366c5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -156,6 +156,88 @@
+ 	status = "okay";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_0>;
++	status = "okay";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_0>;
++	status = "okay";
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_0>;
++	status = "okay";
++
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 21cf4d30487d73ffd028d94860d70b8795dc31cc..5c9045f99adc6fd2502fd847831e4d7e426f5428 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -156,6 +156,82 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "okay";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 30a11bf88cc49b35b88695415ce7ff828ef8e355..8d2f111a53657f290f46d0f0af6b80e24e35ff5b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -139,6 +139,31 @@
+ 
+ };
+ 
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 018eeaa9e75290859eee58cc0fb5cacfa46775be..54997ed1b252a5b260cbf635a5c194671a13962f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -156,6 +156,82 @@
+ 	status = "okay";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	/* spacemit,i2c-fast-mode; */
++	status = "okay";
++
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_0>;
++	status = "okay";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_0>;
++	status = "okay";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 3a81a128649426a2460f35d3731114183b346df7..3fbc472da2bd49f7dcd2fbdd5e0cfb066066e79e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -150,6 +150,77 @@
+ 	status = "okay";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,jack-detect-inverted;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_0>;
++	status = "okay";
++
++};
++
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_0>;
++	clock-frequency = <100000>;
++	status = "disabled";
++};
+ 
+ &i2c8 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 76b982234e4722cbdc64c040221715ade21c55ca..310b9011c03aaa0e9da27e10b4907b7bafc69b65 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -178,6 +178,58 @@
+ 	status = "okay";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,jack-detect-inverted;
++		everest,mic1-src = [66];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
+ &i2c4 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c4_2>;
+@@ -210,6 +262,19 @@
+ 	};
+ };
+ 
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_0>;
++	status = "disabled";
++};
++
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_0>;
++	clock-frequency = <100000>;
++	status = "disabled";
++};
+ 
+ &i2c8 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 501f245a800d5de41f5be2d59f5201933f4a40c0..0c5f850a764f244254d9b7234bd720eac5a25a5b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -157,6 +157,75 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c5_0>;
++	status = "okay";
++
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "okay";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index f0973ce27059ecaa37b6d4d2786797302542de6a..2cc14015ac4223e3c9ce066f4deff736d5079f5c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -155,6 +155,76 @@
+ &lcds {
+ 	status = "disabled";
+ };
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		/* spk-ctl-gpio = <&gpio 127 0>; */
++		/* everest,jack-detect-inverted; */
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index da30136328af30f0cab1f6492504e7e039d13e0a..0766b7465b78dad032ce3da9ccad923a1a911656 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -164,6 +164,75 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 123d18a6775ce210e317c2a9bf5b43cea7ac36fb..cc418bdf87ba848064f2dc2ed58e1aca80e2b0d5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -145,6 +145,69 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index 47839fe11b7573a67a8623ee87cf03bedff6a5aa..c102099215352d4a9c4b5d82be4e9adb3d6292de 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -150,6 +150,70 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	status = "disabled";
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_1>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_1>;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		eeprom_1v8-supply = <&ldo_11>;
++		vin-supply-names = "eeprom_1v8";
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "okay";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 357a1fda41a172aef83fd896c4ccad453d0c9f12..f642111e607b68bf3b4605779bc1a0ce274477db 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -185,6 +185,92 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "disable";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c5 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_i2c5_0>;
++        spacemit,i2c-fast-mode;
++	status = "okay";
++
++        ioexp1: gpio@18 {
++                compatible = "nxp,pca9557";
++                reg = <0x18>;
++                gpio-controller;
++                #gpio-cells = <2>;
++                gpio-line-names = "",
++                                  "cam3_reset",
++                                  "cam0_reset",
++                                  "",
++                                  "wl_host_wake",
++                                  "bt_resetn",
++                                  "",
++                                  "bt_host_wake";
++        };
++};
++
+ &i2c6 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c6_0>;
+@@ -208,6 +294,12 @@
+ 
+ };
+ 
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 6322cab34f5e84dd5f979fc0d704de96cbdc7658..741ecabf4aee42e3f38fe83d17283c7d6b28dd08 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -170,6 +170,82 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c04";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8316: es8316@11{
++		compatible = "everest,es8316";
++		reg = <0x11>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index c8efa464dd940f80998efefd22fd994d6e2cdd0f..2b11fa6e63c21cc686c94e41f8aceedd5efa37ef 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -147,6 +147,38 @@
+ 	};
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index ac61246dcaed68f9435a46422a14b5684077f3a9..9f7e1e48394186a2de09a20da0e25d466dba816c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -167,6 +167,83 @@
+ 	};
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "disable";
++
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c02";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8326: es8326@19{
++		compatible = "everest,es8326";
++		reg = <0x19>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "disabled";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index c959a15c9bf8657f72b0400a37ca836650866979..ec2d066da449e98ed8d55e9267405bf1d9c6c76e 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -170,6 +170,82 @@
+ 	status = "disabled";
+ };
+ 
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c1>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c2_0>;
++	spacemit,i2c-fast-mode;
++	status = "okay";
++
++	eeprom@50{
++		compatible = "atmel,24c04";
++		reg = <0x50>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++
++		mac_address0: mac_address0@0 {
++			reg = <0x0 6>;
++		};
++
++		mac_address1: mac_address1@6 {
++			reg = <0x6 6>;
++		};
++	};
++
++	es8316: es8316@11{
++		compatible = "everest,es8316";
++		reg = <0x11>;
++		#sound-dai-cells = <0>;
++		interrupt-parent = <&gpio>;
++		interrupts = <126 1>;
++		spk-ctl-gpio = <&gpio 127 0>;
++		everest,mic1-src = [44];
++		everest,mic2-src = [66];
++		status = "okay";
++	};
++};
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c3_2>;
++	status = "disabled";
++};
++
++&i2c4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c4_2>;
++	status = "disabled";
++};
++
++&i2c6 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c6_2>;
++	status = "disabled";
++
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_i2c7>;
++	status = "disabled";
++};
++
+ &i2c8 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_i2c8>;

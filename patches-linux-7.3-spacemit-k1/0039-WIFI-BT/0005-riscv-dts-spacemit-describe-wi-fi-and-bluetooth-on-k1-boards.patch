@@ -1,0 +1,727 @@
+riscv: dts: spacemit: describe Wi-Fi and Bluetooth on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 21 +++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 16 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 40 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 25 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 20 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 23 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 25 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 24 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 24 ++++++++++++++++++++++
+ 20 files changed, 482 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index f97b7a4e53f6ecf75f4052cabac9c2b03e3bda4f..5179e6fdf68c7fd323683b05a8f81dd35c3708d6 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -163,6 +163,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>,<&gpio 120 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	typec_1: connector@1 {
+ 		compatible = "usb-c-connector";
+ 		label = "USB-C";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 58ffa4454a5683eef2b963d3654924dfe7f3b997..2d1e1a0223635da930eac19cbd2c7ffbbce8ee0a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -139,6 +139,27 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios;//  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 67 GPIO_ACTIVE_HIGH>;
++			hostwake-gpios = <&gpio 66 GPIO_ACTIVE_HIGH>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 31dcfb7c0e247f96f0f69f8b526fb462e6da7574..a8e62c2b964049341024d62958cc3120c2e40ec8 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -138,6 +138,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	usb2hub: usb2hub {
+ 		compatible = "spacemit,usb3-hub";
+ 		hub-gpios = <&gpio 74 0>;	/* usb2 hub en */
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index b0030f692de682ab67209599f1ec9441b2bc98dc..e1f7b8fa7212f38ff0d127d62c9cca443112c231 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -138,6 +138,22 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios     = <&gpio 76 0>;
++			device_type     = "pcie";
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 78 0>;
++		};
++	};
++
+ 	charger: charger@b {
+ 		compatible = "sbs,sbs-charger-virtual";
+ 		battery-name = "sbs-5-000b";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 02dab8fb53127a71653ee9f00f049c959b6617a5..7e0bc8f4a589da332117947aa3107199431c4e6f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -135,6 +135,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index ed751431a95702e23ff2804e5a18927bd424b105..a76f7bf7bd0524958fddf3070275f4b94915040a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -142,6 +142,46 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 03 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 67 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
++	wwan_pwrseq: wwan-pwrseq {
++		compatible = "spacemit,wwan-pwrseq";
++		rfkill-name = "spacemit-wwan4g";
++
++		power-gpios = <&gpio 48 0>;
++		power-use-pulse;
++		power-pulse-delay-ms = <100>;
++		power-off-pulse-delay-ms = <3000>;
++
++		reset-gpios = <&gpio 2 0>;
++		reset-use-pulse;
++		reset-pulse-delay-ms = <700>;
++
++		status = "okay";
++	};
++
+ 	typec_0: connector@0 {
+ 		compatible = "usb-c-connector";
+ 		label = "USB-C";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index eb6de90f520f6f1c95f8fdbf8b8be739f370ccf9..39d2a685532ffe08abf67bf29a5b374469a44f2c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -143,6 +143,31 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>,
++			     <&gpio 03 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	typec_0: connector@0 {
+ 		compatible = "usb-c-connector";
+ 		label = "USB-C";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index f57328cf537892f8351f1da42e4207be1f239ffb..8a036561b91b46218b551628d391584696aff3df 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -139,6 +139,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 1dca52de52eb9cd1a8908afb9de2f2a27a971288..f5ac5cc2a1da93ca5585244915ecb68ab0d557d7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -139,6 +139,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index c4cb6bb3ecf7abdf17373dcd6b4a52513f8e1975..e568fcc13fd9e4ce518590b812c183e577964026 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -137,6 +137,26 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios;//  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 67 GPIO_ACTIVE_HIGH>;
++			hostwake-gpios = <&gpio 66 GPIO_ACTIVE_HIGH>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
+ };
+ 
+ &uart0 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 9fccf85085ef2104ba170efee2d92baa2c0e39e5..926093ec7af9284ccc7a0f64862a7ddb1a137def 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -139,6 +139,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		vdd-supply = <&ldo_7>;
++		vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 123 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index d44f537020f3ae34d94110e8d86eec82cfa0d66d..4f96c95bbff728b7017422598d6a43121314c39f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -143,6 +143,30 @@
+ 	};
+ 
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&ldo_8>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 03 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 67 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index fd69ad8c28971f06ddf6fb8ef6589e167630b51c..30c13191f47658e9e3e7a60973c5be210fde9fab 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -142,6 +142,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 03 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 67 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	typec_0: connector@0 {
+ 		compatible = "usb-c-connector";
+ 		label = "USB-C";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index aff3636b302b840328f6e41646411ddfafd594ec..c7a2b53161115ec0c47e1f5c7065839cf1e1281c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -139,6 +139,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index f3017d1b5b35a850e773f0a85950edb68354b62a..6c76f0ce28a119553417eee95ede44caa27fd623 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -139,6 +139,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index bad1244304cda766d6c8f4b59b426cefad8cd4ef..b5cdf86277ee20b6c839db2f4bb97efc14da5f17 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -139,6 +139,29 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&ldo_7>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
+ };
+ 
+ &uart0 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 176b91378a398f6d7ce67a1a98301ef5bb9378fb..50329ce64f644fb1acfd993f977c7b2dea7a8861 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -139,6 +139,31 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&ioexp1 6 0>;  //dummy
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios     = <&ioexp1 4 0>; //must
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&ioexp1 5 0>;
++			//hostwake-gpios  = <&ioexp1 7 0>;
++		};
++	};
++
+ 	reg_usb_hub_vcc5v_en: regulator-hub-vcc5v-en {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "regulator-hub-vcc5v-en";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 48d174396666c2e5a00aa9a09810705227f08dc5..959c68088f588450524b074316764e45681a3963 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -139,6 +139,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index d7bc7214eb9557189446f6455a0fe15d63130457..8825b3a40eb680bcef03336e199ab3f120932663 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -138,6 +138,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++	};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index d59f3aa0dfeb7fa137fe0a66547dbf01993a3005..4212981d629b1432898466d4bb2e2bc484e0843d 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -139,6 +139,30 @@
+ 		vin-supply = <&dc_12v>;
+ 	};
+ 
++	rf_pwrseq: rf-pwrseq {
++		compatible = "spacemit,rf-pwrseq";
++		//vdd-supply = <&ldo_7>;
++		//vdd_voltage = <3300000>;
++		io-supply = <&dcdc_3>;
++		io_voltage = <1800000>;
++		pwr-gpios  = <&gpio 67 0>;
++		status = "okay";
++
++		wlan_pwrseq: wlan-pwrseq {
++			compatible = "spacemit,wlan-pwrseq";
++			regon-gpios = <&gpio 116 0>;
++			interrupt-parent = <&pinctrl>;
++			interrupts = <268>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_wlan_wakeup>;
++		};
++
++		bt_pwrseq: bt-pwrseq {
++			compatible = "spacemit,bt-pwrseq";
++			reset-gpios     = <&gpio 63 0>;
++		};
++	};
++
+ 	leds {
+ 		compatible = "gpio-leds";
+ 

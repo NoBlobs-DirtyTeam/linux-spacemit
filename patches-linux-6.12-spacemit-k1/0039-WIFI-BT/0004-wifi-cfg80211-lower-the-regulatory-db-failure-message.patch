@@ -1,0 +1,19 @@
+wifi: cfg80211: lower the regulatory.db failure message
+
+---
+ net/wireless/reg.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/wireless/reg.c b/net/wireless/reg.c
+index f8dfe153157a52989847e8687eac09c6c8d57987..6fdd7e6bcd008176d38c7a397315c5555d921286 100644
+--- a/net/wireless/reg.c
++++ b/net/wireless/reg.c
+@@ -1013,7 +1013,7 @@ static void regdb_fw_cb(const struct firmware *fw, void *context)
+ 	void *db;
+ 
+ 	if (!fw) {
+-		pr_info("failed to load regulatory.db\n");
++		pr_debug("failed to load regulatory.db\n");
+ 		set_error = -ENODATA;
+ 	} else if (!valid_regdb(fw->data, fw->size)) {
+ 		pr_info("loaded regulatory.db is malformed or signature is missing/invalid\n");

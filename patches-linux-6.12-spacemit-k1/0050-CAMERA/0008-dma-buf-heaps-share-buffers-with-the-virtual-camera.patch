@@ -1,0 +1,112 @@
+dma-buf: heaps: share buffers with the virtual camera
+
+Two magic heap_flags values queue and dequeue buffers between processes.
+
+---
+ drivers/dma-buf/dma-heap.c | 68 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 64 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/dma-buf/dma-heap.c b/drivers/dma-buf/dma-heap.c
+index 273e39290cf14cce66b687b63e25cc5bca297178..86509798745d6a754262a0ada108baab00fd1fb1 100644
+--- a/drivers/dma-buf/dma-heap.c
++++ b/drivers/dma-buf/dma-heap.c
+@@ -42,12 +42,51 @@ struct dma_heap {
+ 	struct cdev heap_cdev;
+ };
+ 
++struct dma_buf_node {
++	struct dma_buf *dmabuf;
++	struct list_head list;
++};
++static LIST_HEAD(g_fifo_list);
++
+ static LIST_HEAD(heap_list);
+ static DEFINE_MUTEX(heap_list_lock);
+ static dev_t dma_heap_devt;
+ static struct class *dma_heap_class;
+ static DEFINE_XARRAY_ALLOC(dma_heap_minors);
+ 
++static int fifo_list_add(struct dma_buf *dmabuf)
++{
++	struct dma_buf_node *node;
++
++	node = kzalloc(sizeof(*node), GFP_KERNEL);
++	if (!node) {
++		pr_err("%s %d: error! kzalloc node fail!\n", __func__, __LINE__);
++		return -ENOMEM;
++	}
++
++	node->dmabuf = dmabuf;
++	list_add_tail(&node->list, &g_fifo_list);
++
++	return 0;
++}
++static struct dma_buf *fifo_list_sub(void)
++{
++	struct dma_buf *outdata;
++	struct dma_buf_node *node;
++
++	node = list_first_entry_or_null(&g_fifo_list, struct dma_buf_node, list);
++	if (node == NULL || node->dmabuf == NULL) {
++		pr_err("%s %d: error! without node or dmabuf in fifo list\n", __func__, __LINE__);
++		return NULL;
++	}
++
++	outdata = node->dmabuf;
++	list_del(&node->list);
++	kfree(node);
++
++	return outdata;
++}
++
+ static int dma_heap_open(struct inode *inode, struct file *file)
+ {
+ 	struct dma_heap *heap;
+@@ -79,15 +118,26 @@ static struct dma_buf *dma_heap_ioctl_allocate(struct file *file, void *data)
+ 	if (heap_allocation->fd_flags & ~DMA_HEAP_VALID_FD_FLAGS)
+ 		return ERR_PTR(-EINVAL);
+ 
+-	if (heap_allocation->heap_flags & ~DMA_HEAP_VALID_HEAP_FLAGS)
+-		return ERR_PTR(-EINVAL);
++	if (heap_allocation->heap_flags & ~DMA_HEAP_VALID_HEAP_FLAGS) {
++		if (heap_allocation->heap_flags == 0xff || heap_allocation->heap_flags == 0xf0)
++			pr_info("%s,%d: heap_flas: %llx\n", __func__, __LINE__, heap_allocation->heap_flags);
++		else
++			return ERR_PTR(-EINVAL);
++	}
+ 
+ 	len = PAGE_ALIGN(heap_allocation->len);
+ 	if (!len)
+ 		return ERR_PTR(-EINVAL);
+ 
+-	dmabuf = heap->ops->allocate(heap, len, heap_allocation->fd_flags,
+-				     heap_allocation->heap_flags);
++	/* if v4l2-app heap_flags, sub dmabuf from fifo list */
++	if (heap_allocation->heap_flags == 0xf0) {
++		dmabuf = fifo_list_sub();
++		if (!dmabuf)
++			return ERR_PTR(-EINVAL);
++	} else {
++		dmabuf = heap->ops->allocate(heap, len, heap_allocation->fd_flags,
++					     heap_allocation->heap_flags);
++	}
+ 
+ 	if (IS_ERR(dmabuf))
+ 		return dmabuf;
+@@ -98,6 +148,16 @@ static struct dma_buf *dma_heap_ioctl_allocate(struct file *file, void *data)
+ 		return ERR_PTR(fd);
+ 	}
+ 
++	/* if cam-test heap_flags, add dmabuf to fifo list, which holds its own reference */
++	if (heap_allocation->heap_flags == 0xff) {
++		if (fifo_list_add(dmabuf)) {
++			put_unused_fd(fd);
++			dma_buf_put(dmabuf);
++			return ERR_PTR(-ENOMEM);
++		}
++		get_dma_buf(dmabuf);
++	}
++
+ 	heap_allocation->fd = fd;
+ 
+ 	return dmabuf;

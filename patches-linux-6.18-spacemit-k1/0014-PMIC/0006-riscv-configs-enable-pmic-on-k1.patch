@@ -1,0 +1,112 @@
+riscv: configs: enable PMIC on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig    | 2 ++
+ arch/riscv/configs/k1_debug_defconfig    | 3 +++
+ arch/riscv/configs/k1_defconfig          | 3 +++
+ arch/riscv/configs/k1_nulldisp_defconfig | 3 +++
+ arch/riscv/configs/k1_rt_defconfig       | 3 +++
+ 5 files changed, 14 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 08f21a018504e9cb0d41825ece8a524cae35bfc2..115effee07f674c39529f76324f6ef57b474dc08 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -198,7 +198,9 @@ CONFIG_THERMAL=y
+ # CONFIG_MTK_THERMAL is not set
+ CONFIG_WATCHDOG=y
+ CONFIG_MFD_SYSCON=y
++CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
++CONFIG_REGULATOR_SPACEMIT=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_DVB_NET is not set
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index cc7910c1450444c46a12c9751ada719954feada1..e08eeb56037e34f686e45ac8cd2df87e294b4904 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -687,6 +687,7 @@ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
++CONFIG_PINCTRL_SPACEMIT_PMIC=y
+ CONFIG_PINCTRL_SINGLE=y
+ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+@@ -698,7 +699,9 @@ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_WATCHDOG=y
++CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
++CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index cbe851f3ddd54f16ec1680042e80fce8d44e771d..71a0a3aa6d2e97eb3ea36d6b551b2f5375b35038 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -691,6 +691,7 @@ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
++CONFIG_PINCTRL_SPACEMIT_PMIC=y
+ CONFIG_PINCTRL_SINGLE=y
+ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+@@ -702,7 +703,9 @@ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_WATCHDOG=y
++CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
++CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 755d437904febe6d8238764c2d1c64244d3628df..cb45bfeec73b0c0c02f7fd8cbdccbe47154d5138 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -688,6 +688,7 @@ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
++CONFIG_PINCTRL_SPACEMIT_PMIC=y
+ CONFIG_PINCTRL_SINGLE=y
+ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+@@ -699,7 +700,9 @@ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_WATCHDOG=y
++CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
++CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 3b1599f5a63d2319e34f8192965f785ca39a3a19..9bc3810d14bbb656462361b03c54cad6e60d4582 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -681,6 +681,7 @@ CONFIG_I2C_SLAVE_EEPROM=y
+ CONFIG_SPI=y
+ CONFIG_PTP_1588_CLOCK_IDTCM=y
+ CONFIG_PINCTRL=y
++CONFIG_PINCTRL_SPACEMIT_PMIC=y
+ CONFIG_PINCTRL_SINGLE=y
+ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+@@ -692,7 +693,9 @@ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+ # CONFIG_HISI_THERMAL is not set
+ CONFIG_WATCHDOG=y
++CONFIG_MFD_SPACEMIT_PMIC=y
+ CONFIG_REGULATOR=y
++CONFIG_REGULATOR_SPACEMIT=y
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DEVICES=y
+ # CONFIG_MEDIA_CEC_SUPPORT is not set

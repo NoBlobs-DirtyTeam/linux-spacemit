@@ -1,0 +1,57 @@
+cpufreq: drop the boost attributes on K1
+
+---
+ drivers/cpufreq/cpufreq.c    | 20 ++++++++++++++++++++
+ drivers/cpufreq/freq_table.c |  2 ++
+ 2 files changed, 22 insertions(+)
+
+diff --git a/drivers/cpufreq/cpufreq.c b/drivers/cpufreq/cpufreq.c
+index 6f272096be71c38277c945fc0f94ea19ecf7058c..c75383c0ae485b1126d6e045cd5831388d4fe12e 100644
+--- a/drivers/cpufreq/cpufreq.c
++++ b/drivers/cpufreq/cpufreq.c
+@@ -2965,11 +2965,31 @@ static int create_boost_sysfs_file(void)
+ 	return ret;
+ }
+ 
++#ifndef CONFIG_SOC_SPACEMIT_K1X
+ static void remove_boost_sysfs_file(void)
+ {
+ 	if (cpufreq_boost_supported())
+ 		sysfs_remove_file(cpufreq_global_kobject, &boost.attr);
+ }
++#else
++void remove_boost_sysfs_file(void)
++{
++	if (cpufreq_boost_supported())
++		sysfs_remove_file(cpufreq_global_kobject, &boost.attr);
++}
++
++void remove_policy_boost_sysfs_file(struct cpufreq_policy *policy)
++{
++	if (cpufreq_driver->attr[CPUFREQ_BOOST_FREQ]) {
++		sysfs_remove_file(&policy->kobj,
++				&((cpufreq_driver->attr[CPUFREQ_BOOST_FREQ])->attr));
++	}
++
++	if (cpufreq_boost_supported()) {
++		sysfs_remove_file(&policy->kobj, &local_boost.attr);
++	}
++}
++#endif
+ 
+ int cpufreq_enable_boost_support(void)
+ {
+diff --git a/drivers/cpufreq/freq_table.c b/drivers/cpufreq/freq_table.c
+index 9db21ffc11979db6d076d73b29e593bf75997c3b..f41d59703c58f0209de1c355eccfb3e8d0582982 100644
+--- a/drivers/cpufreq/freq_table.c
++++ b/drivers/cpufreq/freq_table.c
+@@ -57,7 +57,9 @@ int cpufreq_frequency_table_cpuinfo(struct cpufreq_policy *policy,
+ 	 * If the driver has set its own cpuinfo.max_freq above max_freq, leave
+ 	 * it as is.
+ 	 */
++#ifndef  CONFIG_SOC_SPACEMIT_K1X
+ 	if (policy->cpuinfo.max_freq < max_freq)
++#endif
+ 		policy->max = policy->cpuinfo.max_freq = max_freq;
+ 
+ 	if (policy->min == ~0)

@@ -1,0 +1,317 @@
+mmc: core, sdhci: add hooks for SpacemiT K1
+
+SD card tuning, card detection and clock handling hooks used by the K1 driver.
+
+---
+ drivers/mmc/core/bus.c       |  4 ++++
+ drivers/mmc/core/core.c      | 20 ++++++++++++++++++++
+ drivers/mmc/core/mmc.c       | 14 ++++++++++++++
+ drivers/mmc/core/sd.c        | 31 +++++++++++++++++++++++++++++++
+ drivers/mmc/core/slot-gpio.c |  9 +++++++++
+ drivers/mmc/host/sdhci.c     | 14 +++++++++++++-
+ drivers/mmc/host/sdhci.h     | 20 ++++++++++++++++++++
+ include/linux/mmc/host.h     | 12 ++++++++++++
+ 8 files changed, 123 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/mmc/core/bus.c b/drivers/mmc/core/bus.c
+index db4268a013efc918dc51cb7f9fe8846863f01808..430997d44c62330f394e9e391ef0f1922d36d16f 100644
+--- a/drivers/mmc/core/bus.c
++++ b/drivers/mmc/core/bus.c
+@@ -371,6 +371,10 @@ int mmc_add_card(struct mmc_card *card)
+ 
+ 	device_enable_async_suspend(&card->dev);
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (card->host->ops->encrypt_config)
++		card->host->ops->encrypt_config(card->host, 1);
++#endif
+ 	ret = device_add(&card->dev);
+ 	if (ret)
+ 		return ret;
+diff --git a/drivers/mmc/core/core.c b/drivers/mmc/core/core.c
+index 25e1dcabc3fa501f33e1e4edebcccf31e1d1e9bb..82e35dd79eaf919c1ddd3b286186b6208e632cb8 100644
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -1422,6 +1422,12 @@ void _mmc_detect_change(struct mmc_host *host, unsigned long delay, bool cd_irq)
+ 		__pm_wakeup_event(host->ws, 5000);
+ 
+ 	host->detect_change = 1;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (!(host->caps2 & MMC_CAP2_NO_MMC)) {
++		mmc_rescan(&host->detect.work);
++		return;
++	}
++#endif
+ 	mmc_schedule_delayed_work(&host->detect, delay);
+ }
+ 
+@@ -2093,6 +2099,11 @@ static int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq)
+ 			return 0;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (host->ops->encrypt_config)
++		host->ops->encrypt_config(host, 0);
++#endif
++
+ 	/* Order's important: probe SDIO, then SD, then MMC */
+ 	if (!(host->caps2 & MMC_CAP2_NO_SDIO))
+ 		if (!mmc_attach_sdio(host))
+@@ -2106,6 +2117,11 @@ static int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq)
+ 		if (!mmc_attach_mmc(host))
+ 			return 0;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (host->ops->encrypt_config)
++		host->ops->encrypt_config(host, 1);
++#endif
++
+ out:
+ 	mmc_power_off(host);
+ 	return -EIO;
+@@ -2300,6 +2316,10 @@ void mmc_start_host(struct mmc_host *host)
+ 	}
+ 
+ 	mmc_gpiod_request_cd_irq(host);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (host->caps2 & MMC_CAP2_DISABLE_PROBE_SCAN)
++		return;
++#endif
+ 	_mmc_detect_change(host, 0, false);
+ }
+ 
+diff --git a/drivers/mmc/core/mmc.c b/drivers/mmc/core/mmc.c
+index bbe4439c7edbf083f4fe0e72a102389b5d5def9b..60baee6974a74bf80641ca785596972019cc19f2 100644
+--- a/drivers/mmc/core/mmc.c
++++ b/drivers/mmc/core/mmc.c
+@@ -2162,14 +2162,28 @@ static int mmc_suspend(struct mmc_host *host)
+ static int _mmc_resume(struct mmc_host *host)
+ {
+ 	int err = 0;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	int retry = 3;
++#endif
+ 
+ 	mmc_claim_host(host);
+ 
+ 	if (!mmc_card_suspended(host->card))
+ 		goto out;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++retry_resume:
++#endif
+ 	mmc_power_up(host, host->card->ocr);
+ 	err = mmc_init_card(host, host->card->ocr, host->card);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (err && retry--) {
++		pr_err("%s: try to retry resume, err:%d\n",
++			mmc_hostname(host), err);
++		mmc_power_off(host);
++		goto retry_resume;
++	}
++#endif
+ 	mmc_card_clr_suspended(host->card);
+ 
+ out:
+diff --git a/drivers/mmc/core/sd.c b/drivers/mmc/core/sd.c
+index b316bfdb5c11f889d8af0e0db35ec428844fe750..3bc7803d97e528e8208b77df22aee33e8708345a 100644
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -1421,6 +1421,9 @@ static int mmc_sd_init_card(struct mmc_host *host, u32 ocr,
+ 	u32 rocr = 0;
+ 	bool v18_fixup_failed = false;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	u8 tuning_fail = 0;
++#endif
+ 	WARN_ON(!host->claimed);
+ retry:
+ 	err = mmc_sd_get_cid(host, ocr, cid, &rocr);
+@@ -1513,9 +1516,22 @@ retry:
+ 		goto cont;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (tuning_fail)
++		card->sw_caps.sd3_bus_mode &= ~SD_MODE_UHS_SDR104;
++#endif
+ 	/* Initialization sequence for UHS-I cards */
+ 	if (rocr & SD_ROCR_S18A && mmc_host_uhs(host)) {
+ 		err = mmc_sd_init_uhs_card(card);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++		if (err && err == -EIO) {
++			mmc_power_off(host);
++			mmc_delay(1);
++			mmc_power_up(host, host->ocr_avail);
++			tuning_fail = 1;
++			goto retry;
++		}
++#endif
+ 		if (err)
+ 			goto free_card;
+ 	} else {
+@@ -1818,8 +1834,23 @@ static int mmc_sd_runtime_resume(struct mmc_host *host)
+ 
+ static int mmc_sd_hw_reset(struct mmc_host *host)
+ {
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	int ret;
++	int sdr104;
++#endif
+ 	mmc_power_cycle(host, host->card->ocr);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	/* if all selected delaycode have crc, reset to DDR50 */
++	sdr104 = host->caps & MMC_CAP_UHS_SDR104;
++	if (sdr104)
++		host->caps &= ~MMC_CAP_UHS_SDR104;
++	ret = mmc_sd_init_card(host, host->card->ocr, host->card);
++	if (sdr104)
++		host->caps |= MMC_CAP_UHS_SDR104;
++	return ret;
++#else
+ 	return mmc_sd_init_card(host, host->card->ocr, host->card);
++#endif
+ }
+ 
+ static const struct mmc_bus_ops mmc_sd_ops = {
+diff --git a/drivers/mmc/core/slot-gpio.c b/drivers/mmc/core/slot-gpio.c
+index 12247219e1c25fc0f2d93fe11a5d8d8e12b75651..e3456015f379a1d9c7f289e73480a152098d8014 100644
+--- a/drivers/mmc/core/slot-gpio.c
++++ b/drivers/mmc/core/slot-gpio.c
+@@ -16,6 +16,10 @@
+ 
+ #include "slot-gpio.h"
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++#include <linux/regulator/consumer.h>
++#endif
++
+ struct mmc_gpio {
+ 	struct gpio_desc *ro_gpio;
+ 	struct gpio_desc *cd_gpio;
+@@ -32,6 +36,11 @@ static irqreturn_t mmc_gpio_cd_irqt(int irq, void *dev_id)
+ 	struct mmc_host *host = dev_id;
+ 	struct mmc_gpio *ctx = host->slot.handler_priv;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (!(host->caps2 & MMC_CAP2_NO_SD) && !IS_ERR(host->supply.vqmmc) &&
++		host->card && (host->ios.signal_voltage != MMC_SIGNAL_VOLTAGE_330))
++		regulator_set_voltage(host->supply.vqmmc, 3300000, 3600000);
++#endif
+ 	host->trigger_card_event = true;
+ 	mmc_detect_change(host, msecs_to_jiffies(ctx->cd_debounce_delay_ms));
+ 
+diff --git a/drivers/mmc/host/sdhci.c b/drivers/mmc/host/sdhci.c
+index 80ef5421ff05f236f178d1179a095f431e7b6249..df4e9849bcd78c31807bc0d573f629b4d392d8d6 100644
+--- a/drivers/mmc/host/sdhci.c
++++ b/drivers/mmc/host/sdhci.c
+@@ -2613,7 +2613,6 @@ int sdhci_start_signal_voltage_switch(struct mmc_host *mmc,
+ 		/* Set 1.8V Signal Enable in the Host Control2 register to 0 */
+ 		ctrl &= ~SDHCI_CTRL_VDD_180;
+ 		sdhci_writew(host, ctrl, SDHCI_HOST_CONTROL2);
+-
+ 		if (!IS_ERR(mmc->supply.vqmmc)) {
+ 			ret = mmc_regulator_set_vqmmc(mmc, ios);
+ 			if (ret < 0) {
+@@ -2696,6 +2695,16 @@ static int sdhci_card_busy(struct mmc_host *mmc)
+ 	return !(present_state & SDHCI_DATA_0_LVL_MASK);
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++static void sdhci_encrypt_config(struct mmc_host *mmc, unsigned int enc_flag)
++{
++	struct sdhci_host *host = mmc_priv(mmc);
++
++	if (host->ops->set_encrypt_feature)
++		host->ops->set_encrypt_feature(host, enc_flag);
++}
++#endif
++
+ static int sdhci_prepare_hs400_tuning(struct mmc_host *mmc, struct mmc_ios *ios)
+ {
+ 	struct sdhci_host *host = mmc_priv(mmc);
+@@ -3047,6 +3056,9 @@ static const struct mmc_host_ops sdhci_ops = {
+ 	.execute_tuning			= sdhci_execute_tuning,
+ 	.card_event			= sdhci_card_event,
+ 	.card_busy	= sdhci_card_busy,
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	.encrypt_config = sdhci_encrypt_config,
++#endif
+ };
+ 
+ /*****************************************************************************\
+diff --git a/drivers/mmc/host/sdhci.h b/drivers/mmc/host/sdhci.h
+index 2b7d8b93d25a6c1078d58b098775f107bbe8c5e3..7248f4a84fe83a865e483aafd109bb1e48554a15 100644
+--- a/drivers/mmc/host/sdhci.h
++++ b/drivers/mmc/host/sdhci.h
+@@ -484,6 +484,19 @@ struct sdhci_host {
+ #define SDHCI_QUIRK2_USE_32BIT_BLK_CNT			(1<<18)
+ /* Issue CMD and DATA reset together */
+ #define SDHCI_QUIRK2_ISSUE_CMD_DAT_RESET_TOGETHER	(1<<19)
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++/* Support SDH controller on FPGA */
++#define SDHCI_QUIRK2_SUPPORT_PHY_BYPASS			(1<<25)
++/* Disable scan card at probe phase */
++#define SDHCI_QUIRK2_DISABLE_PROBE_CDSCAN		(1<<26)
++/* Need to set IO capability by SOC part register */
++#define SDHCI_QUIRK2_SET_AIB_MMC			(1<<27)
++/* Controller not support phy module */
++#define SDHCI_QUIRK2_BROKEN_PHY_MODULE			(1<<28)
++/* Controller support encrypt module */
++#define SDHCI_QUIRK2_SUPPORT_ENCRYPT			(1<<29)
++#endif
++
+ 
+ 	int irq;		/* Device IRQ */
+ 	void __iomem *ioaddr;	/* Mapped address */
+@@ -620,6 +633,10 @@ struct sdhci_host {
+ 
+ 	u64			data_timeout;
+ 
++#ifdef CONFIG_CPU_FREQ
++	struct notifier_block freq_transition;
++#endif
++
+ 	unsigned long private[] ____cacheline_aligned;
+ };
+ 
+@@ -667,6 +684,9 @@ struct sdhci_ops {
+ 	void	(*request_done)(struct sdhci_host *host,
+ 				struct mmc_request *mrq);
+ 	void    (*dump_vendor_regs)(struct sdhci_host *host);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	void	(*set_encrypt_feature)(struct sdhci_host *host, unsigned int enc_flag);
++#endif
+ };
+ 
+ #ifdef CONFIG_MMC_SDHCI_IO_ACCESSORS
+diff --git a/include/linux/mmc/host.h b/include/linux/mmc/host.h
+index 68068ba57569452c58287194854d6030eca355b6..784f8fc068b165e20bdde412c4d27adce0469fcc 100644
+--- a/include/linux/mmc/host.h
++++ b/include/linux/mmc/host.h
+@@ -219,6 +219,14 @@ struct mmc_host_ops {
+ 
+ 	/* Initialize an SD express card, mandatory for MMC_CAP2_SD_EXP. */
+ 	int	(*init_sd_express)(struct mmc_host *host, struct mmc_ios *ios);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	void	(*auto_clk_gate)(struct mmc_host *host, int auto_gate);
++	void    (*pre_select_hs400)(struct mmc_host *host);
++	void    (*post_select_hs400)(struct mmc_host *host);
++	void    (*pre_hs400_to_hs200)(struct mmc_host *host);
++	void    (*dump_host_register)(struct mmc_host *host);
++	void	(*encrypt_config)(struct mmc_host *host, unsigned int enc_flag);
++#endif
+ };
+ 
+ struct mmc_cqe_ops {
+@@ -404,6 +412,10 @@ struct mmc_host {
+ #define MMC_CAP2_CRYPTO		0
+ #endif
+ #define MMC_CAP2_ALT_GPT_TEGRA	(1 << 28)	/* Host with eMMC that has GPT entry at a non-standard location */
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++#define MMC_CAP2_DISABLE_PROBE_SCAN	(1 << 29)
++#define MMC_CAP2_CRC_SW_RETRY	(1 << 30)
++#endif
+ 
+ 	int			fixed_drv_type;	/* fixed driver type for non-removable media */
+ 

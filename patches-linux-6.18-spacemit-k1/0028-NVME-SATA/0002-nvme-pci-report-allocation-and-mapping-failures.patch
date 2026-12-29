@@ -1,0 +1,28 @@
+nvme-pci: report allocation and mapping failures
+
+---
+ drivers/nvme/host/pci.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/nvme/host/pci.c b/drivers/nvme/host/pci.c
+index bb1a32a9d34758665597d25b7e778a0d3f53c410..ee59e51ef88702d33cac40f55bb410669624a674 100644
+--- a/drivers/nvme/host/pci.c
++++ b/drivers/nvme/host/pci.c
+@@ -2354,7 +2354,7 @@ static void nvme_free_host_mem_multi(struct nvme_dev *dev)
+ 
+ 		dma_free_attrs(dev->dev, size, dev->host_mem_desc_bufs[i],
+ 			       le64_to_cpu(desc->addr),
+-			       DMA_ATTR_NO_KERNEL_MAPPING | DMA_ATTR_NO_WARN);
++			       DMA_ATTR_NO_KERNEL_MAPPING);
+ 	}
+ 
+ 	kfree(dev->host_mem_desc_bufs);
+@@ -2436,7 +2436,7 @@ static int nvme_alloc_host_mem_multi(struct nvme_dev *dev, u64 preferred,
+ 
+ 		len = min_t(u64, chunk_size, preferred - size);
+ 		bufs[i] = dma_alloc_attrs(dev->dev, len, &dma_addr, GFP_KERNEL,
+-				DMA_ATTR_NO_KERNEL_MAPPING | DMA_ATTR_NO_WARN);
++				DMA_ATTR_NO_KERNEL_MAPPING);
+ 		if (!bufs[i])
+ 			break;
+ 

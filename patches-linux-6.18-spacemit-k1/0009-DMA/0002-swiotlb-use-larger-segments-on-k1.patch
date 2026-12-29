@@ -1,0 +1,22 @@
+swiotlb: use larger segments on K1
+
+---
+ include/linux/swiotlb.h | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/include/linux/swiotlb.h b/include/linux/swiotlb.h
+index 3dae0f592063ef553be8654a8dae0c3a42087f46..29a64f4d0b6f0ea1842bc8d029784236e6ea4927 100644
+--- a/include/linux/swiotlb.h
++++ b/include/linux/swiotlb.h
+@@ -23,7 +23,11 @@ struct scatterlist;
+  * must be a power of 2.  What is the appropriate value ?
+  * The complexity of {map,unmap}_single is linearly dependent on this value.
+  */
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++#define IO_TLB_SEGSIZE	256
++#else
+ #define IO_TLB_SEGSIZE	128
++#endif
+ 
+ /*
+  * log of the size of each IO TLB slab.  The number of slabs is command line

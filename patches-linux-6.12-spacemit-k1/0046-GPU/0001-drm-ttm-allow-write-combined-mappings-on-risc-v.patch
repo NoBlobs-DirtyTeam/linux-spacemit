@@ -1,0 +1,24 @@
+drm/ttm: allow write-combined mappings on RISC-V
+
+ttm_prot_from_caching() only applies pgprot_writecombine() on a fixed list of
+architectures. Add RISC-V to it, so that TTM based drivers get write-combined
+mappings when they ask for them.
+
+---
+ drivers/gpu/drm/ttm/ttm_module.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/ttm/ttm_module.c b/drivers/gpu/drm/ttm/ttm_module.c
+index b3fffe7b5062a9dd076a09d5b6099023006f19a3..1319178edf03ebf0f966194c193f7af357bede5e 100644
+--- a/drivers/gpu/drm/ttm/ttm_module.c
++++ b/drivers/gpu/drm/ttm/ttm_module.c
+@@ -74,7 +74,8 @@ pgprot_t ttm_prot_from_caching(enum ttm_caching caching, pgprot_t tmp)
+ #endif /* CONFIG_UML */
+ #endif /* __i386__ || __x86_64__ */
+ #if defined(__ia64__) || defined(__arm__) || defined(__aarch64__) || \
+-	defined(__powerpc__) || defined(__mips__) || defined(__loongarch__)
++	defined(__powerpc__) || defined(__mips__) || defined(__loongarch__) \
++	|| defined(__riscv)
+ 	if (caching == ttm_write_combined)
+ 		tmp = pgprot_writecombine(tmp);
+ 	else

@@ -1,0 +1,20 @@
+regulator: fixed: probe synchronously on SpacemiT SoCs
+
+---
+ drivers/regulator/fixed.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/regulator/fixed.c b/drivers/regulator/fixed.c
+index 0f5451532c883c1bb503d7b2f76884f39ba3ccaf..1346f67d302d1e6f87e117a906c67371d9c9175a 100644
+--- a/drivers/regulator/fixed.c
++++ b/drivers/regulator/fixed.c
+@@ -387,7 +387,9 @@ static struct platform_driver regulator_fixed_voltage_driver = {
+ 	.probe		= reg_fixed_voltage_probe,
+ 	.driver		= {
+ 		.name		= "reg-fixed-voltage",
++#ifndef CONFIG_SOC_SPACEMIT
+ 		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
++#endif
+ 		.of_match_table = of_match_ptr(fixed_of_match),
+ 	},
+ };

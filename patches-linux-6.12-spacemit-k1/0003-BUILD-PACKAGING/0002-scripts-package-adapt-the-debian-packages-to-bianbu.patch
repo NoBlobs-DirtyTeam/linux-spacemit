@@ -1,0 +1,207 @@
+scripts/package: adapt the Debian packages to Bianbu
+
+Also build a linux-tools package.
+
+---
+ scripts/package/builddeb     | 32 ++++++++++++++++++++++++++++++++
+ scripts/package/debian/rules | 12 +++++++++++-
+ scripts/package/generic      | 16 ++++++++++++++++
+ scripts/package/mkdebian     | 29 +++++++++++++++++++++++++++++
+ 4 files changed, 88 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/package/builddeb b/scripts/package/builddeb
+index 1d7d4838eebd4d6f55726265c5183bbbff697183..10a45b1bf627644def13ca9b95e193b9d6923803 100755
+--- a/scripts/package/builddeb
++++ b/scripts/package/builddeb
+@@ -148,6 +148,34 @@ install_libc_headers () {
+ 	mv "$pdir/usr/include/asm" "$pdir/usr/include/${DEB_HOST_MULTIARCH}"
+ }
+ 
++install_tools(){
++	pdir=$1
++	version=$2
++
++	rm -rf $pdir
++
++	mkdir -p "$pdir/usr/lib/linux-tools/$version"
++	install -m755 $srctree/tools/perf/perf $pdir/usr/lib/linux-tools/$version
++}
++
++install_tools_common(){
++	pdir=$1
++
++	rm -rf $pdir
++
++	toolsbin=$pdir/usr/bin
++	toolssbin=$pdir/usr/sbin
++	toolsman=$pdir/usr/share/man
++
++	install -d $toolsbin
++	install -d $toolssbin
++	install -d $toolsman/man1
++	install -d $toolsman/man8
++
++	install -m755 $srctree/scripts/package/generic $toolsbin/perf
++	install -m644 $srctree/tools/perf/Documentation/*.1 $toolsman/man1
++}
++
+ package=$1
+ 
+ case "${package}" in
+@@ -157,6 +185,10 @@ linux-image-*|user-mode-linux-*)
+ 	install_linux_image "${package}";;
+ linux-libc-dev)
+ 	install_libc_headers "${package}";;
++linux-tools-common)
++	install_tools_common debian/${package};;
++linux-tools-*)
++	install_tools debian/${package} ${package#linux-tools-};;
+ linux-headers-*)
+ 	install_kernel_headers "${package}";;
+ esac
+diff --git a/scripts/package/debian/rules b/scripts/package/debian/rules
+index 2b3f9a0bd6c40f5ef68bf9ee7b987cacbe626502..dc021bb3a99036b119ea437eabf28330b472abfe 100755
+--- a/scripts/package/debian/rules
++++ b/scripts/package/debian/rules
+@@ -27,13 +27,20 @@ make-opts = ARCH=$(ARCH) KERNELRELEASE=$(KERNELRELEASE) \
+     $(addprefix KBUILD_BUILD_VERSION=,$(revision)) \
+     $(addprefix CROSS_COMPILE=,$(CROSS_COMPILE))
+ 
+-binary-targets := $(addprefix binary-, image image-dbg headers libc-dev)
++binary-targets := $(addprefix binary-, image image-dbg headers libc-dev tools tools-common)
+ 
+ all-packages = $(shell dh_listpackages)
+ image-package = $(filter linux-image-% user-%, $(filter-out %-dbg, $(all-packages)))
+ image-dbg-package = $(filter %-dbg, $(all-packages))
+ libc-dev-package = $(filter linux-libc-dev, $(all-packages))
+ headers-package = $(filter linux-headers-%, $(all-packages))
++tools-common-package = $(filter linux-tools-common, $(all-packages))
++tools-package = $(filter linux-tools-%, $(filter-out linux-tools-common, $(all-packages)))
++
++PERF_BUILD_OPTS := prefix=/usr HAVE_NO_LIBBFD=1 HAVE_CPLUS_DEMANGLE_SUPPORT=1 CROSS_COMPILE=$(CROSS_COMPILE) NO_LIBPYTHON=1 NO_LIBPERL=1 WERROR=0
++ifneq ($(DEB_BUILD_GNU_TYPE), $(DEB_HOST_GNU_TYPE))
++PERF_BUILD_OPTS += NO_LIBELF=1 NO_LIBTRACEEVENT=1
++endif
+ 
+ mk-files = $(patsubst binary-%,debian/%.files,$1)
+ package = $($(@:binary-%=%-package))
+@@ -74,12 +81,15 @@ build-indep:
+ build-arch:
+ 	$(Q)$(MAKE) $(make-opts) olddefconfig
+ 	$(Q)$(MAKE) $(make-opts) $(if $(filter um,$(ARCH)),,headers) all
++	$(Q)$(MAKE) -C $(srctree)/tools/perf $(PERF_BUILD_OPTS)
++	$(Q)$(MAKE) -C $(srctree)/tools/perf $(PERF_BUILD_OPTS) man
+ 
+ .PHONY: clean
+ clean:
+ 	$(Q)dh_clean
+ 	$(Q)rm -rf debian/deb-env.vars* debian/*.files
+ 	$(Q)$(MAKE) ARCH=$(ARCH) clean
++	$(Q)$(MAKE) -C $(srctree)/tools/perf clean
+ 
+ # If DEB_HOST_ARCH is empty, it is likely that debian/rules was executed
+ # directly. Run 'dpkg-architecture --print-set --print-format=make' to
+diff --git a/scripts/package/generic b/scripts/package/generic
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b0286cd0e5a31ad4b82d02886546b7aa29a62ed
+--- /dev/null
++++ b/scripts/package/generic
+@@ -0,0 +1,16 @@
++#!/bin/bash
++full_version=`uname -r`
++
++# First check for a fully qualified version.
++this="/usr/lib/linux-tools/$full_version/`basename $0`"
++if [ -f "$this" ]; then
++	exec "$this" "$@"
++fi
++
++# Give them a hint as to what to install.
++echo "WARNING: `basename $0` not found for kernel $full_version" >&2
++echo "" >&2
++echo "  You may need to install the following packages for this specific kernel:" >&2
++echo "    linux-tools-$full_version" >&2
++
++exit 2
+\ No newline at end of file
+diff --git a/scripts/package/mkdebian b/scripts/package/mkdebian
+index fc3b7fa709fcf2610bed22ff2953a4e4fc0d217a..9f4ba33af5a82e028517acb6becb8d7a9f651d54 100755
+--- a/scripts/package/mkdebian
++++ b/scripts/package/mkdebian
+@@ -149,6 +149,7 @@ done
+ 
+ # Some variables and settings used throughout the script
+ version=$KERNELRELEASE
++baseversion=$(echo $version | cut -d- -f1)
+ if [ "${KDEB_PKGVERSION:+set}" ]; then
+ 	packageversion=$KDEB_PKGVERSION
+ else
+@@ -156,6 +157,8 @@ else
+ fi
+ sourcename=${KDEB_SOURCENAME:-linux-upstream}
+ 
++kernelgitver=$(git rev-parse --short HEAD) || echo ""
++
+ if [ "$ARCH" = "um" ] ; then
+ 	packagename=user-mode-linux
+ else
+@@ -204,12 +207,15 @@ Build-Depends-Arch: bc, bison, cpio, flex,
+  libssl-dev:native, libssl-dev <!pkg.${sourcename}.nokernelheaders>,
+  rsync
+ Homepage: https://www.kernel.org/
++XBS-Commit-Id: $kernelgitver
+ 
+ Package: $packagename-$version
+ Architecture: $debarch
+ Description: Linux kernel, version $version
+  This package contains the Linux kernel, modules and corresponding other
+  files, version: $version.
++Depends: spacemit-flash-dtbs, bianbu-esos (>= 0.0.10), bianbu-esos (<= 0.0.11)
++Provides: linux-image-$baseversion
+ EOF
+ 
+ if [ "${SRCARCH}" != um ]; then
+@@ -223,6 +229,27 @@ Description: Linux support headers for userspace development
+  This package provides userspaces headers from the Linux kernel.  These headers
+  are used by the installed headers for GNU glibc and other system libraries.
+ Multi-Arch: same
++
++Package: linux-tools-$version
++Architecture: $debarch
++Section: devel
++Depends: linux-tools-common, libnuma-dev, libbabeltrace1, libpfm4, libtraceevent1
++Description: Linux kernel version specific tools for version $version
++ This package provides the architecture dependant parts for kernel
++ version locked tools (such as perf) for
++ version $version on
++ .
++Provides: linux-tools-$baseversion
++
++Package: linux-tools-common
++Architecture: all
++Multi-Arch: foreign
++Section: kernel
++Depends: lsb-release
++Description: Linux kernel version specific tools for version $version
++ This package provides the architecture independent parts for kernel
++ version locked tools (such as perf) for
++ version $version.
+ EOF
+ 
+ if is_enabled CONFIG_MODULES; then
+@@ -235,6 +262,7 @@ Description: Linux kernel headers for $version on $debarch
+  This package provides kernel header files for $version on $debarch
+  .
+  This is useful for people who need to build external modules
++Provides: linux-headers-$baseversion
+ EOF
+ fi
+ fi
+@@ -249,6 +277,7 @@ Build-Profiles: <!pkg.${sourcename}.nokerneldbg>
+ Description: Linux kernel debugging symbols for $version
+  This package will come in handy if you need to debug the kernel. It provides
+  all the necessary debug symbols for the kernel and its modules.
++Provides: linux-image-$baseversion-dbg
+ EOF
+ fi
+ 

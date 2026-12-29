@@ -1,0 +1,328 @@
+riscv: dts: spacemit: describe sensors on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 7 +++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 8 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 3 +++
+ 20 files changed, 69 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 7322cb3d6e0d7394a0391f8b677326610fa58380..0651041eb9940b3f7f94a0f970c7ade019d1f8d5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -436,6 +436,9 @@
+ 		ext_rtc: rtc {
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 5bfa43c79d88744ceca3e15e524ce5dede90b92d..cc9e071836abf9405326e568cf190d6c25be990a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -470,6 +470,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index d83b62c0d40fe5f9df7553140f02af5d219ed31f..1abc933d68a596019e21e9aca7dc9506433834d0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -451,6 +451,9 @@
+ 			status = "disabled";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 27013d6acb3c23f62ef7176fc4ae8311badae87c..8bae73dff5d575d9ff6321fde71f2d8f41dc69f4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -525,6 +525,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 1fe28a587c0d97d12f8e90944917feb25e6c1395..ad2108611ea58720a493c05857f5d28ea78bbf0b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -455,6 +455,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 516fa0a3193e95b7400e4f9eb33e206e36277374..8debd3c96d1d5039dded72e61285b1053f3930cd 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -446,6 +446,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 984d902ac010715ac202b6cc49013492f80ad8f8..2827c69c43bfb762e36e2fe3e488f5b4492a45c0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -353,6 +353,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 061beeb24e285ad79569d9606639dba8537d8d6d..a9d7c0b7bf8945ed0fa13c56173adf5715a304a1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -321,6 +321,10 @@
+ 		status = "disabled";
+ 	};
+ 
++	icm42607@68 {
++		compatible = "invn,icm42607";
++		reg = <0x68>;
++	};
+ };
+ 
+ 
+@@ -540,6 +544,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ 
+ 	sgm4154x: sgm4154x@1a {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index d8f60e40c6caa2afa74e00333d10db7d324b3037..6c8c0cab73fd1569733ed7122076cea0178360b0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -350,6 +350,11 @@
+ 		status = "okay";
+ 	};
+ 
++        icm42607@68 {
++                compatible = "invn,icm42607";
++                reg = <0x68>;
++        };
++
+ 	light: light-sensor@48 {
+ 		compatible = "sensortek,stk3311";
+ 		reg = <0x48>;
+@@ -619,6 +624,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ 
+ 	cw2015: cw2015@62 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index 7615962ccf60ce9a76dca1e54f80014efabb4c8b..fd111a9abf25c68da09d8d518295e27305f2008a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -465,6 +465,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index bd64ba6cd010bb1737b4b435403ec99d6190fe0a..c175081b8c500c2917c3f6113f9a7d91f18e4e58 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -463,6 +463,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 1e28cc06ca7c8c0d4e22ba2519ecc503b8718710..51de332132eda2ebe05b4fd29c87bac4a5665527 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -376,6 +376,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 02c252f482f662ceb39259f409a24460da0646e4..cbf0704e365b9f9fe622e9015941d554bc50b35c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -463,6 +463,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index e1189a94211f6990fd55193df8bd55c7168b81ad..29b2a96f1467c98a05840018db59d9eba1d23624 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -448,6 +448,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ 
+ 	sgm4154x: sgm4154x@1a {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index c956a3a7ac6c3902cad98270db63eb79339df620..1601b3a60cb4fffaaf003ccbd917a7f0ccb24622 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -502,6 +502,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ 
+ 	sgm4154x: sgm4154x@1a {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 61c8b0c3607c2379e0ca851b171f19777581e4c7..7ba899016cb3c98205d4f312018e0b310778d072 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -451,6 +451,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index c3a978459b5a345f6209c157fbe47d83fbcd72d2..69795c536406d1e90d3f5ca71d503ebd9b5d44f1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -527,6 +527,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 71f0b9ff240ac836ae235f070412e5cd9bbccab9..0bb8268d0375a659956561940205ec4f6fc8b323 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -473,6 +473,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index 92db58c4673674f6d568af1de45581390572cf1a..23dbdfe1602364e1297552b5214678faac4c2a2b 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -391,6 +391,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 9ef2c7a75d4c5e5eeb21a32d506c8f5ff82eb446..9700b8a70b5423d326f98ec7bce9f9981d9ce598 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -495,6 +495,9 @@
+ 			compatible = "pmic,rtc,spm8821";
+ 		};
+ 
++		ext_adc: adc {
++			compatible = "pmic,adc,spm8821";
++		};
+ 	};
+ };
+ 

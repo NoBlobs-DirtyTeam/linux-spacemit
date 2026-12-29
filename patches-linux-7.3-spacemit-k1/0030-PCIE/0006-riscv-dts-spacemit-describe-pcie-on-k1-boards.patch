@@ -1,0 +1,602 @@
+riscv: dts: spacemit: describe PCIe on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi            | 26 ++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts    |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts    |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts      |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts     | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts  | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts        | 18 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts       | 16 ++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts     | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts     | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts       | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts   | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts       | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts  | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts          | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts  | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts     | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts          | 13 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts          | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts           | 11 +++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga.dts          |  4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts         | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts           | 12 ++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts | 12 ++++++++++++
+ 25 files changed, 297 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index dd70af81368d1e92d3ad96b4ddd1d90f51cab344..e226de6578019766ef983d95b6bd725559542ee9 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -636,6 +636,32 @@
+ 			status = "disabled";
+ 		};
+ 
++		pcie5: pcie@41400000 {
++			compatible = "spacemit,k1-pro-pcie";
++			reg = <0x0 0x41400000 0x0 0x400000>,
++				  <0x0 0x44500000 0x0 0x100000>,
++				  <0x0 0x70000000 0x0 0x100000>;
++			reg-names = "dbi", "app", "config";
++			num-lanes = <4>;
++			device_type = "pci";
++
++			#address-cells = <3>;
++			#size-cells = <2>;
++			ranges = <0x81000000 0 0x70100000 0 0x70100000 0 0x00100000>,	/* downstream I/O */
++					 <0x82000000 0 0x70200000 0 0x70200000 0 0x05e00000>,	/* non-prefetchable memory */
++					 <0xc3000000 0 0x76000000 0 0x76000000 0 0x02000000>;	/* mem prefetchable */
++			bus-range = <0x00 0xff>;
++
++			interrupt-parent = <&intc>;
++			interrupts = <157>;
++			interrupt-names = "msi";
++
++			resets = <&reset RESET_PCIE5_POWERUP>,
++					 <&reset RESET_PCIE5_PERST>;
++			reset-names = "powerup", "perst";
++			status = "disabled";
++		};
++
+ 		esos_rproc: esos_rproc@0 {
+ 			compatible = "spacemit,k1-pro-rproc";
+ 			reg = <0x0 0x2f804100 0x0 0x1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+index dda24a1c99d9fed810d93da3c3c3a9b28fa8b12a..433e0ffb5cc065d05e2ecbe2eef7843384d1ccd8 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -108,6 +108,10 @@
+ 	};
+ };
+ 
++&pcie5 {
++      status = "disabled";
++};
++
+ &esos_rproc {
+ 	memory-region = <&esos_dram>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+index be359dcd907ff373839a944f7ca85cf6dce12bc4..d0f036515fb668a1c077226b8e74e9a305c8b1e0 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -109,6 +109,10 @@
+ 	};
+ };
+ 
++&pcie5 {
++      status = "disabled";
++};
++
+ &esos_rproc {
+ 	memory-region = <&esos_dram>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+index fd32e65aa8f72d1e44a785109831b821c1cc275d..dfe0d71ba4407484f4869b3d1e6f9a77a5b2e4c4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -80,6 +80,10 @@
+ 	};
+ };
+ 
++&pcie5 {
++	status = "disabled";
++};
++
+ &esos_rproc {
+ 	memory-region = <&esos_dram>;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index ec56e6ee63c0d42edd99338945b2c95e9fd31bb9..b175b3690031f1f5965ceccc5695ab9fa86a4a4b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -636,6 +636,19 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	k1x,pwr_on = <&gpio 122 0>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 7a4b5b28f159df545d217dfa802f8c64312fe1ed..daa2ee361baf5d3ffa456942d515d315daa78b33 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -689,6 +689,19 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	k1x,pwr_on = <&gpio 116 0>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 55880878a5ab8e761a8eb9fafd6cbfe0abb6aead..b8484551190badc714c6b7655fe5466c82a1596c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -668,6 +668,24 @@
+ 	status = "disabled";
+ };
+ 
++&pcie0_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie0_2>;
++	status = "okay";
++};
++
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index b6706aa96d5a7bc9cd62f0facdf5f722095eb5d9..23c89efc58e5d667b9a71d76cfad676d8247f385 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -554,6 +554,22 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	num-lanes = <1>;
++	pcie2_0-supply = <&vcc_pcie2_0>;
++	pcie2_1-supply = <&vcc_pcie2_1>;
++	vin-supply-names = "pcie2_0", "pcie2_1";
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index adbba93f87fb808435046923f839aa5791a2b92f..7d2fe4589e6e402b6860f47a3c86391fffd254d7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -607,6 +607,19 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	num-lanes = <1>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 7ee6951da12c0e3d024ed1c5c4a1a088d581d642..ed052b24f7111442ea0b5c20d6217653bd43cf1f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -574,6 +574,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 70fde673f5f26bcbf3bf23e7a9d765a6f87f7858..e64fd735a520952b8016d62d2bbdb3877b435826 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -531,6 +531,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index 09abf7e21cd63c41beb7ac850c0513eab8d1ceab..d0b1290720dafe3b61f04c8ae51a876fca0f9249 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -694,6 +694,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_5>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 7693eda9a7506afef65b9f8ee67ad651e7dab889..23303bb431569ece6a27c1afe6f9267e698aa1e2 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -668,6 +668,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 134f4bd71ee08136b57a587c9b329e11a1ae6077..b1baff11afe5bad250230dba52f7ff7939e0202f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -500,6 +500,19 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	k1x,pwr_on = <&gpio 116 0>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &spi3 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_ssp3_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index e0c72752d1e1bc42ceaec7d452a38fdde7220516..3f2999a145d24b85ca4a62495bbe72e482df9d82 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -678,6 +678,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "disabled";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "disabled";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 83c46e6fb6c8d00b661f6dd5fb2bc797ddc56b9e..433d2e4b77ce1a2e14917f7cc268ea8baf5652fd 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -603,6 +603,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "disabled";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "disabled";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index a8c774021df8a91e0f93383538850261777b6b73..24119ea36e93199d86cd090236fca3be0559264c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -655,6 +655,19 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	num-lanes = <1>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index f3e967dc7b850f89052731b40bada600a9aab8cb..41e81812936becf82d5650c353bdbbd10a9bc4e1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -653,6 +653,19 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	num-lanes = <1>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 2767163b6483024bff7d20036b5995d1f1310333..80ad19ce424805ffd324d9234d8d2b8f5d08d72e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -595,6 +595,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index 92a44f9592b919ac6de4aa1eb9a839adc4cf4d03..5d4ac86af04a8eff087eb3a9ba6b49f8a970175c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -555,6 +555,17 @@
+ 	status = "okay";
+ };
+ 
++&pcie0_rc {
++	status = "disabled";
++};
++
++&pcie1_rc {
++	status = "okay";
++
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_0>;
++};
++
+ &qspi {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+index cc5ae2af50e3114e585b5088eaf70df57e652d4b..851b19cf981f0c0efce06baa9ee0cc2a62ea6446 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+@@ -143,6 +143,10 @@
+ 	status = "disabled";
+ };
+ 
++&pcie0_rc {
++	status = "disabled";
++};
++
+ &qspi {
+ 	status = "disabled";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 75a19b8281f8cda6439251085f69bfa0f24f425e..2b1f9ddad5f5f3619eb91bc66d3906177707c36b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -728,6 +728,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 1f7c93c85b5d5f45191fcea0bca7d97bb13fcf1c..bc1b175106680efa78db7e6ad8ff6692532f1bfe 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -675,6 +675,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 1011bfeb839689efa676e213222e0e00e25a9671..b4a6c2bab2069916040c131daafea053efe6b701 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -728,6 +728,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "disabled";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "disabled";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index e79b39a6cd589aa69d21b4cd226fe7b14ee9689d..91c23a2f39ce6ba14e9ad2385d5885f056ec023e 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -672,6 +672,18 @@
+ 	status = "okay";
+ };
+ 
++&pcie1_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie1_3>;
++	status = "okay";
++};
++
++&pcie2_rc {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_pcie2_4>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;

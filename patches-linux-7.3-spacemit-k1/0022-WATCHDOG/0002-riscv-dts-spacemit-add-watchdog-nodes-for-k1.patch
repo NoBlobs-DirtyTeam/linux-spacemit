@@ -1,0 +1,29 @@
+riscv: dts: spacemit: add watchdog nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 3e0e4ef1b825a927a16d61f581f488bd7b3eeba7..02db79a8df2d34ac623a845b0577f2639409c49c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -1233,6 +1233,18 @@
+ 			};
+ 		};
+ 
++		watchdog: watchdog@d4080000 {
++			compatible = "spacemit,soc-wdt";
++			clocks = <&ccu CLK_WDT>;
++			resets = <&reset RESET_WDT>;
++			reg = <0x0 0xd4080000 0x0 0xff>,
++				<0x0 0xd4050000 0x0 0x1024>;
++			interrupts = <35>;
++			interrupt-parent = <&intc>;
++			spa,wdt-disabled;
++			status = "disabled";
++		};
++
+ 		reboot: handler@d4282f90 {
+ 			compatible = "spacemit,k1x-reboot";
+ 			reg = <0x0 0xd4282f90 0x0 0x4>;

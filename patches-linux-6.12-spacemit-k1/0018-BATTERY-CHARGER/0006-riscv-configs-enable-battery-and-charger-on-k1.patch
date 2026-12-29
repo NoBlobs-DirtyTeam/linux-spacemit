@@ -1,0 +1,69 @@
+riscv: configs: enable battery and charger on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 3 +++
+ arch/riscv/configs/k1_defconfig          | 3 +++
+ arch/riscv/configs/k1_nulldisp_defconfig | 3 +++
+ arch/riscv/configs/k1_rt_defconfig       | 3 +++
+ 4 files changed, 12 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index b75cc3403861a4c7cb1f82aa2681522ffaddbb36..f15b32859a37773b9519172019aeb5cfccf49d01 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -693,7 +693,10 @@ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+ CONFIG_GPIO_PCA953X_IRQ=y
+ CONFIG_GPIO_K1X=y
++CONFIG_SPACEMIT_BATTERY_CW2015=y
+ CONFIG_BATTERY_SBS=y
++CONFIG_CHARGER_SBS_VIRTUAL=y
++CONFIG_CHARGER_SGM415XX=y
+ CONFIG_SENSORS_PWM_FAN=y
+ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index d5cb06b08b1f4c6ddbd845e44cd693ad12b20ded..c8e2f1b4355930cbf1fc9520ad9b87e8aadf86c5 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -697,7 +697,10 @@ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+ CONFIG_GPIO_PCA953X_IRQ=y
+ CONFIG_GPIO_K1X=y
++CONFIG_SPACEMIT_BATTERY_CW2015=y
+ CONFIG_BATTERY_SBS=y
++CONFIG_CHARGER_SBS_VIRTUAL=y
++CONFIG_CHARGER_SGM415XX=y
+ CONFIG_SENSORS_PWM_FAN=y
+ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 16dc88bd125d1907a056d54abf08f6f357553fd2..5f2b41103f9588788528da25e30704cce79d5333 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -694,7 +694,10 @@ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+ CONFIG_GPIO_PCA953X_IRQ=y
+ CONFIG_GPIO_K1X=y
++CONFIG_SPACEMIT_BATTERY_CW2015=y
+ CONFIG_BATTERY_SBS=y
++CONFIG_CHARGER_SBS_VIRTUAL=y
++CONFIG_CHARGER_SGM415XX=y
+ CONFIG_SENSORS_PWM_FAN=y
+ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index cc3dcf0badb97b0624dbcbc313435de2d1757dec..0ad5cc186b38645d13348e955455d57c231af922 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -687,7 +687,10 @@ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_PCA953X=y
+ CONFIG_GPIO_PCA953X_IRQ=y
+ CONFIG_GPIO_K1X=y
++CONFIG_SPACEMIT_BATTERY_CW2015=y
+ CONFIG_BATTERY_SBS=y
++CONFIG_CHARGER_SBS_VIRTUAL=y
++CONFIG_CHARGER_SGM415XX=y
+ CONFIG_SENSORS_PWM_FAN=y
+ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y

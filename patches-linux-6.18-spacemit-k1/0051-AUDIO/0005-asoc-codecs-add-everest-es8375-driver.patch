@@ -1,0 +1,1379 @@
+ASoC: codecs: add Everest ES8375 driver
+
+---
+ sound/soc/codecs/Makefile |   1 +
+ sound/soc/codecs/es8375.c | 827 +++++++++++++++++++++++++++++++++++++++---------------------------
+ sound/soc/codecs/es8375.h | 123 +++++-----
+ 3 files changed, 551 insertions(+), 400 deletions(-)
+
+diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
+index be106462d668d70cef276b16c0b0e1836ae9d6fb..0f27bfe795aefa55a7f61c3457d9c92fd449a567 100644
+--- a/sound/soc/codecs/Makefile
++++ b/sound/soc/codecs/Makefile
+@@ -423,6 +423,7 @@ snd-soc-es7210-y := es7210.o
+ snd-soc-es7243-y := es7243.o
+ snd-soc-es8156-y := es8156.o
+ snd-soc-es8323-y := es8323.o
++snd-soc-es8375-y := es8375.o
+ # Amp
+ snd-soc-max9877-y := max9877.o
+ snd-soc-max98504-y := max98504.o
+diff --git a/sound/soc/codecs/es8375.c b/sound/soc/codecs/es8375.c
+old mode 100644
+new mode 100755
+index 7c09b51aa24f8560a9fb2d29e5fb786c06820412..34a5468e8cd8cff451e576723490e8f1b18a9f5b
+--- a/sound/soc/codecs/es8375.c
++++ b/sound/soc/codecs/es8375.c
+@@ -1,12 +1,10 @@
+-// SPDX-License-Identifier: GPL-2.0-only
++// SPDX-License-Identifier: GPL-2.0-or-later
+ /*
+- * es8375.c  --  ES8375 ALSA SoC Audio Codec
+- *
+- * Copyright Everest Semiconductor Co., Ltd
+- *
+- * Authors:  Michael Zhang (zhangyi@everest-semi.com)
++ * Based on code by Du lianghan
++ * Copyright (C) 2025 Everest Semiconductor Co., Ltd
+  */
+ 
++#include <linux/of.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/clk.h>
+ #include <linux/module.h>
+@@ -14,7 +12,6 @@
+ #include <linux/delay.h>
+ #include <linux/i2c.h>
+ #include <linux/regmap.h>
+-#include <linux/regulator/consumer.h>
+ #include <sound/core.h>
+ #include <sound/pcm.h>
+ #include <sound/pcm_params.h>
+@@ -23,30 +20,59 @@
+ #include <linux/acpi.h>
+ #include "es8375.h"
+ 
+-struct	es8375_priv {
++#if IS_ENABLED(CONFIG_SND_SOC_SPACEMIT)
++#define SPACEMIT_CONFIG_CODEC_ES8375
++#endif
++
++/* codec private data */
++
++struct es8375_priv {
++	struct snd_soc_component *codec;
+ 	struct regmap *regmap;
+ 	struct clk *mclk;
+-	struct regulator_bulk_data core_supply[2];
+-	unsigned int  mclk_freq;
++	unsigned long  mclk_freq;
+ 	int mastermode;
++	bool sclkinv;
++	bool mclkinv;
++	bool dmic_enable;
++	u8 dmic_pol;
+ 	u8 mclk_src;
++	u8 vdda;
+ 	u8 vddd;
+ 	enum snd_soc_bias_level bias_level;
+-};
+ 
+-static const char * const es8375_core_supplies[] = {
+-	"vddd",
+-	"vdda",
++	struct gpio_desc *pa_ctl_gpio;
++
++	u8 stream_status;
+ };
+ 
++struct snd_soc_component *es8375_RegMap_codec;
++
++/*
++static int es8375_set_gpio(struct es8375_priv *es8375, bool level)
++{
++	printk("enter into %s, level = %d\n", __func__, level);
++	gpiod_set_value(es8375->pa_ctl_gpio, level);
++
++	return 0;
++}
++*/
++
+ static const DECLARE_TLV_DB_SCALE(es8375_adc_osr_gain_tlv, -3100, 100, 0);
+ static const DECLARE_TLV_DB_SCALE(es8375_adc_volume_tlv, -9550, 50, 0);
+ static const DECLARE_TLV_DB_SCALE(es8375_adc_automute_attn_tlv, 0, 100, 0);
+-static const DECLARE_TLV_DB_SCALE(es8375_adc_dmic_volume_tlv, 0, 600, 0);
+ static const DECLARE_TLV_DB_SCALE(es8375_dac_volume_tlv, -9550, 50, 0);
+ static const DECLARE_TLV_DB_SCALE(es8375_dac_vppscale_tlv, -388, 12, 0);
+ static const DECLARE_TLV_DB_SCALE(es8375_dac_automute_attn_tlv, 0, 400, 0);
+-static const DECLARE_TLV_DB_SCALE(es8375_automute_ng_tlv, -9600, 600, 0);
++
++static const char *const es8375_dmic_gain_txt[] = {
++	"x1",
++	"x2",
++	"x4",
++	"x8",
++};
++static SOC_ENUM_SINGLE_DECL(es8375_dmic_gain, ES8375_ADC1_0x17,
++		DMIC_GAIN_SHIFT_2, es8375_dmic_gain_txt);
+ 
+ static const char *const es8375_ramprate_txt[] = {
+ 	"0.125dB/LRCK",
+@@ -58,10 +84,17 @@ static const char *const es8375_ramprate_txt[] = {
+ 	"0.125dB/64LRCK",
+ 	"0.125dB/128LRCK",
+ 	"disable softramp",
++	"disable softramp",
++	"disable softramp",
++	"disable softramp",
++	"disable softramp",
++	"disable softramp",
++	"disable softramp",
++	"disable softramp",
+ };
+-static SOC_ENUM_SINGLE_DECL(es8375_adc_ramprate, ES8375_ADC2,
++static SOC_ENUM_SINGLE_DECL(es8375_adc_ramprate, ES8375_ADC2_0x18,
+ 		ADC_RAMPRATE_SHIFT_0, es8375_ramprate_txt);
+-static SOC_ENUM_SINGLE_DECL(es8375_dac_ramprate, ES8375_DAC2,
++static SOC_ENUM_SINGLE_DECL(es8375_dac_ramprate, ES8375_DAC2_0x20,
+ 		DAC_RAMPRATE_SHIFT_0, es8375_ramprate_txt);
+ 
+ static const char *const es8375_automute_ws_txt[] = {
+@@ -74,110 +107,132 @@ static const char *const es8375_automute_ws_txt[] = {
+ 	"16384 samples",
+ 	"32768 samples",
+ };
+-static SOC_ENUM_SINGLE_DECL(es8375_adc_automute_ws, ES8375_ADC_AUTOMUTE,
++static SOC_ENUM_SINGLE_DECL(es8375_adc_automute_ws, ES8375_ADC_AUTOMUTE_0x1B,
+ 		ADC_AUTOMUTE_WS_SHIFT_3, es8375_automute_ws_txt);
+-static SOC_ENUM_SINGLE_DECL(es8375_dac_automute_ws, ES8375_DAC_AUTOMUTE,
++static SOC_ENUM_SINGLE_DECL(es8375_dac_automute_ws, ES8375_DAC_AUTOMUTE_0x24,
+ 		DAC_AUTOMUTE_WS_SHIFT_5, es8375_automute_ws_txt);
+ 
+-static const char *const es8375_dmic_pol_txt[] = {
+-	"Low",
+-	"High",
++static const char *const es8375_adc_automute_ng_txt[] = {
++	"-96dB (default)",
++	"-90dB",
++	"-84dB",
++	"-78dB",
++	"-72dB",
++	"-66dB",
++	"-60dB",
++	"-54dB",
++};
++static SOC_ENUM_SINGLE_DECL(es8375_adc_automute_ng, ES8375_ADC_AUTOMUTE_0x1B,
++		ADC_AUTOMUTE_NG_SHIFT_0, es8375_adc_automute_ng_txt);
++
++static const char *const es8375_dac_automute_ng_txt[] = {
++	"-144dB (default)",
++	"-90dB",
++	"-84dB",
++	"-78dB",
++	"-72dB",
++	"-66dB",
++	"-60dB",
++	"-54dB",
++};
++static SOC_ENUM_SINGLE_DECL(es8375_dac_automute_ng, ES8375_DAC_AUTOMUTE1_0x23,
++		DAC_AUTOMUTE_NG_SHIFT_0, es8375_dac_automute_ng_txt);
++
++static const char *const es8375_adc_src_txt[] = {
++	"ADC data source select as AMIC",
++	"ADC data source select as DMICL",
+ };
++static SOC_ENUM_SINGLE_DECL(es8375_adc_src, ES8375_ADC1_0x17,
++		ADC_SRC_SHIFT_7, es8375_adc_src_txt);
+ 
+-static SOC_ENUM_SINGLE_DECL(es8375_dmic_pol, ES8375_ADC1,
++static const char *const es8375_dmic_pol_txt[] = {
++	"Low = Left Channel ; High = Right Channel. (default)",
++	"Low = Right Channel ; High = Left Channel.",
++};
++static SOC_ENUM_SINGLE_DECL(es8375_dmic_pol, ES8375_ADC1_0x17,
+ 		DMIC_POL_SHIFT_4, es8375_dmic_pol_txt);
+ 
++
+ static const char *const es8375_adc_hpf_txt[] = {
+ 	"Freeze Offset",
+-	"Dynamic HPF",
++	"Dynamic HPF (default)",
+ };
+-
+-static SOC_ENUM_SINGLE_DECL(es8375_adc_hpf, ES8375_HPF1,
++static SOC_ENUM_SINGLE_DECL(es8375_adc_hpf, ES8375_HPF1_0x1D,
+ 		ADC_HPF_SHIFT_5, es8375_adc_hpf_txt);
+ 
+-static const char *const es8375_dmic_mux_txt[] = {
+-	"AMIC",
+-	"DMIC",
+-};
+-static const struct soc_enum es8375_dmic_mux_enum =
+-	SOC_ENUM_SINGLE(ES8375_ADC1, ADC_SRC_SHIFT_7,
+-			ARRAY_SIZE(es8375_dmic_mux_txt), es8375_dmic_mux_txt);
+-
+-static const struct snd_kcontrol_new es8375_dmic_mux_controls =
+-	SOC_DAPM_ENUM("ADC MUX", es8375_dmic_mux_enum);
+ 
+ static const struct snd_kcontrol_new es8375_snd_controls[] = {
+-	SOC_SINGLE_TLV("ADC OSR Volume", ES8375_ADC_OSR_GAIN,
++	/* Capture Path */
++	SOC_SINGLE_TLV("ADC OSR GAIN", ES8375_ADC_OSR_GAIN_0x19,
+ 			ADC_OSR_GAIN_SHIFT_0, ES8375_ADC_OSR_GAIN_MAX, 0,
+ 			es8375_adc_osr_gain_tlv),
+-	SOC_SINGLE("ADC Invert Switch", ES8375_ADC1, ADC_INV_SHIFT_6, 1, 0),
+-	SOC_SINGLE("ADC RAM Clear", ES8375_ADC1, ADC_RAMCLR_SHIFT_5, 1, 0),
++	SOC_ENUM("ADC Source Select", es8375_adc_src),
++	SOC_SINGLE("ADC Invert", ES8375_ADC1_0x17, ADC_INV_SHIFT_6, 1, 0),
++	SOC_SINGLE("ADC RAM Clear", ES8375_ADC1_0x17, ADC_RAMCLR_SHIFT_5, 1, 0),
+ 	SOC_ENUM("DMIC Polarity", es8375_dmic_pol),
+-	SOC_SINGLE_TLV("DMIC Volume", ES8375_ADC1,
+-		DMIC_GAIN_SHIFT_2, ES8375_DMIC_GAIN_MAX,
+-		0, es8375_adc_dmic_volume_tlv),
++	SOC_ENUM("DMIC Gain Select", es8375_dmic_gain),
+ 	SOC_ENUM("ADC Ramp Rate", es8375_adc_ramprate),
+-	SOC_SINGLE_TLV("ADC Volume", ES8375_ADC_VOLUME,
++	SOC_SINGLE_TLV("ADC Volume", ES8375_ADC_VOLUME_0x1A,
+ 			ADC_VOLUME_SHIFT_0, ES8375_ADC_VOLUME_MAX,
+ 			0, es8375_adc_volume_tlv),
+-	SOC_SINGLE("ADC Automute Switch", ES8375_ADC_AUTOMUTE,
++	SOC_SINGLE("ADC Automute Enable", ES8375_ADC_AUTOMUTE_0x1B,
+ 			ADC_AUTOMUTE_SHIFT_7, 1, 0),
+ 	SOC_ENUM("ADC Automute Winsize", es8375_adc_automute_ws),
+-	SOC_SINGLE_TLV("ADC Automute Noise Gate", ES8375_ADC_AUTOMUTE,
+-		ADC_AUTOMUTE_NG_SHIFT_0, ES8375_AUTOMUTE_NG_MAX,
+-		0, es8375_automute_ng_tlv),
+-	SOC_SINGLE_TLV("ADC Automute Volume", ES8375_ADC_AUTOMUTE_ATTN,
++	SOC_ENUM("ADC Automute Noise Gate", es8375_adc_automute_ng),
++	SOC_SINGLE_TLV("ADC Automute Attenuation", ES8375_ADC_AUTOMUTE_ATTN_0x1C,
+ 			ADC_AUTOMUTE_ATTN_SHIFT_0, ES8375_ADC_AUTOMUTE_ATTN_MAX,
+ 			0, es8375_adc_automute_attn_tlv),
+ 	SOC_ENUM("ADC HPF", es8375_adc_hpf),
+ 
+-	SOC_SINGLE("DAC DSM Mute Switch", ES8375_DAC1, DAC_DSMMUTE_SHIFT_7, 1, 0),
+-	SOC_SINGLE("DAC DEM Mute Switch", ES8375_DAC1, DAC_DEMMUTE_SHIFT_6, 1, 0),
+-	SOC_SINGLE("DAC Invert Switch", ES8375_DAC1, DAC_INV_SHIFT_5, 1, 0),
+-	SOC_SINGLE("DAC RAM Clear", ES8375_DAC1, DAC_RAMCLR_SHIFT_4, 1, 0),
++	/* Playback Path */
++	SOC_SINGLE("DAC DSM Mute", ES8375_DAC1_0x1F, DAC_DSMMUTE_SHIFT_7, 1, 0),
++	SOC_SINGLE("DAC DEM Mute", ES8375_DAC1_0x1F, DAC_DEMMUTE_SHIFT_6, 1, 0),
++	SOC_SINGLE("DAC Invert", ES8375_DAC1_0x1F, DAC_INV_SHIFT_5, 1, 0),
++	SOC_SINGLE("DAC RAM Clear", ES8375_DAC1_0x1F, DAC_RAMCLR_SHIFT_4, 1, 0),
+ 	SOC_ENUM("DAC Ramp Rate", es8375_dac_ramprate),
+-	SOC_SINGLE_TLV("DAC Volume", ES8375_DAC_VOLUME,
++	SOC_SINGLE_TLV("DAC Volume", ES8375_DAC_VOLUME_0x21,
+ 			DAC_VOLUME_SHIFT_0, ES8375_DAC_VOLUME_MAX,
+ 			0, es8375_dac_volume_tlv),
+-	SOC_SINGLE_TLV("DAC VPP Scale", ES8375_DAC_VPPSCALE,
++	SOC_SINGLE_TLV("DAC VPP Scale", ES8375_DAC_VPPSCALE_0x22,
+ 			DAC_VPPSCALE_SHIFT_0, ES8375_DAC_VPPSCALE_MAX,
+ 			0, es8375_dac_vppscale_tlv),
+-	SOC_SINGLE("DAC Automute Switch", ES8375_DAC_AUTOMUTE1,
++	SOC_SINGLE("DAC Automute Enable", ES8375_DAC_AUTOMUTE1_0x23,
+ 			DAC_AUTOMUTE_EN_SHIFT_7, 1, 0),
+-	SOC_SINGLE_TLV("DAC Automute Noise Gate", ES8375_DAC_AUTOMUTE1,
+-		DAC_AUTOMUTE_NG_SHIFT_0, ES8375_AUTOMUTE_NG_MAX,
+-		0, es8375_automute_ng_tlv),
++	SOC_ENUM("DAC Automute Noise Gate", es8375_dac_automute_ng),
+ 	SOC_ENUM("DAC Automute Winsize", es8375_dac_automute_ws),
+-	SOC_SINGLE_TLV("DAC Automute Volume", ES8375_DAC_AUTOMUTE,
++	SOC_SINGLE_TLV("DAC Automute Attenuation", ES8375_DAC_AUTOMUTE_0x24,
+ 			DAC_AUTOMUTE_ATTN_SHIFT_0, ES8375_DAC_AUTOMUTE_ATTN_MAX,
+ 			0, es8375_dac_automute_attn_tlv),
+ };
+ 
+ static const struct snd_soc_dapm_widget es8375_dapm_widgets[] = {
++
++	/* Capture Path */
+ 	SND_SOC_DAPM_INPUT("MIC1"),
+-	SND_SOC_DAPM_INPUT("DMIC"),
+ 	SND_SOC_DAPM_PGA("PGA", SND_SOC_NOPM, 0, 0, NULL, 0),
+ 	SND_SOC_DAPM_ADC("Mono ADC", NULL, SND_SOC_NOPM, 0, 0),
+-	SND_SOC_DAPM_AIF_OUT("AIF1TX", "AIF1 Capture", 0, ES8375_SDP2,
++	SND_SOC_DAPM_AIF_OUT("AIF1TX", "AIF1 Capture", 0, ES8375_SDP2_0x16,
+ 			ES8375_ADC_P2S_MUTE_SHIFT_5, 1),
+ 
+-	SND_SOC_DAPM_MUX("ADC MUX", SND_SOC_NOPM, 0, 0, &es8375_dmic_mux_controls),
+-
+-	SND_SOC_DAPM_AIF_IN("AIF1RX", "AIF1 Playback", 0, ES8375_SDP,
+-		SND_SOC_NOPM, 0),
++	/* Playback Path */
++	SND_SOC_DAPM_AIF_IN("AIF1RX", "AIF1 Playback", 0, ES8375_SDP_0x15,
++			ES8375_DAC_S2P_MUTE_SHIFT_6, 1),
+ 	SND_SOC_DAPM_DAC("Mono DAC", NULL, SND_SOC_NOPM, 0, 0),
+ 	SND_SOC_DAPM_OUTPUT("OUT"),
++
+ };
+ 
+ static const struct snd_soc_dapm_route es8375_dapm_routes[] = {
+-	{"ADC MUX", "AMIC", "MIC1"},
+-	{"ADC MUX", "DMIC", "DMIC"},
+-	{"PGA", NULL, "ADC MUX"},
+-	{"Mono ADC", NULL, "PGA"},
+-	{"AIF1TX", NULL, "Mono ADC"},
+-
+-	{"Mono DAC", NULL, "AIF1RX"},
+-	{"OUT", NULL, "Mono DAC"},
++
++	/* Capture Path */
++	{ "PGA", NULL, "MIC1" },
++	{ "Mono ADC", NULL, "PGA" },
++	{ "AIF1TX", NULL, "Mono ADC" },
++
++	/* Playback Path */
++	{ "Mono DAC", NULL, "AIF1RX" },
++	{ "OUT", NULL, "Mono DAC" },
++
+ };
+ 
+ struct _coeff_div {
+@@ -198,85 +253,94 @@ struct _coeff_div {
+ };
+ 
+ static const struct _coeff_div coeff_div[] = {
+-	{32, 256000, 8000, 0x05, 0x34, 0xDD, 0x55, 0x1F, 0x00, 0x95, 0x00, 0x1F, 2, 2},
+-	{32, 512000, 16000, 0x05, 0x34, 0xDD, 0x55, 0x1F, 0x00, 0x94, 0x00, 0x1F, 2, 2},
+-	{32, 1536000, 48000, 0x05, 0x33, 0xD5, 0x55, 0x1F, 0x00, 0x93, 0x00, 0x1F, 2, 2},
+-	{36, 288000, 8000, 0x05, 0x34, 0xDD, 0x55, 0x23, 0x08, 0x95, 0x00, 0x1F, 2, 2},
+-	{36, 576000, 16000, 0x05, 0x34, 0xDD, 0x55, 0x23, 0x08, 0x94, 0x00, 0x1F, 2, 2},
+-	{36, 1728000, 48000, 0x05, 0x33, 0xD5, 0x55, 0x23, 0x08, 0x93, 0x00, 0x1F, 2, 2},
+-	{48, 384000, 8000, 0x05, 0x14, 0x5D, 0x55, 0x17, 0x20, 0x94, 0x00, 0x28, 2, 2},
+-	{48, 768000, 16000, 0x05, 0x14, 0x5D, 0x55, 0x17, 0x20, 0x94, 0x00, 0x28, 2, 2},
+-	{48, 2304000, 48000, 0x05, 0x11, 0x53, 0x55, 0x17, 0x20, 0x92, 0x00, 0x28, 2, 2},
+-	{50, 400000, 8000, 0x05, 0x14, 0x5D, 0x55, 0x18, 0x24, 0x94, 0x00, 0x27, 2, 2},
+-	{50, 800000, 16000, 0x05, 0x14, 0x5D, 0x55, 0x18, 0x24, 0x94, 0x00, 0x27, 2, 2},
+-	{50, 2400000, 48000, 0x05, 0x11, 0x53, 0x55, 0x18, 0x24, 0x92, 0x00, 0x27, 2, 2},
+-	{64, 512000, 8000, 0x05, 0x14, 0x5D, 0x33, 0x1F, 0x00, 0x94, 0x00, 0x1F, 2, 2},
+-	{64, 1024000, 16000, 0x05, 0x13, 0x55, 0x33, 0x1F, 0x00, 0x93, 0x00, 0x1F, 2, 2},
+-	{64, 3072000, 48000, 0x05, 0x11, 0x53, 0x33, 0x1F, 0x00, 0x92, 0x00, 0x1F, 2, 2},
+-	{72, 576000, 8000, 0x05, 0x14, 0x5D, 0x33, 0x23, 0x08, 0x94, 0x00, 0x1F, 2, 2},
+-	{72, 1152000, 16000, 0x05, 0x13, 0x55, 0x33, 0x23, 0x08, 0x93, 0x00, 0x1F, 2, 2},
+-	{72, 3456000, 48000, 0x05, 0x11, 0x53, 0x33, 0x23, 0x08, 0x92, 0x00, 0x1F, 2, 2},
+-	{96, 768000, 8000, 0x15, 0x34, 0xDD, 0x55, 0x1F, 0x00, 0x94, 0x00, 0x1F, 2, 2},
+-	{96, 1536000, 16000, 0x15, 0x34, 0xDD, 0x55, 0x1F, 0x00, 0x93, 0x00, 0x1F, 2, 2},
+-	{96, 4608000, 48000, 0x15, 0x33, 0xD5, 0x55, 0x1F, 0x00, 0x92, 0x00, 0x1F, 2, 2},
+-	{100, 800000, 8000, 0x05, 0x03, 0x35, 0x33, 0x18, 0x24, 0x94, 0x00, 0x27, 2, 2},
+-	{100, 1600000, 16000, 0x05, 0x03, 0x35, 0x33, 0x18, 0x24, 0x93, 0x00, 0x27, 2, 2},
+-	{100, 4800000, 48000, 0x03, 0x00, 0x31, 0x33, 0x18, 0x24, 0x92, 0x00, 0x27, 2, 2},
+-	{128, 1024000, 8000, 0x05, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x93, 0x01, 0x1F, 2, 2},
+-	{128, 2048000, 16000, 0x03, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x01, 0x1F, 2, 2},
+-	{128, 6144000, 48000, 0x03, 0x00, 0x31, 0x11, 0x1F, 0x00, 0x92, 0x01, 0x1F, 2, 2},
+-	{144, 1152000, 8000, 0x05, 0x03, 0x35, 0x11, 0x23, 0x08, 0x93, 0x01, 0x1F, 2, 2},
+-	{144, 2304000, 16000, 0x03, 0x01, 0x33, 0x11, 0x23, 0x08, 0x92, 0x01, 0x1F, 2, 2},
+-	{144, 6912000, 48000, 0x03, 0x00, 0x31, 0x11, 0x23, 0x08, 0x92, 0x01, 0x1F, 2, 2},
+-	{192, 1536000, 8000, 0x15, 0x14, 0x5D, 0x33, 0x1F, 0x00, 0x93, 0x02, 0x1F, 2, 2},
+-	{192, 3072000, 16000, 0x15, 0x13, 0x55, 0x33, 0x1F, 0x00, 0x92, 0x02, 0x1F, 2, 2},
+-	{192, 9216000, 48000, 0x15, 0x11, 0x53, 0x33, 0x1F, 0x00, 0x92, 0x02, 0x1F, 2, 2},
+-	{250, 12000000, 48000, 0x25, 0x11, 0x53, 0x55, 0x18, 0x24, 0x92, 0x04, 0x27, 2, 2},
+-	{256, 2048000, 8000, 0x0D, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x03, 0x1F, 2, 2},
+-	{256, 4096000, 16000, 0x0B, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x03, 0x1F, 2, 2},
+-	{256, 12288000, 48000, 0x0B, 0x00, 0x31, 0x11, 0x1F, 0x00, 0x92, 0x03, 0x1F, 2, 2},
+-	{384, 3072000, 8000, 0x15, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x05, 0x1F, 2, 2},
+-	{384, 6144000, 16000, 0x13, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x05, 0x1F, 2, 2},
+-	{384, 18432000, 48000, 0x13, 0x00, 0x31, 0x11, 0x1F, 0x00, 0x92, 0x05, 0x1F, 2, 2},
+-	{400, 19200000, 48000, 0x1B, 0x00, 0x31, 0x33, 0x18, 0x24, 0x92, 0x04, 0x27, 2, 2},
+-	{500, 24000000, 48000, 0x23, 0x00, 0x31, 0x33, 0x18, 0x24, 0x92, 0x04, 0x27, 2, 2},
+-	{512, 4096000, 8000, 0x1D, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x07, 0x1F, 2, 2},
+-	{512, 8192000, 16000, 0x1B, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x07, 0x1F, 2, 2},
+-	{512, 24576000, 48000, 0x1B, 0x00, 0x31, 0x11, 0x1F, 0x00, 0x92, 0x07, 0x1F, 2, 2},
+-	{768, 6144000, 8000, 0x2D, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x0B, 0x1F, 2, 2},
+-	{768, 12288000, 16000, 0x2B, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x0B, 0x1F, 2, 2},
+-	{1024, 8192000, 8000, 0x3D, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x0F, 0x1F, 2, 2},
+-	{1024, 16384000, 16000, 0x3B, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x0F, 0x1F, 2, 2},
+-	{1152, 9216000, 8000, 0x45, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x0F, 0x1F, 2, 2},
+-	{1152, 18432000, 16000, 0x43, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x0F, 0x1F, 2, 2},
+-	{1200, 9600000, 8000, 0x5D, 0x03, 0x35, 0x33, 0x18, 0x24, 0x92, 0x11, 0x27, 2, 2},
+-	{1200, 19200000, 16000, 0x5D, 0x03, 0x35, 0x33, 0x18, 0x24, 0x92, 0x11, 0x27, 2, 2},
+-	{1536, 12288000, 8000, 0x5D, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x17, 0x1F, 2, 2},
+-	{1536, 24576000, 16000, 0x5B, 0x01, 0x33, 0x11, 0x1F, 0x00, 0x92, 0x17, 0x1F, 2, 2},
+-	{2048, 16384000, 8000, 0x7D, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x1F, 0x1F, 2, 2},
+-	{2304, 18432000, 8000, 0x8D, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x23, 0x1F, 2, 2},
+-	{2400, 19200000, 8000, 0xBD, 0x03, 0x35, 0x33, 0x18, 0x24, 0x92, 0x25, 0x27, 2, 2},
+-	{3072, 24576000, 8000, 0xBD, 0x03, 0x35, 0x11, 0x1F, 0x00, 0x92, 0x2F, 0x1F, 2, 2},
+-	{32, 3072000, 96000, 0x05, 0x11, 0x53, 0x55, 0x0F, 0x00, 0x92, 0x00, 0x37, 2, 2},
+-	{64, 6144000, 96000, 0x03, 0x00, 0x31, 0x33, 0x0F, 0x00, 0x92, 0x00, 0x37, 2, 2},
+-	{96, 9216000, 96000, 0x15, 0x11, 0x53, 0x55, 0x0F, 0x00, 0x92, 0x00, 0x37, 2, 2},
+-	{128, 12288000, 96000, 0x0B, 0x00, 0x31, 0x33, 0x0F, 0x00, 0x92, 0x01, 0x37, 2, 2},
++	{32,	256000,		8000,	0x05,	0x34,	0xDD,	0x55,	0x1F,	0x00,	0x95,	0x00,	0x1F,	2,	2},
++	{32,	512000,		16000,	0x05,	0x34,	0xDD,	0x55,	0x1F,	0x00,	0x94,	0x00,	0x1F,	2,	2},
++	{32,	1536000,	48000,	0x05,	0x33,	0xD5,	0x55,	0x1F,	0x00,	0x93,	0x00,	0x1F,	2,	2},
++	{36,	288000,		8000,	0x05,	0x34,	0xDD,	0x55,	0x23,	0x08,	0x95,	0x00,	0x1F,	2,	2},
++	{36,	576000,		16000,	0x05,	0x34,	0xDD,	0x55,	0x23,	0x08,	0x94,	0x00,	0x1F,	2,	2},
++	{36,	1728000,	48000,	0x05,	0x33,	0xD5,	0x55,	0x23,	0x08,	0x93,	0x00,	0x1F,	2,	2},
++	{48,	384000,		8000,	0x05,	0x14,	0x5D,	0x55,	0x17,	0x20,	0x94,	0x00,	0x28,	2,	2},
++	{48,	768000,		16000,	0x05,	0x14,	0x5D,	0x55,	0x17,	0x20,	0x94,	0x00,	0x28,	2,	2},
++	{48,	2304000,	48000,	0x05,	0x11,	0x53,	0x55,	0x17,	0x20,	0x92,	0x00,	0x28,	2,	2},
++	{50,	400000,		8000,	0x05,	0x14,	0x5D,	0x55,	0x18,	0x24,	0x94,	0x00,	0x27,	2,	2},
++	{50,	800000,		16000,	0x05,	0x14,	0x5D,	0x55,	0x18,	0x24,	0x94,	0x00,	0x27,	2,	2},
++	{50,	2400000,	48000,	0x05,	0x11,	0x53,	0x55,	0x18,	0x24,	0x92,	0x00,	0x27,	2,	2},
++	{64,	512000,		8000,	0x05,	0x14,	0x5D,	0x33,	0x1F,	0x00,	0x94,	0x00,	0x1F,	2,	2},
++	{64,	1024000,	16000,	0x05,	0x13,	0x55,	0x33,	0x1F,	0x00,	0x93,	0x00,	0x1F,	2,	2},
++	{64,	3072000,	48000,	0x05,	0x11,	0x53,	0x33,	0x1F,	0x00,	0x92,	0x00,	0x1F,	2,	2},
++	{72,	576000,		8000,	0x05,	0x14,	0x5D,	0x33,	0x23,	0x08,	0x94,	0x00,	0x1F,	2,	2},
++	{72,	1152000,	16000,	0x05,	0x13,	0x55,	0x33,	0x23,	0x08,	0x93,	0x00,	0x1F,	2,	2},
++	{72,	3456000,	48000,	0x05,	0x11,	0x53,	0x33,	0x23,	0x08,	0x92,	0x00,	0x1F,	2,	2},
++	{96,	768000,		8000,	0x15,	0x34,	0xDD,	0x55,	0x1F,	0x00,	0x94,	0x00,	0x1F,	2,	2},
++	{96,	1536000,	16000,	0x15,	0x34,	0xDD,	0x55,	0x1F,	0x00,	0x93,	0x00,	0x1F,	2,	2},
++	{96,	4608000,	48000,	0x15,	0x33,	0xD5,	0x55,	0x1F,	0x00,	0x92,	0x00,	0x1F,	2,	2},
++	{100,	800000,		8000,	0x05,	0x03,	0x35,	0x33,	0x18,	0x24,	0x94,	0x00,	0x27,	2,	2},
++	{100,	1600000,	16000,	0x05,	0x03,	0x35,	0x33,	0x18,	0x24,	0x93,	0x00,	0x27,	2,	2},
++	{100,	4800000,	48000,	0x03,	0x00,	0x31,	0x33,	0x18,	0x24,	0x92,	0x00,	0x27,	2,	2},
++	{128,	1024000,	8000,	0x05,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x93,	0x01,	0x1F,	2,	2},
++	{128,	2048000,	16000,	0x03,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x01,	0x1F,	2,	2},
++	{128,	6144000,	48000,	0x03,	0x00,	0x31,	0x11,	0x1F,	0x00,	0x92,	0x01,	0x1F,	2,	2},
++	{144,	1152000,	8000,	0x05,	0x03,	0x35,	0x11,	0x23,	0x08,	0x93,	0x01,	0x1F,	2,	2},
++	{144,	2304000,	16000,	0x03,	0x01,	0x33,	0x11,	0x23,	0x08,	0x92,	0x01,	0x1F,	2,	2},
++	{144,	6912000,	48000,	0x03,	0x00,	0x31,	0x11,	0x23,	0x08,	0x92,	0x01,	0x1F,	2,	2},
++	{192,	1536000,	8000,	0x15,	0x14,	0x5D,	0x33,	0x1F,	0x00,	0x93,	0x02,	0x1F,	2,	2},
++	{192,	3072000,	16000,	0x15,	0x13,	0x55,	0x33,	0x1F,	0x00,	0x92,	0x02,	0x1F,	2,	2},
++	{192,	9216000,	48000,	0x15,	0x11,	0x53,	0x33,	0x1F,	0x00,	0x92,	0x02,	0x1F,	2,	2},
++	{250,	12000000,	48000,	0x25,	0x11,	0x53,	0x55,	0x18,	0x24,	0x92,	0x04,	0x27,	2,	2},
++	{256,	2048000,	8000,	0x0D,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x03,	0x1F,	2,	2},
++	{256,	4096000,	16000,	0x0B,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x03,	0x1F,	2,	2},
++	{256,	12288000,	48000,	0x0B,	0x00,	0x31,	0x11,	0x1F,	0x00,	0x92,	0x03,	0x1F,	2,	2},
++	{384,	3072000,	8000,	0x15,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x05,	0x1F,	2,	2},
++	{384,	6144000,	16000,	0x13,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x05,	0x1F,	2,	2},
++	{384,	18432000,	48000,	0x13,	0x00,	0x31,	0x11,	0x1F,	0x00,	0x92,	0x05,	0x1F,	2,	2},
++	{400,	19200000,	48000,	0x1B,	0x00,	0x31,	0x33,	0x18,	0x24,	0x92,	0x04,	0x27,	2,	2},
++	{500,	24000000,	48000,	0x23,	0x00,	0x31,	0x33,	0x18,	0x24,	0x92,	0x04,	0x27,	2,	2},
++	{512,	4096000,	8000,	0x1D,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x07,	0x1F,	2,	2},
++	{512,	8192000,	16000,	0x1B,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x07,	0x1F,	2,	2},
++	{512,	24576000,	48000,	0x1B,	0x00,	0x31,	0x11,	0x1F,	0x00,	0x92,	0x07,	0x1F,	2,	2},
++	{768,	6144000,	8000,	0x2D,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x0B,	0x1F,	2,	2},
++	{768,	12288000,	16000,	0x2B,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x0B,	0x1F,	2,	2},
++	{1024,	8192000,	8000,	0x3D,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x0F,	0x1F,	2,	2},
++	{1024,	16384000,	16000,	0x3B,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x0F,	0x1F,	2,	2},
++	{1152,	9216000,	8000,	0x45,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x0F,	0x1F,	2,	2},
++	{1152,	18432000,	16000,	0x43,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x0F,	0x1F,	2,	2},
++	{1200,	9600000,	8000,	0x5D,	0x03,	0x35,	0x33,	0x18,	0x24,	0x92,	0x11,	0x27,	2,	2},
++	{1200,	19200000,	16000,	0x5D,	0x03,	0x35,	0x33,	0x18,	0x24,	0x92,	0x11,	0x27,	2,	2},
++	{1536,	12288000,	8000,	0x5D,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x17,	0x1F,	2,	2},
++	{1536,	24576000,	16000,	0x5B,	0x01,	0x33,	0x11,	0x1F,	0x00,	0x92,	0x17,	0x1F,	2,	2},
++	{2048,	16384000,	8000,	0x7D,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x1F,	0x1F,	2,	2},
++	{2304,	18432000,	8000,	0x8D,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x23,	0x1F,	2,	2},
++	{2400,	19200000,	8000,	0xBD,	0x03,	0x35,	0x33,	0x18,	0x24,	0x92,	0x25,	0x27,	2,	2},
++	{3072,	24576000,	8000,	0xBD,	0x03,	0x35,	0x11,	0x1F,	0x00,	0x92,	0x2F,	0x1F,	2,	2},
++	{32,	3072000,	96000,	0x05,	0x11,	0x53,	0x55,	0x0F,	0x00,	0x92,	0x00,	0x37,	2,	2},
++	{64,	6144000,	96000,	0x03,	0x00,	0x31,	0x33,	0x0F,	0x00,	0x92,	0x00,	0x37,	2,	2},
++	{96,	9216000,	96000,	0x15,	0x11,	0x53,	0x55,	0x0F,	0x00,	0x92,	0x00,	0x37,	2,	2},
++	{128,	12288000,	96000,	0x0B,	0x00,	0x31,	0x33,	0x0F,	0x00,	0x92,	0x01,	0x37,	2,	2},
+ };
+ 
+ static inline int get_coeff(u8 vddd, u8 dmic, int mclk, int rate)
+ {
+ 	int i;
+-	u8 dmic_det, vddd_det;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(coeff_div); i++) {
+ 		if (coeff_div[i].rate == rate && coeff_div[i].mclk == mclk) {
+-			vddd_det = ~(coeff_div[i].dvdd_vol ^ vddd) & 0x01;
+-			dmic_det = ~(coeff_div[i].dmic_sel ^ dmic) & 0x01;
+-			vddd_det |= ~(coeff_div[i].dvdd_vol % 2) & 0x01;
+-			dmic_det |= ~(coeff_div[i].dmic_sel % 2) & 0x01;
+-
+-			if (vddd_det && dmic_det)
++			if ((vddd == ES8375_1V8) && (dmic == 1) &&
++			(coeff_div[i].dvdd_vol != 1) &&
++			(coeff_div[i].dmic_sel != 0)) {
++				return i;
++			} else if ((vddd == ES8375_1V8) && (dmic == 0) &&
++			(coeff_div[i].dvdd_vol != 1) &&
++			(coeff_div[i].dmic_sel != 1)) {
++				return i;
++			} else if ((vddd == ES8375_3V3) && (dmic == 1) &&
++			(coeff_div[i].dvdd_vol != 0) &&
++			(coeff_div[i].dmic_sel != 0)) {
+ 				return i;
++			} else if ((vddd == ES8375_3V3) && (dmic == 0) &&
++			(coeff_div[i].dvdd_vol != 0) &&
++			(coeff_div[i].dmic_sel != 1)) {
++				return i;
++			}
+ 		}
+ 	}
+ 
+@@ -286,58 +350,55 @@ static inline int get_coeff(u8 vddd, u8 dmic, int mclk, int rate)
+ static int es8375_hw_params(struct snd_pcm_substream *substream,
+ 		struct snd_pcm_hw_params *params, struct snd_soc_dai *dai)
+ {
+-	struct snd_soc_component *component = dai->component;
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
++	struct snd_soc_component *codec = dai->component;
++	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(codec);
+ 	int par_width = params_width(params);
+-	u8 dmic_enable, iface = 0;
+-	unsigned int regv;
+-	int coeff, ret;
++	u16 iface = 0;
++	int coeff;
++
++	printk("Enter into %s()\n", __func__);
+ 
+ 	if (es8375->mclk_src == ES8375_BCLK_PIN) {
+-		regmap_update_bits(es8375->regmap,
+-				ES8375_MCLK_SEL, 0x80, 0x80);
++		if (es8375->mastermode) {
++			dev_err(codec->dev, "no mclk, cannot as master\n");
++			return -EINVAL;
++		}
++		snd_soc_component_update_bits(codec,
++			ES8375_MCLK_SEL_0x01, 0x80, 0x80);
+ 
+ 		es8375->mclk_freq = 2 * (unsigned int)par_width * params_rate(params);
+ 	}
+ 
+-	regmap_read(es8375->regmap, ES8375_ADC1, &regv);
+-	dmic_enable = regv >> 7 & 0x01;
++	printk("%s, mclk = %lu, lrck = %u\n", __func__, es8375->mclk_freq,
++		params_rate(params));
+ 
+-	ret = regulator_get_voltage(es8375->core_supply[ES8375_SUPPLY_VD].consumer);
+-	switch (ret) {
+-	case 1800000 ... 2000000:
+-		es8375->vddd = ES8375_1V8;
+-		break;
+-	case 2500000 ... 3300000:
+-		es8375->vddd = ES8375_3V3;
+-		break;
+-	default:
+-		es8375->vddd = ES8375_3V3;
+-		break;
+-	}
+-
+-	coeff = get_coeff(es8375->vddd, dmic_enable, es8375->mclk_freq, params_rate(params));
++	coeff = get_coeff(es8375->vddd, es8375->dmic_enable,
++		es8375->mclk_freq, params_rate(params));
+ 	if (coeff < 0) {
+-		dev_warn(component->dev, "Clock coefficients do not match");
+-		return coeff;
++		printk("Unable to configure sample rate %uHz with %luHz MCLK\n",
++			params_rate(params), es8375->mclk_freq);
++		return -EINVAL;
+ 	}
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR4,
++	/*
++	 * set clock parammeters
++	 */
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x04,
+ 			coeff_div[coeff].Reg0x04);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR5,
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x05,
+ 			coeff_div[coeff].Reg0x05);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR6,
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x06,
+ 			coeff_div[coeff].Reg0x06);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR7,
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x07,
+ 			coeff_div[coeff].Reg0x07);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR8,
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x08,
+ 			coeff_div[coeff].Reg0x08);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR9,
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x09,
+ 			coeff_div[coeff].Reg0x09);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR10,
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x0A,
+ 			coeff_div[coeff].Reg0x0A);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR11,
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x0B,
+ 			coeff_div[coeff].Reg0x0B);
+-	regmap_write(es8375->regmap, ES8375_ADC_OSR_GAIN,
++	snd_soc_component_write(codec, ES8375_ADC_OSR_GAIN_0x19,
+ 			coeff_div[coeff].Reg0x19);
+ 
+ 	switch (params_format(params)) {
+@@ -354,7 +415,8 @@ static int es8375_hw_params(struct snd_pcm_substream *substream,
+ 		break;
+ 	}
+ 
+-	regmap_update_bits(es8375->regmap, ES8375_SDP, 0x1c, iface);
++	/* set iface */
++	snd_soc_component_update_bits(codec, ES8375_SDP_0x15, 0x1c, iface);
+ 
+ 	return 0;
+ }
+@@ -362,52 +424,63 @@ static int es8375_hw_params(struct snd_pcm_substream *substream,
+ static int es8375_set_sysclk(struct snd_soc_dai *dai, int clk_id,
+ 		unsigned int freq, int dir)
+ {
+-	struct snd_soc_component *component = dai->component;
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
++	struct snd_soc_component *codec = dai->component;
++	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(codec);
+ 
+ 	es8375->mclk_freq = freq;
+ 
+ 	return 0;
+ }
+ 
+-static int es8375_set_dai_fmt(struct snd_soc_dai *dai, unsigned int fmt)
++static int es8375_set_dai_fmt(struct snd_soc_dai *codec_dai, unsigned int fmt)
+ {
+-	struct snd_soc_component *component = dai->component;
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
+-	unsigned int iface, codeciface;
++	struct snd_soc_component *codec = codec_dai->component;
++	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(codec);
++	u8 iface = 0;
++	u8 codeciface = 0;
+ 
+-	regmap_read(es8375->regmap, ES8375_SDP, &codeciface);
++	dev_dbg(codec->dev, "Enter into %s()\n", __func__);
+ 
+-	switch (fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) {
+-	case SND_SOC_DAIFMT_CBC_CFP:
++	codeciface = snd_soc_component_read(codec, ES8375_SDP_0x15);
++
++	/* set master/slave audio interface */
++	switch (fmt & SND_SOC_DAIFMT_MASTER_MASK) {
++	case SND_SOC_DAIFMT_CBP_CFP:    /* MASTER MODE */
+ 		es8375->mastermode = 1;
+-		regmap_update_bits(es8375->regmap, ES8375_RESET1,
++		dev_dbg(codec->dev, "ES8375 in Master mode\n");
++		snd_soc_component_update_bits(codec, ES8375_RESET1_0x00,
+ 				0x80, 0x80);
+ 		break;
+-	case SND_SOC_DAIFMT_CBC_CFC:
++	case SND_SOC_DAIFMT_CBC_CFC:    /* SLAVE MODE */
+ 		es8375->mastermode = 0;
+-		regmap_update_bits(es8375->regmap, ES8375_RESET1,
++		dev_dbg(codec->dev, "ES8375 in Slave mode\n");
++		snd_soc_component_update_bits(codec, ES8375_RESET1_0x00,
+ 				0x80, 0x00);
+ 		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+ 
++	/* interface format */
+ 	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
+ 	case SND_SOC_DAIFMT_I2S:
++		dev_dbg(codec->dev, "ES8375 in I2S Format\n");
+ 		codeciface &= 0xFC;
+ 		break;
+ 	case SND_SOC_DAIFMT_RIGHT_J:
+ 		return -EINVAL;
+ 	case SND_SOC_DAIFMT_LEFT_J:
++		dev_dbg(codec->dev, "ES8375 in LJ Format\n");
+ 		codeciface &= 0xFC;
+ 		codeciface |= 0x01;
+ 		break;
+ 	case SND_SOC_DAIFMT_DSP_A:
++		dev_dbg(codec->dev, "ES8375 in DSP-A Format\n");
+ 		codeciface &= 0xDC;
+ 		codeciface |= 0x03;
+ 		break;
+ 	case SND_SOC_DAIFMT_DSP_B:
++		dev_dbg(codec->dev, "ES8375 in DSP-B Format\n");
+ 		codeciface &= 0xDC;
+ 		codeciface |= 0x23;
+ 		break;
+@@ -415,57 +488,85 @@ static int es8375_set_dai_fmt(struct snd_soc_dai *dai, unsigned int fmt)
+ 		return -EINVAL;
+ 	}
+ 
+-	regmap_read(es8375->regmap, ES8375_CLK_MGR3, &iface);
++	iface = snd_soc_component_read(codec, ES8375_CLK_MGR_0x03);
++
++#ifdef SPACEMIT_CONFIG_CODEC_ES8375
++	snd_soc_component_write(codec, ES8375_SDP_0x15, codeciface);
++#endif
+ 
++	/* clock inversion */
+ 	switch (fmt & SND_SOC_DAIFMT_INV_MASK) {
+ 	case SND_SOC_DAIFMT_NB_NF:
+-		iface      &= 0xFE;
+-		codeciface &= 0xDF;
++		iface		&= 0xFE;
++		codeciface	&= 0xDF;
+ 		break;
+ 	case SND_SOC_DAIFMT_IB_IF:
+-		iface      |= 0x01;
+-		codeciface |= 0x20;
++		iface		|= 0x01;
++		codeciface	|= 0x20;
+ 		break;
+ 	case SND_SOC_DAIFMT_IB_NF:
+-		iface      |= 0x01;
+-		codeciface &= 0xDF;
++		iface		|= 0x01;
++		codeciface	&= 0xDF;
+ 		break;
+ 	case SND_SOC_DAIFMT_NB_IF:
+-		iface      &= 0xFE;
+-		codeciface |= 0x20;
++		iface		&= 0xFE;
++		codeciface	|= 0x20;
+ 		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+ 
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR3, iface);
+-	regmap_write(es8375->regmap, ES8375_SDP, codeciface);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x03, iface);
+ 
++#ifndef SPACEMIT_CONFIG_CODEC_ES8375
++	snd_soc_component_write(codec, ES8375_SDP_0x15, codeciface);
++#else
++	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
++	case SND_SOC_DAIFMT_DSP_A:
++	case SND_SOC_DAIFMT_DSP_B:
++		break;
++	default:
++		snd_soc_component_write(codec, ES8375_SDP_0x15, codeciface);
++		break;
++	}
++#endif
+ 	return 0;
+ }
+ 
+-static int es8375_set_bias_level(struct snd_soc_component *component,
++static int es8375_set_bias_level(struct snd_soc_component *codec,
+ 		enum snd_soc_bias_level level)
+ {
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
++	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(codec);
+ 	int ret;
+ 
+ 	switch (level) {
+ 	case SND_SOC_BIAS_ON:
++		printk("%s on\n", __func__);
+ 		ret = clk_prepare_enable(es8375->mclk);
+ 		if (ret) {
+-			dev_err(component->dev, "unable to prepare mclk\n");
+-			return  ret;
++			dev_err(codec->dev, "unable to prepare mclk\n");
++			return ret;
+ 		}
+-		regmap_write(es8375->regmap, ES8375_CSM1, 0xA6);
++		snd_soc_component_write(codec, ES8375_CSM1_0x0F, 0xA6);
+ 		break;
+ 	case SND_SOC_BIAS_PREPARE:
++		printk("%s prepare\n", __func__);
+ 		break;
+ 	case SND_SOC_BIAS_STANDBY:
+-		regmap_write(es8375->regmap, ES8375_CSM1, 0x96);
++		printk("%s standby\n", __func__);
++		snd_soc_component_write(codec, ES8375_CSM1_0x0F, 0x96);
+ 		clk_disable_unprepare(es8375->mclk);
+ 		break;
+ 	case SND_SOC_BIAS_OFF:
++		printk("%s off\n", __func__);
++		/* power down analog to get minimum power consumption */
++		snd_soc_component_write(codec, ES8375_CSM1_0x0F, 0x3C);
++		snd_soc_component_write(codec, ES8375_CLK_MGR_0x03, 0x48);
++		snd_soc_component_write(codec, ES8375_CSM2_0x10, 0x80);
++		snd_soc_component_write(codec, ES8375_CSM1_0x0F, 0x3E);
++		snd_soc_component_write(codec, ES8375_CLK_MGR_0x0A, 0x15);
++		snd_soc_component_write(codec, ES8375_SYS_CTRL2_0xF9, 0x0C);
++		snd_soc_component_write(codec, ES8375_RESET1_0x00, 0x00);
+ 		break;
+ 	}
+ 	return 0;
+@@ -473,20 +574,11 @@ static int es8375_set_bias_level(struct snd_soc_component *component,
+ 
+ static int es8375_mute(struct snd_soc_dai *dai, int mute, int stream)
+ {
+-	struct snd_soc_component *component = dai->component;
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
+-
+-	if (mute) {
+-		if (stream == SNDRV_PCM_STREAM_PLAYBACK)
+-			regmap_update_bits(es8375->regmap, ES8375_SDP, 0x40, 0x40);
+-		else
+-			regmap_update_bits(es8375->regmap, ES8375_SDP2, 0x20, 0x20);
+-	} else {
+-		if (stream == SNDRV_PCM_STREAM_PLAYBACK)
+-			regmap_update_bits(es8375->regmap, ES8375_SDP, 0x40, 0x00);
+-		else
+-			regmap_update_bits(es8375->regmap, ES8375_SDP2, 0x20, 0x00);
+-	}
++	struct snd_soc_component *codec = dai->component;
++	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(codec);
++
++	printk("Enter into %s(), mute = %d, stream_status = %d\n",
++			__func__, mute, es8375->stream_status);
+ 
+ 	return 0;
+ }
+@@ -523,89 +615,73 @@ static struct snd_soc_dai_driver es8375_dai = {
+ 	.symmetric_rate = 1,
+ };
+ 
+-static void es8375_init(struct snd_soc_component *component)
++static void es8375_init(struct snd_soc_component *codec)
+ {
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
+-
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR10, 0x95);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR3, 0x48);
+-	regmap_write(es8375->regmap, ES8375_DIV_SPKCLK, 0x18);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR4, 0x02);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR5, 0x05);
+-	regmap_write(es8375->regmap, ES8375_CSM1, 0x82);
+-	regmap_write(es8375->regmap, ES8375_VMID_CHARGE2, 0x20);
+-	regmap_write(es8375->regmap, ES8375_VMID_CHARGE3, 0x20);
+-	regmap_write(es8375->regmap, ES8375_DAC_CAL, 0x28);
+-	regmap_write(es8375->regmap, ES8375_ANALOG_SPK1, 0xFC);
+-	regmap_write(es8375->regmap, ES8375_ANALOG_SPK2, 0xE0);
+-	regmap_write(es8375->regmap, ES8375_VMID_SEL, 0xFE);
+-	regmap_write(es8375->regmap, ES8375_ANALOG1, 0xB8);
+-	regmap_write(es8375->regmap, ES8375_SYS_CTRL2, 0x03);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR2, 0x16);
+-	regmap_write(es8375->regmap, ES8375_RESET1, 0x00);
++	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(codec);
++
++	printk("Enter into %s()\n", __func__);
++
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x0A, 0x95);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x03, 0x48);
++	snd_soc_component_write(codec, ES8375_DIV_SPKCLK_0x0E, 0x18);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x04, 0x02);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x05, 0x05);
++	snd_soc_component_write(codec, ES8375_CSM1_0x0F, 0x82);
++	snd_soc_component_write(codec, ES8375_VMID_CHARGE2_T_0x11, 0x20);
++	snd_soc_component_write(codec, ES8375_VMID_CHARGE3_T_0x12, 0x20);
++	snd_soc_component_write(codec, ES8375_DAC_CAL_0x25, 0x28);
++	snd_soc_component_write(codec, ES8375_ANALOG_SPK1_0x28, 0xFC);
++	snd_soc_component_write(codec, ES8375_ANALOG_SPK2_0x29, 0xE0);
++	snd_soc_component_write(codec, ES8375_VMID_SEL_0x2D, 0xFE);
++	snd_soc_component_write(codec, ES8375_ANALOG_0x2E, 0xB8);
++	snd_soc_component_write(codec, ES8375_SYS_CTRL2_0xF9, 0x03);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x02, 0x16);
++	snd_soc_component_write(codec, ES8375_RESET1_0x00, 0x00);
+ 	msleep(80);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR3, 0x00);
+-	regmap_write(es8375->regmap, ES8375_CSM1, 0x86);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR4, 0x0B);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR5, 0x00);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR6, 0x31);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR7, 0x11);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR8, 0x1F);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR9, 0x00);
+-	regmap_write(es8375->regmap, ES8375_ADC_OSR_GAIN, 0x1F);
+-	regmap_write(es8375->regmap, ES8375_ADC2, 0x00);
+-	regmap_write(es8375->regmap, ES8375_DAC2, 0x00);
+-	regmap_write(es8375->regmap, ES8375_DAC_OTP, 0x88);
+-	regmap_write(es8375->regmap, ES8375_ANALOG_SPK2, 0xE7);
+-	regmap_write(es8375->regmap, ES8375_ANALOG2, 0xF0);
+-	regmap_write(es8375->regmap, ES8375_ANALOG3, 0x40);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR2, 0xFE);
+-
+-	regmap_update_bits(es8375->regmap, ES8375_SDP, 0x40, 0x40);
+-	regmap_update_bits(es8375->regmap, ES8375_SDP2, 0x20, 0x20);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x03, 0x00);
++	snd_soc_component_write(codec, ES8375_CSM1_0x0F, 0x86);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x04, 0x0B);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x05, 0x00);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x06, 0x31);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x07, 0x11);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x08, 0x1F);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x09, 0x00);
++	snd_soc_component_write(codec, ES8375_ADC_OSR_GAIN_0x19, 0x1F);
++	snd_soc_component_write(codec, ES8375_ADC2_0x18, 0x00);
++	snd_soc_component_write(codec, ES8375_DAC2_0x20, 0x00);
++	snd_soc_component_write(codec, ES8375_ADC_VOLUME_0x1A, 0xBF);
++	snd_soc_component_write(codec, ES8375_DAC_VOLUME_0x21, 0xBF);
++	snd_soc_component_write(codec, ES8375_DAC_OTP_0x27, 0x88);
++	snd_soc_component_write(codec, ES8375_ANALOG_SPK2_0x29, 0xE7);
++	snd_soc_component_write(codec, ES8375_ANALOG_0x32, 0xF0);
++	snd_soc_component_write(codec, ES8375_ANALOG_0x37, 0x40);
++	snd_soc_component_write(codec, ES8375_CLK_MGR_0x02, 0xFE);
++
++	es8375->stream_status = 0;
+ }
+ 
+-static int es8375_suspend(struct snd_soc_component *component)
++static int es8375_suspend(struct snd_soc_component *codec)
+ {
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
+-
+-	regmap_write(es8375->regmap, ES8375_CSM1, 0x96);
+-	regcache_cache_only(es8375->regmap, true);
+-	regcache_mark_dirty(es8375->regmap);
+ 	return 0;
+ }
+ 
+-static int es8375_resume(struct snd_soc_component *component)
++static int es8375_resume(struct snd_soc_component *codec)
+ {
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
+-	unsigned int reg;
+-	int ret;
+-
+-	regcache_cache_only(es8375->regmap, false);
+-	regcache_cache_bypass(es8375->regmap, true);
+-	ret = regmap_read(es8375->regmap, ES8375_CLK_MGR2, &reg);
+-	regcache_cache_bypass(es8375->regmap, false);
+-	if (ret)
+-		return ret;
+-
+-	if (reg == 0x00) {
+-		es8375_init(component);
+-	} else {
+-		ret = es8375_set_bias_level(component, SND_SOC_BIAS_ON);
+-		if (ret)
+-			return ret;
+-	}
+-
+-	return regcache_sync(es8375->regmap);
++	return 0;
+ }
+ 
+-static int es8375_codec_probe(struct snd_soc_component *component)
++static int es8375_codec_probe(struct snd_soc_component *codec)
+ {
+-	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(component);
++	struct es8375_priv *es8375 = snd_soc_component_get_drvdata(codec);
+ 
++	printk("Enter into %s()\n", __func__);
++
++	es8375->codec = codec;
+ 	es8375->mastermode = 0;
+ 
+-	es8375_init(component);
++	es8375_RegMap_codec = codec;
++
++	es8375_init(codec);
+ 
+ 	return 0;
+ }
+@@ -613,22 +689,22 @@ static int es8375_codec_probe(struct snd_soc_component *component)
+ static bool es8375_writeable_register(struct device *dev, unsigned int reg)
+ {
+ 	switch (reg) {
+-	case ES8375_CHIP_VERSION:
+-	case ES8375_CHIP_ID0:
+-	case ES8375_CHIP_ID1:
+-	case ES8375_SPK_OFFSET:
+-	case ES8375_FLAGS2:
++	case ES8375_CHIP_VERSION_0xFF:
++	case ES8375_CHIP_ID0_0xFE:
++	case ES8375_CHIP_ID1_0xFD:
++	case ES8375_SPK_OFFSET_0xFC:
++	case ES8375_FLAGS2_0xFB:
+ 		return false;
+ 	default:
+ 		return true;
+ 	}
+ }
+ 
+-static const struct regmap_config es8375_regmap_config = {
++static struct regmap_config es8375_regmap_config = {
+ 	.reg_bits = 8,
+ 	.val_bits = 8,
+ 	.max_register = ES8375_REG_MAX,
+-	.cache_type = REGCACHE_MAPLE,
++	.cache_type = REGCACHE_RBTREE,
+ 	.use_single_read = true,
+ 	.use_single_write = true,
+ 	.writeable_reg = es8375_writeable_register,
+@@ -652,25 +728,44 @@ static struct snd_soc_component_driver es8375_codec_driver = {
+ 
+ static int es8375_read_device_properities(struct device *dev, struct es8375_priv *es8375)
+ {
+-	int ret, i;
++	int ret;
+ 
+ 	ret = device_property_read_u8(dev, "everest,mclk-src", &es8375->mclk_src);
+-	if (ret != 0)
++	if (ret != 0) {
++		dev_dbg(dev, "mclk-src return %d", ret);
+ 		es8375->mclk_src = ES8375_MCLK_SOURCE;
++	}
+ 	dev_dbg(dev, "mclk-src %x", es8375->mclk_src);
+ 
+-	for (i = 0; i < ARRAY_SIZE(es8375_core_supplies); i++)
+-		es8375->core_supply[i].supply = es8375_core_supplies[i];
+-	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(es8375_core_supplies), es8375->core_supply);
+-	if (ret) {
+-		dev_err(dev, "Failed to request core supplies %d\n", ret);
+-		return ret;
++	ret = device_property_read_u8(dev, "everest,vddd-voltage", &es8375->vddd);
++	if (ret != 0) {
++		dev_dbg(dev, "vddd-voltage return %d", ret);
++		es8375->vddd = ES8375_DVDD;
++	}
++	dev_dbg(dev, "vddd-voltage %x", es8375->vddd);
++
++	es8375->dmic_enable = device_property_read_bool(dev, "everest,dmic-enabled");
++	dev_dbg(dev, "dmic_enable %x", es8375->dmic_enable);
++
++	ret = device_property_read_u8(dev, "everest,dmic-pol", &es8375->dmic_pol);
++	if (ret != 0) {
++		dev_dbg(dev, "dmic-pol return %d", ret);
++		es8375->dmic_pol = DMIC_POL;
+ 	}
++	dev_dbg(dev, "dmic-pol %x", es8375->dmic_pol);
+ 
+-	es8375->mclk = devm_clk_get_optional(dev, "mclk");
+-	if (IS_ERR(es8375->mclk))
+-		return dev_err_probe(dev, PTR_ERR(es8375->mclk), "unable to get mclk\n");
++	es8375->mclkinv = device_property_read_bool(dev, "everest,mclk-inverted");
++	dev_dbg(dev, "mclk-inverted %x", es8375->mclkinv);
+ 
++	es8375->sclkinv = device_property_read_bool(dev, "everest,sclk-inverted");
++	dev_dbg(dev, "sclk-inverted %x", es8375->sclkinv);
++
++#ifndef SPACEMIT_CONFIG_CODEC_ES8375
++	es8375->mclk = devm_clk_get(dev, "mclk");
++	if (IS_ERR(es8375->mclk)) {
++		dev_err(dev, "unable to get mclk\n");
++		return PTR_ERR(es8375->mclk);
++	}
+ 	if (!es8375->mclk)
+ 		dev_warn(dev, "assuming static mclk\n");
+ 
+@@ -679,61 +774,128 @@ static int es8375_read_device_properities(struct device *dev, struct es8375_priv
+ 		dev_err(dev, "unable to enable mclk\n");
+ 		return ret;
+ 	}
+-	ret = regulator_bulk_enable(ARRAY_SIZE(es8375_core_supplies), es8375->core_supply);
+-	if (ret) {
+-		dev_err(dev, "Failed to enable core supplies: %d\n", ret);
+-		clk_disable_unprepare(es8375->mclk);
+-		return ret;
++#endif
++	return 0;
++}
++
++static u32 cur_reg = 0;
++
++static ssize_t es8375_show(struct device *dev, struct device_attribute *attr, char *_buf)
++{
++	int ret;
++
++	ret = sprintf(_buf, "%s(): get 0x%04x=0x%04x\n", __func__, cur_reg,
++			snd_soc_component_read(es8375_RegMap_codec, cur_reg));
++	return ret;
++}
++
++static ssize_t es8375_store(struct device *dev, struct device_attribute *attr,
++		const char *buf, size_t count)
++{
++	int val = 0, flag = 0;
++	u8 i = 0, reg, num, value_w, value_r;
++
++	val = simple_strtol(buf, NULL, 16);
++	flag = (val >> 16) & 0xFF;
++
++	if (flag) {
++		reg = (val >> 8) & 0xFF;
++		value_w = val & 0xFF;
++		printk("\nWrite: start REG:0x%02x,val:0x%02x,count:0x%02x\n",
++				reg, value_w, flag);
++		while (flag--) {
++			snd_soc_component_write(es8375_RegMap_codec, reg, value_w);
++			printk("Write 0x%02x to REG:0x%02x\n", value_w, reg);
++			reg++;
++		}
++	} else {
++		reg = (val >> 8) & 0xFF;
++		num = val & 0xff;
++		printk("\nRead: start REG:0x%02x,count:0x%02x\n", reg, num);
++		do {
++			value_r = 0;
++			value_r = snd_soc_component_read(es8375_RegMap_codec, reg);
++			printk("REG[0x%02x]: 0x%02x;  \n", reg, value_r);
++			reg++;
++			i++;
++		} while (i < num);
+ 	}
+ 
+-	return 0;
++	return count;
+ }
+ 
++static DEVICE_ATTR(es8375, 0664, es8375_show, es8375_store);
++
++static struct attribute *es8375_debug_attrs[] = {
++	&dev_attr_es8375.attr,
++	NULL,
++};
++
++static struct attribute_group es8375_debug_attr_group = {
++	.name   = "es8375_debug",
++	.attrs  = es8375_debug_attrs,
++};
++
+ static int es8375_i2c_probe(struct i2c_client *i2c_client)
+ {
+ 	struct es8375_priv *es8375;
+ 	struct device *dev = &i2c_client->dev;
+-	int ret;
++	int ret = -1;
++#ifndef SPACEMIT_CONFIG_CODEC_ES8375
+ 	unsigned int val;
++#endif
+ 
++	printk("Enter into %s\n", __func__);
+ 	es8375 = devm_kzalloc(&i2c_client->dev, sizeof(*es8375), GFP_KERNEL);
+ 	if (!es8375)
+ 		return -ENOMEM;
+ 
+ 	es8375->regmap = devm_regmap_init_i2c(i2c_client,
+ 			&es8375_regmap_config);
+-	if (IS_ERR(es8375->regmap))
+-		return dev_err_probe(&i2c_client->dev, PTR_ERR(es8375->regmap),
+-			"regmap_init() failed\n");
++	if (IS_ERR(es8375->regmap)) {
++		dev_err(&i2c_client->dev, "regmap_init() failed: %d\n", ret);
++		return PTR_ERR(es8375->regmap);
++	}
+ 
+ 	i2c_set_clientdata(i2c_client, es8375);
+-
+-	ret = regmap_read(es8375->regmap, ES8375_CHIP_ID1, &val);
++#ifndef SPACEMIT_CONFIG_CODEC_ES8375
++	/* verify that we have an es8375 */
++	ret = regmap_read(es8375->regmap, ES8375_CHIP_ID1_0xFD, &val);
+ 	if (ret < 0) {
+ 		dev_err(&i2c_client->dev, "failed to read i2c at addr %X\n",
+ 				i2c_client->addr);
+ 		return ret;
+ 	}
+ 
++	/* The ES8375_CHIP_ID1 should be 0x83 */
+ 	if (val != 0x83) {
+ 		dev_err(&i2c_client->dev, "device at addr %X is not an es8375\n",
+ 				i2c_client->addr);
+ 		return -ENODEV;
+ 	}
+ 
+-	ret = regmap_read(es8375->regmap, ES8375_CHIP_ID0, &val);
++	ret = regmap_read(es8375->regmap, ES8375_CHIP_ID0_0xFE, &val);
++	/* The ES8375_CHIP_ID0 should be 0x75 */
+ 	if (val != 0x75) {
+ 		dev_err(&i2c_client->dev, "device at addr %X is not an es8375\n",
+ 				i2c_client->addr);
+ 		return -ENODEV;
+ 	}
+ 
++#endif
+ 	ret = es8375_read_device_properities(dev, es8375);
+ 	if (ret != 0) {
+ 		dev_err(&i2c_client->dev, "get an error from dts info %X\n", ret);
+ 		return ret;
+ 	}
+ 
++	//es8375_set_gpio(es8375, PA_SHUTDOWN);
++
++	ret = sysfs_create_group(&i2c_client->dev.kobj, &es8375_debug_attr_group);
++	if (ret) {
++		pr_err("failed to create attr group\n");
++	}
++
+ 	return devm_snd_soc_register_component(&i2c_client->dev, &es8375_codec_driver,
+ 			&es8375_dai, 1);
+ }
+@@ -744,21 +906,11 @@ static void es8375_i2c_shutdown(struct i2c_client *i2c)
+ 
+ 	es8375 = i2c_get_clientdata(i2c);
+ 
+-	regmap_write(es8375->regmap, ES8375_CSM1, 0x3C);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR3, 0x48);
+-	regmap_write(es8375->regmap, ES8375_CSM2, 0x80);
+-	regmap_write(es8375->regmap, ES8375_CSM1, 0x3E);
+-	regmap_write(es8375->regmap, ES8375_CLK_MGR10, 0x15);
+-	regmap_write(es8375->regmap, ES8375_SYS_CTRL2, 0x0C);
+-	regmap_write(es8375->regmap, ES8375_RESET1, 0x00);
+-	regmap_write(es8375->regmap, ES8375_CSM2, 0x00);
+-
+-	regulator_bulk_disable(ARRAY_SIZE(es8375_core_supplies), es8375->core_supply);
+-	clk_disable_unprepare(es8375->mclk);
++	//es8375_set_gpio(es8375, PA_SHUTDOWN);
+ }
+ 
+ static const struct i2c_device_id es8375_id[] = {
+-	{"es8375"},
++	{ "es8375" },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(i2c, es8375_id);
+@@ -784,6 +936,7 @@ MODULE_DEVICE_TABLE(of, es8375_of_match);
+ static struct i2c_driver es8375_i2c_driver = {
+ 	.driver = {
+ 		.name	= "es8375",
++		.owner	= THIS_MODULE,
+ 		.of_match_table = of_match_ptr(es8375_of_match),
+ 		.acpi_match_table = ACPI_PTR(es8375_acpi_match),
+ 	},
+@@ -792,7 +945,11 @@ static struct i2c_driver es8375_i2c_driver = {
+ 	.id_table = es8375_id,
+ };
+ module_i2c_driver(es8375_i2c_driver);
+-
+ MODULE_DESCRIPTION("ASoC ES8375 driver");
+-MODULE_AUTHOR("Michael Zhang <zhangyi@everest-semi.com>");
++MODULE_AUTHOR("Dulianghan <Dulianghan@everest-semi.com>");
+ MODULE_LICENSE("GPL");
++
++
++
++
++
+diff --git a/sound/soc/codecs/es8375.h b/sound/soc/codecs/es8375.h
+old mode 100644
+new mode 100755
+index 70e56813fae7a8950275a2edec4f3d5752087361..95886aa1809a90155d9c5164e71a86cfa7a82f6f
+--- a/sound/soc/codecs/es8375.h
++++ b/sound/soc/codecs/es8375.h
+@@ -1,63 +1,58 @@
+-/* SPDX-License-Identifier: GPL-2.0-only */
+-/*
+-* ES8375.h  --  ES8375 ALSA SoC Audio Codec
+-*
+-* Authors:
+-*
+-* Based on ES8375.h by Michael Zhang
+-*/
++
+ #ifndef _ES8375_H
+ #define _ES8375_H
+ 
++#include <linux/bitops.h>
++
+ // Registors
+-#define ES8375_RESET1              0x00
+-#define ES8375_MCLK_SEL            0x01
+-#define ES8375_CLK_MGR2            0x02
+-#define ES8375_CLK_MGR3            0x03
+-#define ES8375_CLK_MGR4            0x04
+-#define ES8375_CLK_MGR5            0x05
+-#define ES8375_CLK_MGR6            0x06
+-#define ES8375_CLK_MGR7            0x07
+-#define ES8375_CLK_MGR8            0x08
+-#define ES8375_CLK_MGR9            0x09
+-#define ES8375_CLK_MGR10           0x0A
+-#define ES8375_CLK_MGR11           0x0B
+-#define ES8375_CLK_MGR12           0x0C
+-#define ES8375_DIV_SPKCLK          0x0E
+-#define ES8375_CSM1                0x0F
+-#define ES8375_CSM2                0x10
+-#define ES8375_VMID_CHARGE2        0x11
+-#define ES8375_VMID_CHARGE3        0x12
+-#define ES8375_SDP                 0x15
+-#define ES8375_SDP2                0x16
+-#define ES8375_ADC1                0x17
+-#define ES8375_ADC2                0x18
+-#define ES8375_ADC_OSR_GAIN        0x19
+-#define ES8375_ADC_VOLUME          0x1A
+-#define ES8375_ADC_AUTOMUTE        0x1B
+-#define ES8375_ADC_AUTOMUTE_ATTN   0x1C
+-#define ES8375_HPF1                0x1D
+-#define ES8375_DAC1                0x1F
+-#define ES8375_DAC2                0x20
+-#define ES8375_DAC_VOLUME          0x21
+-#define ES8375_DAC_VPPSCALE        0x22
+-#define ES8375_DAC_AUTOMUTE1       0x23
+-#define ES8375_DAC_AUTOMUTE        0x24
+-#define ES8375_DAC_CAL             0x25
+-#define ES8375_DAC_OTP             0x27
+-#define ES8375_ANALOG_SPK1         0x28
+-#define ES8375_ANALOG_SPK2         0x29
+-#define ES8375_VMID_SEL            0x2D
+-#define ES8375_ANALOG1             0x2E
+-#define ES8375_ANALOG2             0x32
+-#define ES8375_ANALOG3             0x37
+-#define ES8375_ADC2DAC_CLKTRI      0xF8
+-#define ES8375_SYS_CTRL2           0xF9
+-#define ES8375_FLAGS2              0xFB
+-#define ES8375_SPK_OFFSET          0xFC
+-#define ES8375_CHIP_ID1            0xFD
+-#define ES8375_CHIP_ID0            0xFE
+-#define ES8375_CHIP_VERSION        0xFF
++#define ES8375_RESET1_0x00              0x00
++#define ES8375_MCLK_SEL_0x01            0x01
++#define ES8375_CLK_MGR_0x02             0x02
++#define ES8375_CLK_MGR_0x03             0x03
++#define ES8375_CLK_MGR_0x04             0x04
++#define ES8375_CLK_MGR_0x05             0x05
++#define ES8375_CLK_MGR_0x06             0x06
++#define ES8375_CLK_MGR_0x07             0x07
++#define ES8375_CLK_MGR_0x08             0x08
++#define ES8375_CLK_MGR_0x09             0x09
++#define ES8375_CLK_MGR_0x0A             0x0A
++#define ES8375_CLK_MGR_0x0B             0x0B
++#define ES8375_CLK_MGR_0x0C             0x0C
++#define ES8375_DIV_SPKCLK_0x0E          0x0E
++#define ES8375_CSM1_0x0F                0x0F
++#define ES8375_CSM2_0x10                0x10
++#define ES8375_VMID_CHARGE2_T_0x11      0x11
++#define ES8375_VMID_CHARGE3_T_0x12      0x12
++#define ES8375_SDP_0x15                 0x15
++#define ES8375_SDP2_0x16                0x16
++#define ES8375_ADC1_0x17                0x17
++#define ES8375_ADC2_0x18                0x18
++#define ES8375_ADC_OSR_GAIN_0x19        0x19
++#define ES8375_ADC_VOLUME_0x1A          0x1A
++#define ES8375_ADC_AUTOMUTE_0x1B        0x1B
++#define ES8375_ADC_AUTOMUTE_ATTN_0x1C   0x1C
++#define ES8375_HPF1_0x1D                0x1D
++#define ES8375_DAC1_0x1F                0x1F
++#define ES8375_DAC2_0x20                0x20
++#define ES8375_DAC_VOLUME_0x21          0x21
++#define ES8375_DAC_VPPSCALE_0x22        0x22
++#define ES8375_DAC_AUTOMUTE1_0x23       0x23
++#define ES8375_DAC_AUTOMUTE_0x24        0x24
++#define ES8375_DAC_CAL_0x25             0x25
++#define ES8375_DAC_OTP_0x27             0x27
++#define ES8375_ANALOG_SPK1_0x28         0x28
++#define ES8375_ANALOG_SPK2_0x29         0x29
++#define ES8375_VMID_SEL_0x2D            0x2D
++#define ES8375_ANALOG_0x2E              0x2E
++#define ES8375_ANALOG_0x32              0x32
++#define ES8375_ANALOG_0x37              0x37
++#define ES8375_ADC2DAC_CLKTRI           0xF8
++#define ES8375_SYS_CTRL2_0xF9           0xF9
++#define ES8375_FLAGS2_0xFB              0xFB
++#define ES8375_SPK_OFFSET_0xFC          0xFC
++#define ES8375_CHIP_ID1_0xFD            0xFD
++#define ES8375_CHIP_ID0_0xFE            0xFE
++#define ES8375_CHIP_VERSION_0xFF        0xFF
+ 
+ // Bit Shifts
+ #define ADC_OSR_GAIN_SHIFT_0        0
+@@ -89,35 +84,33 @@
+ #define DAC_DSMMUTE_SHIFT_7         7
+ #define DAC_AUTOMUTE_EN_SHIFT_7     7
+ 
++
+ // Function values
+ #define ES8375_ADC_OSR_GAIN_MAX         0x3F
+-#define ES8375_DMIC_GAIN_MAX            0x03
+ #define ES8375_ADC_AUTOMUTE_ATTN_MAX    0x1F
+-#define ES8375_AUTOMUTE_NG_MAX          0x07
+ #define ES8375_ADC_VOLUME_MAX           0xFF
+ #define ES8375_DAC_VOLUME_MAX           0xFF
+ #define ES8375_DAC_VPPSCALE_MAX         0x3F
+-#define ES8375_DAC_AUTOMUTE_ATTN_MAX    0x17
++#define ES8375_DAC_AUTOMUTE_ATTN_MAX    0x17   // 0 ~ 23 每级之间的增益为4dB，24~31 是 reversed，所以有增益的部分就到 0x17（23）
+ #define ES8375_REG_MAX                  0xFF
+ 
+-enum ES8375_supplies {
+-	ES8375_SUPPLY_VD = 0,
+-	ES8375_SUPPLY_VA,
+-};
+ 
+ // Properties
+ #define ES8375_3V3  1
+ #define ES8375_1V8  0
++#define ES8375_AVDD ES8375_3V3
++#define ES8375_DVDD ES8375_3V3
+ 
+ #define ES8375_MCLK_PIN	0
+ #define ES8375_BCLK_PIN 1
+ #define ES8375_MCLK_SOURCE	ES8375_MCLK_PIN
+ 
+-#define DMIC_POSITIVE_EDGE  0
+-#define DMIC_NEGATIVE_EDGE  1
++#define DMIC_POSITIVE_EDGE  0  // Low = Left channel ; High = Right channel
++#define DMIC_NEGATIVE_EDGE  1  // Low = Right channel ; High = Left channel
+ #define DMIC_POL  DMIC_POSITIVE_EDGE
+ 
+ #define PA_SHUTDOWN     0
+ #define PA_ENABLE       1
+ 
+ #endif
++

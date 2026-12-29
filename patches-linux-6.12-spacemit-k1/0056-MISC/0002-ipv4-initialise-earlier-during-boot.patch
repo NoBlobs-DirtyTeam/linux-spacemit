@@ -1,0 +1,19 @@
+ipv4: initialise earlier during boot
+
+---
+ net/ipv4/af_inet.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/ipv4/af_inet.c b/net/ipv4/af_inet.c
+index 1b79dffb7e4e4db07c3e9f319034de859d7e04bf..5650de84c6b075c1fab9b13eaa778d6634055500 100644
+--- a/net/ipv4/af_inet.c
++++ b/net/ipv4/af_inet.c
+@@ -2037,7 +2037,7 @@ out_unregister_tcp_proto:
+ 	goto out;
+ }
+ 
+-fs_initcall(inet_init);
++subsys_initcall(inet_init);
+ 
+ /* ------------------------------------------------------------------------ */
+ 

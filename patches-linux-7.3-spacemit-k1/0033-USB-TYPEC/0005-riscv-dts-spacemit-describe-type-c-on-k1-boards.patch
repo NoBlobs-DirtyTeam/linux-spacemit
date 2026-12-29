@@ -1,0 +1,21 @@
+riscv: dts: spacemit: describe Type-C on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index 8b40cb596e859a81c2208ec3726f4436735e920b..b45326e8c3f0748185f18d1fc6174c1f85e9f40d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -555,6 +555,10 @@
+ 	status = "okay";
+ };
+ 
++&extcon {
++	status = "disabled";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	spacemit,extern-attr = <MV_USB_HAS_VBUS_IDPIN_DETECTION>;

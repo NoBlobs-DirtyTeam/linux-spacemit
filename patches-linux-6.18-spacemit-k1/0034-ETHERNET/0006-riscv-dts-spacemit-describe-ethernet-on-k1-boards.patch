@@ -1,0 +1,2005 @@
+riscv: dts: spacemit: describe Ethernet on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi            | 23 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts    | 20 +++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts    | 20 +++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts      | 20 +++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts     | 98 +++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts  | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts        | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts       | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts     | 41 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts       | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts   | 56 +++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts       | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts  | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts          | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts  | 41 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts     | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts          | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts          | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts           | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga.dts          | 36 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga_1x4.dts      | 35 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga_2x2.dts      | 36 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts         | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts           | 41 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts           | 81 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts | 81 ++++++++++++++++++++++++++++++++++
+ 27 files changed, 1682 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index a687218ba64b8bf98272faa1112e756bd0e3df4d..646a9836c1ff7a360844a7c2c24edd82326b7434 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -651,6 +651,29 @@
+ 			status = "disabled";
+ 		};
+ 
++		eth0: ethernet@2cc00000 {
++			compatible = "spacemit,k1-pro-ethqos";
++			reg = <0x00 0x2cc00000 0x0 0x10000
++			       0x00 0x2f028004 0x0 0x4>;
++			reg-names = "stmmaceth", "sys_gmac_cfg";
++			interrupt-parent = <&intc>;
++			interrupts = <132>;
++			interrupt-names = "macirq";
++			clocks = <&ccu CLK_GMAC_CSR>, <&ccu CLK_GMAC_PHYCLK_OUT>, <&pll_clk_ptp>;
++			clock-names = "apb_pclk", "phy_ref_clk", "ptp_ref";
++			resets = <&reset RESET_GMAC_CSR>, <&reset RESET_GMAC_DMA>;
++			reset-names = "gmac_csr", "gmac_dma";
++			snps,pbl = <32>;
++			snps,fixed-burst;
++			snps,axi-config = <&stmmac_axi_setup>;
++
++			stmmac_axi_setup: stmmac-axi-config {
++				snps,wr_osr_lmt = <3>;
++				snps,rd_osr_lmt = <3>;
++				snps,blen = <16 8 4 0 0 0 0>;
++			};
++		};
++
+ 		pcie5: pcie@41400000 {
+ 			compatible = "spacemit,k1-pro-pcie";
+ 			reg = <0x0 0x41400000 0x0 0x400000>,
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+index 8f27da1a2538ecbc94c41a2a635571356bcaea16..bcb7db8b142e19595c179aa471c95fd32ca6d19d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -112,6 +112,26 @@
+ 	};
+ };
+ 
++&eth0 {
++       phy-mode = "rmii";
++       pinctrl-names = "default";
++       pinctrl-0 = <&pinctrl_gmac>;
++       rx-clk-delay = <0x00>; /* for RGMII */
++       tx-clk-delay = <0x00>; /* for RGMII */
++       phy-handle = <&phy_88E1111_0>;
++       status = "okay";
++
++       mdio0 {
++               #address-cells = <1>;
++               #size-cells = <0>;
++               compatible = "snps,dwmac-mdio";
++
++               phy_88E1111_0: ethernet-phy@0 {
++                       reg = <0x7>;
++               };
++       };
++};
++
+ &pcie5 {
+       status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+index c38a6ed08d711ba7c5582ea01757bb81d8b4ba34..98ad69c3c4e3d2b22c1e062fd7fdf9b5e13e41be 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -113,6 +113,26 @@
+ 	};
+ };
+ 
++&eth0 {
++	phy-mode = "rmii";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac>;
++	rx-clk-delay = <0x00>; /* for RGMII */
++	tx-clk-delay = <0x00>; /* for RGMII */
++	phy-handle = <&phy_88E1111_0>;
++	status = "okay";
++
++	mdio0 {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		phy_88E1111_0: ethernet-phy@0 {
++			reg = <0x7>;
++		};
++	};
++};
++
+ &pcie5 {
+       status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+index b98f1abb546114b08e370bd311473aaf70a1b906..4b4a1ea85a06b3d3c9d93c32a8cec9139b938f3f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -84,6 +84,26 @@
+ 	};
+ };
+ 
++&eth0 {
++	phy-mode = "rmii";
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac>;
++	rx-clk-delay = <0x00>; /* for RGMII */
++	tx-clk-delay = <0x00>; /* for RGMII */
++	phy-handle = <&phy_88E1111_0>;
++	status = "okay";
++
++	mdio0 {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		compatible = "snps,dwmac-mdio";
++
++		phy_88E1111_0: ethernet-phy@0 {
++			reg = <0x7>;
++		};
++	};
++};
++
+ &pcie5 {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index d5f17dca2623be7e57f11394fb747637a920d435..f97b7a4e53f6ecf75f4052cabac9c2b03e3bda4f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -631,6 +631,104 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				lan0-led1@1 {
++					reg = <1>;
++					linux,default-trigger = "netdev";
++				};
++
++				lan0-led2@2 {
++					reg = <2>;
++					linux,default-trigger = "netdev";
++				};
++			};
++
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "disabled";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index eadb9bfca5d2ce0b357fc8e2f2c28d4c19d8a32b..58ffa4454a5683eef2b963d3654924dfe7f3b997 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -684,6 +684,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id4f51.e91b";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id4f51.e91b";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 0d02c14e3ed11c9e4f438c3a7b670bec8c600272..2d1e00c956aa705dab47304ed59481f2861218c4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -669,6 +669,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 81 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 97 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 19a74fe633db6b12126e054207af7021549156b4..31dcfb7c0e247f96f0f69f8b526fb462e6da7574 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -559,6 +559,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 2fdf70ddcfc4f81728798704b3e70d3b9adcde4b..a9911535c2b84e37189f0394360f27e81be9b0b5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -575,6 +575,47 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 673938e365d5665f9d56190918d8b8b28ebe120f..02dab8fb53127a71653ee9f00f049c959b6617a5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -527,6 +527,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index 7e1e9eefefa53cfd7595e6a25288932052b7c5b3..f57328cf537892f8351f1da42e4207be1f239ffb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -690,6 +690,62 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++
++			leds {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				lan0-led1@1 {
++					reg = <1>;
++					linux,default-trigger = "netdev";
++				};
++
++				lan0-led2@2 {
++					reg = <2>;
++					linux,default-trigger = "netdev";
++				};
++			};
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 939aee37d0b7c6f9390c4a9e1697fda4237d9528..1dca52de52eb9cd1a8908afb9de2f2a27a971288 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -664,6 +664,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index d938e676aae95cc23ce5ba8666d0ec8b2dd0135e..c4cb6bb3ecf7abdf17373dcd6b4a52513f8e1975 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -495,6 +495,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-ieee802.3-c22";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-ieee802.3-c22";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index 00eae0dbd208378fab59f34738f796c52b37d7d0..9fccf85085ef2104ba170efee2d92baa2c0e39e5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -674,6 +674,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 45 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "disabled";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 7eeff93f8373fa1b8c55c3cd23e736a5a48ef463..112b6514922cbf1f4d30dd79cd179e56b3b2bcf4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -584,6 +584,47 @@
+ 	status = "disabled";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ /* eMMC */
+ &sdhci2 {
+ 	bus-width = <8>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 793b5fb208c38b3252f320fedc3bea5a6d5f1757..aff3636b302b840328f6e41646411ddfafd594ec 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -650,6 +650,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 30e1fea63746baddf4afb918995dd66066c945db..f3017d1b5b35a850e773f0a85950edb68354b62a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -649,6 +649,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index a84dac01d0cafff6ec1d2e400dd27e94d502da86..bad1244304cda766d6c8f4b59b426cefad8cd4ef 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -591,6 +591,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index b45326e8c3f0748185f18d1fc6174c1f85e9f40d..f4a227fc180b7306285a6475f8ca7a8fb44504fb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -555,6 +555,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 44 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 117 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x2>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &extcon {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+index ded3db9d98e0b1ba858d66111b0c20ef05b03815..9dec60d61ed611efcb8b2c940da2d158ac76a3fe 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+@@ -143,6 +143,42 @@
+ 	status = "disabled";
+ };
+ 
++&eth0 {
++	//emac,reset-gpio = <&gpio 40 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <128>;
++	rx-ring-num = <128>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-reg;
++	tx-phase = <1>;
++	rx-phase = <5>;
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-ieee802.3-c22";
++			device_type = "ethernet-phy";
++			reg = <0x0>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga_1x4.dts
+index ee4986996bfbffd0d7ce5d61f665f890cc5b4f0b..468af06e4c0c00e8a520698110c8804c82d60e6e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga_1x4.dts
+@@ -82,3 +82,38 @@
+ 
+ };
+ 
++&eth0 {
++	//emac,reset-gpio = <&gpio 40 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <128>;
++	rx-ring-num = <128>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-reg;
++	tx-phase = <0>;
++	rx-phase = <1>;
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-ieee802.3-c22";
++			device_type = "ethernet-phy";
++			reg = <0x0>;
++			phy-mode = "rgmii";
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga_2x2.dts
+index 66744315f9f2d1eb10143db0052f55f02a7e9371..ac4ecc9de68ed30d21339aee9febe278a889a10c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga_2x2.dts
+@@ -224,3 +224,39 @@
+ 	};
+ };
+ 
++&eth0 {
++	//emac,reset-gpio = <&gpio 40 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <128>;
++	rx-ring-num = <128>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-reg;
++	tx-phase = <0>;
++	rx-phase = <1>;
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-ieee802.3-c22";
++			device_type = "ethernet-phy";
++			reg = <0x0>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index d910f9ab42e7455aa53298300cc98408489f2e1f..176b91378a398f6d7ce67a1a98301ef5bb9378fb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -724,6 +724,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index e4a4949f2a22f183d022c1a3bf3456050a4b5d6f..48d174396666c2e5a00aa9a09810705227f08dc5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -671,6 +671,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index ebdd4b649016b7e62677c3cf0eca002a569105d4..66497101f604a34f7e06f5bc7e8de3ddbdce0330 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -577,6 +577,47 @@
+ 	};
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index f181e0c87d81ca10efb89bc0863ba8f1cb4a5348..d7bc7214eb9557189446f6455a0fe15d63130457 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -724,6 +724,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 49 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-ieee802.3-c22";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 50 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-ieee802.3-c22";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index 8d07f3df46882cbd3c69130dcba348d46047df4f..d59f3aa0dfeb7fa137fe0a66547dbf01993a3005 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -668,6 +668,87 @@
+ 	status = "okay";
+ };
+ 
++&eth0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac0>;
++
++	emac,reset-gpio = <&gpio 110 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++	/* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <60>;
++	rx-phase = <73>;
++
++	nvmem-cells = <&mac_address0>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii0>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii0: phy@0 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
++&eth1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_gmac1>;
++
++	emac,reset-gpio = <&gpio 115 0>;
++	emac,reset-active-low;
++	emac,reset-delays-us = <0 10000 100000>;
++
++        /* store forward mode */
++	tx-threshold = <1518>;
++	rx-threshold = <12>;
++	tx-ring-num = <1024>;
++	rx-ring-num = <1024>;
++	dma-burst-len = <5>;
++
++	ref-clock-from-phy;
++
++	clk-tuning-enable;
++	clk-tuning-by-delayline;
++	tx-phase = <90>;
++	rx-phase = <73>;
++	nvmem-cells = <&mac_address1>;
++	nvmem-cell-names = "mac-address";
++
++	phy-handle = <&rgmii1>;
++
++	status = "okay";
++
++	mdio-bus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		rgmii1: phy@1 {
++			compatible = "ethernet-phy-id001c.c916";
++			device_type = "ethernet-phy";
++			reg = <0x1>;
++			phy-mode = "rgmii";
++		};
++	};
++};
++
+ &usbphy {
+ 	status = "okay";
+ };

@@ -1,0 +1,38 @@
+riscv: dts: spacemit: add crypto engine and RNG nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 6668402f0f98302b95d2dc13ff0a8e5f545dc654..3e0e4ef1b825a927a16d61f581f488bd7b3eeba7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -1376,6 +1376,27 @@
+ 
+ 		};
+ 
++		spacemit_crypto_engine@d8600000 {
++			compatible = "spacemit,crypto_engine";
++			spacemit-crypto-engine-0 = <0xd8600000 0x00100000>;
++			interrupt-parent = <&intc>;
++			interrupts = <113>;
++			num-engines = <1>;
++			clocks = <&ccu CLK_AES>;
++			resets = <&reset RESET_AES>;
++			interconnects = <&dram_range5>;
++			interconnect-names = "dma-mem";
++			status = "okay";
++		};
++
++		crng: crng@f0703800 {
++			compatible = "spacemit,hw_crng";
++			reg = <0x0 0xf0703800 0x0 0x100>;
++			clocks = <&ccu CLK_AES>;
++			resets = <&reset RESET_AES>;
++			status = "okay";
++		};
++
+ 		efuse: fuse@f0702800 {
+ 			compatible = "simple-mfd";
+ 			#address-cells = <1>;

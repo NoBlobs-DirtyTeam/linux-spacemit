@@ -1,0 +1,29 @@
+riscv: dts: spacemit: describe watchdog on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts | 3 +++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts  | 3 +++
+ 2 files changed, 6 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 2eedd22db51b6d49421e97bc1a5a5e4ffc90f0d8..b05c26d110fbdf1d3498906928226562d96ffae5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -524,3 +524,6 @@
+ 	status = "okay";
+ };
+ 
++&watchdog {
++	spa,wdt-enable-restart-handler;
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index 31e8153f2f0d9549bbf90be8c3b4b74bd5a20560..750a2d132fe59bf55cdf523a6b9d9bd21323872e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -501,3 +501,6 @@
+ 	clst-supply = <&edcdc_1>;
+ };
+ 
++&watchdog {
++	spa,wdt-enable-restart-handler;
++};

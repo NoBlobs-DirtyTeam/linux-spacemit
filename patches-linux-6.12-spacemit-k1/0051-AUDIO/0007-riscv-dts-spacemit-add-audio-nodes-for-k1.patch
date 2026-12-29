@@ -1,0 +1,131 @@
+riscv: dts: spacemit: add audio nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 116 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 116 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index bd5db209eb633b295d12182d2bd6f930a9e295fb..a237812633ee7e802c9ff9d034be1f1550db2863 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -2631,4 +2631,120 @@
+ 			<0x0 0x0 0xffffffff 0xffffff00 0x0007fff8>;
+ 	};
+ 
++	hdmi_dma: spacemit_snd_dma_hdmi {
++		compatible = "spacemit,spacemit-snd-dma-hdmi";
++		reg = <0 0xc08d0400 0 0x3c00>;
++		dmas = <&hdmi_adma>;
++		dma-names = "tx";
++		#sound-dai-cells = <0>;
++		status = "okay";
++	};
++
++	dummy_codec: dummy_codec{
++		compatible = "spacemit,dummy-codec";
++		#sound-dai-cells = <0>;
++		status = "okay";
++	};
++
++	i2s0: i2s0@d4026000 {
++		compatible = "spacemit,spacemit-i2s0";
++		reg = <0x0 0xD4026000 0x0 0x30>;
++		reg-names = "i2s0";
++		#sound-dai-cells = <0>;
++		clocks = <&ccu CLK_SSPA0_I2S>, <&ccu CLK_SSPA0>;
++		clock-names = "sspa-i2S-clk", "sspa-clk";
++		resets = <&reset RESET_SSPA0>;
++		reset-names = "sspa-rst";
++		assigned-clocks = <&ccu CLK_SSPA0_I2S>, <&ccu CLK_SSPA0>;
++		assigned-clock-rates = <1536000>, <1536000>;
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++	};
++
++	i2s1: i2s1@d4026800 {
++		compatible = "spacemit,spacemit-i2s1";
++		reg = <0x0 0xD4026800 0x0 0x30>;
++		reg-names = "i2s1";
++		#sound-dai-cells = <0>;
++		clocks = <&ccu CLK_SSPA0_I2S>, <&ccu CLK_SSPA1>;
++		clock-names = "sspa-i2S-clk", "sspa-clk";
++		resets = <&reset RESET_SSPA1>;
++		reset-names = "sspa-rst";
++		assigned-clocks = <&ccu CLK_SSPA0_I2S>, <&ccu CLK_SSPA1>;
++		assigned-clock-rates = <1536000>, <1536000>;
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		status = "disabled";
++	};
++
++	i2s3: i2s3@d401c000 {
++		compatible = "spacemit,spacemit-i2s3";
++		reg = <0x0 0xd401c000 0x0 0x30>;
++		reg-names = "i2s3";
++		#sound-dai-cells = <0>;
++		clocks = <&ccu CLK_SSP3_I2S>, <&ccu CLK_SSP3>;
++		clock-names = "sspa-i2S-clk", "sspa-clk";
++		resets = <&reset RESET_SSP3>;
++		reset-names = "sspa-rst";
++		assigned-clocks = <&ccu CLK_SSP3_I2S>, <&ccu CLK_SSP3>;
++		assigned-clock-rates = <1536000>, <1536000>;
++		power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++		status = "disabled";
++	};
++
++	i2s0_dma: spacemit-snd-dma0 {
++		compatible = "spacemit,spacemit-snd-dma0";
++		dmas = <&pdma0 22 1
++			&pdma0 21 1>;
++		dma-names = "rx", "tx";
++		#sound-dai-cells = <0>;
++		status = "okay";
++	};
++
++	i2s1_dma: spacemit-snd-dma1 {
++		compatible = "spacemit,spacemit-snd-dma1";
++		dmas = <&pdma0 24 1
++			&pdma0 23 1>;
++		dma-names = "rx", "tx";
++		#sound-dai-cells = <0>;
++		status = "okay";
++	};
++
++	i2s3_dma: spacemit-snd-dma3 {
++		compatible = "spacemit,spacemit-snd-dma3";
++		dmas = <&pdma0 DMA_SSP3_RX 1
++			&pdma0 DMA_SSP3_TX 1>;
++		dma-names = "rx", "tx";
++		#sound-dai-cells = <0>;
++		status = "okay";
++	};
++
++	sound_hdmi: snd-card@0 {
++		compatible = "spacemit,simple-audio-card";
++		simple-audio-card,name = "snd-hdmi";
++		simple-audio-card,playback_only;
++		status = "disabled";
++		interconnects = <&dram_range4>;
++		interconnect-names = "dma-mem";
++		simple-audio-card,plat {
++			sound-dai = <&hdmi_dma>;
++		};
++		simple-audio-card,codec {
++			sound-dai = <&dummy_codec>;
++		};
++	};
++
++	sound_codec: snd-card@1 {
++		compatible = "spacemit,simple-audio-card";
++		simple-audio-card,format = "i2s";
++		status = "disabled";
++		interconnects = <&dram_range4>;
++		interconnect-names = "dma-mem";
++		spacemit,init-jack;
++		simple-audio-card,cpu {
++			sound-dai = <&i2s0>;
++		};
++		simple-audio-card,plat {
++			sound-dai = <&i2s0_dma>;
++		};
++	};
+ };

@@ -1,0 +1,32 @@
+riscv: dts: spacemit: describe CAN on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index 646a9836c1ff7a360844a7c2c24edd82326b7434..d146c5278b29100e00d54c4abe2c396e3789fa02 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -435,6 +435,21 @@
+ 			status = "okay";
+ 		};
+ 
++		can0: can@2cfd0000 {
++			compatible = "ipms,can";
++			reg = <0x0 0x2cfd0000 0x0 0x1000>;
++			interrupt-parent = <&intc>;
++			interrupts = <81>;
++			clocks = <&ccu CLK_CAN_EN>,
++				 <&ccu CLK_CAN>;
++			clock-names = "apb_clk", "core_clk";
++			resets = <&reset RESET_CAN>;
++			reset-names = "rst_core";
++			frequency = <50000000>;
++			syscon,can_or_canfd = <1>;
++			status = "disabled";
++		};
++
+ 		usbotg: usb2@2cb40000 {
+ 			compatible = "spacemit,k1-pro-usb", "snps,dwc2";
+ 			reg = <0x0 0x2cb40000 0x0 0x40000>;

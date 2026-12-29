@@ -1,0 +1,1348 @@
+riscv: dts: spacemit: add K1 Pro device trees
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi         | 651 +++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts     |  27 ++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts |  79 ++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts |  80 ++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_pinctrl.dtsi | 252 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts     | 127 +++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_sim.dts      |  20 ++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts   |  51 ++++
+ 8 files changed, 1287 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..09d0e2077f08fc58c5caa5e0f3f22c7276056034
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -0,0 +1,651 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2022 Spacemit, Inc */
++
++/dts-v1/;
++
++/dts-v1/;
++
++#include <dt-bindings/clock/spacemit-k1pro-clock.h>
++#include <dt-bindings/reset/spacemit-k1pro-reset.h>
++#include <dt-bindings/pinctrl/k1-pro-pinctrl.h>
++
++/ {
++	compatible = "spacemit,k1-pro", "riscv";
++	#address-cells = <2>;
++	#size-cells = <2>;
++
++	aliases {
++	};
++
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <50000000>;
++		cpu_0: cpu@0 {
++			device_type = "cpu";
++			reg = <0>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu_zicsr_zifencei_zicbom_zicboz_zicbop_zihintpause_zba_zbb_zbc_zbs_svpbmt_sstc";
++			riscv,cbom-block-size = <64>;
++			mmu-type = "riscv,sv39";
++			cpu-freq = "1.848Ghz";
++			cpu-icache = "64KB";
++			cpu-dcache = "64KB";
++			cpu-l2cache = "1MB";
++			cpu-tlb = "1024 4-ways";
++			cpu-cacheline = "64Bytes";
++			cpu-vector = "0.7.1";
++			power-domains = <&CPU_PD0>;
++			power-domain-names = "sbi";
++
++			cpu0_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++		cpu_1: cpu@1 {
++			device_type = "cpu";
++			reg = <1>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu_zicsr_zifencei_zicbom_zicboz_zicbop_zihintpause_zba_zbb_zbc_zbs_svpbmt_sstc";
++			riscv,cbom-block-size = <64>;
++			mmu-type = "riscv,sv39";
++			cpu-freq = "1.848Ghz";
++			cpu-icache = "64KB";
++			cpu-dcache = "64KB";
++			cpu-l2cache = "1MB";
++			cpu-tlb = "1024 4-ways";
++			cpu-cacheline = "64Bytes";
++			cpu-vector = "0.7.1";
++			power-domains = <&CPU_PD1>;
++			power-domain-names = "sbi";
++
++			cpu1_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++		cpu_2: cpu@2 {
++			device_type = "cpu";
++			reg = <2>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu_zicsr_zifencei_zicbom_zicboz_zicbop_zihintpause_zba_zbb_zbc_zbs_svpbmt_sstc";
++			riscv,cbom-block-size = <64>;
++			mmu-type = "riscv,sv39";
++			cpu-freq = "1.848Ghz";
++			cpu-icache = "64KB";
++			cpu-dcache = "64KB";
++			cpu-l2cache = "1MB";
++			cpu-tlb = "1024 4-ways";
++			cpu-cacheline = "64Bytes";
++			cpu-vector = "0.7.1";
++			power-domains = <&CPU_PD2>;
++			power-domain-names = "sbi";
++
++			cpu2_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++		cpu_3: cpu@3 {
++			device_type = "cpu";
++			reg = <3>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu_zicsr_zifencei_zicbom_zicboz_zicbop_zihintpause_zba_zbb_zbc_zbs_svpbmt_sstc";
++			riscv,cbom-block-size = <64>;
++			mmu-type = "riscv,sv39";
++			cpu-freq = "1.848Ghz";
++			cpu-icache = "64KB";
++			cpu-dcache = "64KB";
++			cpu-l2cache = "1MB";
++			cpu-tlb = "1024 4-ways";
++			cpu-cacheline = "64Bytes";
++			cpu-vector = "0.7.1";
++			power-domains = <&CPU_PD3>;
++			power-domain-names = "sbi";
++
++			cpu3_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++
++		idle-states {
++/**
++ *			CPU_RET: cpu-ret {
++ *				compatible = "riscv,idle-state", "domain-idle-state";
++ *				idle-state-name = "riscv,cpu-ret";
++ *				riscv,sbi-suspend-param = <0x10000000>;
++ *				entry-latency-us = <100>;
++ *				exit-latency-us = <120>;
++ *				min-residency-us = <160>;
++ *			};
++ */
++			CPU_NONRET: cpu-nonret {
++				compatible = "riscv,idle-state", "domain-idle-state";
++				idle-state-name = "riscv,cpu-nonret";
++				riscv,sbi-suspend-param = <0x90000000>;
++				local-timer-stop;
++				entry-latency-us = <200>;
++				exit-latency-us = <500>;
++				min-residency-us = <950>;
++			};
++
++/**
++ *			CLUSTER_RET: cluster-ret {
++ *				compatible = "domain-idle-state";
++ *				idle-state-name = "riscv,cluster-ret";
++ *				riscv,sbi-suspend-param = <0x11000000>;
++ *				local-timer-stop;
++ *				entry-latency-us = <50>;
++ *				exit-latency-us = <100>;
++ *				min-residency-us = <250>;
++ *				wakeup-latency-us = <130>;
++ * 			};
++ */
++			CLUSTER_NONRET: cluster-nonret {
++				compatible = "domain-idle-state";
++				idle-state-name = "riscv,cluster-nonret";
++				riscv,sbi-suspend-param = <0x91000000>;
++				local-timer-stop;
++				entry-latency-us = <600>;
++				exit-latency-us = <1100>;
++				min-residency-us = <2700>;
++				wakeup-latency-us = <1500>;
++			};
++		};
++
++		power-domains {
++
++			CPU_PD0: cpu0 {
++				#power-domain-cells = <0>;
++				power-domains = <&CLUSTER_PD0>;
++				domain-idle-states = /* <&CPU_RET> ,*/  <&CPU_NONRET>;
++			};
++
++			CPU_PD1: cpu1 {
++				#power-domain-cells = <0>;
++				power-domains = <&CLUSTER_PD0>;
++				domain-idle-states = /* <&CPU_RET> ,*/ <&CPU_NONRET>;
++			};
++
++			CPU_PD2: cpu2 {
++				#power-domain-cells = <0>;
++				power-domains = <&CLUSTER_PD1>;
++				domain-idle-states = /* <&CPU_RET>,*/ <&CPU_NONRET>;
++			};
++
++			CPU_PD3: cpu3 {
++				#power-domain-cells = <0>;
++				power-domains = <&CLUSTER_PD1>;
++				domain-idle-states = /* <&CPU_RET>, */ <&CPU_NONRET>;
++			};
++
++			CLUSTER_PD0: cpu-cluster0 {
++				#power-domain-cells = <0>;
++				domain-idle-states = /* <&CLUSTER_RET>  ,*/  <&CLUSTER_NONRET>;
++			};
++
++			CLUSTER_PD1: cpu-cluster1 {
++				#power-domain-cells = <0>;
++				domain-idle-states = /* <&CLUSTER_RET>, */  <&CLUSTER_NONRET>;
++			};
++		};
++	};
++
++	clocks {
++		#address-cells = <0x2>;
++		#size-cells = <0x2>;
++		ranges;
++
++		osc_clk_24m: clock-osc_clk_24m {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <24000000>;
++			clock-output-names = "osc_clk_24m";
++		};
++
++		pll_clk_sys: clock-pll_clk_sys {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <2400000000>;
++			clock-output-names = "pll_clk_sys";
++			};
++
++		pll_clk_gmac: clock-pll_clk_gmac {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <2000000000>;
++			clock-output-names = "pll_clk_gmac";
++		};
++		pll_clk_i2s: clock-pll_clk_i2s {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <98304000>;
++			clock-output-names = "pll_clk_i2s";
++		};
++
++		pll_ddr: clock-pll_ddr {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <300000000>;
++			clock-output-names = "pll_ddr";
++		};
++
++		in_clk_32k: clock-in_clk_32k {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <32000>;
++			clock-output-names = "in_clk_32k";
++		};
++
++		pll_clk_400m: clock-pll_clk_400m {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <400000000>;
++			clock-output-names = "pll_clk_400m";
++		};
++
++		pll_clk_qspi: clock-pll_spi {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <50000000>;
++			clock-output-names = "pll_qspi";
++		};
++		pll_clk_ptp: clock-pll_ptp {
++			#clock-cells = <0>;
++			compatible = "fixed-clock";
++			clock-frequency = <50000000>;
++			clock-output-names = "pll_ptp";
++		};
++	};
++
++	reserved-memory {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++	};
++
++	soc {
++		compatible = "simple-bus";
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++		ccu:clock-controller@2f020000 {
++			#address-cells = <0x1>;
++			#size-cells = <0x1>;
++			compatible = "spacemit,k1pro-ccu";
++			reg = <0x0 0x2f020000 0x0 0x4000>, <0x0 0x2f804000 0x0 0xc000>;
++			clocks = <&osc_clk_24m>, <&pll_clk_sys>, <&pll_clk_gmac>, <&pll_clk_i2s>,
++				 <&pll_ddr>, <&in_clk_32k>, <&pll_clk_400m>;
++			clock-names = "osc_clk_24m", "pll_clk_sys", "pll_clk_gmac", "pll_clk_i2s",
++						  "pll_ddr", "in_clk_32k", "pll_clk_400m";
++			#clock-cells = <1>;
++			status = "okay";
++		};
++
++		reset: reset-controller@2f024000 {
++			#address-cells = <0x1>;
++			#size-cells = <0x1>;
++			compatible = "spacemit,k1pro-reset";
++			reg = <0x0 0x2f024000 0x0 0x4000>, <0x0 0x2f804000 0x0 0xc000>;
++			#reset-cells = <1>;
++			status = "okay";
++		};
++
++		clint0: clint@14000000 {
++			compatible = "riscv,clint0";
++			interrupts-extended = <
++				&cpu0_intc  3 &cpu0_intc  7
++				&cpu1_intc  3 &cpu1_intc  7
++				&cpu2_intc  3 &cpu2_intc  7
++				&cpu3_intc  3 &cpu3_intc  7
++			>;
++			reg = <0x0 0x14000000 0x0 0x00010000>;
++			clint,has-no-64bit-mmio;
++		};
++
++		intc: interrupt-controller@10000000 {
++			#interrupt-cells = <1>;
++			compatible = "riscv,plic0";
++			interrupt-controller;
++			interrupts-extended = <
++				&cpu0_intc 0xffffffff &cpu0_intc 9
++				&cpu1_intc 0xffffffff &cpu1_intc 9
++				&cpu2_intc 0xffffffff &cpu2_intc 9
++				&cpu3_intc 0xffffffff &cpu3_intc 9
++			>;
++			reg = <0x0 0x10000000 0x0 0x04000000>;
++			reg-names = "control";
++			riscv,max-priority = <7>;
++			riscv,ndev = <159>;
++		};
++
++		broadcast_timer: broadcast_timer@2cfa0000 {
++			compatible = "snps,dw-apb-timer";
++			reg = <0x0 0x2cfa0000 0x0 0x14>;
++			interrupt-parent = <&intc>;
++			interrupts = <16>;
++			clock-frequency = "50000000";
++			resets = <&reset RESET_TIMER>;
++			status = "okay";
++		};
++
++		/* Normal serial, log */
++		uart0: serial@2cea0000 {
++			compatible = "snps,dw-apb-uart";
++			reg = <0x0 0x2cea0000 0x0 0x1000>;
++			interrupt-parent = <&intc>;
++			interrupts = <56>;
++			clock-frequency = <50000000>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			hw-flow-control = "unsupport";
++			status = "disabled";
++		};
++
++		mailbox: mailbox@2f824000 {
++			compatible = "spacemit,k1-pro-mailbox";
++			reg = <0x0 0x2f824000 0x0 0x4000>;
++			interrupt-parent = <&intc>;
++			interrupts = <48>;
++			#mbox-cells = <1>;
++			clocks = <&ccu CLK_MBOX>;
++			clock-names = "core";
++			resets = <&reset RESET_MCU_MAILBOX>;
++			reset-names = "core_reset";
++			status = "okay";
++		};
++
++		ircrx: irc-rx@2f814000 {
++			compatible = "spacemit,irc";
++			reg = <0x0 0x2f814000 0x0 0x100>;
++			interrupts = <55>;
++			interrupt-parent = <&intc>;
++			/*clock-frequency = <10000000>;
++			clocks = <&ccu CLK_IR>;*/
++			status = "disabled";
++		};
++
++		dma: dma-controller@2ce40000 {
++			compatible = "spacemit,k1pro-axi-dma";
++			reg = <0x0 0x2ce40000 0x0 0x10000>;
++			interrupt-parent = <&intc>;
++			interrupts = <40>;
++			clocks = <&ccu CLK_DMAC>,
++					 <&ccu CLK_DUMMY>;
++			clock-names = "core-clk", "cfgr-clk";
++			resets = <&reset RESET_DMAC>;
++			#dma-cells = <2>;
++			dma-channels = <8>;
++			snps,dma-masters = <1>;
++			snps,data-width = <2>;
++			snps,num-hs-if = <63>;
++			snps,block-size = <65536 65536 65536 65536 65536 65536 65536 65536>;
++			snps,priority = <0 1 2 3 4 5 6 7>;
++			snps,axi-max-burst-len = <16>;
++			status = "okay";
++		};
++
++		gpio0: gpio@2ce80000 {
++			compatible = "snps,dw-apb-gpio";
++			reg = <0x0 0x2ce80000 0x0 0x4000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			resets = <&reset RESET_GPIO>;
++
++			porta: gpio-port@0 {
++				compatible = "snps,dw-apb-gpio-port";
++				gpio-controller;
++				#gpio-cells = <2>;
++				ngpios = <30>;
++				reg = <0>;
++
++				interrupt-controller;
++				#interrupt-cells = <2>;
++				interrupt-parent = <&intc>;
++				interrupts = <72>;
++			};
++		};
++
++		pinctrl: pinctrl@2f02c000 {
++			compatible = "spacemit,k1pro-pinctrl";
++			reg = <0x0 0x2f02c000 0x0 0x4000>;
++			resets = <&reset RESET_SYSREG>;
++			status = "okay";
++		};
++
++		usbdrd3: usb3@0 {
++			compatible = "spacemit,k1-pro-dwc3";
++			#address-cells = <2>;
++			#size-cells = <2>;
++			resets = <&reset RESET_USB31CTL_RSTN>;
++			reset-names = "ctl_rst";
++			ranges;
++			status = "disabled";
++
++			dwc3@2cb00000 {
++				compatible = "snps,dwc3";
++				reg = <0x0 0x2cb00000 0x0 0x10000>;
++				interrupt-parent = <&intc>;
++				interrupts = <90>;
++				maximum-speed = "high-speed";
++				snps,hsphy_interface = "ulpi";
++				dr_mode = "otg";
++				snps,dis_u2_susphy_quirk;
++				snps,dis_u3_susphy_quirk;
++			};
++		};
++
++		i2c0: i2c@2cee0000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "snps,designware-i2c";
++			interrupt-parent = <&intc>;
++			interrupts = <64>;
++			device_type = "i2c0";
++			reg = <0x0 0x2cee0000 0x0 0x4000>;
++			clocks = <&ccu CLK_I2C0>;
++			resets = <&reset RESET_I2C0>;
++			clock-frequency = <400000>;
++			status = "okay";
++
++			mcp5725@61 {
++				compatible = "microchip,mcp4725";
++				reg = <0x61>;
++				status = "okay";
++			};
++			tlv320aic3101: tlv320aic3101@18 {
++				compatible = "ti,tlv320aic3x";
++				reg = <0x18>;
++				#sound-dai-cells = <0>;
++				ai3x-ocmv = <1>;
++				ai3x-micbias-vg = <2>;
++				status = "disabled";
++			};
++		};
++
++		i2c1: i2c@2cee4000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "snps,designware-i2c";
++			interrupt-parent = <&intc>;
++			interrupts = <65>;
++			device_type = "i2c1";
++			reg = <0x0 0x2cee4000 0x0 0x4000>;
++			clocks = <&ccu CLK_DUMMY>;
++			resets = <&reset RESET_I2C1>;
++			clock-frequency = <400000>;
++			status = "disabled";
++		};
++
++		i2c2: i2c@2cee8000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "snps,designware-i2c";
++			interrupt-parent = <&intc>;
++			interrupts = <66>;
++			device_type = "i2c2";
++			reg = <0x0 0x2cee8000 0x0 0x4000>;
++			clocks = <&ccu CLK_DUMMY>;
++			resets = <&reset RESET_I2C2>;
++			clock-frequency = <400000>;
++			status = "disabled";
++		};
++
++		i2c3: i2c@2ceec000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "snps,designware-i2c";
++			interrupt-parent = <&intc>;
++			interrupts = <67>;
++			device_type = "i2c3";
++			reg = <0x0 0x2ceec000 0x0 0x4000>;
++			clocks = <&ccu CLK_DUMMY>;
++			resets = <&reset RESET_I2C3>;
++			clock-frequency = <400000>;
++			status = "disabled";
++		};
++
++		i2c4: i2c@2cef0000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "snps,designware-i2c";
++			interrupt-parent = <&intc>;
++			interrupts = <68>;
++			device_type = "i2c4";
++			reg = <0x0 0x2cef0000 0x0 0x4000>;
++			clocks = <&ccu CLK_DUMMY>;
++			resets = <&reset RESET_I2C4>;
++			clock-frequency = <400000>;
++			status = "disabled";
++		};
++
++		i2s0_mst: i2s0_mst@2cfe0000{
++			compatible = "snps,designware-i2s-master";
++			reg = <0x0 0x2cfe0000 0x0 0x4000>;
++			clocks = <&ccu CLK_I2S0_EN>,
++				 <&ccu CLK_I2S0_MCLK>,
++				 <&ccu CLK_I2S0_BCLK>,
++				 <&ccu CLK_I2S0_MCLK_OUT>;
++			clock-names = "i2s_en", "i2s_mclk_div",
++				"i2s_bclk_div", "i2s_mclk_out";
++			resets = <&reset RESET_I2S0>;
++			reset-names = "i2s_rst";
++			dmas = <&dma 20 0>, <&dma 52 0>;
++			dma-names = "tx", "rx";
++			mclk-fs = <256>;
++			fifo-empty-threshold = <2>;
++			#sound-dai-cells = <0>;
++			status = "disabled";
++		};
++		i2s0_slv: i2s0_slv@2cfe0000{
++			compatible = "snps,designware-i2s-slave";
++			reg = <0x0 0x2cfe0000 0x0 0x4000>;
++			resets = <&reset RESET_I2S0>;
++			reset-names = "i2s_rst";
++			dmas = <&dma 21 0>, <&dma 53 0>;
++			dma-names = "tx", "rx";
++			#sound-dai-cells = <0>;
++			status = "disabled";
++		};
++		i2s1_mst: i2s1_mst@2cfe4000{
++			compatible = "snps,designware-i2s4x-master";
++			reg = <0x0 0x2cfe4000 0x0 0x4000>;
++			clocks = <&ccu CLK_I2S1_EN>,
++				 <&ccu CLK_I2S1_MCLK>,
++				 <&ccu CLK_I2S1_BCLK>,
++				 <&ccu CLK_I2S1_MCLK_OUT>;
++			clock-names = "i2s_en", "i2s_mclk_div",
++				"i2s_bclk_div", "i2s_mclk_out";
++			resets = <&reset RESET_I2S1>;
++			reset-names = "i2s_rst";
++			dmas = <&dma 22 0>, <&dma 54 0>;
++			dma-names = "tx", "rx";
++			mclk-fs = <256>;
++			fifo-empty-threshold = <2>;
++			#sound-dai-cells = <0>;
++			status = "disabled";
++		};
++		sound0: sound0@1 {
++			compatible = "simple-audio-card";
++			simple-audio-card,name = "I2S-Sound-Card";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++			simple-audio-card,dai-link@0 {
++				reg = <0>;
++				format = "i2s";
++				cpu {
++					sound-dai = <&i2s0_mst>;
++				};
++				codec {
++					sound-dai = <&tlv320aic3101>;
++				};
++			};
++		};
++	};
++
++	pmu {
++		compatible = "riscv,pmu";
++
++		riscv,event-to-mhpmevent =
++			/* BRANCH_INSTRUCTIONS */
++			<0x00005 0x0 0x01>,
++			/* BRANCH_MISSES */
++			<0x00006 0x0 0x02>,
++			/* STALLED_CYCLES_FRONTEND */
++			<0x00008 0x0 0x03>,
++			/* STALLED_CYCLES_BACKEND */
++			<0x00009 0x0 0x04>,
++			/* L1D_READ_ACCESS */
++			<0x10000 0x0 0x06>,
++			/* L1D_READ_MISS */
++			<0x10001 0x0 0x05>,
++			/* L1D_WRITE_ACCESS */
++			<0x10002 0x0 0x0a>,
++			/* L1D_WRITE_MISS */
++			<0x10003 0x0 0x09>,
++			/* L1I_READ_ACCESS */
++			<0x10008 0x0 0x0c>,
++			/* L1I_READ_MISS */
++			<0x10009 0x0 0x0b>,
++			/* L1I_PREFETCH_ACCESS */
++			<0x1000c 0x0 0x0e>,
++			/* L1I_PREFETCH_MISS */
++			<0x1000d 0x0 0x0d>,
++			/* DTLB_READ_MISS */
++			<0x10019 0x0 0x15>,
++			/* DTLB_WRITE_MISS */
++			<0x1001b 0x0 0x19>,
++			/* ITLB_READ_MISS */
++			<0x10021 0x0 0x1b>;
++
++		/* 16 valid counters: mhpmcounter3 ~ mhpmcounter18 */
++		riscv,event-to-mhpmcounters =
++			<0x00005 0x00006 0x0007fff8>,
++			<0x00008 0x00009 0x0007fff8>,
++			<0x10000 0x10003 0x0007fff8>,
++			<0x10008 0x10009 0x0007fff8>,
++			<0x1000c 0x1000d 0x0007fff8>,
++			<0x10019 0x10019 0x0007fff8>,
++			<0x1001b 0x1001b 0x0007fff8>,
++			<0x10021 0x10021 0x0007fff8>;
++
++		riscv,raw-event-to-mhpmcounters =
++			/*
++			 * For convenience, we treat 0x1~0xff as valid indexes,
++			 * but actually in hardware the valid indexes are 0x1~0xbd.
++			 */
++			<0x0 0x0 0xffffffff 0xffffff00 0x0007fff8>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e3e9560bcae8445152f9e00dbf8afc9c78b0cf8
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga.dts
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2022 Spacemit, Inc */
++
++/dts-v1/;
++
++#include "k1-pro.dtsi"
++/ {
++	model = "spacemit k1-pro fpga board";
++
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <25000000>;
++
++	};
++
++	memory@0 {
++		device_type = "memory";
++		reg = <0xA0 0x00000000 0x0 0x80000000>;
++	};
++
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200n8 debug loglevel=8,initcall_debug=1 rdinit=/init.tmp";
++		stdout-path = "serial0:115200n8";
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..619cf7fe40d7e6b819895faa9cf38f86ecaa8d72
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -0,0 +1,79 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2022 Spacemit, Inc */
++
++/dts-v1/;
++
++#include "k1-pro.dtsi"
++#include "spacemit-scmi.dtsi"
++#include "k1-pro_pinctrl.dtsi"
++/ {
++	model = "spacemit k1-pro fpga board";
++
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <50000000>;
++
++		cpu_2: cpu@2 {
++			reg = <2>;
++		};
++
++		cpu_3: cpu@3 {
++			reg = <3>;
++		};
++
++		cpu-map {
++			cluster0 {
++				core0 {
++					cpu = <&cpu_0>;
++				};
++
++				core1 {
++					cpu = <&cpu_1>;
++				};
++
++				core2 {
++					cpu = <&cpu_2>;
++				};
++
++				core3 {
++					cpu = <&cpu_3>;
++				};
++			};
++		};
++
++	};
++
++	memory@0 {
++		device_type = "memory";
++		reg = <0xA0 0x00000000 0x1 0x00000000>;
++	};
++
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200n8 debug loglevel=8,initcall_debug=1 rdinit=/init.tmp";
++		stdout-path = "serial0:115200n8";
++	};
++
++	reserved-memory {
++		esos_dram: riscv_memreserve {
++			reg = <0xA0 0x3F000000 0x0 0x1000000>;
++			no-map;
++		};
++	};
++};
++
++&cpu_0 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_1 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_2 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_3 {
++	clocks = <&scmi_dvfs 0>;
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..00151ea08970cfa14ce084d1ed3af46b9f7a0c05
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2022 Spacemit, Inc */
++
++/dts-v1/;
++
++#include "k1-pro.dtsi"
++#include "spacemit-scmi.dtsi"
++#include "k1-pro_pinctrl.dtsi"
++/ {
++	model = "spacemit k1-pro fpga board";
++
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <50000000>;
++
++		cpu_2: cpu@2 {
++			reg = <4>;
++		};
++
++		cpu_3: cpu@3 {
++			reg = <5>;
++		};
++
++		cpu-map {
++			cluster0 {
++				core0 {
++					cpu = <&cpu_0>;
++				};
++
++				core1 {
++					cpu = <&cpu_1>;
++				};
++			};
++
++			cluster1 {
++				core0 {
++					cpu = <&cpu_2>;
++				};
++
++				core1 {
++					cpu = <&cpu_3>;
++				};
++			};
++		};
++    	};
++
++	memory@0 {
++		device_type = "memory";
++		reg = <0xA0 0x00000000 0x1 0x00000000>;
++	};
++
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200n8 debug loglevel=8,initcall_debug=1 rdinit=/init.tmp";
++		stdout-path = "serial0:115200n8";
++	};
++
++	reserved-memory {
++		esos_dram: riscv_memreserve {
++			reg = <0xA0 0x3F000000 0x0 0x1000000>;
++			no-map;
++		};
++	};
++};
++
++&cpu_0 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_1 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_2 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_3 {
++	clocks = <&scmi_dvfs 0>;
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_pinctrl.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro_pinctrl.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ebd7f82bf897c8714d85551d2d6f020359ff4a2
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_pinctrl.dtsi
+@@ -0,0 +1,252 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2022 Spacemit, Inc */
++
++#include <dt-bindings/pinctrl/k1-pro-pinctrl.h>
++
++/* Pin Configuration Node: */
++/* Format: <pin_id  muxsel  pull_up/pull_down  driving_strength> */
++/* driving_strength  0~0xf     */
++&pinctrl {
++	pinctrl_qspi0: qspi0_grp {
++		spacemit,pins = <
++			GPIOA1    0x0    PULL_UP    0xf	 /* sclk */
++			GPIOA2    0x0    PULL_UP    0xf	 /* csn0 */
++			GPIOA3    0x0    PULL_UP    0xf	 /* csn1 */
++			GPIOA4    0x0    PULL_UP    0xf	 /* d0_mosi */
++			GPIOA5    0x0    PULL_UP    0xf	 /* d1_miso */
++			GPIOA6    0x0    PULL_UP    0xf	 /* d2_wp */
++			GPIOA7    0x0    PULL_UP    0xf	 /* d3_hold */
++		>;
++	};
++
++	pinctrl_pwm0: pwm0_grp {
++		spacemit,pins = <
++			GPIOA3    0x1    PULL_UP    0xf	 /* pwm0 */
++		>;
++	};
++
++	pinctrl_pwm1: pwm1_grp {
++		spacemit,pins = <
++			GPIOA8    0x1    PULL_UP    0xf	 /* pwm1 */
++		>;
++	};
++
++	pinctrl_pwm2: pwm2_grp {
++		spacemit,pins = <
++			GPIOA9    0x1    PULL_UP    0xf	 /* pwm2 */
++		>;
++	};
++
++	pinctrl_uart4_0:uart4_0_grp {
++		spacemit,pins = <
++			GPIOA10    0x3    PULL_UP    0xf	/* txd */
++			GPIOA11    0x3    PULL_UP    0xf	/* rxd */
++			GPIOA12    0x3    PULL_UP    0xf	/* ctsn */
++			GPIOA13    0x3    PULL_UP    0xf	/* rtsn */
++		>;
++	};
++
++	pinctrl_can: can_grp {
++		spacemit,pins = <
++			GPIOA12    0x0    PULL_UP    0xf	/* txd */
++			GPIOA13    0x0    PULL_UP    0xf	/* rxd */
++		>;
++	};
++
++	pinctrl_i2c4: i2c4_grp {
++		spacemit,pins = <
++			GPIOA12    0x1    PULL_UP    0xf	/* scl */
++			GPIOA13    0x1    PULL_UP    0xf	/* sda */
++		>;
++	};
++
++	pinctrl_sdio: sdio_grp {
++		spacemit,pins = <
++			GPIOA14    0x0    PULL_UP    0xf	/* wprtn */
++			GPIOA15    0x0    PULL_UP    0xf	/* detn */
++		>;
++	};
++
++	pinctrl_gmac: gmac_grp {
++		spacemit,pins = <
++			GPIOA16    0x0    PULL_UP    0xf	/* tx clk */
++			GPIOA17    0x0    PULL_UP    0xf	/* rx clk */
++			GPIOA18    0x0    PULL_UP    0xf	/* tx en */
++			GPIOA19    0x0    PULL_UP    0xf	/* txd[0] */
++			GPIOA20    0x0    PULL_UP    0xf	/* txd[1] */
++			GPIOA21    0x0    PULL_UP    0xf	/* txd[2] */
++			GPIOA22    0x0    PULL_UP    0xf	/* txd[3] */
++			GPIOA23    0x0    PULL_UP    0xf	/* rxdv */
++			GPIOA24    0x0    PULL_UP    0xf	/* rxd[0] */
++			GPIOA25    0x0    PULL_UP    0xf	/* rxd[1] */
++			GPIOA26    0x0    PULL_UP    0xf	/* rxd[2] */
++			GPIOA27    0x0    PULL_UP    0xf	/* rxd[3] */
++			GPIOA28    0x0    PULL_UP    0xf	/* mdc */
++			GPIOA29    0x0    PULL_UP    0xf	/* mdio */
++		>;
++	};
++
++	pinctrl_uart0: uart0_grp {
++		spacemit,pins = <
++			GPIOB5    0x0    PULL_UP    0xf	 /* txd */
++			GPIOB6    0x0    PULL_UP    0xf	 /* rxd */
++		>;
++	};
++
++	pinctrl_i2c0: i2c0_grp {
++		spacemit,pins = <
++			GPIOB7    0x0    PULL_UP    0xf	 /* scl */
++			GPIOB8    0x0    PULL_UP    0xf	 /* sda */
++		>;
++	};
++
++	pinctrl_i2c1: i2c1_grp {
++		spacemit,pins = <
++			GPIOB9     0x0    PULL_UP    0xf	/* scl */
++			GPIOB10    0x0    PULL_UP    0xf	/* sda */
++		>;
++	};
++
++	pinctrl_i2c2: i2c2_grp {
++		spacemit,pins = <
++			GPIOB11    0x0    PULL_UP    0xf	/* scl */
++			GPIOB12    0x0    PULL_UP    0xf	/* sda */
++		>;
++	};
++
++	pinctrl_uart1:uart1_grp {
++		spacemit,pins = <
++			GPIOB13    0x0    PULL_UP    0xf	/* txd */
++			GPIOA14    0x0    PULL_UP    0xf	/* rxd */
++			GPIOA15    0x0    PULL_UP    0xf	/* ctsn */
++			GPIOA16    0x0    PULL_UP    0xf	/* rtsn */
++		>;
++	};
++
++	pinctrl_i2c3: i2c3_grp {
++		spacemit,pins = <
++			GPIOB15    0x1    PULL_UP    0xf	/* scl */
++			GPIOB16    0x1    PULL_UP    0xf	/* sda */
++		>;
++	};
++
++	pinctrl_uart2:uart2_grp {
++		spacemit,pins = <
++			GPIOB17    0x0    PULL_UP    0xf	/* txd */
++			GPIOA18    0x0    PULL_UP    0xf	/* rxd */
++			GPIOA19    0x0    PULL_UP    0xf	/* ctsn */
++			GPIOA20    0x0    PULL_UP    0xf	/* rtsn */
++		>;
++	};
++
++	pinctrl_i2s1: i2s1_grp {
++		spacemit,pins = <
++			GPIOB17    0x2    PULL_UP    0xf	/* mclk */
++			GPIOB18    0x2    PULL_UP    0xf	/* bclk */
++			GPIOB19    0x2    PULL_UP    0xf	/* lrclk */
++			GPIOB20    0x2    PULL_UP    0xf	/* sdata_io0 */
++			GPIOB21    0x2    PULL_UP    0xf	/* sdata_io1 */
++			GPIOB22    0x2    PULL_UP    0xf	/* sdata_io2 */
++			GPIOB23    0x2    PULL_UP    0xf	/* sdata_io3 */
++		>;
++	};
++
++	pinctrl_uart3_0:uart3_0_grp {
++		spacemit,pins = <
++			GPIOB21    0x0    PULL_UP    0xf	/* txd */
++			GPIOB22    0x0    PULL_UP    0xf	/* rxd */
++			GPIOB23    0x0    PULL_UP    0xf	/* ctsn */
++			GPIOB24    0x0    PULL_UP    0xf	/* rtsn */
++		>;
++	};
++
++	pinctrl_pwm3: pwm3_grp {
++		spacemit,pins = <
++			GPIOB24    0x1    PULL_UP    0xf	/* pwm3 */
++		>;
++	};
++
++	pinctrl_qspi2: qspi2_grp {
++		spacemit,pins = <
++			GPIOC0    0x1    PULL_UP    0xf	 /* sclk */
++			GPIOC1    0x1    PULL_UP    0xf	 /* csn */
++			GPIOC2    0x1    PULL_UP    0xf	 /* d1_mosi */
++			GPIOC3    0x1    PULL_UP    0xf	 /* d2_miso */
++			GPIOC4    0x1    PULL_UP    0xf	 /* d3_wp */
++			GPIOC5    0x1    PULL_UP    0xf	 /* d4_hold */
++		>;
++	};
++
++	pinctrl_uart4_1:uart4_1_grp {
++		spacemit,pins = <
++			GPIOC2     0x0    PULL_UP    0xf	/* txd */
++			GPIOC3     0x0    PULL_UP    0xf	/* rxd */
++			GPIOC4     0x0    PULL_UP    0xf	/* ctsn */
++			GPIOC5     0x0    PULL_UP    0xf	/* rtsn */
++		>;
++	};
++
++	pinctrl_qspi1: qspi1_grp {
++		spacemit,pins = <
++			GPIOC6     0x0    PULL_UP    0xf	/* sclk */
++			GPIOC7     0x0    PULL_UP    0xf	/* csn */
++			GPIOC8     0x0    PULL_UP    0xf	/* d1_mosi */
++			GPIOC9     0x0    PULL_UP    0xf	/* d2_miso */
++			GPIOC10    0x0    PULL_UP    0xf	/* d3_wp */
++			GPIOC11    0x0    PULL_UP    0xf	/* d4_hold */
++		>;
++	};
++
++	pinctrl_pwm4: pwm4_grp {
++		spacemit,pins = <
++			GPIOC10    0x1    PULL_UP    0xf	/* pwm4 */
++		>;
++	};
++
++	pinctrl_pwm5: pwm5_grp {
++		spacemit,pins = <
++			GPIOC11    0x1    PULL_UP    0xf	/* pwm5 */
++		>;
++	};
++
++	pinctrl_i2s0_0: i2s0_0_grp {
++		spacemit,pins = <
++			GPIOC16    0x0    PULL_UP    0xf	/* mclk */
++			GPIOC17    0x0    PULL_UP    0xf	/* bclk_m */
++			GPIOC18    0x0    PULL_UP    0xf	/* lrclk_m */
++			GPIOC19    0x0    PULL_UP    0xf	/* sdata_m_in0 */
++			GPIOC20    0x0    PULL_UP    0xf	/* sdata_m_out0 */
++		>;
++	};
++
++	pinctrl_i2s0_1: i2s0_1_grp {
++		spacemit,pins = <
++			GPIOC16    0x1    PULL_UP    0xf	/* mclk */
++			GPIOC17    0x1    PULL_UP    0xf	/* bclk_s */
++			GPIOC18    0x1    PULL_UP    0xf	/* lrclk_s */
++			GPIOC19    0x1    PULL_UP    0xf	/* sdata_s_in0 */
++			GPIOC20    0x1    PULL_UP    0xf	/* sdata_s_out0 */
++		>;
++	};
++
++	pinctrl_pwm6: pwm6_grp {
++		spacemit,pins = <
++			GPIOC21    0x1    PULL_UP    0xf	/* pwm6 */
++		>;
++	};
++
++	pinctrl_pwm7: pwm7_grp {
++		spacemit,pins = <
++			GPIOC22    0x1    PULL_UP    0xf	/* pwm7 */
++		>;
++	};
++
++	pinctrl_uart3_1:uart3_1_grp {
++		spacemit,pins = <
++			GPIOC21     0x2    PULL_UP    0xf       /* txd */
++			GPIOC22     0x2    PULL_UP    0xf       /* rxd */
++			GPIOC23     0x2    PULL_UP    0xf       /* ctsn */
++			GPIOC24     0x2    PULL_UP    0xf       /* rtsn */
++		>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts b/arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..57440346a0e746165d2bc8dc9e6e13b2a3bad325
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_qemu.dts
+@@ -0,0 +1,127 @@
++/dts-v1/;
++
++/ {
++	#address-cells = <0x2>;
++	#size-cells = <0x2>;
++	compatible = "riscv-virtio";
++	model = "riscv-virtio,qemu";
++
++	aliases {
++	};
++
++	chosen {
++		bootargs = "rootwait root=dev/ram rdinit=/init.tmp earlycon=sbi console=ttyS0";
++		stdout-path = "serial0";
++	};
++
++	memory@20000000 {
++		device_type = "memory";
++		reg = <0x0 0x20000000 0x0 0x8000000>;
++	};
++
++	cpus {
++		#address-cells = <0x1>;
++		#size-cells = <0x0>;
++		timebase-frequency = <0x989680>;
++
++		cpu_0: cpu@0 {
++			device_type = "cpu";
++			reg = <0>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu";
++			mmu-type = "riscv,sv48";
++
++			cpu0_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++		cpu_1: cpu@1 {
++			device_type = "cpu";
++			reg = <1>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu";
++			mmu-type = "riscv,sv48";
++
++			cpu1_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++		cpu_2: cpu@2 {
++			device_type = "cpu";
++			reg = <2>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu";
++			mmu-type = "riscv,sv48";
++
++			cpu2_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++		cpu_3: cpu@3 {
++			device_type = "cpu";
++			reg = <3>;
++			status = "okay";
++			compatible = "riscv";
++			riscv,isa = "rv64imafdcvsu";
++			mmu-type = "riscv,sv48";
++
++			cpu3_intc: interrupt-controller {
++				#interrupt-cells = <1>;
++				compatible = "riscv,cpu-intc";
++				interrupt-controller;
++			};
++		};
++	};
++
++	soc {
++		#address-cells = <0x2>;
++		#size-cells = <0x2>;
++		compatible = "simple-bus";
++		ranges;
++
++		intc:plic@b0000000 {
++			riscv,ndev = <0x35>;
++			reg = <0x0 0xb0000000 0x0 0x04000000>;
++			interrupts-extended = <
++			    &cpu0_intc 0xb &cpu0_intc 0x9
++			    &cpu1_intc 0xb &cpu1_intc 0x9
++			    &cpu2_intc 0xb &cpu2_intc 0x9
++			    &cpu3_intc 0xb &cpu3_intc 0x9
++			>;
++			interrupt-controller;
++			compatible = "sifive,plic-1.0.0", "riscv,plic0";
++			#interrupt-cells = <0x1>;
++			#address-cells = <0x0>;
++		};
++
++		clint0: clint@b4000000 {
++			compatible = "riscv,clint0";
++			interrupts-extended = <
++				&cpu0_intc  3 &cpu0_intc  7
++				&cpu1_intc  3 &cpu1_intc  7
++				&cpu2_intc  3 &cpu2_intc  7
++				&cpu3_intc  3 &cpu3_intc  7
++			>;
++			reg = <0x0 0xb4000000 0x0 0x00010000>;
++			clint,has-no-64bit-mmio;
++		};
++
++		uart0:uart@10010000 {
++			interrupts = <0xa>;
++			interrupt-parent = <&intc>;
++			clock-frequency = <0x384000>;
++			reg = <0x0 0x10010000 0x0 0x100>;
++			compatible = "ns16550a";
++		};
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_sim.dts b/arch/riscv/boot/dts/spacemit/k1-pro_sim.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d155a3e686209959a04402899ed3bd6ace9ae356
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_sim.dts
+@@ -0,0 +1,20 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2022 Spacemit, Inc */
++
++/dts-v1/;
++
++#include "k1-pro.dtsi"
++/ {
++	model = "spacemit k1-pro sim board";
++
++	memory@0 {
++		device_type = "memory";
++		reg = <0x0 0x20000000 0x0 0x04000000>;
++	};
++
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200n8 debug loglevel=8,initcall_debug=1 rdinit=/init.tmp";
++		stdout-path = "serial0:115200n8";
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b13ee6c5fff5663567c789a0629ea7e21b7fe197
+--- /dev/null
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -0,0 +1,51 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/* Copyright (c) 2022 Spacemit, Inc */
++
++/dts-v1/;
++
++#include "k1-pro.dtsi"
++#include "spacemit-scmi.dtsi"
++#include "k1-pro_pinctrl.dtsi"
++/ {
++	model = "spacemit k1-pro verify board";
++
++	cpus: cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++		timebase-frequency = <50000000>;
++
++	};
++
++	memory@0 {
++		device_type = "memory";
++		reg = <0xA0 0x00000000 0x1 0x00000000>;
++	};
++
++	chosen {
++		bootargs = "earlycon=sbi console=ttyS0,115200n8 debug loglevel=8,initcall_debug=1 rdinit=/init";
++		stdout-path = "serial0:115200n8";
++	};
++
++	reserved-memory {
++		esos_dram: riscv_memreserve {
++			reg = <0xA0 0x3F000000 0x0 0x1000000>;
++			no-map;
++		};
++	};
++};
++
++&cpu_0 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_1 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_2 {
++	clocks = <&scmi_dvfs 0>;
++};
++
++&cpu_3 {
++	clocks = <&scmi_dvfs 0>;
++};

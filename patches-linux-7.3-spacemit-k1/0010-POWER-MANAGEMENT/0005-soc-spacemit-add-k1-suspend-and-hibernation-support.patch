@@ -1,0 +1,432 @@
+soc: spacemit: add K1 suspend and hibernation support
+
+---
+ drivers/soc/spacemit/Makefile                         |   1 +
+ drivers/soc/spacemit/pm/Makefile                      |   3 +
+ drivers/soc/spacemit/pm/platform_hibernation_pm.c     |  86 +++++++++++++++++++++++++++
+ drivers/soc/spacemit/pm/platform_hibernation_pm_ops.c |  72 +++++++++++++++++++++++
+ drivers/soc/spacemit/pm/platform_pm.c                 | 119 ++++++++++++++++++++++++++++++++++++++
+ drivers/soc/spacemit/pm/platform_pm_ops.c             |  63 ++++++++++++++++++++
+ include/linux/spacemit/platform_pm_ops.h              |  30 ++++++++++
+ 7 files changed, 374 insertions(+)
+
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+index d41e24b07417f2ded7edf1433de3792f1f5666fc..94a67150f52dfc8c8b2ec2a4aa50c0af41a5f196 100644
+--- a/drivers/soc/spacemit/Makefile
++++ b/drivers/soc/spacemit/Makefile
+@@ -1,5 +1,6 @@
+ obj-$(CONFIG_SPACEMI_K1X_DMA_RANGE) += k1x-dma-range.o
+ obj-$(CONFIG_SPACEMIT_REBOOT_CONTROL)	+= spacemit_reboot.o
+ obj-$(CONFIG_SPACEMI_SOCINFO) += spacemit-socinfo.o
++obj-$(CONFIG_PM) += pm/
+ obj-$(CONFIG_SPACEMIT_PM_DOMAINS) += pm_domain/
+ obj-$(CONFIG_SPACEMIT_DDRBW) += ddr-bw/
+diff --git a/drivers/soc/spacemit/pm/Makefile b/drivers/soc/spacemit/pm/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..6aaa4b861445c58fd01c1110424d69d8ef9df8bf
+--- /dev/null
++++ b/drivers/soc/spacemit/pm/Makefile
+@@ -0,0 +1,3 @@
++obj-y += platform_pm.o
++obj-y += platform_pm_ops.o
++obj-$(CONFIG_HIBERNATION) += platform_hibernation_pm.o platform_hibernation_pm_ops.o
+diff --git a/drivers/soc/spacemit/pm/platform_hibernation_pm.c b/drivers/soc/spacemit/pm/platform_hibernation_pm.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3b7638b51b269509fadfac704efe84cb6f8b1e8
+--- /dev/null
++++ b/drivers/soc/spacemit/pm/platform_hibernation_pm.c
+@@ -0,0 +1,86 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2021 Western Digital Corporation or its affiliates.
++ * Copyright (c) 2022 Ventana Micro Systems Inc.
++ */
++
++#define pr_fmt(fmt) "suspend: " fmt
++
++#include <linux/ftrace.h>
++#include <linux/suspend.h>
++#include <asm/csr.h>
++#include <asm/sbi.h>
++#include <asm/suspend.h>
++#include <linux/spacemit/platform_pm_ops.h>
++
++static int system_hibernate_begin(pm_message_t stage)
++{
++	return 0;
++}
++
++static void system_hibernate_end(void)
++{
++}
++
++static int system_hibernate_pre_snapshot(void)
++{
++	platform_hibernate_pm_pre_snapshot();
++
++	return 0;
++}
++
++static void system_hibernate_finish(void)
++{
++	platform_hibernate_pm_finish();
++}
++
++static int system_hibernate_prepare(void)
++{
++	return 0;
++}
++
++static int system_hibernate_enter(void)
++{
++	return 0;
++}
++
++static void system_hibernate_leave(void)
++{
++}
++
++static int system_hibernate_pre_restore(void)
++{
++	platform_hibernate_pm_pre_snapshot();
++
++	return 0;
++}
++
++static void system_hibernate_restore_cleanup(void)
++{
++}
++
++static void system_hibernate_recover(void)
++{
++}
++
++static const struct platform_hibernation_ops spacemit_system_hibernation_ops ={
++	.begin = system_hibernate_begin,
++	.end = system_hibernate_end,
++	.pre_snapshot = system_hibernate_pre_snapshot,
++	.finish = system_hibernate_finish,
++	.prepare = system_hibernate_prepare,
++	.enter = system_hibernate_enter,
++	.leave = system_hibernate_leave,
++	.pre_restore = system_hibernate_pre_restore,
++	.restore_cleanup = system_hibernate_restore_cleanup,
++	.recover = system_hibernate_recover,
++};
++
++static int __init spacemit_system_hibernation_init(void)
++{
++	hibernation_set_ops(&spacemit_system_hibernation_ops);
++
++	return 0;
++}
++
++late_initcall(spacemit_system_hibernation_init);
+diff --git a/drivers/soc/spacemit/pm/platform_hibernation_pm_ops.c b/drivers/soc/spacemit/pm/platform_hibernation_pm_ops.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f770aef737bcd6e2b864c7c699ff97571dafac5
+--- /dev/null
++++ b/drivers/soc/spacemit/pm/platform_hibernation_pm_ops.c
+@@ -0,0 +1,72 @@
++#include <linux/mutex.h>
++#include <linux/module.h>
++#include <linux/suspend.h>
++#include <linux/spacemit/platform_pm_ops.h>
++
++static LIST_HEAD(platform_hibernate_pm_ops_list);
++static DEFINE_MUTEX(platform_hibernate_pm_ops_lock);
++
++void register_platform_hibernate_pm_ops(struct platfrom_pm_ops *ops)
++{
++	mutex_lock(&platform_hibernate_pm_ops_lock);
++	list_add_tail(&ops->node, &platform_hibernate_pm_ops_list);
++	mutex_unlock(&platform_hibernate_pm_ops_lock);
++}
++EXPORT_SYMBOL_GPL(register_platform_hibernate_pm_ops);
++
++void unregister_platform_hibernate_pm_ops(struct platfrom_pm_ops *ops)
++{
++	mutex_lock(&platform_hibernate_pm_ops_lock);
++	list_del(&ops->node);
++	mutex_unlock(&platform_hibernate_pm_ops_lock);
++}
++EXPORT_SYMBOL_GPL(unregister_platform_hibernate_pm_ops);
++
++#ifdef CONFIG_PM_SLEEP
++int platform_hibernate_pm_pre_snapshot(void)
++{
++	int ret;
++	struct platfrom_pm_ops *ops;
++
++	mutex_lock(&platform_hibernate_pm_ops_lock);
++
++	list_for_each_entry_reverse(ops, &platform_hibernate_pm_ops_list, node)
++		if (ops->pre_snapshot) {
++			pm_pr_dbg("Calling %pS\n", ops->pre_snapshot);
++			ret = ops->pre_snapshot();
++			if (ret)
++				goto err_out;
++		}
++
++	mutex_unlock(&platform_hibernate_pm_ops_lock);
++
++	return 0;
++
++ err_out:
++	mutex_unlock(&platform_hibernate_pm_ops_lock);
++	pr_err("PM: Platform late suspend callback %pS failed.\n", ops->pre_snapshot);
++
++	/* we just stall here now !!!!! */
++	while (1);
++
++	return ret;
++
++}
++EXPORT_SYMBOL_GPL(platform_hibernate_pm_pre_snapshot);
++
++void platform_hibernate_pm_finish(void)
++{
++	struct platfrom_pm_ops *ops;
++
++	mutex_lock(&platform_hibernate_pm_ops_lock);
++
++	list_for_each_entry(ops, &platform_hibernate_pm_ops_list, node)
++		if (ops->finish) {
++			pm_pr_dbg("Calling %pS\n", ops->finish);
++			ops->finish();
++		}
++
++	mutex_unlock(&platform_hibernate_pm_ops_lock);
++}
++EXPORT_SYMBOL_GPL(platform_hibernate_pm_finish);
++#endif /* CONFIG_PM_SLEEP */
+diff --git a/drivers/soc/spacemit/pm/platform_pm.c b/drivers/soc/spacemit/pm/platform_pm.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..700759fe5da3a306b0509e4f307433c4accb75f4
+--- /dev/null
++++ b/drivers/soc/spacemit/pm/platform_pm.c
+@@ -0,0 +1,119 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2021 Western Digital Corporation or its affiliates.
++ * Copyright (c) 2022 Ventana Micro Systems Inc.
++ */
++
++#define pr_fmt(fmt) "suspend: " fmt
++
++#include <linux/ftrace.h>
++#include <linux/suspend.h>
++#include <asm/csr.h>
++#include <asm/sbi.h>
++#include <asm/suspend.h>
++#include <linux/spacemit/platform_pm_ops.h>
++
++static int spacemit_cpu_suspend(unsigned long arg,
++		int (*finish)(unsigned long arg,
++			      unsigned long entry,
++			      unsigned long context))
++{
++	int rc = 0;
++	struct suspend_context context = { 0 };
++
++	/* Finisher should be non-NULL */
++	if (!finish)
++		return -EINVAL;
++
++	/* Save additional CSRs*/
++	suspend_save_csrs(&context);
++
++	/*
++	 * Function graph tracer state gets incosistent when the kernel
++	 * calls functions that never return (aka finishers) hence disable
++	 * graph tracing during their execution.
++	 */
++	pause_graph_tracing();
++
++	/* Save context on stack */
++	if (__cpu_suspend_enter(&context)) {
++		/* Call the finisher */
++		rc = finish(arg, __pa_symbol(__cpu_resume_enter),
++			    (ulong)&context);
++
++		/*
++		 * Should never reach here, unless the suspend finisher
++		 * fails. Successful cpu_suspend() should return from
++		 * __cpu_resume_entry()
++		 */
++		if (!rc)
++			rc = -EOPNOTSUPP;
++	}
++
++	/* Enable function graph tracer */
++	unpause_graph_tracing();
++
++	/* Restore additional CSRs */
++	suspend_restore_csrs(&context);
++
++	return rc;
++}
++
++#ifdef CONFIG_RISCV_SBI
++static int spacemit_system_suspend(unsigned long sleep_type,
++			      unsigned long resume_addr,
++			      unsigned long opaque)
++{
++	struct sbiret ret;
++
++#if defined(CONFIG_SOC_SPACEMIT_K1X)
++	/* flush the local cache */
++	sbi_flush_local_dcache_all();
++#endif
++
++	ret = sbi_ecall(SBI_EXT_SUSP, SBI_EXT_SUSP_SYSTEM_SUSPEND,
++			sleep_type, resume_addr, opaque, 0, 0, 0);
++	if (ret.error)
++		return sbi_err_map_linux_errno(ret.error);
++
++	return ret.value;
++}
++
++static int spacemit_system_suspend_enter(suspend_state_t state)
++{
++	return spacemit_cpu_suspend(SBI_SUSP_SLEEP_TYPE_SUSPEND_TO_RAM, spacemit_system_suspend);
++}
++
++static int spacemit_prepare_late(void)
++{
++	return platform_pm_prepare_late_suspend();
++}
++
++static void spacemit_wake(void)
++{
++	platform_pm_resume_wake();
++}
++
++static const struct platform_suspend_ops spacemit_system_suspend_ops ={
++	.valid = suspend_valid_only_mem,
++	.enter = spacemit_system_suspend_enter,
++	.prepare_late = spacemit_prepare_late,
++	.wake = spacemit_wake,
++};
++
++extern unsigned long sbi_spec_version;
++
++static int __init spacemit_system_suspend_init(void)
++{
++	if (sbi_spec_version >= sbi_mk_version(1, 0) &&
++	    sbi_probe_extension(SBI_EXT_SUSP) > 0) {
++		pr_info("SBI SUSP extension detected\n");
++		if (IS_ENABLED(CONFIG_SUSPEND))
++			suspend_set_ops(&spacemit_system_suspend_ops);
++	}
++
++	return 0;
++}
++
++late_initcall(spacemit_system_suspend_init);
++#endif /* CONFIG_RISCV_SBI */
+diff --git a/drivers/soc/spacemit/pm/platform_pm_ops.c b/drivers/soc/spacemit/pm/platform_pm_ops.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f59091040093652482520b1597b9efc36675accd
+--- /dev/null
++++ b/drivers/soc/spacemit/pm/platform_pm_ops.c
+@@ -0,0 +1,63 @@
++#include <linux/mutex.h>
++#include <linux/module.h>
++#include <linux/suspend.h>
++#include <linux/spacemit/platform_pm_ops.h>
++
++static LIST_HEAD(platform_pm_ops_list);
++static DEFINE_MUTEX(platform_pm_ops_lock);
++
++void register_platform_pm_ops(struct platfrom_pm_ops *ops)
++{
++	mutex_lock(&platform_pm_ops_lock);
++	list_add_tail(&ops->node, &platform_pm_ops_list);
++	mutex_unlock(&platform_pm_ops_lock);
++}
++EXPORT_SYMBOL_GPL(register_platform_pm_ops);
++
++void unregister_platform_pm_ops(struct platfrom_pm_ops *ops)
++{
++	mutex_lock(&platform_pm_ops_lock);
++	list_del(&ops->node);
++	mutex_unlock(&platform_pm_ops_lock);
++}
++EXPORT_SYMBOL_GPL(unregister_platform_pm_ops);
++
++#ifdef CONFIG_PM_SLEEP
++int platform_pm_prepare_late_suspend(void)
++{
++	int ret;
++	struct platfrom_pm_ops *ops;
++
++	list_for_each_entry_reverse(ops, &platform_pm_ops_list, node)
++		if (ops->prepare_late) {
++			pm_pr_dbg("Calling %pS\n", ops->prepare_late);
++			ret = ops->prepare_late();
++			if (ret)
++				goto err_out;
++		}
++
++	return 0;
++
++ err_out:
++	pr_err("PM: Platform late suspend callback %pS failed.\n", ops->prepare_late);
++
++	/* we just stall here now !!!!! */
++	while (1);
++
++	return ret;
++
++}
++EXPORT_SYMBOL_GPL(platform_pm_prepare_late_suspend);
++
++void platform_pm_resume_wake(void)
++{
++	struct platfrom_pm_ops *ops;
++
++	list_for_each_entry(ops, &platform_pm_ops_list, node)
++		if (ops->wake) {
++			pm_pr_dbg("Calling %pS\n", ops->wake);
++			ops->wake();
++		}
++}
++EXPORT_SYMBOL_GPL(platform_pm_resume_wake);
++#endif /* CONFIG_PM_SLEEP */
+diff --git a/include/linux/spacemit/platform_pm_ops.h b/include/linux/spacemit/platform_pm_ops.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f62e20ae645a179408e922b4a0da27435902c9b
+--- /dev/null
++++ b/include/linux/spacemit/platform_pm_ops.h
+@@ -0,0 +1,30 @@
++#ifndef _SPACEMIT_PLATFORM_PM_OPS_H
++#define _SPACEMIT_PLATFORM_PM_OPS_H
++
++#include <linux/list.h>
++
++struct platfrom_pm_ops {
++	struct list_head node;
++	int (*prepare_late)(void);
++	void (*wake)(void);
++#ifdef CONFIG_HIBERNATION
++	int (*pre_snapshot)(void);
++	void (*finish)(void);
++#endif
++};
++
++extern void register_platform_pm_ops(struct platfrom_pm_ops *ops);
++extern void unregister_platform_pm_ops(struct platfrom_pm_ops *ops);
++#ifdef CONFIG_PM_SLEEP
++extern int platform_pm_prepare_late_suspend(void);
++extern void platform_pm_resume_wake(void);
++#endif
++
++#ifdef CONFIG_HIBERNATION
++extern void register_platform_hibernate_pm_ops(struct platfrom_pm_ops *ops);
++extern void unregister_platform_hibernate_pm_ops(struct platfrom_pm_ops *ops);
++extern int platform_hibernate_pm_pre_snapshot(void);
++extern void platform_hibernate_pm_finish(void);
++#endif
++
++#endif

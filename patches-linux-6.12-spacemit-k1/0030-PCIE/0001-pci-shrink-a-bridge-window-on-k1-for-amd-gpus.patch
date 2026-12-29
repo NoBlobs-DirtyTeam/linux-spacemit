@@ -1,0 +1,21 @@
+PCI: shrink a bridge window on K1 for AMD GPUs
+
+---
+ drivers/pci/setup-bus.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/pci/setup-bus.c b/drivers/pci/setup-bus.c
+index 34392c35b652f4075ee251bf667d824ccd38e212..a9de3bcb4f6bf412b870f6762bd49ab1211b4219 100644
+--- a/drivers/pci/setup-bus.c
++++ b/drivers/pci/setup-bus.c
+@@ -1140,6 +1140,10 @@ static int pbus_size_mem(struct pci_bus *bus, unsigned long mask,
+ 	min_align = calculate_mem_align(aligns, max_order);
+ 	min_align = max(min_align, win_align);
+ 	size0 = calculate_memsize(size, min_size, 0, 0, resource_size(b_res), min_align);
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	if (size0 == 0x18000000U)
++		size0 = 0x16000000U;
++#endif
+ 	add_align = max(min_align, add_align);
+ 
+ 	if (bus->self && size0 &&

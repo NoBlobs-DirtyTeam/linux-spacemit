@@ -1,0 +1,57 @@
+riscv: configs: enable eFuse on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 1 +
+ arch/riscv/configs/k1_defconfig          | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig | 1 +
+ arch/riscv/configs/k1_rt_defconfig       | 1 +
+ 4 files changed, 4 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 54b17a5d542936a92d64d20a781999f5f914d62b..3b2192e767e8c520cdc783a5b6679e7ca7fb7f03 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -1012,6 +1012,7 @@ CONFIG_RESET_CONTROLLER=y
+ CONFIG_RESET_K1X_SPACEMIT=y
+ # CONFIG_RESET_K1MATRIX_SPACEMIT is not set
+ # CONFIG_PHY_MVEBU_A3700_UTMI is not set
++CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_VALIDATE_FS_PARSER=y
+ CONFIG_EXT4_FS=y
+ CONFIG_EXT4_FS_POSIX_ACL=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index a644841300a2311b808cab8f95caa9dd238d4aac..5608fa975b5213de73068647bded5727bacad17d 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -1024,6 +1024,7 @@ CONFIG_RESET_CONTROLLER=y
+ CONFIG_RESET_K1X_SPACEMIT=y
+ # CONFIG_RESET_K1MATRIX_SPACEMIT is not set
+ # CONFIG_PHY_MVEBU_A3700_UTMI is not set
++CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_VALIDATE_FS_PARSER=y
+ CONFIG_EXT4_FS=y
+ CONFIG_EXT4_FS_POSIX_ACL=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 42c71bf248594e9fb0de45c6ec1f8bad30f79d71..79f881d68a1fce6619f220ad027483cd64e0dcab 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -1010,6 +1010,7 @@ CONFIG_RESET_CONTROLLER=y
+ CONFIG_RESET_K1X_SPACEMIT=y
+ # CONFIG_RESET_K1MATRIX_SPACEMIT is not set
+ # CONFIG_PHY_MVEBU_A3700_UTMI is not set
++CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_VALIDATE_FS_PARSER=y
+ CONFIG_EXT4_FS=y
+ CONFIG_EXT4_FS_POSIX_ACL=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 5bab4f59752760b3890089c59071f8758d07ba21..91ecefa0af1f0a4617cc507ef600b005c1119e3c 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -1003,6 +1003,7 @@ CONFIG_RESET_CONTROLLER=y
+ CONFIG_RESET_K1X_SPACEMIT=y
+ # CONFIG_RESET_K1MATRIX_SPACEMIT is not set
+ # CONFIG_PHY_MVEBU_A3700_UTMI is not set
++CONFIG_NVMEM_SPACEMIT_EFUSE=y
+ CONFIG_VALIDATE_FS_PARSER=y
+ CONFIG_EXT4_FS=y
+ CONFIG_EXT4_FS_POSIX_ACL=y

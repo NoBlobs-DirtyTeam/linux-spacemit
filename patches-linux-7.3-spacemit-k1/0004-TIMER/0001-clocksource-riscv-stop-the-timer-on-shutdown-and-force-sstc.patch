@@ -1,0 +1,89 @@
+clocksource: riscv: stop the timer on shutdown and force Sstc
+
+Implement the shutdown and oneshot callbacks and stop relying on the timer during
+deep idle states.
+
+---
+ drivers/clocksource/timer-riscv.c | 37 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+
+diff --git a/drivers/clocksource/timer-riscv.c b/drivers/clocksource/timer-riscv.c
+index b310e6721fac774adf45f6e1aee00e490e66fb7a..acd85af874f7837b0758071b2de5a575f20aaafc 100644
+--- a/drivers/clocksource/timer-riscv.c
++++ b/drivers/clocksource/timer-riscv.c
+@@ -48,6 +48,9 @@ static int riscv_clock_next_event(unsigned long delta,
+ {
+ 	u64 next_tval = get_cycles64() + delta;
+ 
++	if (IS_ENABLED(CONFIG_SOC_SPACEMIT))
++		csr_set(CSR_IE, IE_TIE);
++
+ 	if (static_branch_likely(&riscv_sstc_available)) {
+ #if defined(CONFIG_32BIT)
+ 		csr_write(CSR_STIMECMP, ULONG_MAX);
+@@ -68,13 +71,38 @@ static int riscv_clock_shutdown(struct clock_event_device *evt)
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++static int riscv_set_state_shutdown(struct clock_event_device *evt)
++{
++	csr_clear(CSR_IE, IE_TIE);
++	riscv_clock_event_stop();
++	return 0;
++}
++
++static int riscv_set_state_oneshot(struct clock_event_device *evt)
++{
++	riscv_clock_event_stop();
++	return 0;
++}
++#endif
++
+ static unsigned int riscv_clock_event_irq;
+ static DEFINE_PER_CPU(struct clock_event_device, riscv_clock_event) = {
+ 	.name			= "riscv_timer_clockevent",
++#ifdef CONFIG_SOC_SPACEMIT
++	.features		= CLOCK_EVT_FEAT_ONESHOT | CLOCK_EVT_FEAT_C3STOP,
++#else
+ 	.features		= CLOCK_EVT_FEAT_ONESHOT,
++#endif
+ 	.rating			= 100,
+ 	.set_next_event		= riscv_clock_next_event,
++#ifdef CONFIG_SOC_SPACEMIT
++	.set_state_shutdown	= riscv_set_state_shutdown,
++	.set_state_oneshot	= riscv_set_state_oneshot,
++	.set_state_oneshot_stopped = riscv_set_state_shutdown,
++#else
+ 	.set_state_shutdown	= riscv_clock_shutdown,
++#endif
+ };
+ 
+ /*
+@@ -170,6 +198,13 @@ static int __init riscv_timer_init_common(void)
+ 		return -ENODEV;
+ 	}
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++	if (riscv_isa_extension_available(NULL, SSTC)) {
++		pr_info("Timer interrupt in S-mode is available via sstc extension\n");
++		static_branch_enable(&riscv_sstc_available);
++	}
++#endif
++
+ 	error = clocksource_register_hz(&riscv_clocksource, riscv_timebase);
+ 	if (error) {
+ 		pr_err("RISCV timer registration failed [%d]\n", error);
+@@ -186,10 +221,12 @@ static int __init riscv_timer_init_common(void)
+ 		return error;
+ 	}
+ 
++#ifndef CONFIG_SOC_SPACEMIT
+ 	if (riscv_isa_extension_available(NULL, SSTC)) {
+ 		pr_info("Timer interrupt in S-mode is available via sstc extension\n");
+ 		static_branch_enable(&riscv_sstc_available);
+ 	}
++#endif
+ 
+ 	error = cpuhp_setup_state(CPUHP_AP_RISCV_TIMER_STARTING,
+ 			 "clockevents/riscv/timer:starting",

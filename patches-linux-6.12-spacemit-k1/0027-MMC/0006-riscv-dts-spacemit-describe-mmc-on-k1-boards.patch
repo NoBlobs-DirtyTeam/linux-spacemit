@@ -1,0 +1,2314 @@
+riscv: dts: spacemit: describe MMC on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-pro.dtsi                 | 69 ++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts         |  9 ++++
+ arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts         |  9 ++++
+ arch/riscv/boot/dts/spacemit/k1-pro_verify.dts           |  9 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 19 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 36 +++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 19 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 50 ++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 50 ++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 55 ++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_evb.dts                | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_fpga.dts               | 45 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 86 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 87 +++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 19 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 88 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 88 ++++++++++++++++++++++++++++++++++++
+ 30 files changed, 1949 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+index 85e876a4e95101000c14d024503b8c190b6b2836..dd70af81368d1e92d3ad96b4ddd1d90f51cab344 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-pro.dtsi
+@@ -457,6 +457,75 @@
+ 			};
+ 		};
+ 
++		emmc: mmc@2ca00000 {
++			compatible = "spacemit,k1-pro-sdhci";
++			reg = <0x0 0x2ca00000 0x0 0x10000>;
++			interrupt-parent = <&intc>;
++			interrupts = <82>;
++			resets = <&reset RESET_EMMC0>;
++			reset-names = "emmc_rst";
++			clocks = <&ccu PLL_CLK_400M_2MEM>,
++					 <&ccu CLK_EMMC_HCLK>,
++					 <&ccu CLK_MEM_SYS>;
++			clock-names = "core", "bus", "axi";
++			max-frequency = <400000000>;
++			bus-width = <8>;
++			cap-mmc-highspeed;
++			mmc-ddr-1_8v;
++			mmc-hs200-1_8v;
++			mmc-hs400-1_8v;
++			mmc-hs400-enhanced-strobe;
++			no-sd;
++			no-sdio;
++			disable-wp;
++			non-removable;
++			status = "disabled";
++		};
++
++		sdhci: sd@2ca40000 {
++			compatible = "spacemit,k1-pro-sdhci";
++			reg = <0x0 0x2ca40000 0x0 0x10000>;
++			interrupt-parent = <&intc>;
++			interrupts = <84>;
++			resets = <&reset RESET_SDIO0>;
++			reset-names = "sdio_rst";
++			clocks = <&ccu PLL_CLK_400M_2MEM>,
++					 <&ccu CLK_SDIO_HCLK>,
++					 <&ccu CLK_MEM_SYS>;
++			clock-names = "core", "bus", "axi";
++			max-frequency = <400000000>;
++			bus-width = <4>;
++			cap-mmc-highspeed;
++			cap-sd-highspeed;
++			sd-uhs-sdr12;
++			sd-uhs-sdr25;
++			sd-uhs-sdr50;
++			sd-uhs-sdr104;
++			sd-uhs-ddr50;
++			status = "disabled";
++		};
++
++		sdio0: sdio@2ca40000 {
++			compatible = "spacemit,k1-pro-sdhci";
++			reg = <0x0 0x2ca40000 0x0 0x10000>;
++			interrupt-parent = <&intc>;
++			interrupts = <84>;
++			resets = <&reset RESET_SDIO0>;
++			reset-names = "sdio_rst";
++			clocks = <&ccu PLL_CLK_400M_2MEM>,
++					 <&ccu CLK_SDIO_HCLK>,
++					 <&ccu CLK_MEM_SYS>;
++			clock-names = "core", "bus", "axi";
++			max-frequency = <400000000>;
++			bus-width = <4>;
++			no-mmc;
++			no-sd;
++			cap-sd-highspeed;
++			cap-sdio-irq;
++			keep-power-in-suspend;
++			status = "disabled";
++		};
++
+ 		i2c0: i2c@2cee0000 {
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+index dd76820e3417e8f4a8bc18e526d8906784db0baf..dda24a1c99d9fed810d93da3c3c3a9b28fa8b12a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_1x4.dts
+@@ -67,6 +67,15 @@
+ 	status = "okay";
+ };
+ 
++&emmc {
++	status = "disabled";
++};
++
++&sdhci {
++	no-1-8-v;
++	status = "okay";
++};
++
+ &qspi0 {
+        pinctrl-names = "default";
+        pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+index 47b5edcfa087277a08b877babcf0f4fb48ce12f7..be359dcd907ff373839a944f7ca85cf6dce12bc4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_fpga_2x2.dts
+@@ -68,6 +68,15 @@
+ 	status = "okay";
+ };
+ 
++&emmc {
++	status = "disabled";
++};
++
++&sdhci {
++	no-1-8-v;
++	status = "okay";
++};
++
+ &qspi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+index bfea355f4c24b50aa01466fe37947dc84448708d..fd32e65aa8f72d1e44a785109831b821c1cc275d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-pro_verify.dts
+@@ -39,6 +39,15 @@
+ 	status = "okay";
+ };
+ 
++&emmc {
++	status = "disabled";
++};
++
++&sdhci {
++	no-1-8-v;
++	status = "okay";
++};
++
+ &qspi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 0651041eb9940b3f7f94a0f970c7ade019d1f8d5..5cc59882ce0be8e8890dd3f2dc5ecfe3f39211e9 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -544,6 +544,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "disabled";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x9f 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index cc9e071836abf9405326e568cf190d6c25be990a..4e91730c6563fdd7ae509bb46674e6bdfa41d825 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -597,6 +597,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x9f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x9f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ 
+ &qspi {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 1abc933d68a596019e21e9aca7dc9506433834d0..c15160fcbb8f9bfdf96a6ac21f61823717336f50 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -577,6 +577,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x5f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "disabled";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x8f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 8bae73dff5d575d9ff6321fde71f2d8f41dc69f4..187e815079c28a10be612841895195ac073e951a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -531,6 +531,25 @@
+ 	};
+ };
+ 
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index ad2108611ea58720a493c05857f5d28ea78bbf0b..72c8394fdddf0b5b5473bd5b8e53581f294db484 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -517,6 +517,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 8debd3c96d1d5039dded72e61285b1053f3930cd..70b62af704a193c76acc053d012133d2de4dca7d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -534,6 +534,42 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x8f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 2827c69c43bfb762e36e2fe3e488f5b4492a45c0..44c9b702a33644c71a289b08dc0039908c43bbe8 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -441,6 +441,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index a9d7c0b7bf8945ed0fa13c56173adf5715a304a1..3928861a3f01b479017c3229d2e5fb251207fee5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -660,6 +660,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast","debug";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	pinctrl-2 = <&pinctrl_mmc1_debug>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 6c8c0cab73fd1569733ed7122076cea0178360b0..13227ed9f397c8c53946f5d86eef31eb1cb5d5f1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -766,6 +766,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast","debug";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	pinctrl-2 = <&pinctrl_mmc1_debug>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index fd111a9abf25c68da09d8d518295e27305f2008a..ed310b57242fd9d378c1106a626aedfa65fd1c8b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -604,6 +604,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x9f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index c175081b8c500c2917c3f6113f9a7d91f18e4e58..8b9ddee1122027037f0bf9fd6f78a8c3a80e6a97 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -578,6 +578,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x9f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x8f 0x5f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index 51de332132eda2ebe05b4fd29c87bac4a5665527..f63a3e723f71fc5ec69712f84523356d1bf478a7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -476,6 +476,25 @@
+ 	>;
+ };
+ 
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ 
+ &spi3 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index cbf0704e365b9f9fe622e9015941d554bc50b35c..e05e59d6da04a286714c5574542426e76ff9ebfc 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -588,6 +588,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x9f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x9f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 29b2a96f1467c98a05840018db59d9eba1d23624..6caa2d389ca4fd764e28d6772107d04430744488 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -582,6 +582,56 @@
+ 	>;
+ };
+ 
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&ldo_8>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 1601b3a60cb4fffaaf003ccbd917a7f0ccb24622..6f79eccee63cba4d50109a53b19fc35bc28222dc 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -631,6 +631,56 @@
+ 	>;
+ };
+ 
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &otg {
+ 	spacemit,udc-mode = <MV_USB_MODE_OTG>;
+ 	usb-role-switch;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 80e7840df8707c46e4ac4bdb208cc845244abad3..512560237808a1b73dd584d3283ae3b109f82d82 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -543,6 +543,61 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "disabled";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ 
+ &qspi {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 2ba19efa9e81bf0d6a377694420c456107442fd7..31a7992bfe430ae66e8fb6057de8ba859ec2e6c6 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -564,6 +564,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 7ba899016cb3c98205d4f312018e0b310778d072..cd87098362a4c8b5a846e4cffa04fca2792846f1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -562,6 +562,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x5f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x8f 0x5f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index b7885444f29d264e9f0bf63df3f9f9acd82f6d14..1ca6e68da8f9b7cdf68d30a94ced73d8eab98f5f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -504,6 +504,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&ldo_4>;
++	vqmmc-supply = <&ldo_9>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&ldo_7>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x8f 0x5f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+index 9db807959f72da514b3da974abde76a52cf4a6aa..92a44f9592b919ac6de4aa1eb9a839adc4cf4d03 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_evb.dts
+@@ -469,6 +469,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1 &gpio80_pmx_func0>;
++	pinctrl-1 = <&pinctrl_mmc1_fast &gpio80_pmx_func0>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&ldo_4>;
++	vqmmc-supply = <&ldo_9>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&ldo_7>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "disabled";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	status = "okay";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+index 3e581bfc12ae496964b20ba6127c04a5c694a0eb..cc5ae2af50e3114e585b5088eaf70df57e652d4b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_fpga.dts
+@@ -98,6 +98,51 @@
+ };
+ 
+ 
++&sdhci0 {
++	bus-width = <4>;
++	broken-cd;
++	cap-sd-highspeed;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25 |
++			MMC_CAP_UHS_SDR50 |
++			MMC_CAP_UHS_SDR104 |
++			MMC_CAP_UHS_DDR50
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	cap-mmc-highspeed;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_HS200 |
++			SDHCI_QUIRK2_SUPPORT_PHY_BYPASS
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "disabled";
++};
++
+ &qspi {
+ 	status = "disabled";
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 69795c536406d1e90d3f5ca71d503ebd9b5d44f1..a4db3e437ffa6fd3ff01d9de9ae27a0a7fbdd035 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -638,6 +638,92 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	//vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <102400000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 0bb8268d0375a659956561940205ec4f6fc8b323..6d34caea25ddf90f36b6ac628e3e97a977abf720 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -584,6 +584,93 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index 23dbdfe1602364e1297552b5214678faac4c2a2b..0f4307e0ed8ab6f3b7de0a4af93545b5d1c0684d 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -475,6 +475,25 @@
+ 	>;
+ };
+ 
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 9700b8a70b5423d326f98ec7bce9f9981d9ce598..5bc111c82c02d5bad12ec5a21394173d3b2465e9 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -636,6 +636,94 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25 |
++			MMC_CAP_UHS_SDR104
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x6f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index b87b5f595925fac50f70d0fcd912ee6901d877d7..88fcd26062aabc81f3288c45e8cd0e7fefd174d6 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -580,6 +580,94 @@
+ 	>;
+ };
+ 
++/* SD */
++&sdhci0 {
++	pinctrl-names = "default","fast";
++	pinctrl-0 = <&pinctrl_mmc1>;
++	pinctrl-1 = <&pinctrl_mmc1_fast>;
++	bus-width = <4>;
++	cd-gpios = <&gpio 80 0>;
++	cd-inverted;
++	vmmc-supply = <&dcdc_4>;
++	vqmmc-supply = <&ldo_1>;
++	no-mmc;
++	no-sdio;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_SDR12 |
++			MMC_CAP_UHS_SDR25
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_INVERTED_WRITE_PROTECT |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE |
++			SDHCI_QUIRK2_SET_AIB_MMC
++			)>;
++	spacemit,aib_mmc1_io_reg = <0xD401E81C>;
++	spacemit,apbc_asfar_reg = <0xD4015050>;
++	spacemit,apbc_assar_reg = <0xD4015054>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0x7f>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <204800000>;
++	status = "okay";
++};
++
++/* SDIO */
++&sdhci1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_mmc2>;
++	bus-width = <4>;
++	non-removable;
++	vqmmc-supply = <&dcdc_3>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	/* bcmdhd use private oob solution rather than dat1/standard wakeup */
++	/delete-property/ enable-sdio-wakeup;
++	spacemit,sdh-host-caps-disable = <(
++			MMC_CAP_UHS_DDR50 |
++			MMC_CAP_NEEDS_POLL
++			)>;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN |
++			SDHCI_QUIRK2_BROKEN_PHY_MODULE
++			)>;
++	spacemit,rx_dline_reg = <0x0>;
++	spacemit,tx_delaycode = <0xa8 0x78>;
++	spacemit,rx_tuning_freq = <1600000>;
++	spacemit,rx_tuning_limit = <50>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
++/* eMMC */
++&sdhci2 {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	spacemit,sdh-quirks = <(
++			SDHCI_QUIRK_BROKEN_CARD_DETECTION |
++			SDHCI_QUIRK_BROKEN_TIMEOUT_VAL
++			)>;
++	spacemit,sdh-quirks2 = <(
++			SDHCI_QUIRK2_PRESET_VALUE_BROKEN
++			)>;
++	spacemit,sdh-freq = <375000000>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;

@@ -1,0 +1,739 @@
+riscv: dts: spacemit: describe audio on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x-hdmi.dtsi              | 14 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 17 +++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 34 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 26 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 25 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 25 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 10 ++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 14 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 14 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 26 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 25 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 25 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 14 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 14 ++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       |  3 ++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 24 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 26 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 11 ++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 70 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 26 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 26 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 26 ++++++++++++++
+ 22 files changed, 495 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x-hdmi.dtsi b/arch/riscv/boot/dts/spacemit/k1-x-hdmi.dtsi
+index 53bdcef5b4a822c599efa5b41c571bda352f6945..31a851679e1cad4b20145ad0af89d3267db7a8af 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x-hdmi.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x-hdmi.dtsi
+@@ -37,6 +37,20 @@
+ 		};
+ 	};
+ 
++	hdmiaudio: spacemit_snd_sspa@C0883900 {
++		compatible = "spacemit,spacemit-snd-sspa";
++		reg = <0 0xc0883900 0 0x300>,
++			<0 0xc0882000 0 0x50>;
++		clocks = <&ccu CLK_RCPU_HDMIAUDIO>, <&ccu CLK_HDMI>;
++		resets = <&reset RESET_RCPU_HDMIAUDIO>;
++		assigned-clocks = <&ccu CLK_RCPU_HDMIAUDIO>;
++		assigned-clock-rates = <48000>;
++		power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++		function-supply = <&hdmi>;
++		#sound-dai-cells = <0>;
++		status = "disabled";
++	};
++
+ 	hdmi: hdmi@C0400500 {
+ 		compatible = "spacemit,hdmi";
+ 		reg = <0 0xC0400500 0 0x200>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index dcdc1ddeed636e88a121dced0d9d96df6eb38584..b64d4ce98ded506a77489cf9fa5e6f5a8d223c60 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -868,6 +868,23 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_sspa0_2>;
++	status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
+ &frontsensor {
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index df1fa4d86a6daf3e0b9fa795373941669616f5f2..3585efebe7f3d5436b9be7626612e34df0a6a3a3 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -286,6 +286,14 @@
+ 		};
+ 	};
+ 
++	es8323: es8323@11 {
++		status = "okay";
++		#sound-dai-cells = <0>;
++		compatible = "everest,es8323";
++		reg = <0x11>;
++		earphone-sw-gpio = <&gpio 79 0>;
++        };
++
+ };
+ 
+ &i2c3 {
+@@ -1057,6 +1065,32 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_sspa0_0>;
++	status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8323";
++	spacemit,mclk-fs = <256>;
++	simple-audio-card,codec {
++		sound-dai = <&es8323>;
++	};
++};
++
+ &spi3 {
+ 	status = "disabled";
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index 534fe9a7120089b2bd5bb009d20fcc5ed4d36b11..053917e8f7da76f0b70b6def46e1aed36884d7f2 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -986,3 +986,29 @@
+ 	};
+ };
+ 
++&i2s0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_sspa0_0>;
++	status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index b6775331fa59dfb13b3f6daf3ab15e1399edead0..60ea3c30e87d1fa22a313fc0242dec2d57d70d45 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -849,3 +849,28 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_sspa0_0>;
++	status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 46baae68c348d5f0dce33ea958a7d56241e56d15..7fa7d430e20f416c998e91f44ecc5a78980fbb34 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -818,3 +818,28 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 2f386449ec7293a7c8e5e8f990504ecbfeb74756..25f87b625f255295bdb038db80785eb3411a44c5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -882,3 +882,13 @@
+ 	status = "okay";
+ };
+ 
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 1bd4b90a0f30c044ac35b3333b34bfcf10337317..415474f2717a61bafcd217f001796f7a17117e13 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -1055,3 +1055,17 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 697b41b6b538716c701962a9b65b0e0c44c03016..2c8f75973fcd63bf16d0e059a0f8d7ce2b866797 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -1167,3 +1167,17 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index c10a73a0300fb3a45ded9f78dffdb27ed2068bd4..f76b741db381199cb21c0580942cdb57f4db3a2d 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -1069,6 +1069,32 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_2>;
++        status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
++
+ &pwm4 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_pwm4_1>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index b544b785c652c7bf9d1d957a08f378fe7ab78b15..7f0c99f184556947165df362fbebf08f6b678a3b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -1050,3 +1050,28 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index b16beb34bede2f7b0d64bd40ca5679637628d006..ee5344030939a03a2b4ab5d7c75bf9629f84ada4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -1072,3 +1072,28 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index f8ed2d409ff1a8bd414fadb8816b7472dfff95cd..56a9f694ebbaf368337e618b1bb1055b6f796511 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -907,3 +907,17 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "disabled";
++};
++
++&sound_codec {
++	status = "disabled";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 956d210d44783a42a09745a0a95531f4b2c420eb..7a36379583f0cafdaded8f9e6927a6aa65115a76 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -977,3 +977,17 @@
+ 	status = "okay";
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index ffb04f3241d6777ca7899f3ce11cbc445a7d1fc3..d63169b8d91ce3a9a2a3a9c1363b6d541c61cc1c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -881,3 +881,6 @@
+ 	status = "okay";
+ };
+ 
++&sound_hdmi {
++	status = "disabled";
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index afa73c7401bb41dc407a73c17da1804f50f5c27b..5439d5388e6e854807789886da11ba629f91cd5a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -1054,3 +1054,27 @@
+ 	};
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++//&i2s1 {
++//      //  pinctrl-names = "default";
++//       // pinctrl-0 = <&pinctrl_sspa0_0>;
++//        status = "okay";
++//};
++&sound_hdmi {
++	status = "okay";
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 793303920ce7ed11cf356c6239a7553e7723add0..43c979eec1bfccd8886adfad7601b33ce6d5fd13 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -1088,6 +1088,32 @@
+ 	};
+ };
+ 
++&i2s0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_sspa0_0>;
++	status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
++
+ &rpwm2 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rpwm2_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 07794271f128eb749eef3fb7831d38f35ed885db..0ac4199bb2282d9c9413bbe5b4caf898b5d88fd8 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -986,6 +986,17 @@
+ 	status = "okay";
+ };
+ 
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
+ &watchdog {
+ 	spa,wdt-enable-restart-handler;
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index 4aa319425345896e0a4b78c6365641c277389f3e..ac55e368bbd7a10402871f2c761a3facc67d53f9 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -301,6 +301,29 @@
+ 		};
+ 	};
+ 
++        es8156_audio_codec: es8156@8 {
++                #sound-dai-cells = <0>;
++                compatible = "everest,es8156";
++                reg = <0x08>;
++                sound-name-prefix = "ES8156";
++		status = "okay";
++              //AVDD-supply = <&soc_aud_3v3_en_reg>;
++              //DVDD-supply = <&soc_aud_1v8_en_reg>;
++              //PVDD-supply = <&soc_aud_1v8_en_reg>;
++        };
++
++        es7210_audio_codec: es7210@40 {
++                #sound-dai-cells = <0>;
++                compatible = "MicArray_0";
++                reg = <0x40>;
++                sound-name-prefix = "ES7210";
++		status = "okay";
++              //MVDD-supply = <&soc_aud_3v3_en_reg>;
++              //AVDD-supply = <&soc_aud_3v3_en_reg>;
++              //DVDD-supply = <&soc_aud_1v8_en_reg>;
++              //PVDD-supply = <&soc_aud_1v8_en_reg>;
++        };
++
+ 	es8326: es8326@19{
+ 		compatible = "everest,es8326";
+ 		reg = <0x19>;
+@@ -1161,6 +1184,53 @@
+ 	};
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++        /*simple-audio-card,dai-link@0 {
++                reg = <0>;
++                format = "i2s";
++                cpu {
++                        sound-dai = <&i2s0 0>;
++                };
++                codec {
++                        sound-dai = <&es8156_audio_codec>;
++                };
++        };
++        simple-audio-card,dai-link@1 {
++                reg = <1>;
++                format = "i2s";
++                cpu {
++                        sound-dai = <&i2s0 0>;
++                };
++                codec {
++                        sound-dai = <&es7210_audio_codec>;
++                };
++        };*/
++	simple-audio-card,name = "snd-es8156";
++	simple-audio-card,playback_only;
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8156_audio_codec>;
++	};
++};
++
+ &rpwm2 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rpwm2_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index b4af5212ea5c16c7e67b35127b950202a9212c8c..42ee15e78ab7cb0c9741eaa47bebb89dc433a7f7 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -1110,6 +1110,32 @@
+ 	};
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8316";
++	spacemit,mclk-fs = <256>;
++	simple-audio-card,codec {
++		sound-dai = <&es8316>;
++	};
++};
++
+ &rpwm2 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rpwm2_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 3d7ac82e6b4fcdc46bc51c066f8c383817313c50..140eb7d16f970c03b47c5ec8a06c087929ed0a55 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -1162,3 +1162,29 @@
+ 	};
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "disabled";
++};
++
++&hdmiaudio {
++	status = "disabled";
++};
++
++&sound_hdmi {
++	status = "disabled";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "disabled";
++	simple-audio-card,name = "snd-es8326";
++	spacemit,mclk-fs = <64>;
++	simple-audio-card,codec {
++		sound-dai = <&es8326>;
++	};
++};
++
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index d080b18251b7142a0021f255237e89f70d55e49e..ce6162cc314319b54e9bbc0721cc8a687e4c5d3c 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -1107,6 +1107,32 @@
+ 	};
+ };
+ 
++&i2s0 {
++        pinctrl-names = "default";
++        pinctrl-0 = <&pinctrl_sspa0_0>;
++        status = "okay";
++};
++
++&hdmiaudio {
++	status = "okay";
++};
++
++&sound_hdmi {
++	status = "okay";
++	simple-audio-card,cpu {
++		sound-dai = <&hdmiaudio>;
++	};
++};
++
++&sound_codec {
++	status = "okay";
++	simple-audio-card,name = "snd-es8316";
++	spacemit,mclk-fs = <256>;
++	simple-audio-card,codec {
++		sound-dai = <&es8316>;
++	};
++};
++
+ &rpwm2 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_rpwm2_0>;

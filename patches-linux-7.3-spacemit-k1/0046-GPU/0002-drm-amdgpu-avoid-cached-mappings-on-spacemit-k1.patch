@@ -1,0 +1,40 @@
+drm/amdgpu: avoid cached mappings on SpacemiT K1
+
+PCIe is not cache coherent on the K1. Use write-combined system memory pages
+and uncached VRAM mappings to guarantee data correctness.
+
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c      | 3 +++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c | 4 ++++
+ 2 files changed, 7 insertions(+)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+index 5b51c7b220367309907fb94dad307a142b87a4a2..bc2cc65880c536f54ab0ab0a8f982075d02f0181 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+@@ -1214,6 +1214,9 @@ static struct ttm_tt *amdgpu_ttm_tt_create(struct ttm_buffer_object *bo,
+ 	else
+ 		caching = ttm_cached;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	caching = ttm_write_combined;
++#endif
+ 	/* allocate space for the uninitialized page entries */
+ 	if (ttm_sg_tt_init(&gtt->ttm, bo, page_flags, caching)) {
+ 		kfree(gtt);
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
+index 249f07f3095152eb71788b8d8406f73ec60757c2..be9adafcaa1a8636bd95b19ea14f82d370a76ac1 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
+@@ -610,7 +610,11 @@ static int amdgpu_vram_mgr_new(struct ttm_resource_manager *man,
+ 	if (adev->gmc.xgmi.connected_to_cpu)
+ 		vres->base.bus.caching = ttm_cached;
+ 	else
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++		vres->base.bus.caching = ttm_uncached;
++#else
+ 		vres->base.bus.caching = ttm_write_combined;
++#endif
+ 
+ 	atomic64_add(vis_usage, &mgr->vis_usage);
+ 	*res = &vres->base;

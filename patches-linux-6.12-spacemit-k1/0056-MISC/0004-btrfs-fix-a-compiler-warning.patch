@@ -1,0 +1,19 @@
+btrfs: fix a compiler warning
+
+---
+ fs/btrfs/sysfs.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/fs/btrfs/sysfs.c b/fs/btrfs/sysfs.c
+index 70f5fd918ccef7b368e2e18a7e6a7303dee4fd19..44be56bfdbe2e3a28866f9a8803f6b11ec340164 100644
+--- a/fs/btrfs/sysfs.c
++++ b/fs/btrfs/sysfs.c
+@@ -651,7 +651,7 @@ static const struct attribute_group btrfs_debug_feature_attr_group = {
+ 
+ #endif
+ 
+-static ssize_t btrfs_show_u64(u64 *value_ptr, spinlock_t *lock, char *buf)
++static noinline ssize_t btrfs_show_u64(u64 *value_ptr, spinlock_t *lock, char *buf)
+ {
+ 	u64 val;
+ 	if (lock)

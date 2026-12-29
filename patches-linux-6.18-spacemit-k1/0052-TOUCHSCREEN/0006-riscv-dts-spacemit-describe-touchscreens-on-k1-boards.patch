@@ -1,0 +1,508 @@
+riscv: dts: spacemit: describe touchscreens on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 33 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 17 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts |  7 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 66 ++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 23 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 18 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               |  6 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 11 ++++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 17 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 18 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 18 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 21 ++++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 18 ++++++++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 18 ++++++++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 18 ++++++++++
+ 15 files changed, 309 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 3585efebe7f3d5436b9be7626612e34df0a6a3a3..0f65042e5c01c19a369561bee2b7befca39b9660 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -294,6 +294,21 @@
+ 		earphone-sw-gpio = <&gpio 79 0>;
+         };
+ 
++	touchscreen@14 {
++		compatible = "goodix,gt9271";
++		reg = <0x14>;
++		interrupt-parent = <&gpio>;
++		interrupts = <46 1>; /* PE12 */
++		irq-gpios = <&gpio 46 GPIO_ACTIVE_HIGH>; /* PE12 */
++		reset-gpios = <&gpio 45 GPIO_ACTIVE_HIGH>; /* PE11 */
++		pinctrl-names = "default";
++		pinctrl-0 = <&pinctrl_touch_gpio>;
++		touchscreen-inverted-x;
++		//touchscreen-inverted-y;
++		touchscreen-swapped-x-y;
++		touchscreen-size-x = <1280>;
++		touchscreen-size-y = <800>;
++	};
+ };
+ 
+ &i2c3 {
+@@ -313,6 +328,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++	};
++
+ };
+ 
+ &i2c7 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 25f87b625f255295bdb038db80785eb3411a44c5..388cbe5c8a93710c1b38f774e752e2df46e4ff38 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -264,6 +264,23 @@
+ 	pinctrl-0 = <&pinctrl_i2c5_0>;
+ 	status = "okay";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 97 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 124 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "okay";
++	};
+ };
+ 
+ &i2c6 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 415474f2717a61bafcd217f001796f7a17117e13..d370d8f7072699cd5506536d9f2b2acaeba3b35a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -297,6 +297,13 @@
+ 	spacemit,i2c-fast-mode;
+ 	status = "okay";
+ 
++	smtouch@2e {
++		compatible = "chipsemi,chsc_cap_touch";
++		reg = <0x2e>;
++		chipsemi,int-gpio = <&gpio 29 0>;
++		chipsemi,rst-gpio = <&gpio 32 0>;
++		pwr-gpios  = <&gpio 33 0>;
++	};
+ };
+ 
+ &i2c2 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 2c8f75973fcd63bf16d0e059a0f8d7ce2b866797..7497752281e063fe1c2a5ff5be5cbc509f6f2760 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -1046,6 +1046,72 @@
+ 	pinctrl-0 = <&pinctrl_ssp3_1>;
+ 	status = "okay";
+ 
++	chipone_tddi@0 {
++		compatible = "chipone-tddi";
++		reg = <0>;
++		spi-max-frequency = <9600000>;
++		//interrupt-parent = <&gpio>;
++		//interrupts = <29 0x2008>;
++		chipone,rst-gpio = <&gpio 32 0x00>;
++		chipone,irq-gpio = <&gpio 29 0x00>;
++		pwron-gpios = <&gpio 33 0>;
++		//chipone,cs-gpio = <&gpio 8 0>;
++		chipone,x-res = <1200>;
++		chipone,y-res = <1920>;
++
++		/* Charger detect */
++		chipone,touch-charger-detect-enable;
++		chipone,touch-charger-detect-type = "notify"; /* notify, poll */
++		chipone,touch-charger-detect-psy-name = "charger";
++		chipone,touch-charger-detect-psp = "POWER_SUPPLY_PROP_ONLINE";
++		chipone,touch-charger-detect-psp-poll-interval = <1000>;
++
++		/* Earjack detect */
++		chipone,touch-earjack-detect-enable;
++		/* MTK:  /sys/bus/platform/drivers/Accdet_Driver/state,
++			Sprd: /sys/kernel/headset/state
++			QCOM: None, and disable it */
++		chipone,touch-earjack-state-filepath = "/sys/bus/platform/drivers/Accdet_Driver/state";
++		chipone,touch-earjack-poll-interval = <1000>;
++
++		/* For tp selftest */
++		chipone,test-reset-pin;
++		chipone,test-int-pin;
++		chipone,test-rawdata;
++		chipone,test-rawdata-frames      = <1>;
++		chipone,rawdata-min              = <100>;
++		chipone,rawdata-max              = <10000>;
++		chipone,test-noise;
++		chipone,test-noise-frames        = <50>;
++		chipone,noise-max                = <1000>;
++		chipone,test-open;
++		chipone,open-min                 = <200>;
++		chipone,test-short;
++		chipone,short-min                = <200>;
++		chipone,test-compensate-cap;
++		chipone,compensate-cap-min       = <1>;
++		chipone,compensate-cap-max       = <127>;
++
++		/* gesture data test */
++		chipone,test-gesture-rawdata;
++		chipone,test-gesture-rawdata-frames = <1>;
++		chipone,gesture-rawdata-min = <100>;
++		chipone,gesture-rawdata-max = <10000>;
++
++		chipone,test-gesture-lp-rawdata;
++		chipone,test-gesture-lp-rawdata-frames = <1>;
++		chipone,gesture-lp-rawdata-min = <100>;
++		chipone,gesture-lp-rawdata-max = <10000>;
++
++		chipone,test-gesture-noise;
++		chipone,test-gesture-noise-frames = <50>;
++		chipone,gesture-noise-max = <1000>;
++
++		chipone,test-gesture-lp-noise;
++		chipone,test-gesture-lp-noise-frames = <50>;
++		chipone,gesture-lp-noise-max = <1000>;
++		chipone,panel = <&panel2>;
++	};
+ };
+ 
+ &pwm_bl {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index f76b741db381199cb21c0580942cdb57f4db3a2d..9ec89c3c6c99f4cfc660d48a2232579688cad184 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -325,6 +325,11 @@
+ 		};
+ 	};
+ 
++	raspits-touch-ft5426@38 {
++		status = "okay";
++		compatible = "raspits_ft5426";
++		reg = <0x38>;
++	};
+ };
+ 
+ &i2c6 {
+@@ -332,6 +337,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++	};
++
+ };
+ 
+ &i2c7 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 7f0c99f184556947165df362fbebf08f6b678a3b..7371ee58570442c61d3bc84b8ccb880cdae1d306 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -306,6 +306,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++	};
++
+ };
+ 
+ &i2c7 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index ee5344030939a03a2b4ab5d7c75bf9629f84ada4..8eb51c39693041411fc07ec86ecb23b5654d9ae1 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -276,6 +276,12 @@
+ 		};
+ 	};
+ 
++	raspits-touch-ft5426@38 {
++		status = "okay";
++		compatible = "raspits_ft5426";
++		reg = <0x38>;
++	};
++
+ };
+ 
+ &i2c1 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 56a9f694ebbaf368337e618b1bb1055b6f796511..93fa5692ec7c524920329775b185ab45633085a5 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -281,6 +281,17 @@
+ 	pinctrl-0 = <&pinctrl_i2c5_0>;
+ 	status = "okay";
+ 
++	focaltech@38{
++                compatible = "focaltech,fts";
++                reg = <0x38>;
++                interrupt-parent = <&gpio>;
++                interrupts = <29 0x02>;
++                vdd-supply = <&ldo_11>;
++                focaltech,reset-gpio = <&gpio 32 0x01>;
++                focaltech,irq-gpio = <&gpio 29 0x02>;
++                focaltech,max-touch-number = <10>;
++                focaltech,display-coords =  <0 0 800 1280>;
++        };
+ };
+ 
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index d63169b8d91ce3a9a2a3a9c1363b6d541c61cc1c..deaa04bb780cde553d1ed4ce5e50c8d8588cb2e4 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -277,6 +277,23 @@
+ 	pinctrl-0 = <&pinctrl_i2c5_0>;
+ 	status = "okay";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 97 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 124 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "okay";
++	};
+ };
+ 
+ &i2c6 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 5439d5388e6e854807789886da11ba629f91cd5a..83b6c88b0c5f16a77eb00bcf3070f54e38320eac 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -293,6 +293,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++	};
++
+ };
+ 
+ &i2c7 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index 43c979eec1bfccd8886adfad7601b33ce6d5fd13..b293780bad1c591b9833703096fa8d0b0a74d08b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -303,6 +303,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++	};
++
+ };
+ 
+ &i2c7 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index ac55e368bbd7a10402871f2c761a3facc67d53f9..efe8d0d7d4edd3d90799beb6192c389d319a325b 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -376,6 +376,27 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_0>;
+ 	status = "okay";
+ 
++	touch@14 {
++		compatible = "goodix,gt9271";
++		reg = <0x14>;
++
++		reset-gpios = <&ioexp2 0 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 74 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++		interrupt-parent = <&gpio>;
++		interrupts = <74 2>;
++		AVDD28-supply = <&reg_tp_pwr_en>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <800>;
++		touchscreen-size-y = <1280>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "okay";
++	};
++
+         ioexp2: gpio@18 {
+                 compatible = "nxp,pca9557";
+                 reg = <0x18>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 42ee15e78ab7cb0c9741eaa47bebb89dc433a7f7..1370cfa6b64bcbd6c30512fb534d3ad829475e1f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -316,6 +316,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++	};
++
+ };
+ 
+ &i2c7 {
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 140eb7d16f970c03b47c5ec8a06c087929ed0a55..c3111401f9f7b2db8fd85395e191de66ceca1d57 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -338,6 +338,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <800>;
++		touchscreen-size-y = <1280>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++        };
++
+ };
+ 
+ &i2c7 {
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index ce6162cc314319b54e9bbc0721cc8a687e4c5d3c..e8a3b6869c2c564f01a73d1e3972f6ee879f96f9 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -316,6 +316,24 @@
+ 	pinctrl-0 = <&pinctrl_i2c6_2>;
+ 	status = "disabled";
+ 
++	gt9xx@5d {
++		compatible = "goodix,gt9xx";
++		reg = <0x5d>;
++
++		reset-gpios = <&gpio 114 GPIO_ACTIVE_HIGH>;
++		irq-gpios = <&gpio 58 GPIO_ACTIVE_HIGH>;
++		irq-flags = <2>;
++
++		touchscreen-max-id = <11>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		touchscreen-max-w = <512>;
++		touchscreen-max-p = <512>;
++
++		goodix,int-sync = <1>;
++		status = "disabled";
++	};
++
+ };
+ 
+ &i2c7 {

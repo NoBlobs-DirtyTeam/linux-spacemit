@@ -1,0 +1,33 @@
+riscv: dts: spacemit: add GPU nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 4c1a5a6730cc8ac01f18597fd5f31fa127f6c5ea..c776407bf403f083e9e4f2ab661c89fdad494861 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -2450,6 +2450,22 @@
+ 			status = "disabled";
+ 		};
+ 
++		imggpu: imggpu@cac00000 {
++			compatible = "img,rgx";
++			interrupt-names = "rgxirq";
++			interrupt-parent = <&intc>;
++			interrupts = <75>;
++			reg = <0x0 0xcac00000 0x0 0x80000>;
++			reg-names = "rgxregs";
++			clocks = <&ccu CLK_GPU>;
++			clock-names = "gpu_clk";
++			resets = <&reset RESET_GPU>;
++			power-domains = <&power K1X_PMU_GPU_PWR_DOMAIN>;
++			interconnects = <&dram_range1>;
++			interconnect-names = "dma-mem";
++			status = "ok";
++		};
++
+ 		spacemit_crypto_engine@d8600000 {
+ 			compatible = "spacemit,crypto_engine";
+ 			spacemit-crypto-engine-0 = <0xd8600000 0x00100000>;

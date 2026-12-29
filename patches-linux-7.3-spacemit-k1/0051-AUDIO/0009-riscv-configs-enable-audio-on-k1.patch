@@ -1,0 +1,88 @@
+riscv: configs: enable audio on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    |  7 +++++++
+ arch/riscv/configs/k1_defconfig          | 10 ++++++++++
+ arch/riscv/configs/k1_nulldisp_defconfig |  7 +++++++
+ arch/riscv/configs/k1_rt_defconfig       |  8 ++++++++
+ 4 files changed, 32 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index 232a7289f459b1b6da345bb723a7929aa24fe367..09caff5038e5fbf09c1407b383bb639c8ead56b8 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -893,6 +893,13 @@ CONFIG_SOUND=y
+ CONFIG_SND=y
+ CONFIG_SND_SOC=y
+ # CONFIG_SND_SOC_INTEL_SST_TOPLEVEL is not set
++CONFIG_SND_SOC_SPACEMIT=y
++CONFIG_SPACEMIT_CARD=y
++CONFIG_SPACEMIT_PCM=y
++CONFIG_SPACEMIT_I2S=y
++CONFIG_SPACEMIT_DUMMYCODEC=y
++CONFIG_SND_SOC_ES7210=y
++CONFIG_SND_SOC_ES8156=y
+ CONFIG_SND_SOC_ES8323=y
+ CONFIG_SND_SOC_ES8326=y
+ CONFIG_SND_SIMPLE_CARD=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index f33615933bddba5d83ec73189343d7eedf7f7bc6..e0ace1c7f01da37d3908d7bb3ababfb5b8c7b152 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -908,9 +908,19 @@ CONFIG_SND_HDA_CODEC_HDMI=m
+ CONFIG_SND_USB_AUDIO=y
+ CONFIG_SND_SOC=y
+ # CONFIG_SND_SOC_INTEL_SST_TOPLEVEL is not set
++CONFIG_SND_SOC_SPACEMIT=y
++CONFIG_SPACEMIT_CARD=y
++CONFIG_SPACEMIT_PCM=y
++CONFIG_SPACEMIT_I2S=y
++CONFIG_SPACEMIT_HDMIAUDIO=y
++CONFIG_SPACEMIT_DUMMYCODEC=y
++CONFIG_SND_SOC_ES7210=y
++CONFIG_SND_SOC_ES7243=y
++CONFIG_SND_SOC_ES8156=y
+ CONFIG_SND_SOC_ES8316=y
+ CONFIG_SND_SOC_ES8323=y
+ CONFIG_SND_SOC_ES8326=y
++CONFIG_SND_SOC_ES8375=y
+ CONFIG_SND_SIMPLE_CARD=y
+ CONFIG_HIDRAW=y
+ CONFIG_UHID=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 3520454e6cb2f60d4bbdb710ea8f01a6dd1f3e15..e88ff91bcbb9a1e3785c49737ea39d8eef842175 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -892,6 +892,13 @@ CONFIG_SOUND=y
+ CONFIG_SND=y
+ CONFIG_SND_SOC=y
+ # CONFIG_SND_SOC_INTEL_SST_TOPLEVEL is not set
++CONFIG_SND_SOC_SPACEMIT=y
++CONFIG_SPACEMIT_CARD=y
++CONFIG_SPACEMIT_PCM=y
++CONFIG_SPACEMIT_I2S=y
++CONFIG_SPACEMIT_DUMMYCODEC=y
++CONFIG_SND_SOC_ES7210=y
++CONFIG_SND_SOC_ES8156=y
+ CONFIG_SND_SOC_ES8323=y
+ CONFIG_SND_SOC_ES8326=y
+ CONFIG_SND_SIMPLE_CARD=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index c36bd76b20d6d01dbf6c3870e334bcd71f8f4c56..8c31ebb71cb7fcb7b48df93bee3a5e519fadb40b 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -886,6 +886,14 @@ CONFIG_SOUND=y
+ CONFIG_SND=y
+ CONFIG_SND_SOC=y
+ # CONFIG_SND_SOC_INTEL_SST_TOPLEVEL is not set
++CONFIG_SND_SOC_SPACEMIT=y
++CONFIG_SPACEMIT_CARD=y
++CONFIG_SPACEMIT_PCM=y
++CONFIG_SPACEMIT_I2S=y
++CONFIG_SPACEMIT_HDMIAUDIO=y
++CONFIG_SPACEMIT_DUMMYCODEC=y
++CONFIG_SND_SOC_ES7210=y
++CONFIG_SND_SOC_ES8156=y
+ CONFIG_SND_SOC_ES8323=y
+ CONFIG_SND_SOC_ES8326=y
+ CONFIG_SND_SIMPLE_CARD=y

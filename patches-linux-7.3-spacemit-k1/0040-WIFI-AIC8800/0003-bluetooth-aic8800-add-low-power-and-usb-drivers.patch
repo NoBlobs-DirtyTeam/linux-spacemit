@@ -1,0 +1,4651 @@
+Bluetooth: aic8800: add low power and USB drivers
+
+---
+ drivers/net/wireless/aic8800/aic8800_btlpm/Kconfig         |    5 +
+ drivers/net/wireless/aic8800/aic8800_btlpm/Makefile        |    1 +
+ drivers/net/wireless/aic8800/aic8800_btlpm/aic8800_btlpm.c | 1208 ++++++++++++++
+ drivers/net/wireless/aic8800/aic8800_btusb/Kconfig         |    5 +
+ drivers/net/wireless/aic8800/aic8800_btusb/Makefile        |    3 +
+ drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.c     | 2737 ++++++++++++++++++++++++++++++++
+ drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.h     |  638 ++++++++
+ 7 files changed, 4597 insertions(+)
+
+diff --git a/drivers/net/wireless/aic8800/aic8800_btlpm/Kconfig b/drivers/net/wireless/aic8800/aic8800_btlpm/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f4634ebeeb3ad51e3dacd802eec1c490908b641
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/aic8800_btlpm/Kconfig
+@@ -0,0 +1,5 @@
++config AIC8800_BTLPM_SUPPORT
++	tristate "AIC8800 bluetooth Support (UART)"
++	help
++	  This is support for aic uart bluetooh driver.
++
+diff --git a/drivers/net/wireless/aic8800/aic8800_btlpm/Makefile b/drivers/net/wireless/aic8800/aic8800_btlpm/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..0304e9b1ed6ede9ce778d6b6aa7cd0c0dbb7fc82
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/aic8800_btlpm/Makefile
+@@ -0,0 +1 @@
++obj-$(CONFIG_AIC8800_BTLPM_SUPPORT) := aic8800_btlpm.o
+diff --git a/drivers/net/wireless/aic8800/aic8800_btlpm/aic8800_btlpm.c b/drivers/net/wireless/aic8800/aic8800_btlpm/aic8800_btlpm.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..c10694cc6d1f616e2710287a1d4954d07f65be5b
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/aic8800_btlpm/aic8800_btlpm.c
+@@ -0,0 +1,1208 @@
++/*
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
++ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * for more details.
++ *
++ */
++
++#define DEBUG
++
++#include <linux/of.h>
++#include <linux/module.h>
++#include <linux/errno.h>
++#include <linux/init.h>
++#include <linux/interrupt.h>
++#include <linux/kernel.h>
++#include <linux/notifier.h>
++#include <linux/proc_fs.h>
++#include <linux/spinlock.h>
++#include <linux/timer.h>
++#include <linux/uaccess.h>
++#include <linux/version.h>
++#include <linux/workqueue.h>
++#include <linux/platform_device.h>
++
++#include <linux/irq.h>
++#include <linux/param.h>
++#include <linux/bitops.h>
++#include <linux/termios.h>
++#include <linux/gpio.h>
++#include <soc/spacemit/of_gpio.h>
++#include <linux/of_platform.h>
++#include <linux/pm_wakeirq.h>
++
++#include <net/bluetooth/bluetooth.h>
++#include <net/bluetooth/hci_core.h>
++#include <linux/serial_core.h>
++#include <dt-bindings/gpio/gpio.h>
++
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
++#include <linux/wakelock.h>
++#endif
++
++/*
++ * #define BT_SLEEP_DBG
++ */
++#define BT_SLEEP_DBG
++#undef BT_DBG
++#undef BT_ERR
++#ifdef BT_SLEEP_DBG
++#define BT_DBG(fmt, arg...) pr_debug("[BT_LPM] %s: " fmt "\n",\
++				__func__, ## arg)
++#else
++#define BT_DBG(fmt, arg...)
++#endif
++#define BT_ERR(fmt, arg...) pr_debug("[BT_LPM] %s: " fmt "\n",\
++				__func__, ## arg)
++
++/*
++ * Defines
++ */
++#define DRV_RELEASE_DATE "20220429"
++#define DRV_PATCH_LEVEL  "010"
++#define DRV_RELEASE_TAG  "aic-btlpm-" DRV_RELEASE_DATE "-" DRV_PATCH_LEVEL
++#define VERSION          "1.3.3"
++#define PROC_DIR         "bluetooth/sleep"
++
++#define DEFAULT_UART_INDEX   1
++#define BT_BLUEDROID_SUPPORT 1
++static int bluesleep_start(void);
++static void bluesleep_stop(void);
++
++struct bluesleep_info {
++	unsigned int wakeup_enable;
++	unsigned host_wake;
++	unsigned ext_wake;
++	unsigned host_wake_irq;
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++	struct wakeup_source *ws;
++#else
++	struct wake_lock wake_lock;
++#endif
++	struct uart_port *uport;
++	unsigned host_wake_assert:1;
++	unsigned ext_wake_assert:1;
++	struct platform_device *pdev;
++};
++
++/* work function */
++static void bluesleep_sleep_work(struct work_struct *work);
++static void bluesleep_tx_allow_sleep(void);
++
++/* work queue */
++DECLARE_DELAYED_WORK(sleep_workqueue, bluesleep_sleep_work);
++
++/* Macros for handling sleep work */
++#define bluesleep_rx_busy()     schedule_delayed_work(&sleep_workqueue, 0)
++#define bluesleep_tx_busy()     schedule_delayed_work(&sleep_workqueue, 0)
++#define bluesleep_rx_idle()     schedule_delayed_work(&sleep_workqueue, 0)
++#define bluesleep_tx_idle()     schedule_delayed_work(&sleep_workqueue, 0)
++
++/* 1 second timeout */
++#define RX_TIMER_INTERVAL  1
++
++/* state variable names and bit positions */
++#define BT_PROTO	0x01
++#define BT_TXDATA	0x02
++#define BT_ASLEEP	0x04
++#define BT_TXIDLE	0x08
++/*
++ * When soc-tx with PULL-UP resistance, no need to enable it
++#define BT_PAUSE	0x09
++ */
++#define BT_RXTIMER	0x0a
++
++#if BT_BLUEDROID_SUPPORT
++static bool has_lpm_enabled;
++#else
++/* global pointer to a single hci device. */
++static struct hci_dev *bluesleep_hdev;
++#endif
++
++#if BT_BLUEDROID_SUPPORT
++static struct platform_device *bluesleep_uart_dev;
++#endif
++static struct bluesleep_info *bsi;
++
++/* module usage */
++static atomic_t open_count = ATOMIC_INIT(1);
++
++/*
++ * Local function prototypes
++ */
++
++#if !BT_BLUEDROID_SUPPORT
++static int bluesleep_hci_event(struct notifier_block *this,
++				unsigned long event, void *data);
++#endif
++
++/*
++ * Global variables
++ */
++
++/** Global state flags */
++static unsigned long flags;
++
++/** Tasklet to respond to change in hostwake line */
++static struct tasklet_struct hostwake_task;
++
++/** Reception timer */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
++static void bluesleep_rx_timer_expire(struct timer_list *t);
++#else
++static void bluesleep_rx_timer_expire(unsigned long data);
++#endif
++static struct timer_list rx_timer;
++
++/** Lock for state transitions */
++static spinlock_t rw_lock;
++
++/** Lock for hsuart power*/
++static struct mutex uart_lock;
++
++#if !BT_BLUEDROID_SUPPORT
++/** Notifier block for HCI events */
++struct notifier_block hci_event_nblock = {
++	.notifier_call = bluesleep_hci_event,
++};
++#endif
++
++struct proc_dir_entry *bluetooth_dir, *sleep_dir;
++
++/*
++ * Local functions
++ */
++
++/*
++ * bt go to sleep will call this function tell uart stop data interactive
++ */
++static void hsuart_power(int on)
++{
++	if (bsi->uport != NULL) {
++		if (on)
++			bsi->uport->ops->set_mctrl(bsi->uport, TIOCM_RTS);
++		else
++			bsi->uport->ops->set_mctrl(bsi->uport, 0);
++	} else {
++		BT_ERR("bsi->uport = NULL, has_lpm_enabled = %d", has_lpm_enabled);
++	}
++}
++
++/**
++ * @return 1 if the Host can go to sleep, 0 otherwise.
++ */
++static inline int bluesleep_can_sleep(void)
++{
++	/* check if HOST_WAKE_BT_GPIO and BT_WAKE_HOST_GPIO
++	 * are both deasserted
++	 */
++	return (gpio_get_value(bsi->ext_wake) != bsi->ext_wake_assert) &&
++		(gpio_get_value(bsi->host_wake) != bsi->host_wake_assert) &&
++		(!test_bit(BT_RXTIMER, &flags)) && (bsi->uport != NULL);
++}
++
++/**
++ * @brief@  main sleep work handling function which update the flags
++ * and activate and deactivate UART ,check FIFO.
++ */
++static void bluesleep_sleep_work(struct work_struct *work)
++{
++	if (!has_lpm_enabled)
++		return;
++	mutex_lock(&uart_lock);
++	if (bluesleep_can_sleep()) {
++		/* already asleep, this is an error case */
++		if (test_bit(BT_ASLEEP, &flags)) {
++			BT_DBG("already asleep");
++			mutex_unlock(&uart_lock);
++			return;
++		}
++		if (bsi->uport->ops->tx_empty(bsi->uport) ||
++#ifdef BT_PAUSE
++			(test_bit(BT_PAUSE, &flags) && test_bit(BT_TXIDLE, &flags))) {
++#else
++			test_bit(BT_TXIDLE, &flags)) {
++#endif
++			BT_DBG("going to sleep...");
++			set_bit(BT_ASLEEP, &flags);
++			/*Deactivating UART */
++			hsuart_power(0);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++			__pm_wakeup_event(bsi->ws, HZ / 2);
++#else
++			wake_lock_timeout(&bsi->wake_lock, HZ / 2);
++#endif
++		} else {
++			BT_DBG("This should never happen.\n");
++			mutex_unlock(&uart_lock);
++			return;
++		}
++	} else if (test_bit(BT_ASLEEP, &flags)) {
++		BT_DBG("hold wake locks for rx_task.");
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++		__pm_stay_awake(bsi->ws);
++#else
++		wake_lock(&bsi->wake_lock);
++#endif
++		clear_bit(BT_ASLEEP, &flags);
++
++		/* Add a timer to make sure that UART
++		 * would not be turned on&off very frequentently
++		 */
++		mod_timer(&rx_timer, jiffies + (RX_TIMER_INTERVAL * HZ));
++
++		set_bit(BT_RXTIMER, &flags);
++		hsuart_power(1);
++	} else {
++		static int tx_idle_cnt;
++		if (gpio_get_value(bsi->ext_wake) != bsi->ext_wake_assert && test_bit(BT_TXIDLE, &flags))
++			tx_idle_cnt++;
++		else
++			tx_idle_cnt = 0;
++
++		mod_timer(&rx_timer, jiffies + (RX_TIMER_INTERVAL * HZ));
++		set_bit(BT_RXTIMER, &flags);
++
++#ifdef BT_PAUSE
++		if (test_bit(BT_PAUSE, &flags)) {
++			BT_DBG("rx wake du BT_PAUSE:%lx", flags);
++			///enable bt sleep immediately
++			gpio_set_value(bsi->ext_wake, !bsi->ext_wake_assert);
++		} else if ((gpio_get_value(bsi->ext_wake) != bsi->ext_wake_assert
++					&& !test_bit(BT_TXIDLE, &flags)) || tx_idle_cnt > 5) {
++#else
++		if ((gpio_get_value(bsi->ext_wake) != bsi->ext_wake_assert
++					&& !test_bit(BT_TXIDLE, &flags)) || tx_idle_cnt > 5) {
++#endif
++			tx_idle_cnt = 0;
++			BT_DBG("force retrigger bt wake:%lx", flags);
++			gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
++			msleep(20);
++			gpio_set_value(bsi->ext_wake, !bsi->ext_wake_assert);
++		}
++	}
++	mutex_unlock(&uart_lock);
++}
++
++/**
++ * A tasklet function that runs in tasklet context and reads the value
++ * of the HOST_WAKE GPIO pin and further defer the work.
++ * @param data Not used.
++ */
++static void bluesleep_hostwake_task(unsigned long data)
++{
++	BT_DBG("hostwake line change");
++	spin_lock(&rw_lock);
++
++	if (gpio_get_value(bsi->host_wake) == bsi->host_wake_assert)
++		bluesleep_rx_busy();
++	else
++		bluesleep_rx_idle();
++
++	spin_unlock(&rw_lock);
++}
++
++/**
++ * Handles proper timer action when outgoing data is delivered to the
++ * HCI line discipline. Sets BT_TXDATA.
++ */
++static void bluesleep_outgoing_data(void)
++{
++	unsigned long irq_flags;
++	int power_on_uart = 0;
++
++	mutex_lock(&uart_lock);
++	spin_lock_irqsave(&rw_lock, irq_flags);
++
++	/* if the tx side is sleeping... */
++	if (gpio_get_value(bsi->ext_wake) != bsi->ext_wake_assert) {
++		BT_DBG("tx was sleeping, wakeup it");
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++		__pm_stay_awake(bsi->ws);
++#else
++		wake_lock(&bsi->wake_lock);
++#endif
++		gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
++		clear_bit(BT_ASLEEP, &flags);
++		clear_bit(BT_TXIDLE, &flags);
++		power_on_uart = 1;
++	}
++
++	if (power_on_uart == 1)
++		hsuart_power(1);
++
++	spin_unlock_irqrestore(&rw_lock, irq_flags);
++	mutex_unlock(&uart_lock);
++}
++
++#if BT_BLUEDROID_SUPPORT
++static struct uart_port *bluesleep_get_uart_port(void)
++{
++	struct uart_port *uport = NULL;
++
++	if (bluesleep_uart_dev) {
++		uport = platform_get_drvdata(bluesleep_uart_dev);
++		if (uport)
++			BT_DBG(
++			"%s get uart_port from blusleep_uart_dev: %s, port irq: %d",
++			__func__, bluesleep_uart_dev->name, uport->irq);
++	}
++	return uport;
++}
++
++static int bluesleep_lpm_proc_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "lpm enable: %d\n", has_lpm_enabled);
++	return 0;
++}
++
++static int bluesleep_lpm_proc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, bluesleep_lpm_proc_show, NULL);
++}
++
++static ssize_t bluesleep_write_proc_lpm(struct file *file,
++				const char __user *buffer,
++				size_t count, loff_t *pos)
++{
++	char b;
++
++	if (count < 1)
++		return -EINVAL;
++
++	if (copy_from_user(&b, buffer, 1))
++		return -EFAULT;
++
++	if (b == '0') {
++#ifdef BT_PAUSE
++		set_bit(BT_PAUSE, &flags);
++		set_bit(BT_TXIDLE, &flags);
++		clear_bit(BT_TXDATA, &flags);
++		/* deassert BT_WAKE */
++		gpio_set_value(bsi->ext_wake, !bsi->ext_wake_assert);
++#else
++		/* HCI_DEV_UNREG */
++		bluesleep_stop();
++		has_lpm_enabled = false;
++		bsi->uport = NULL;
++#endif
++	} else {
++#ifdef BT_PAUSE
++		clear_bit(BT_PAUSE, &flags);
++#endif
++		/* HCI_DEV_REG */
++		if (!has_lpm_enabled) {
++			has_lpm_enabled = true;
++			if (bluesleep_uart_dev)
++				bsi->uport = bluesleep_get_uart_port();
++
++			/* if bluetooth started, start bluesleep*/
++			bluesleep_start();
++		}
++	}
++
++	return count;
++}
++
++static int bluesleep_btwrite_proc_show(struct seq_file *m, void *v)
++{
++	seq_puts(m, "it's not support\n");
++	return 0;
++}
++
++static int bluesleep_btwrite_proc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, bluesleep_btwrite_proc_show, NULL);
++}
++
++static ssize_t bluesleep_write_proc_btwrite(struct file *file,
++				const char __user *buffer,
++				size_t count, loff_t *pos)
++{
++	char b;
++
++	if (count < 1)
++		return -EINVAL;
++
++	if (copy_from_user(&b, buffer, 1))
++		return -EFAULT;
++
++	if (!has_lpm_enabled) {
++		BT_DBG("lpm disabled, direct set ext_wake to %c\n", b);
++		gpio_set_value(bsi->ext_wake, b != '0' ? bsi->ext_wake_assert : !bsi->ext_wake_assert);
++		return count;
++	}
++
++	/* HCI_DEV_WRITE */
++	if (b != '0')
++		bluesleep_outgoing_data();
++	else
++		bluesleep_tx_allow_sleep();
++
++	return count;
++}
++
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
++static const struct proc_ops lpm_fops = {
++	.proc_open    = bluesleep_lpm_proc_open,
++	.proc_read    = seq_read,
++	.proc_lseek   = seq_lseek,
++	.proc_release = single_release,
++	.proc_write   = bluesleep_write_proc_lpm,
++};
++static const struct proc_ops btwrite_fops = {
++	.proc_open    = bluesleep_btwrite_proc_open,
++	.proc_read    = seq_read,
++	.proc_lseek   = seq_lseek,
++	.proc_release = single_release,
++	.proc_write   = bluesleep_write_proc_btwrite,
++};
++
++#else
++
++static const struct file_operations lpm_fops = {
++	.owner		= THIS_MODULE,
++	.open		= bluesleep_lpm_proc_open,
++	.read		= seq_read,
++	.llseek		= seq_lseek,
++	.release	= single_release,
++	.write		= bluesleep_write_proc_lpm,
++};
++static const struct file_operations btwrite_fops = {
++	.owner		= THIS_MODULE,
++	.open		= bluesleep_btwrite_proc_open,
++	.read		= seq_read,
++	.llseek		= seq_lseek,
++	.release	= single_release,
++	.write		= bluesleep_write_proc_btwrite,
++};
++#endif
++
++#else
++/**
++ * Handles HCI device events.
++ * @param this Not used.
++ * @param event The event that occurred.
++ * @param data The HCI device associated with the event.
++ * @return <code>NOTIFY_DONE</code>.
++ */
++static int bluesleep_hci_event(struct notifier_block *this,
++				unsigned long event, void *data)
++{
++	struct hci_dev *hdev = (struct hci_dev *) data;
++	struct hci_uart *hu;
++	struct uart_state *state;
++
++	if (!hdev)
++		return NOTIFY_DONE;
++
++	switch (event) {
++	case HCI_DEV_REG:
++		if (!bluesleep_hdev) {
++			bluesleep_hdev = hdev;
++			hu  = (struct hci_uart *) hdev->driver_data;
++			state = (struct uart_state *) hu->tty->driver_data;
++			bsi->uport = state->uart_port;
++		}
++		break;
++	case HCI_DEV_UNREG:
++		bluesleep_hdev = NULL;
++		bsi->uport = NULL;
++		break;
++	case HCI_DEV_WRITE:
++		bluesleep_outgoing_data();
++		break;
++	}
++
++	return NOTIFY_DONE;
++}
++#endif
++
++/**
++ * Function to check wheather bluetooth can sleep when btwrite was deasserted
++ * by bluedroid.
++ */
++static void bluesleep_tx_allow_sleep(void)
++{
++	unsigned long irq_flags;
++	BT_DBG("Tx has been idle\n");
++	spin_lock_irqsave(&rw_lock, irq_flags);
++	gpio_set_value(bsi->ext_wake, !bsi->ext_wake_assert);
++	set_bit(BT_TXIDLE, &flags);
++	clear_bit(BT_TXDATA, &flags);
++	bluesleep_tx_idle();
++	spin_unlock_irqrestore(&rw_lock, irq_flags);
++}
++
++
++/* Handles reception timer expiration.
++ * Clear BT_RXTIMER.
++ * @param data Not used.
++ */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
++static void bluesleep_rx_timer_expire(struct timer_list *t)
++#else
++static void bluesleep_rx_timer_expire(unsigned long data)
++#endif
++{
++	BT_DBG("bluesleep_rx_timer_expire");
++	clear_bit(BT_RXTIMER, &flags);
++	bluesleep_rx_idle();
++}
++
++/**
++ * Schedules a tasklet to run when receiving an interrupt on the
++ * <code>HOST_WAKE</code> GPIO pin.
++ * @param irq Not used.
++ * @param dev_id Not used.
++ */
++static irqreturn_t bluesleep_hostwake_isr(int irq, void *dev_id)
++{
++	/* schedule a tasklet to handle the change in the host wake line */
++	tasklet_schedule(&hostwake_task);
++	return IRQ_HANDLED;
++}
++
++/**
++ * Starts the Sleep-Mode Protocol on the Host.
++ * @return On success, 0. On error, -1, and <code>errno</code> is set
++ * appropriately.
++ */
++static int bluesleep_start(void)
++{
++	int retval;
++	unsigned long irq_flags;
++
++	spin_lock_irqsave(&rw_lock, irq_flags);
++
++	if (test_bit(BT_PROTO, &flags)) {
++		spin_unlock_irqrestore(&rw_lock, irq_flags);
++		return 0;
++	}
++
++	spin_unlock_irqrestore(&rw_lock, irq_flags);
++
++	if (!atomic_dec_and_test(&open_count)) {
++		atomic_inc(&open_count);
++		return -EBUSY;
++	}
++
++	/* start the timer */
++	mod_timer(&rx_timer, jiffies + (RX_TIMER_INTERVAL*HZ));
++	/*deassert BT_WAKE first*/
++	gpio_set_value(bsi->ext_wake, !bsi->ext_wake_assert);
++	msleep(20);
++
++	/* assert BT_WAKE */
++	gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
++	retval = request_irq(bsi->host_wake_irq, bluesleep_hostwake_isr,
++				bsi->host_wake_assert ? IRQF_TRIGGER_RISING : IRQF_TRIGGER_FALLING,
++				"bluetooth hostwake", &bsi->pdev->dev);
++	if (retval  < 0) {
++		BT_ERR("Couldn't acquire BT_HOST_WAKE IRQ");
++		goto fail;
++	}
++
++	set_bit(BT_PROTO, &flags);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++	__pm_stay_awake(bsi->ws);
++#else
++	wake_lock(&bsi->wake_lock);
++#endif
++
++	return 0;
++fail:
++	timer_delete(&rx_timer);
++	atomic_inc(&open_count);
++
++	return retval;
++}
++
++/**
++ * Stops the Sleep-Mode Protocol on the Host.
++ */
++static __attribute__((unused)) void bluesleep_stop(void)
++{
++	unsigned long irq_flags;
++
++	spin_lock_irqsave(&rw_lock, irq_flags);
++
++	if (!test_bit(BT_PROTO, &flags)) {
++		spin_unlock_irqrestore(&rw_lock, irq_flags);
++		return;
++	}
++
++	/* assert BT_WAKE */
++	gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
++
++	timer_delete(&rx_timer);
++	clear_bit(BT_PROTO, &flags);
++
++	if (test_bit(BT_ASLEEP, &flags)) {
++		clear_bit(BT_ASLEEP, &flags);
++		hsuart_power(1);
++	}
++
++	atomic_inc(&open_count);
++
++	spin_unlock_irqrestore(&rw_lock, irq_flags);
++	free_irq(bsi->host_wake_irq, &bsi->pdev->dev);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++	__pm_wakeup_event(bsi->ws, HZ / 2);
++#else
++	wake_lock_timeout(&bsi->wake_lock, HZ / 2);
++#endif
++}
++#if 0
++/**
++ * Read the <code>BT_WAKE</code> GPIO pin value via the proc interface.
++ * When this function returns, <code>page</code> will contain a 1 if the
++ * pin is high, 0 otherwise.
++ * @param page Buffer for writing data.
++ * @param start Not used.
++ * @param offset Not used.
++ * @param count Not used.
++ * @param eof Whether or not there is more data to be read.
++ * @param data Not used.
++ * @return The number of bytes written.
++ */
++static int bluepower_read_proc_btwake(char *page, char **start, off_t offset,
++					int count, int *eof, void *data)
++{
++	*eof = 1;
++	return sprintf(page, "btwake:%u\n",
++		(gpio_get_value(bsi->ext_wake) == bsi->ext_wake_assert));
++}
++
++/**
++ * Write the <code>BT_WAKE</code> GPIO pin value via the proc interface.
++ * @param file Not used.
++ * @param buffer The buffer to read from.
++ * @param count The number of bytes to be written.
++ * @param data Not used.
++ * @return On success, the number of bytes written. On error, -1, and
++ * <code>errno</code> is set appropriately.
++ */
++static int bluepower_write_proc_btwake(struct file *file, const char *buffer,
++					unsigned long count, void *data)
++{
++	char *buf;
++
++	if (count < 1)
++		return -EINVAL;
++
++	buf = kmalloc(count, GFP_KERNEL);
++	if (!buf)
++		return -ENOMEM;
++
++	if (copy_from_user(buf, buffer, count)) {
++		kfree(buf);
++		return -EFAULT;
++	}
++
++	if (buf[0] == '0') {
++		gpio_set_value(bsi->ext_wake, !bsi->ext_wake_assert);
++	} else if (buf[0] == '1') {
++		gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
++	} else {
++		kfree(buf);
++		return -EINVAL;
++	}
++
++	kfree(buf);
++	return count;
++}
++
++/**
++ * Read the <code>BT_HOST_WAKE</code> GPIO pin value via the proc interface.
++ * When this function returns, <code>page</code> will contain a 1 if the pin
++ * is high, 0 otherwise.
++ * @param page Buffer for writing data.
++ * @param start Not used.
++ * @param offset Not used.
++ * @param count Not used.
++ * @param eof Whether or not there is more data to be read.
++ * @param data Not used.
++ * @return The number of bytes written.
++ */
++static int bluepower_read_proc_hostwake(char *page, char **start, off_t offset,
++					int count, int *eof, void *data)
++{
++	*eof = 1;
++	return sprintf(page, "hostwake: %u\n",
++		(gpio_get_value(bsi->host_wake) == bsi->host_wake_assert));
++}
++
++
++/**
++ * Read the low-power status of the Host via the proc interface.
++ * When this function returns, <code>page</code> contains a 1 if the Host
++ * is asleep, 0 otherwise.
++ * @param page Buffer for writing data.
++ * @param start Not used.
++ * @param offset Not used.
++ * @param count Not used.
++ * @param eof Whether or not there is more data to be read.
++ * @param data Not used.
++ * @return The number of bytes written.
++ */
++static int bluesleep_read_proc_asleep(char *page, char **start, off_t offset,
++					int count, int *eof, void *data)
++{
++	unsigned int asleep;
++
++	asleep = test_bit(BT_ASLEEP, &flags) ? 1 : 0;
++	*eof = 1;
++	return sprintf(page, "asleep: %u\n", asleep);
++}
++
++/**
++ * Read the low-power protocol being used by the Host via the proc interface.
++ * When this function returns, <code>page</code> will contain a 1 if the Host
++ * is using the Sleep Mode Protocol, 0 otherwise.
++ * @param page Buffer for writing data.
++ * @param start Not used.
++ * @param offset Not used.
++ * @param count Not used.
++ * @param eof Whether or not there is more data to be read.
++ * @param data Not used.
++ * @return The number of bytes written.
++ */
++static int bluesleep_read_proc_proto(char *page, char **start, off_t offset,
++					int count, int *eof, void *data)
++{
++	unsigned int proto;
++
++	proto = test_bit(BT_PROTO, &flags) ? 1 : 0;
++	*eof = 1;
++	return sprintf(page, "proto: %u\n", proto);
++}
++
++/**
++ * Modify the low-power protocol used by the Host via the proc interface.
++ * @param file Not used.
++ * @param buffer The buffer to read from.
++ * @param count The number of bytes to be written.
++ * @param data Not used.
++ * @return On success, the number of bytes written. On error, -1, and
++ * <code>errno</code> is set appropriately.
++ */
++static int bluesleep_write_proc_proto(struct file *file, const char *buffer,
++					unsigned long count, void *data)
++{
++	char proto;
++
++	if (count < 1)
++		return -EINVAL;
++
++	if (copy_from_user(&proto, buffer, 1))
++		return -EFAULT;
++
++	if (proto == '0')
++		bluesleep_stop();
++	else
++		bluesleep_start();
++
++	/* claim that we wrote everything */
++	return count;
++}
++#endif
++
++static int assert_level = -1;
++module_param(assert_level, int, S_IRUGO);
++MODULE_PARM_DESC(assert_level, "BT_LPM hostwake/btwake assert level");
++
++static struct platform_device *sw_uart_get_pdev(int id)
++{
++	struct device_node *np;
++	char match[20];
++	sprintf(match, "uart%d", id);
++	np = of_find_node_by_type(NULL, match);
++	return of_find_device_by_node(np);
++}
++
++static int __init bluesleep_probe(struct platform_device *pdev)
++{
++	struct device_node *np = pdev->dev.of_node;
++	struct device *dev = &pdev->dev;
++#if (LINUX_VERSION_CODE <= KERNEL_VERSION(6, 2, 0))
++	enum of_gpio_flags config;
++#else
++	u32 config = 0;
++#endif
++	int ret, uart_index;
++	u32 val;
++
++	bsi = devm_kzalloc(&pdev->dev, sizeof(struct bluesleep_info),
++			GFP_KERNEL);
++	if (!bsi)
++		return -ENOMEM;
++
++#if (LINUX_VERSION_CODE > KERNEL_VERSION(6, 2, 0))
++	bsi->host_wake = of_get_named_gpio(np, "bt_hostwake", 0);
++#else
++	bsi->host_wake = of_get_named_gpio_flags(np, "bt_hostwake", 0, &config);
++#endif
++	if (!gpio_is_valid(bsi->host_wake)) {
++		BT_ERR("get gpio bt_hostwake failed\n");
++		ret = -EINVAL;
++		goto err0;
++	}
++
++	/* set host_wake_assert */
++#if (LINUX_VERSION_CODE > KERNEL_VERSION(6, 2, 0))
++	of_property_read_u32_index(np, "bt_hostwake", 3, &config);
++	bsi->host_wake_assert = (config == GPIO_ACTIVE_LOW) ? 0 : 1;
++#else
++	bsi->host_wake_assert = (config == OF_GPIO_ACTIVE_LOW) ? 0 : 1;
++#endif
++#if IS_ENABLED(CONFIG_AIC_IRQ_ACTIVE_HIGH) || IS_ENABLED(CONFIG_AIC_IRQ_ACTIVE_RISING)
++	bsi->host_wake_assert = 1;
++#elif IS_ENABLED(CONFIG_AIC_IRQ_ACTIVE_LOW) || IS_ENABLED(CONFIG_AIC_IRQ_ACTIVE_FALLING)
++	bsi->host_wake_assert = 0;
++#endif
++	BT_DBG("bt_hostwake gpio=%d assert=%d\n", bsi->host_wake, bsi->host_wake_assert);
++
++	if (assert_level != -1) {
++		bsi->host_wake_assert = (assert_level & 0x02) > 0;
++		BT_DBG("override host_wake assert to %d", bsi->host_wake_assert);
++	}
++
++	ret = devm_gpio_request(dev, bsi->host_wake, "bt_hostwake");
++	if (ret < 0) {
++		BT_ERR("can't request bt_hostwake gpio %d\n",
++			bsi->host_wake);
++		goto err0;
++	}
++	ret = gpio_direction_input(bsi->host_wake);
++	if (ret < 0) {
++		BT_ERR("can't request input direction bt_wake gpio %d\n",
++			bsi->host_wake);
++		goto err1;
++	}
++
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
++	if (!of_property_read_bool(np, "wakeup-source")) {
++#else
++	if (!of_property_read_u32(np, "wakeup-source", &bsi->wakeup_enable) &&
++		(bsi->wakeup_enable == 0)) {
++#endif
++		BT_DBG("wakeup source is disabled!\n");
++	} else {
++		ret = device_init_wakeup(dev, true);
++		if (ret < 0) {
++			BT_ERR("device init wakeup failed!\n");
++			goto err1;
++		}
++		ret = dev_pm_set_wake_irq(dev, gpio_to_irq(bsi->host_wake));
++		if (ret < 0) {
++			BT_ERR("can't enable wakeup src for bt_hostwake %d\n",
++				bsi->host_wake);
++			goto err2;
++		}
++		bsi->wakeup_enable = 1;
++	}
++
++#if (LINUX_VERSION_CODE > KERNEL_VERSION(6, 2, 0))
++	bsi->ext_wake = of_get_named_gpio(np, "bt_wake", 0);
++#else
++	bsi->ext_wake = of_get_named_gpio_flags(np, "bt_wake", 0, &config);
++#endif
++	if (!gpio_is_valid(bsi->ext_wake)) {
++		BT_ERR("get gpio bt_wake failed\n");
++		ret = -EINVAL;
++		goto err2;
++	}
++
++	ret = devm_gpio_request(dev, bsi->ext_wake, "bt_wake");
++	if (ret < 0) {
++		BT_ERR("can't request bt_wake gpio %d\n",
++			bsi->ext_wake);
++		goto err2;
++	}
++
++	/* set ext_wake_assert */
++#if (LINUX_VERSION_CODE > KERNEL_VERSION(6, 2, 0))
++	of_property_read_u32_index(np, "bt_wake", 3, &config);
++	bsi->ext_wake_assert = (config == GPIO_ACTIVE_LOW) ? 0 : 1;
++#else
++	bsi->ext_wake_assert = (config == OF_GPIO_ACTIVE_LOW) ? 0 : 1;
++#endif
++	BT_DBG("bt_wake gpio=%d assert=%d\n", bsi->ext_wake, bsi->ext_wake_assert);
++
++	if (assert_level != -1) {
++		bsi->ext_wake_assert = (assert_level & 0x01) > 0;
++		BT_DBG("override ext_wake assert to %d", bsi->ext_wake_assert);
++	}
++
++	/* 1.set bt_wake as output and the level is assert, assert bt wake */
++	ret = gpio_direction_output(bsi->ext_wake, bsi->ext_wake_assert);
++	if (ret < 0) {
++		BT_ERR("can't request output direction bt_wake gpio %d\n",
++			bsi->ext_wake);
++		goto err3;
++	}
++	/*set ext_wake deassert as default*/
++	gpio_set_value(bsi->ext_wake, !bsi->ext_wake_assert);
++
++	/* 2.get bt_host_wake gpio irq */
++	bsi->host_wake_irq = gpio_to_irq(bsi->host_wake);
++	if (bsi->host_wake_irq < 0) {
++		BT_ERR("map gpio [%d] to virq failed, errno = %d\n",
++				bsi->host_wake, bsi->host_wake_irq);
++		ret = -ENODEV;
++		goto err3;
++	}
++
++	uart_index = DEFAULT_UART_INDEX;
++	if (!of_property_read_u32(np, "uart_index", &val)) {
++		switch (val) {
++		case 0:
++		case 1:
++		case 2:
++		case 3:
++			uart_index = val;
++			break;
++		default:
++			BT_ERR("unsupported uart_index (%u)\n", val);
++		}
++	}
++	BT_DBG("uart_index (%u)\n", uart_index);
++	bluesleep_uart_dev = sw_uart_get_pdev(uart_index);
++
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++	bsi->ws = wakeup_source_register(dev, "bluesleep");
++#else
++	wake_lock_init(&bsi->wake_lock, WAKE_LOCK_SUSPEND, "bluesleep");
++#endif
++	bsi->pdev = pdev;
++
++	return 0;
++
++err3:
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 19, 0)
++	devm_gpio_free(dev, bsi->ext_wake);
++#endif
++err2:
++	device_init_wakeup(dev, false);
++err1:
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 19, 0)
++	devm_gpio_free(dev, bsi->host_wake);
++#endif
++err0:
++	devm_kfree(dev, bsi);
++
++	BT_ERR("probe fail, err: %d", ret);
++	return ret;
++}
++
++static void bluesleep_remove(struct platform_device *pdev)
++{
++	/* assert bt wake */
++	gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
++	if (test_bit(BT_PROTO, &flags)) {
++#ifndef BT_PAUSE
++		if (disable_irq_wake(bsi->host_wake_irq))
++			BT_ERR("Couldn't disable hostwake IRQ wakeup mode\n");
++#endif
++		free_irq(bsi->host_wake_irq, &bsi->pdev->dev);
++		timer_delete(&rx_timer);
++		if (test_bit(BT_ASLEEP, &flags))
++			hsuart_power(1);
++	}
++	gpio_free(bsi->host_wake);
++	gpio_free(bsi->ext_wake);
++
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
++	wakeup_source_unregister(bsi->ws);
++#else
++	wake_lock_destroy(&bsi->wake_lock);
++#endif
++	if (bsi->wakeup_enable) {
++		BT_DBG("Deinit wakeup source");
++		device_init_wakeup(&pdev->dev, false);
++		dev_pm_clear_wake_irq(&pdev->dev);
++	}
++}
++
++static const struct of_device_id sunxi_btlpm_ids[] = {
++	{ .compatible = "allwinner,sunxi-btlpm" },
++	{ /* Sentinel */ }
++};
++
++static struct platform_driver bluesleep_driver = {
++	.remove	= bluesleep_remove,
++	.driver	= {
++		.owner	= THIS_MODULE,
++		.name	= "sunxi-btlpm",
++		.of_match_table	= sunxi_btlpm_ids,
++	},
++};
++
++/**
++ * Initializes the module.
++ * @return On success, 0. On error, -1, and <code>errno</code> is set
++ * appropriately.
++ */
++static int __init bluesleep_init(void)
++{
++	int retval;
++	struct proc_dir_entry *ent;
++
++	BT_DBG("BlueSleep Mode Driver Ver %s", VERSION);
++	BT_DBG("Driver Release Tag: %s", DRV_RELEASE_TAG);
++
++	retval = platform_driver_probe(&bluesleep_driver, bluesleep_probe);
++	if (retval)
++		return retval;
++
++#if !BT_BLUEDROID_SUPPORT
++	bluesleep_hdev = NULL;
++#endif
++
++	bluetooth_dir = proc_mkdir("bluetooth", NULL);
++	if (bluetooth_dir == NULL) {
++		BT_ERR("Unable to create /proc/bluetooth directory");
++		return -ENOMEM;
++	}
++
++	sleep_dir = proc_mkdir("sleep", bluetooth_dir);
++	if (sleep_dir == NULL) {
++		BT_ERR("Unable to create /proc/%s directory", PROC_DIR);
++		return -ENOMEM;
++	}
++#if 0
++	/* Creating read/write "btwake" entry */
++	ent = create_proc_entry("btwake", 0, sleep_dir);
++	if (ent == NULL) {
++		BT_ERR("Unable to create /proc/%s/btwake entry", PROC_DIR);
++		retval = -ENOMEM;
++		goto fail;
++	}
++	ent->read_proc = bluepower_read_proc_btwake;
++	ent->write_proc = bluepower_write_proc_btwake;
++
++	/* read only proc entries */
++	if (create_proc_read_entry("hostwake", 0, sleep_dir,
++				bluepower_read_proc_hostwake, NULL) == NULL) {
++		BT_ERR("Unable to create /proc/%s/hostwake entry", PROC_DIR);
++		retval = -ENOMEM;
++		goto fail;
++	}
++
++	/* read/write proc entries */
++	ent = create_proc_entry("proto", 0666, sleep_dir);
++	if (ent == NULL) {
++		BT_ERR("Unable to create /proc/%s/proto entry", PROC_DIR);
++		retval = -ENOMEM;
++		goto fail;
++	}
++	ent->read_proc = bluesleep_read_proc_proto;
++	ent->write_proc = bluesleep_write_proc_proto;
++
++	/* read only proc entries */
++	if (create_proc_read_entry("asleep", 0,
++			sleep_dir, bluesleep_read_proc_asleep, NULL) == NULL) {
++		BT_ERR("Unable to create /proc/%s/asleep entry", PROC_DIR);
++		retval = -ENOMEM;
++		goto fail;
++	}
++#endif
++#if BT_BLUEDROID_SUPPORT
++	/* read/write proc entries */
++	ent = proc_create("lpm", 0660, sleep_dir, &lpm_fops);
++	if (ent == NULL) {
++		BT_ERR("Unable to create /proc/%s/lpm entry", PROC_DIR);
++		retval = -ENOMEM;
++		goto fail;
++	}
++
++	ent = proc_create("btwrite", 0660, sleep_dir, &btwrite_fops);
++	if (ent == NULL) {
++		BT_ERR("Unable to create /proc/%s/btwrite entry", PROC_DIR);
++		retval = -ENOMEM;
++		goto fail;
++	}
++#endif
++
++	flags = 0; /* clear all status bits */
++
++	/* Initialize spinlock. */
++	spin_lock_init(&rw_lock);
++
++	/* Initialize mutexlock. */
++	mutex_init(&uart_lock);
++
++	/* Initialize timer */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
++	timer_setup(&rx_timer, bluesleep_rx_timer_expire, 0);
++#else
++	init_timer(&rx_timer);
++	rx_timer.function = bluesleep_rx_timer_expire;
++	rx_timer.data = 0;
++#endif
++
++	/* initialize host wake tasklet */
++	tasklet_init(&hostwake_task, bluesleep_hostwake_task, 0);
++
++#if !BT_BLUEDROID_SUPPORT
++	hci_register_notifier(&hci_event_nblock);
++#endif
++
++	return 0;
++
++fail:
++#if BT_BLUEDROID_SUPPORT
++	remove_proc_entry("btwrite", sleep_dir);
++	remove_proc_entry("lpm", sleep_dir);
++#endif
++#if 0
++	remove_proc_entry("asleep", sleep_dir);
++	remove_proc_entry("proto", sleep_dir);
++	remove_proc_entry("hostwake", sleep_dir);
++	remove_proc_entry("btwake", sleep_dir);
++#endif
++	remove_proc_entry("sleep", bluetooth_dir);
++	remove_proc_entry("bluetooth", 0);
++	return retval;
++}
++
++/**
++ * Cleans up the module.
++ */
++static void __exit bluesleep_exit(void)
++{
++#if !BT_BLUEDROID_SUPPORT
++	hci_unregister_notifier(&hci_event_nblock);
++#endif
++	platform_driver_unregister(&bluesleep_driver);
++
++	mutex_destroy(&uart_lock);
++
++#if BT_BLUEDROID_SUPPORT
++	remove_proc_entry("btwrite", sleep_dir);
++	remove_proc_entry("lpm", sleep_dir);
++#endif
++#if 0
++	remove_proc_entry("asleep", sleep_dir);
++	remove_proc_entry("proto", sleep_dir);
++	remove_proc_entry("hostwake", sleep_dir);
++	remove_proc_entry("btwake", sleep_dir);
++#endif
++	remove_proc_entry("sleep", bluetooth_dir);
++	remove_proc_entry("bluetooth", 0);
++}
++
++module_init(bluesleep_init);
++module_exit(bluesleep_exit);
++
++MODULE_DESCRIPTION("Bluetooth Sleep Mode Driver ver %s " VERSION);
++#ifdef MODULE_LICENSE
++MODULE_LICENSE("GPL");
++#endif
+diff --git a/drivers/net/wireless/aic8800/aic8800_btusb/Kconfig b/drivers/net/wireless/aic8800/aic8800_btusb/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..20f1f5c6b636a059e64232285f5fb0892a903299
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/aic8800_btusb/Kconfig
+@@ -0,0 +1,5 @@
++config AIC8800_BTUSB_SUPPORT
++	tristate "AIC8800 bluetooth Support (USB)"
++	help
++	  This is support for aic usb bluetooh driver.
++
+diff --git a/drivers/net/wireless/aic8800/aic8800_btusb/Makefile b/drivers/net/wireless/aic8800/aic8800_btusb/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..12ef7cf5c52c85f191783c70ca7534864ac9e389
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/aic8800_btusb/Makefile
+@@ -0,0 +1,3 @@
++obj-$(CONFIG_AIC8800_BTUSB_SUPPORT) := aic8800_btusb.o
++
++aic8800_btusb-y := aic_btusb.o
+diff --git a/drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.c b/drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..374e5f39f38c51b16441afea3bb32ec92e74442a
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.c
+@@ -0,0 +1,2737 @@
++/*
++ *
++ *  AicSemi Bluetooth USB driver
++ *
++ *
++ *
++ *  This program is free software; you can redistribute it and/or modify
++ *  it under the terms of the GNU General Public License as published by
++ *  the Free Software Foundation; either version 2 of the License, or
++ *  the Free Software Foundation; either version 2 of the License, or
++ *  (at your option) any later version.
++ *
++ *  This program is distributed in the hope that it will be useful,
++ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
++ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ *  GNU General Public License for more details.
++ *
++ */
++
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/slab.h>
++#include <linux/types.h>
++#include <linux/sched.h>
++#include <linux/errno.h>
++#include <linux/skbuff.h>
++#include <linux/usb.h>
++
++#include <linux/ioctl.h>
++#include <linux/io.h>
++#include <linux/firmware.h>
++#include <linux/vmalloc.h>
++#include <linux/fs.h>
++#include <linux/uaccess.h>
++#include <linux/reboot.h>
++
++#include "aic_btusb.h"
++
++#define AICBT_RELEASE_NAME "202012_ANDROID"
++#define VERSION            "2.1.0"
++#define DRV_RELEASE_DATE   "20240919"
++#define DRV_PATCH_LEVEL    "002"
++#define DRV_RELEASE_TAG    "aic-btusb-" DRV_RELEASE_DATE "-" DRV_PATCH_LEVEL
++
++#define SUSPNED_DW_FW 0
++
++
++static spinlock_t queue_lock;
++static spinlock_t dlfw_lock;
++static volatile uint16_t    dlfw_dis_state;
++static uint32_t usb_info;
++
++struct btusb_data {
++	struct hci_dev       *hdev;
++	struct usb_device    *udev;
++	struct usb_interface *intf;
++	struct usb_interface *isoc;
++
++	spinlock_t lock;
++
++	unsigned long flags;
++
++	struct work_struct work;
++	struct work_struct waker;
++
++	struct usb_anchor tx_anchor;
++	struct usb_anchor intr_anchor;
++	struct usb_anchor bulk_anchor;
++	struct usb_anchor isoc_anchor;
++	struct usb_anchor deferred;
++	int tx_in_flight;
++	spinlock_t txlock;
++
++	struct usb_endpoint_descriptor *intr_ep;
++	struct usb_endpoint_descriptor *bulk_tx_ep;
++	struct usb_endpoint_descriptor *bulk_rx_ep;
++	struct usb_endpoint_descriptor *isoc_tx_ep;
++	struct usb_endpoint_descriptor *isoc_rx_ep;
++
++	__u8 cmdreq_type;
++
++	unsigned int sco_num;
++	int isoc_altsetting;
++	int suspend_count;
++	uint16_t sco_handle;
++//#ifdef CONFIG_HAS_EARLYSUSPEND
++#if 0
++	struct early_suspend early_suspend;
++#else
++	struct notifier_block pm_notifier;
++	struct notifier_block reboot_notifier;
++#endif
++	firmware_info *fw_info;
++};
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 1)
++static bool reset_on_close;
++#endif
++
++
++static inline int check_set_dlfw_state_value(uint16_t change_value)
++{
++	spin_lock(&dlfw_lock);
++	if (!dlfw_dis_state) {
++		dlfw_dis_state = change_value;
++	}
++	spin_unlock(&dlfw_lock);
++	return dlfw_dis_state;
++}
++
++static inline void set_dlfw_state_value(uint16_t change_value)
++{
++	spin_lock(&dlfw_lock);
++	dlfw_dis_state = change_value;
++	spin_unlock(&dlfw_lock);
++}
++
++
++
++
++static void aic_free(struct btusb_data *data)
++{
++#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 7, 1)
++	kfree(data);
++#endif
++	return;
++}
++
++static struct btusb_data *aic_alloc(struct usb_interface *intf)
++{
++	struct btusb_data *data;
++#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 7, 1)
++	data = kzalloc(sizeof(*data), GFP_KERNEL);
++#else
++	data = devm_kzalloc(&intf->dev, sizeof(*data), GFP_KERNEL);
++#endif
++	return data;
++}
++
++static void print_acl(struct sk_buff *skb, int direction)
++{
++#if PRINT_ACL_DATA
++	uint wlength = skb->len;
++	u16 *handle = (u16 *)(skb->data);
++	u16 len = *(handle+1);
++	u8 *acl_data = (u8 *)(skb->data);
++
++	AICBT_INFO("aic %s: direction %d, handle %04x, len %d",
++			__func__, direction, *handle, len);
++#endif
++}
++
++static void print_sco(struct sk_buff *skb, int direction)
++{
++#if PRINT_SCO_DATA
++	uint wlength = skb->len;
++	u16 *handle = (u16 *)(skb->data);
++	u8 len = *(u8 *)(handle+1);
++	u8 *sco_data = (u8 *)(skb->data);
++
++	AICBT_INFO("aic %s: direction %d, handle %04x, len %d",
++			__func__, direction, *handle, len);
++#endif
++}
++
++static void print_error_command(struct sk_buff *skb)
++{
++	u16 *opcode = (u16 *)(skb->data);
++	u8 *cmd_data = (u8 *)(skb->data);
++	u8 len = *(cmd_data + 2);
++
++	switch (*opcode) {
++	case HCI_OP_INQUIRY:
++		printk("HCI_OP_INQUIRY");
++		break;
++	case HCI_OP_INQUIRY_CANCEL:
++		printk("HCI_OP_INQUIRY_CANCEL");
++		break;
++	case HCI_OP_EXIT_PERIODIC_INQ:
++		printk("HCI_OP_EXIT_PERIODIC_INQ");
++		break;
++	case HCI_OP_CREATE_CONN:
++		printk("HCI_OP_CREATE_CONN");
++		break;
++	case HCI_OP_DISCONNECT:
++		printk("HCI_OP_DISCONNECT");
++		break;
++	case HCI_OP_CREATE_CONN_CANCEL:
++		printk("HCI_OP_CREATE_CONN_CANCEL");
++		break;
++	case HCI_OP_ACCEPT_CONN_REQ:
++		printk("HCI_OP_ACCEPT_CONN_REQ");
++		break;
++	case HCI_OP_REJECT_CONN_REQ:
++		printk("HCI_OP_REJECT_CONN_REQ");
++		break;
++	case HCI_OP_AUTH_REQUESTED:
++		printk("HCI_OP_AUTH_REQUESTED");
++		break;
++	case HCI_OP_SET_CONN_ENCRYPT:
++		printk("HCI_OP_SET_CONN_ENCRYPT");
++		break;
++	case HCI_OP_REMOTE_NAME_REQ:
++		printk("HCI_OP_REMOTE_NAME_REQ");
++		break;
++	case HCI_OP_READ_REMOTE_FEATURES:
++		printk("HCI_OP_READ_REMOTE_FEATURES");
++		break;
++	case HCI_OP_SNIFF_MODE:
++		printk("HCI_OP_SNIFF_MODE");
++		break;
++	case HCI_OP_EXIT_SNIFF_MODE:
++		printk("HCI_OP_EXIT_SNIFF_MODE");
++		break;
++	case HCI_OP_SWITCH_ROLE:
++		printk("HCI_OP_SWITCH_ROLE");
++		break;
++	case HCI_OP_SNIFF_SUBRATE:
++		printk("HCI_OP_SNIFF_SUBRATE");
++		break;
++	case HCI_OP_RESET:
++		printk("HCI_OP_RESET");
++		break;
++	case HCI_OP_Write_Extended_Inquiry_Response:
++		printk("HCI_Write_Extended_Inquiry_Response");
++		break;
++
++	case HCI_OP_Write_Simple_Pairing_Mode:
++		printk("HCI_OP_Write_Simple_Pairing_Mode");
++		break;
++	case HCI_OP_Read_Buffer_Size:
++		printk("HCI_OP_Read_Buffer_Size");
++		break;
++	case HCI_OP_Host_Buffer_Size:
++		printk("HCI_OP_Host_Buffer_Size");
++		break;
++	case HCI_OP_Read_Local_Version_Information:
++		printk("HCI_OP_Read_Local_Version_Information");
++		break;
++	case HCI_OP_Read_BD_ADDR:
++		printk("HCI_OP_Read_BD_ADDR");
++		break;
++	case HCI_OP_Read_Local_Supported_Commands:
++		printk("HCI_OP_Read_Local_Supported_Commands");
++		break;
++	case HCI_OP_Write_Scan_Enable:
++		printk("HCI_OP_Write_Scan_Enable");
++		break;
++	case HCI_OP_Write_Current_IAC_LAP:
++		printk("HCI_OP_Write_Current_IAC_LAP");
++		break;
++	case HCI_OP_Write_Inquiry_Scan_Activity:
++		printk("HCI_OP_Write_Inquiry_Scan_Activity");
++		break;
++	case HCI_OP_Write_Class_of_Device:
++		printk("HCI_OP_Write_Class_of_Device");
++		break;
++	case HCI_OP_LE_Rand:
++		printk("HCI_OP_LE_Rand");
++		break;
++	case HCI_OP_LE_Set_Random_Address:
++		printk("HCI_OP_LE_Set_Random_Address");
++		break;
++	case HCI_OP_LE_Set_Extended_Scan_Enable:
++		printk("HCI_OP_LE_Set_Extended_Scan_Enable");
++		break;
++	case HCI_OP_LE_Set_Extended_Scan_Parameters:
++		printk("HCI_OP_LE_Set_Extended_Scan_Parameters");
++		break;
++	case HCI_OP_Set_Event_Filter:
++		printk("HCI_OP_Set_Event_Filter");
++		break;
++	case HCI_OP_Write_Voice_Setting:
++		printk("HCI_OP_Write_Voice_Setting");
++		break;
++	case HCI_OP_Change_Local_Name:
++		printk("HCI_OP_Change_Local_Name");
++		break;
++	case HCI_OP_Read_Local_Name:
++		printk("HCI_OP_Read_Local_Name");
++		break;
++	case HCI_OP_Wirte_Page_Timeout:
++		printk("HCI_OP_Wirte_Page_Timeout");
++		break;
++	case HCI_OP_LE_Clear_Resolving_List:
++		printk("HCI_OP_LE_Clear_Resolving_List");
++		break;
++	case HCI_OP_LE_Set_Addres_Resolution_Enable_Command:
++		printk("HCI_OP_LE_Set_Addres_Resolution_Enable_Command");
++		break;
++	case HCI_OP_Write_Inquiry_mode:
++		printk("HCI_OP_Write_Inquiry_mode");
++		break;
++	case HCI_OP_Write_Page_Scan_Type:
++		printk("HCI_OP_Write_Page_Scan_Type");
++		break;
++	case HCI_OP_Write_Inquiry_Scan_Type:
++		printk("HCI_OP_Write_Inquiry_Scan_Type");
++		break;
++	case HCI_OP_Delete_Stored_Link_Key:
++		printk("HCI_OP_Delete_Stored_Link_Key");
++		break;
++	case HCI_OP_LE_Read_Local_Resolvable_Address:
++		printk("HCI_OP_LE_Read_Local_Resolvable_Address");
++		break;
++	case HCI_OP_LE_Extended_Create_Connection:
++		printk("HCI_OP_LE_Extended_Create_Connection");
++		break;
++	case HCI_OP_Read_Remote_Version_Information:
++		printk("HCI_OP_Read_Remote_Version_Information");
++		break;
++	case HCI_OP_LE_Start_Encryption:
++		printk("HCI_OP_LE_Start_Encryption");
++		break;
++	case HCI_OP_LE_Add_Device_to_Resolving_List:
++		printk("HCI_OP_LE_Add_Device_to_Resolving_List");
++		break;
++	case HCI_OP_LE_Set_Privacy_Mode:
++		printk("HCI_OP_LE_Set_Privacy_Mode");
++		break;
++	case HCI_OP_LE_Connection_Update:
++		printk("HCI_OP_LE_Connection_Update");
++		break;
++	default:
++		printk("UNKNOW_HCI_COMMAND");
++		break;
++	}
++	printk(" 0x%04x,len:%d,", *opcode, len);
++}
++
++static void print_command(struct sk_buff *skb)
++{
++#if PRINT_CMD_EVENT
++	print_error_command(skb);
++#endif
++}
++
++#if CONFIG_BLUEDROID
++/* Global parameters for bt usb char driver */
++#define BT_CHAR_DEVICE_NAME "aicbt_dev"
++struct mutex btchr_mutex;
++static struct sk_buff_head btchr_readq;
++static wait_queue_head_t btchr_read_wait;
++static wait_queue_head_t bt_dlfw_wait;
++static int bt_char_dev_registered;
++static dev_t bt_devid; /* bt char device number */
++static struct cdev bt_char_dev; /* bt character device structure */
++static struct class *bt_char_class; /* device class for usb char driver */
++static int bt_reset;
++/* HCI device & lock */
++DEFINE_RWLOCK(hci_dev_lock);
++struct hci_dev *ghdev;
++
++static void print_event(struct sk_buff *skb)
++{
++#if PRINT_CMD_EVENT
++	uint wlength = skb->len;
++	uint icount = 0;
++	u8 *opcode = (u8 *)(skb->data);
++	u8 len = *(opcode + 1);
++
++	printk("aic %s ", __func__);
++	switch (*opcode) {
++	case HCI_EV_INQUIRY_COMPLETE:
++		printk("HCI_EV_INQUIRY_COMPLETE");
++		break;
++	case HCI_EV_INQUIRY_RESULT:
++		printk("HCI_EV_INQUIRY_RESULT");
++		break;
++	case HCI_EV_CONN_COMPLETE:
++		printk("HCI_EV_CONN_COMPLETE");
++		break;
++	case HCI_EV_CONN_REQUEST:
++		printk("HCI_EV_CONN_REQUEST");
++		break;
++	case HCI_EV_DISCONN_COMPLETE:
++		printk("HCI_EV_DISCONN_COMPLETE");
++		break;
++	case HCI_EV_AUTH_COMPLETE:
++		printk("HCI_EV_AUTH_COMPLETE");
++		break;
++	case HCI_EV_REMOTE_NAME:
++		printk("HCI_EV_REMOTE_NAME");
++		break;
++	case HCI_EV_ENCRYPT_CHANGE:
++		printk("HCI_EV_ENCRYPT_CHANGE");
++		break;
++	case HCI_EV_CHANGE_LINK_KEY_COMPLETE:
++		printk("HCI_EV_CHANGE_LINK_KEY_COMPLETE");
++		break;
++	case HCI_EV_REMOTE_FEATURES:
++		printk("HCI_EV_REMOTE_FEATURES");
++		break;
++	case HCI_EV_REMOTE_VERSION:
++		printk("HCI_EV_REMOTE_VERSION");
++		break;
++	case HCI_EV_QOS_SETUP_COMPLETE:
++		printk("HCI_EV_QOS_SETUP_COMPLETE");
++		break;
++	case HCI_EV_CMD_COMPLETE:
++		printk("HCI_EV_CMD_COMPLETE");
++		break;
++	case HCI_EV_CMD_STATUS:
++		printk("HCI_EV_CMD_STATUS");
++		break;
++	case HCI_EV_ROLE_CHANGE:
++		printk("HCI_EV_ROLE_CHANGE");
++		break;
++	case HCI_EV_NUM_COMP_PKTS:
++		printk("HCI_EV_NUM_COMP_PKTS");
++		break;
++	case HCI_EV_MODE_CHANGE:
++		printk("HCI_EV_MODE_CHANGE");
++		break;
++	case HCI_EV_PIN_CODE_REQ:
++		printk("HCI_EV_PIN_CODE_REQ");
++		break;
++	case HCI_EV_LINK_KEY_REQ:
++		printk("HCI_EV_LINK_KEY_REQ");
++		break;
++	case HCI_EV_LINK_KEY_NOTIFY:
++		printk("HCI_EV_LINK_KEY_NOTIFY");
++		break;
++	case HCI_EV_CLOCK_OFFSET:
++		printk("HCI_EV_CLOCK_OFFSET");
++		break;
++	case HCI_EV_PKT_TYPE_CHANGE:
++		printk("HCI_EV_PKT_TYPE_CHANGE");
++		break;
++	case HCI_EV_PSCAN_REP_MODE:
++		printk("HCI_EV_PSCAN_REP_MODE");
++		break;
++	case HCI_EV_INQUIRY_RESULT_WITH_RSSI:
++		printk("HCI_EV_INQUIRY_RESULT_WITH_RSSI");
++		break;
++	case HCI_EV_REMOTE_EXT_FEATURES:
++		printk("HCI_EV_REMOTE_EXT_FEATURES");
++		break;
++	case HCI_EV_SYNC_CONN_COMPLETE:
++		printk("HCI_EV_SYNC_CONN_COMPLETE");
++		break;
++	case HCI_EV_SYNC_CONN_CHANGED:
++		printk("HCI_EV_SYNC_CONN_CHANGED");
++		break;
++	case HCI_EV_SNIFF_SUBRATE:
++		printk("HCI_EV_SNIFF_SUBRATE");
++		break;
++	case HCI_EV_EXTENDED_INQUIRY_RESULT:
++		printk("HCI_EV_EXTENDED_INQUIRY_RESULT");
++		break;
++	case HCI_EV_IO_CAPA_REQUEST:
++		printk("HCI_EV_IO_CAPA_REQUEST");
++		break;
++	case HCI_EV_SIMPLE_PAIR_COMPLETE:
++		printk("HCI_EV_SIMPLE_PAIR_COMPLETE");
++		break;
++	case HCI_EV_REMOTE_HOST_FEATURES:
++		printk("HCI_EV_REMOTE_HOST_FEATURES");
++		break;
++	default:
++		printk("event");
++		break;
++	}
++	printk(":%02x,len:%d,", *opcode, len);
++	for (icount = 2; (icount < wlength) && (icount < 24); icount++)
++		printk("%02x ", *(opcode+icount));
++	printk("\n");
++#endif
++}
++
++static inline ssize_t usb_put_user(struct sk_buff *skb,
++		char __user *buf, int count)
++{
++	char __user *ptr = buf;
++	int len = min_t(unsigned int, skb->len, count);
++
++	if (copy_to_user(ptr, skb->data, len))
++		return -EFAULT;
++
++	return len;
++}
++
++static struct sk_buff *aic_skb_queue[QUEUE_SIZE];
++static int aic_skb_queue_front;
++static int aic_skb_queue_rear;
++
++static void aic_enqueue(struct sk_buff *skb)
++{
++	spin_lock(&queue_lock);
++	if (aic_skb_queue_front == (aic_skb_queue_rear + 1) % QUEUE_SIZE) {
++		/*
++		 * If queue is full, current solution is to drop
++		 * the following entries.
++		 */
++		AICBT_WARN("%s: Queue is full, entry will be dropped", __func__);
++	} else {
++		aic_skb_queue[aic_skb_queue_rear] = skb;
++
++		aic_skb_queue_rear++;
++		aic_skb_queue_rear %= QUEUE_SIZE;
++
++	}
++	spin_unlock(&queue_lock);
++}
++
++static struct sk_buff *aic_dequeue_try(unsigned int deq_len)
++{
++	struct sk_buff *skb;
++	struct sk_buff *skb_copy;
++
++	if (aic_skb_queue_front == aic_skb_queue_rear) {
++		AICBT_WARN("%s: Queue is empty", __func__);
++		return NULL;
++	}
++
++	skb = aic_skb_queue[aic_skb_queue_front];
++	if (deq_len >= skb->len) {
++
++		aic_skb_queue_front++;
++		aic_skb_queue_front %= QUEUE_SIZE;
++
++		/*
++		 * Return skb addr to be dequeued, and the caller
++		 * should free the skb eventually.
++		 */
++		return skb;
++	} else {
++		skb_copy = pskb_copy(skb, GFP_ATOMIC);
++		skb_pull(skb, deq_len);
++		/* Return its copy to be freed */
++		return skb_copy;
++	}
++}
++
++static inline int is_queue_empty(void)
++{
++	return (aic_skb_queue_front == aic_skb_queue_rear) ? 1 : 0;
++}
++
++/*
++ * AicSemi - Integrate from hci_core.c
++ */
++
++/* Get HCI device by index.
++ * Device is held on return. */
++static struct hci_dev *hci_dev_get(int index)
++{
++	if (index != 0)
++		return NULL;
++
++	return ghdev;
++}
++
++/* ---- HCI ioctl helpers ---- */
++static int hci_dev_open(__u16 dev)
++{
++	struct hci_dev *hdev;
++	int ret = 0;
++
++	AICBT_DBG("%s: dev %d", __func__, dev);
++
++	hdev = hci_dev_get(dev);
++	if (!hdev) {
++		AICBT_ERR("%s: Failed to get hci dev[Null]", __func__);
++		return -ENODEV;
++	}
++
++	if (test_bit(HCI_UNREGISTER, &hdev->dev_flags)) {
++		ret = -ENODEV;
++		goto done;
++	}
++
++	if (test_bit(HCI_UP, &hdev->flags)) {
++		ret = -EALREADY;
++		goto done;
++	}
++
++done:
++	return ret;
++}
++
++static int hci_dev_do_close(struct hci_dev *hdev)
++{
++	if (hdev->flush)
++		hdev->flush(hdev);
++	/* After this point our queues are empty
++	 * and no tasks are scheduled. */
++	hdev->close(hdev);
++	/* Clear flags */
++	hdev->flags = 0;
++	return 0;
++}
++
++static int hci_dev_close(__u16 dev)
++{
++	struct hci_dev *hdev;
++	int err;
++	hdev = hci_dev_get(dev);
++	if (!hdev) {
++		AICBT_ERR("%s: failed to get hci dev[Null]", __func__);
++		return -ENODEV;
++	}
++
++	err = hci_dev_do_close(hdev);
++
++	return err;
++}
++
++static struct hci_dev *hci_alloc_dev(void)
++{
++	struct hci_dev *hdev;
++
++	hdev = kzalloc(sizeof(struct hci_dev), GFP_KERNEL);
++	if (!hdev)
++		return NULL;
++
++	return hdev;
++}
++
++/* Free HCI device */
++static void hci_free_dev(struct hci_dev *hdev)
++{
++	kfree(hdev);
++}
++
++/* Register HCI device */
++static int hci_register_dev(struct hci_dev *hdev)
++{
++	int i, id;
++
++	AICBT_DBG("%s: %p name %s bus %d", __func__, hdev, hdev->name, hdev->bus);
++	/* Do not allow HCI_AMP devices to register at index 0,
++	 * so the index can be used as the AMP controller ID.
++	 */
++	id = (hdev->dev_type == HCI_BREDR) ? 0 : 1;
++
++	write_lock(&hci_dev_lock);
++
++	sprintf(hdev->name, "hci%d", id);
++	hdev->id = id;
++	hdev->flags = 0;
++	hdev->dev_flags = 0;
++	mutex_init(&hdev->lock);
++
++	AICBT_DBG("%s: id %d, name %s", __func__, hdev->id, hdev->name);
++
++
++	for (i = 0; i < NUM_REASSEMBLY; i++)
++		hdev->reassembly[i] = NULL;
++
++	memset(&hdev->stat, 0, sizeof(struct hci_dev_stats));
++	atomic_set(&hdev->promisc, 0);
++
++	if (ghdev) {
++		write_unlock(&hci_dev_lock);
++		AICBT_ERR("%s: Hci device has been registered already", __func__);
++		return -1;
++	} else
++		ghdev = hdev;
++
++	write_unlock(&hci_dev_lock);
++
++	return id;
++}
++
++/* Unregister HCI device */
++static void hci_unregister_dev(struct hci_dev *hdev)
++{
++	int i;
++
++	AICBT_DBG("%s: hdev %p name %s bus %d", __func__, hdev, hdev->name, hdev->bus);
++	set_bit(HCI_UNREGISTER, &hdev->dev_flags);
++
++	write_lock(&hci_dev_lock);
++	ghdev = NULL;
++	write_unlock(&hci_dev_lock);
++
++	hci_dev_do_close(hdev);
++	for (i = 0; i < NUM_REASSEMBLY; i++)
++		kfree_skb(hdev->reassembly[i]);
++}
++
++static void hci_send_to_stack(struct hci_dev *hdev, struct sk_buff *skb)
++{
++	struct sk_buff *aic_skb_copy = NULL;
++
++	if (!hdev) {
++		AICBT_ERR("%s: Frame for unknown HCI device", __func__);
++		return;
++	}
++
++	if (!test_bit(HCI_RUNNING, &hdev->flags)) {
++		AICBT_ERR("%s: HCI not running", __func__);
++		return;
++	}
++
++	aic_skb_copy = pskb_copy(skb, GFP_ATOMIC);
++	if (!aic_skb_copy) {
++		AICBT_ERR("%s: Copy skb error", __func__);
++		return;
++	}
++
++	memcpy(skb_push(aic_skb_copy, 1), &bt_cb(skb)->pkt_type, 1);
++	aic_enqueue(aic_skb_copy);
++
++	/* Make sure bt char device existing before wakeup read queue */
++	hdev = hci_dev_get(0);
++	if (hdev) {
++		AICBT_DBG("%s", __func__);
++		wake_up_interruptible(&btchr_read_wait);
++	}
++
++	return;
++}
++
++/* Receive frame from HCI drivers */
++static int hci_recv_frame(struct sk_buff *skb)
++{
++	struct hci_dev *hdev = (struct hci_dev *) skb->dev;
++
++	if (!hdev ||
++		(!test_bit(HCI_UP, &hdev->flags) && !test_bit(HCI_INIT, &hdev->flags))) {
++		kfree_skb(skb);
++		return -ENXIO;
++	}
++
++	/* Incomming skb */
++	bt_cb(skb)->incoming = 1;
++
++	/* Time stamp */
++	__net_timestamp(skb);
++
++	if (atomic_read(&hdev->promisc)) {
++		/* Send copy to the sockets */
++		hci_send_to_stack(hdev, skb);
++	}
++	kfree_skb(skb);
++	return 0;
++}
++
++static int hci_reassembly(struct hci_dev *hdev, int type, void *data,
++						  int count, __u8 index)
++{
++	int len = 0;
++	int hlen = 0;
++	int remain = count;
++	struct sk_buff *skb;
++	struct bt_skb_cb *scb;
++
++	if ((type < HCI_ACLDATA_PKT || type > HCI_EVENT_PKT) ||
++			index >= NUM_REASSEMBLY)
++		return -EILSEQ;
++
++	skb = hdev->reassembly[index];
++
++	if (!skb) {
++		switch (type) {
++		case HCI_ACLDATA_PKT:
++			len = HCI_MAX_FRAME_SIZE;
++			hlen = HCI_ACL_HDR_SIZE;
++			break;
++		case HCI_EVENT_PKT:
++			len = HCI_MAX_EVENT_SIZE;
++			hlen = HCI_EVENT_HDR_SIZE;
++			break;
++		case HCI_SCODATA_PKT:
++			len = HCI_MAX_SCO_SIZE;
++			hlen = HCI_SCO_HDR_SIZE;
++			break;
++		}
++
++		skb = bt_skb_alloc(len, GFP_ATOMIC);
++		if (!skb)
++			return -ENOMEM;
++
++		scb = (void *) skb->cb;
++		scb->expect = hlen;
++		scb->pkt_type = type;
++
++		skb->dev = (void *) hdev;
++		hdev->reassembly[index] = skb;
++	}
++
++	while (count) {
++		scb = (void *) skb->cb;
++		len = min_t(uint, scb->expect, count);
++
++		memcpy(skb_put(skb, len), data, len);
++
++		count -= len;
++		data += len;
++		scb->expect -= len;
++		remain = count;
++
++		switch (type) {
++		case HCI_EVENT_PKT:
++			if (skb->len == HCI_EVENT_HDR_SIZE) {
++				struct hci_event_hdr *h = hci_event_hdr(skb);
++				scb->expect = h->plen;
++
++				if (skb_tailroom(skb) < scb->expect) {
++					kfree_skb(skb);
++					hdev->reassembly[index] = NULL;
++					return -ENOMEM;
++				}
++			}
++			break;
++
++		case HCI_ACLDATA_PKT:
++			if (skb->len  == HCI_ACL_HDR_SIZE) {
++				struct hci_acl_hdr *h = hci_acl_hdr(skb);
++				scb->expect = __le16_to_cpu(h->dlen);
++
++				if (skb_tailroom(skb) < scb->expect) {
++					kfree_skb(skb);
++					hdev->reassembly[index] = NULL;
++					return -ENOMEM;
++				}
++			}
++			break;
++
++		case HCI_SCODATA_PKT:
++			if (skb->len == HCI_SCO_HDR_SIZE) {
++				struct hci_sco_hdr *h = hci_sco_hdr(skb);
++				scb->expect = h->dlen;
++
++				if (skb_tailroom(skb) < scb->expect) {
++					kfree_skb(skb);
++					hdev->reassembly[index] = NULL;
++					return -ENOMEM;
++				}
++			}
++			break;
++		}
++
++		if (scb->expect == 0) {
++			/* Complete frame */
++			if (HCI_ACLDATA_PKT == type)
++				print_acl(skb, 0);
++			if (HCI_SCODATA_PKT == type)
++				print_sco(skb, 0);
++			if (HCI_EVENT_PKT == type)
++				print_event(skb);
++
++			bt_cb(skb)->pkt_type = type;
++			hci_recv_frame(skb);
++
++			hdev->reassembly[index] = NULL;
++			return remain;
++		}
++	}
++
++	return remain;
++}
++
++static int hci_recv_fragment(struct hci_dev *hdev, int type, void *data, int count)
++{
++	int rem = 0;
++
++	if (type < HCI_ACLDATA_PKT || type > HCI_EVENT_PKT)
++		return -EILSEQ;
++
++	while (count) {
++		rem = hci_reassembly(hdev, type, data, count, type - 1);
++		if (rem < 0)
++			return rem;
++
++		data += (count - rem);
++		count = rem;
++	}
++
++	return rem;
++}
++
++void hci_hardware_error(void)
++{
++	struct sk_buff *aic_skb_copy = NULL;
++	int len = 3;
++	uint8_t hardware_err_pkt[4] = {HCI_EVENT_PKT, 0x10, 0x01, HCI_VENDOR_USB_DISC_HARDWARE_ERROR};
++
++	aic_skb_copy = alloc_skb(len, GFP_ATOMIC);
++	if (!aic_skb_copy) {
++		AICBT_ERR("%s: Failed to allocate mem", __func__);
++		return;
++	}
++
++	memcpy(skb_put(aic_skb_copy, len), hardware_err_pkt, len);
++	aic_enqueue(aic_skb_copy);
++
++	wake_up_interruptible(&btchr_read_wait);
++}
++
++static int btchr_open(struct inode *inode_p, struct file  *file_p)
++{
++	struct btusb_data *data;
++	struct hci_dev *hdev;
++
++	AICBT_DBG("%s: BT usb char device is opening", __func__);
++	/* Not open unless wanna tracing log */
++	/* trace_printk("%s: open....\n", __func__); */
++
++	hdev = hci_dev_get(0);
++	if (!hdev) {
++		AICBT_DBG("%s: Failed to get hci dev[NULL]", __func__);
++		return -ENODEV;
++	}
++	data = GET_DRV_DATA(hdev);
++
++	atomic_inc(&hdev->promisc);
++	/*
++	 * As bt device is not re-opened when hotplugged out, we cannot
++	 * trust on file's private data(may be null) when other file ops
++	 * are invoked.
++	 */
++	file_p->private_data = data;
++
++	mutex_lock(&btchr_mutex);
++	hci_dev_open(0);
++	mutex_unlock(&btchr_mutex);
++
++	return nonseekable_open(inode_p, file_p);
++}
++
++static int btchr_close(struct inode  *inode_p, struct file   *file_p)
++{
++	struct btusb_data *data;
++	struct hci_dev *hdev;
++
++	AICBT_INFO("%s: BT usb char device is closing", __func__);
++	/* Not open unless wanna tracing log */
++	/* trace_printk("%s: close....\n", __func__); */
++
++	data = file_p->private_data;
++	file_p->private_data = NULL;
++
++#if CONFIG_BLUEDROID
++	/*
++	 * If the upper layer closes bt char interfaces, no reset
++	 * action required even bt device hotplugged out.
++	 */
++	bt_reset = 0;
++#endif
++
++	hdev = hci_dev_get(0);
++	if (hdev) {
++		atomic_set(&hdev->promisc, 0);
++		mutex_lock(&btchr_mutex);
++		hci_dev_close(0);
++		mutex_unlock(&btchr_mutex);
++	}
++
++	return 0;
++}
++
++static ssize_t btchr_read(struct file *file_p,
++		char __user *buf_p,
++		size_t count,
++		loff_t *pos_p)
++{
++	struct hci_dev *hdev;
++	struct sk_buff *skb;
++	ssize_t ret = 0;
++
++	while (count) {
++		hdev = hci_dev_get(0);
++		if (!hdev) {
++			/*
++			 * Note: Only when BT device hotplugged out, we wil get
++			 * into such situation. In order to keep the upper layer
++			 * stack alive (blocking the read), we should never return
++			 * EFAULT or break the loop.
++			 */
++			AICBT_ERR("%s: Failed to get hci dev[Null]", __func__);
++		}
++
++		ret = wait_event_interruptible(btchr_read_wait, !is_queue_empty());
++		if (ret < 0) {
++			AICBT_ERR("%s: wait event is signaled %d", __func__, (int)ret);
++			break;
++		}
++
++		skb = aic_dequeue_try(count);
++		if (skb) {
++			ret = usb_put_user(skb, buf_p, count);
++			if (ret < 0)
++				AICBT_ERR("%s: Failed to put data to user space", __func__);
++			kfree_skb(skb);
++			break;
++		}
++	}
++
++	return ret;
++}
++
++static ssize_t btchr_write(struct file *file_p,
++		const char __user *buf_p,
++		size_t count,
++		loff_t *pos_p)
++{
++	struct btusb_data *data = file_p->private_data;
++	struct hci_dev *hdev;
++	struct sk_buff *skb;
++
++	AICBT_DBG("%s", __func__);
++
++	hdev = hci_dev_get(0);
++	if (!hdev) {
++		AICBT_WARN("%s: Failed to get hci dev[Null]", __func__);
++		/*
++		 * Note: we bypass the data from the upper layer if bt device
++		 * is hotplugged out. Fortunatelly, H4 or H5 HCI stack does
++		 * NOT check btchr_write's return value. However, returning
++		 * count instead of EFAULT is preferable.
++		 */
++		/* return -EFAULT; */
++		return count;
++	}
++
++	/* Never trust on btusb_data, as bt device may be hotplugged out */
++	data = GET_DRV_DATA(hdev);
++	if (!data) {
++		AICBT_WARN("%s: Failed to get bt usb driver data[Null]", __func__);
++		return count;
++	}
++
++	if (count > HCI_MAX_FRAME_SIZE)
++		return -EINVAL;
++
++	skb = bt_skb_alloc(count, GFP_ATOMIC);
++	if (!skb)
++		return -ENOMEM;
++	skb_reserve(skb, -1); // Add this line
++
++	if (copy_from_user(skb_put(skb, count), buf_p, count)) {
++		AICBT_ERR("%s: Failed to get data from user space", __func__);
++		kfree_skb(skb);
++		return -EFAULT;
++	}
++
++	skb->dev = (void *)hdev;
++	bt_cb(skb)->pkt_type = *((__u8 *)skb->data);
++	skb_pull(skb, 1);
++	data->hdev->send(skb);
++
++	return count;
++}
++
++static unsigned int btchr_poll(struct file *file_p, poll_table *wait)
++{
++	struct btusb_data *data = file_p->private_data;
++	struct hci_dev *hdev;
++
++	if (!bt_char_dev_registered) {
++		AICBT_ERR("%s: char device has not registered!", __func__);
++		return POLLERR | POLLHUP;
++	}
++
++	poll_wait(file_p, &btchr_read_wait, wait);
++
++	hdev = hci_dev_get(0);
++	if (!hdev) {
++		AICBT_ERR("%s: Failed to get hci dev[Null]", __func__);
++		mdelay(URB_CANCELING_DELAY_MS);
++		return POLLERR | POLLHUP;
++		return POLLOUT | POLLWRNORM;
++	}
++
++	/* Never trust on btusb_data, as bt device may be hotplugged out */
++	data = GET_DRV_DATA(hdev);
++	if (!data) {
++		/*
++		 * When bt device is hotplugged out, btusb_data will
++		 * be freed in disconnect.
++		 */
++		AICBT_ERR("%s: Failed to get bt usb driver data[Null]", __func__);
++		mdelay(URB_CANCELING_DELAY_MS);
++		return POLLOUT | POLLWRNORM;
++	}
++
++	if (!is_queue_empty())
++		return POLLIN | POLLRDNORM;
++
++	return POLLOUT | POLLWRNORM;
++}
++
++static long btchr_ioctl(struct file *file_p, unsigned int cmd, unsigned long arg)
++{
++	int ret = 0;
++	struct hci_dev *hdev;
++	struct btusb_data *data;
++	firmware_info *fw_info;
++
++	if (!bt_char_dev_registered) {
++		return -ENODEV;
++	}
++
++	if (check_set_dlfw_state_value(1) != 1) {
++		AICBT_ERR("%s bt controller is disconnecting!", __func__);
++		return 0;
++	}
++
++	hdev = hci_dev_get(0);
++	if (!hdev) {
++		AICBT_ERR("%s device is NULL!", __func__);
++		set_dlfw_state_value(0);
++		return 0;
++	}
++	data = GET_DRV_DATA(hdev);
++	fw_info = data->fw_info;
++
++	AICBT_INFO(" btchr_ioctl DOWN_FW_CFG with Cmd:%d", cmd);
++	switch (cmd) {
++	case DOWN_FW_CFG:
++		AICBT_INFO(" btchr_ioctl DOWN_FW_CFG");
++		ret = usb_autopm_get_interface(data->intf);
++		if (ret < 0) {
++			goto failed;
++		}
++
++		//ret = download_patch(fw_info,1);
++		usb_autopm_put_interface(data->intf);
++		if (ret < 0) {
++			AICBT_ERR("%s:Failed in download_patch with ret:%d", __func__, ret);
++			goto failed;
++		}
++
++		ret = hdev->open(hdev);
++		if (ret < 0) {
++			AICBT_ERR("%s:Failed in hdev->open(hdev):%d", __func__, ret);
++			goto failed;
++		}
++		set_bit(HCI_UP, &hdev->flags);
++		set_dlfw_state_value(0);
++		wake_up_interruptible(&bt_dlfw_wait);
++		return 1;
++	case DWFW_CMPLT:
++		AICBT_INFO(" btchr_ioctl DWFW_CMPLT");
++	case SET_ISO_CFG:
++		AICBT_INFO("btchr_ioctl SET_ISO_CFG");
++	case GET_USB_INFO:
++		AICBT_INFO(" btchr_ioctl GET_USB_INFO");
++		ret = hdev->open(hdev);
++		if (ret < 0) {
++			AICBT_ERR("%s:Failed in hdev->open(hdev):%d", __func__, ret);
++			//goto done;
++		}
++		put_user(usb_info, (__u32 __user *)arg);
++		set_bit(HCI_UP, &hdev->flags);
++		set_dlfw_state_value(0);
++		wake_up_interruptible(&bt_dlfw_wait);
++		return 1;
++	case RESET_CONTROLLER:
++		AICBT_INFO(" btchr_ioctl RESET_CONTROLLER");
++		//reset_controller(fw_info);
++		return 1;
++	default:
++		AICBT_ERR("%s:Failed with wrong Cmd:%d", __func__, cmd);
++		goto failed;
++	}
++
++failed:
++	set_dlfw_state_value(0);
++	wake_up_interruptible(&bt_dlfw_wait);
++	return ret;
++}
++
++#ifdef CONFIG_COMPAT
++static long compat_btchr_ioctl (struct file *filp, unsigned int cmd, unsigned long arg)
++{
++	AICBT_DBG("%s: enter", __func__);
++	return btchr_ioctl(filp, cmd, (unsigned long) compat_ptr(arg));
++}
++#endif
++
++static struct file_operations bt_chrdev_ops  = {
++	.open    = btchr_open,
++	.release = btchr_close,
++	.read    = btchr_read,
++	.write   = btchr_write,
++	.poll    = btchr_poll,
++	.unlocked_ioctl = btchr_ioctl,
++#ifdef CONFIG_COMPAT
++	.compat_ioctl   = compat_btchr_ioctl,
++#endif
++};
++
++static int btchr_init(void)
++{
++	int res = 0;
++	struct device *dev;
++
++	AICBT_INFO("Register usb char device interface for BT driver");
++	/*
++	 * btchr mutex is used to sync between
++	 * 1) downloading patch and opening bt char driver
++	 * 2) the file operations of bt char driver
++	 */
++	mutex_init(&btchr_mutex);
++
++	skb_queue_head_init(&btchr_readq);
++	init_waitqueue_head(&btchr_read_wait);
++	init_waitqueue_head(&bt_dlfw_wait);
++
++	bt_char_class = class_create(THIS_MODULE, BT_CHAR_DEVICE_NAME);
++	if (IS_ERR(bt_char_class)) {
++		AICBT_ERR("Failed to create bt char class");
++		return PTR_ERR(bt_char_class);
++	}
++
++	res = alloc_chrdev_region(&bt_devid, 0, 1, BT_CHAR_DEVICE_NAME);
++	if (res < 0) {
++		AICBT_ERR("Failed to allocate bt char device");
++		goto err_alloc;
++	}
++
++	dev = device_create(bt_char_class, NULL, bt_devid, NULL, BT_CHAR_DEVICE_NAME);
++	if (IS_ERR(dev)) {
++		AICBT_ERR("Failed to create bt char device");
++		res = PTR_ERR(dev);
++		goto err_create;
++	}
++
++	cdev_init(&bt_char_dev, &bt_chrdev_ops);
++	res = cdev_add(&bt_char_dev, bt_devid, 1);
++	if (res < 0) {
++		AICBT_ERR("Failed to add bt char device");
++		goto err_add;
++	}
++
++	return 0;
++
++err_add:
++	device_destroy(bt_char_class, bt_devid);
++err_create:
++	unregister_chrdev_region(bt_devid, 1);
++err_alloc:
++	class_destroy(bt_char_class);
++	return res;
++}
++
++static void btchr_exit(void)
++{
++	AICBT_INFO("Unregister usb char device interface for BT driver");
++
++	device_destroy(bt_char_class, bt_devid);
++	cdev_del(&bt_char_dev);
++	unregister_chrdev_region(bt_devid, 1);
++	class_destroy(bt_char_class);
++
++	return;
++}
++#endif
++
++int send_hci_cmd(firmware_info *fw_info)
++{
++	int len = 0;
++	int ret_val = -1;
++
++	ret_val = usb_bulk_msg(fw_info->udev, fw_info->pipe_out, fw_info->send_pkt, fw_info->pkt_len,
++			&len, 3000);
++	if (ret_val || (len != fw_info->pkt_len)) {
++		AICBT_INFO("Error in send hci cmd = %d,"
++				"len = %d, size = %d", ret_val, len, fw_info->pkt_len);
++	}
++
++	return ret_val;
++}
++
++int rcv_hci_evt(firmware_info *fw_info)
++{
++	int ret_len = 0, ret_val = 0;
++	int i;
++
++	while (1) {
++		for (i = 0; i < 5; i++) {
++			ret_val = usb_interrupt_msg(
++					fw_info->udev, fw_info->pipe_in,
++					(void *)(fw_info->rcv_pkt), PKT_LEN,
++					&ret_len, MSG_TO);
++			if (ret_val >= 0)
++				break;
++		}
++
++		if (ret_val < 0)
++			return ret_val;
++
++		if (CMD_CMP_EVT == fw_info->evt_hdr->evt) {
++			if (fw_info->cmd_hdr->opcode == fw_info->cmd_cmp->opcode)
++				return ret_len;
++		}
++	}
++}
++
++int set_bt_onoff(firmware_info *fw_info, uint8_t onoff)
++{
++	int ret_val;
++
++	AICBT_INFO("%s: %s", __func__, onoff != 0 ? "on" : "off");
++
++	fw_info->cmd_hdr->opcode = cpu_to_le16(BTOFF_OPCODE);
++	fw_info->cmd_hdr->plen = 1;
++	fw_info->pkt_len = CMD_HDR_LEN + 1;
++	fw_info->send_pkt[CMD_HDR_LEN] = onoff;
++
++	ret_val = send_hci_cmd(fw_info);
++	if (ret_val < 0) {
++		AICBT_ERR("%s: Failed to send bt %s cmd, errno %d",
++				__func__, onoff != 0 ? "on" : "off", ret_val);
++		return ret_val;
++	}
++
++	ret_val = rcv_hci_evt(fw_info);
++	if (ret_val < 0) {
++		AICBT_ERR("%s: Failed to receive bt %s event, errno %d",
++				__func__, onoff != 0 ? "on" : "off", ret_val);
++		return ret_val;
++	}
++
++	return ret_val;
++}
++
++firmware_info *firmware_info_init(struct usb_interface *intf)
++{
++	struct usb_device *udev = interface_to_usbdev(intf);
++	firmware_info *fw_info;
++
++	AICBT_DBG("%s: start", __func__);
++
++	fw_info = kzalloc(sizeof(*fw_info), GFP_KERNEL);
++	if (!fw_info)
++		return NULL;
++
++	fw_info->send_pkt = kzalloc(PKT_LEN, GFP_KERNEL);
++	if (!fw_info->send_pkt) {
++		kfree(fw_info);
++		return NULL;
++	}
++
++	fw_info->rcv_pkt = kzalloc(PKT_LEN, GFP_KERNEL);
++	if (!fw_info->rcv_pkt) {
++		kfree(fw_info->send_pkt);
++		kfree(fw_info);
++		return NULL;
++	}
++
++	fw_info->intf = intf;
++	fw_info->udev = udev;
++	fw_info->pipe_in = usb_rcvbulkpipe(fw_info->udev, BULK_EP);
++	fw_info->pipe_out = usb_rcvbulkpipe(fw_info->udev, CTRL_EP);
++	fw_info->cmd_hdr = (struct hci_command_hdr *)(fw_info->send_pkt);
++	fw_info->evt_hdr = (struct hci_event_hdr *)(fw_info->rcv_pkt);
++	fw_info->cmd_cmp = (struct hci_ev_cmd_complete *)(fw_info->rcv_pkt + EVT_HDR_LEN);
++	fw_info->req_para = fw_info->send_pkt + CMD_HDR_LEN;
++	fw_info->rsp_para = fw_info->rcv_pkt + EVT_HDR_LEN + CMD_CMP_LEN;
++
++#if BTUSB_RPM
++	AICBT_INFO("%s: Auto suspend is enabled", __func__);
++	usb_enable_autosuspend(udev);
++	pm_runtime_set_autosuspend_delay(&(udev->dev), 2000);
++#else
++	AICBT_INFO("%s: Auto suspend is disabled", __func__);
++	usb_disable_autosuspend(udev);
++#endif
++
++#if BTUSB_WAKEUP_HOST
++	device_wakeup_enable(&udev->dev);
++#endif
++
++	return fw_info;
++}
++
++void firmware_info_destroy(struct usb_interface *intf)
++{
++	firmware_info *fw_info;
++	struct usb_device *udev;
++	struct btusb_data *data;
++
++	udev = interface_to_usbdev(intf);
++	data = usb_get_intfdata(intf);
++
++	fw_info = data->fw_info;
++	if (!fw_info)
++		return;
++
++#if BTUSB_RPM
++	usb_disable_autosuspend(udev);
++#endif
++
++	/*
++	 * In order to reclaim fw data mem, we free fw_data immediately
++	 * after download patch finished instead of here.
++	 */
++	kfree(fw_info->rcv_pkt);
++	kfree(fw_info->send_pkt);
++	kfree(fw_info);
++}
++
++static struct usb_driver btusb_driver;
++
++static struct usb_device_id btusb_table[] = {
++	//{USB_DEVICE_AND_INTERFACE_INFO(0xa69c, 0x8801, 0xe0, 0x01, 0x01)},
++	{USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_DEVICE_ID_AIC_8801, 0xff, 0xff, 0xff)},
++	{USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_DEVICE_ID_AIC_8800D81, 0xff, 0xff, 0xff)},
++	{USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_DEVICE_ID_AIC_8800D41, 0xff, 0xff, 0xff)},
++	{}
++};
++
++MODULE_DEVICE_TABLE(usb, btusb_table);
++
++static int inc_tx(struct btusb_data *data)
++{
++	unsigned long flags;
++	int rv;
++
++	spin_lock_irqsave(&data->txlock, flags);
++	rv = test_bit(BTUSB_SUSPENDING, &data->flags);
++	if (!rv)
++		data->tx_in_flight++;
++	spin_unlock_irqrestore(&data->txlock, flags);
++
++	return rv;
++}
++
++void check_sco_event(struct urb *urb)
++{
++	u8 *opcode = (u8 *)(urb->transfer_buffer);
++	u8 status;
++	static uint16_t sco_handle;
++	uint16_t handle;
++	struct hci_dev *hdev = urb->context;
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++
++	switch (*opcode) {
++	case HCI_EV_SYNC_CONN_COMPLETE:
++		AICBT_INFO("%s: HCI_EV_SYNC_CONN_COMPLETE(0x%02x)", __func__, *opcode);
++		status = *(opcode + 2);
++		sco_handle = *(opcode + 3) | *(opcode + 4) << 8;
++		if (status == 0) {
++			hdev->conn_hash.sco_num++;
++			schedule_work(&data->work);
++		}
++		break;
++	case HCI_EV_DISCONN_COMPLETE:
++		AICBT_INFO("%s: HCI_EV_DISCONN_COMPLETE(0x%02x)", __func__, *opcode);
++		status = *(opcode + 2);
++		handle = *(opcode + 3) | *(opcode + 4) << 8;
++		if (status == 0 && sco_handle == handle) {
++			hdev->conn_hash.sco_num--;
++			schedule_work(&data->work);
++		}
++		break;
++	default:
++		AICBT_DBG("%s: event 0x%02x", __func__, *opcode);
++		break;
++	}
++}
++
++static void btusb_intr_complete(struct urb *urb)
++{
++	struct hci_dev *hdev = urb->context;
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	int err;
++
++	AICBT_DBG("%s: urb %p status %d count %d ", __func__,
++			urb, urb->status, urb->actual_length);
++
++	if (!test_bit(HCI_RUNNING, &hdev->flags))
++		return;
++
++
++	if (urb->status == 0) {
++		hdev->stat.byte_rx += urb->actual_length;
++
++		if (hci_recv_fragment(hdev, HCI_EVENT_PKT,
++						urb->transfer_buffer,
++						urb->actual_length) < 0) {
++			AICBT_ERR("%s: Corrupted event packet", __func__);
++			hdev->stat.err_rx++;
++		}
++	} else if (urb->status == -ENOENT) { /* Avoid suspend failed when usb_kill_urb */
++		return;
++	}
++
++	if (!test_bit(BTUSB_INTR_RUNNING, &data->flags))
++		return;
++
++	usb_mark_last_busy(data->udev);
++	usb_anchor_urb(urb, &data->intr_anchor);
++
++	err = usb_submit_urb(urb, GFP_ATOMIC);
++	if (err < 0) {
++		if (err != -EPERM && err != -ENODEV)
++			AICBT_ERR("%s: Failed to re-submit urb %p, err %d",
++					__func__, urb, err);
++		usb_unanchor_urb(urb);
++	}
++}
++
++static int btusb_submit_intr_urb(struct hci_dev *hdev, gfp_t mem_flags)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	struct urb *urb;
++	unsigned char *buf;
++	unsigned int pipe;
++	int err, size;
++
++	if (!data->intr_ep)
++		return -ENODEV;
++
++	urb = usb_alloc_urb(0, mem_flags);
++	if (!urb)
++		return -ENOMEM;
++
++	size = le16_to_cpu(data->intr_ep->wMaxPacketSize);
++
++	buf = kmalloc(size, mem_flags);
++	if (!buf) {
++		usb_free_urb(urb);
++		return -ENOMEM;
++	}
++
++	AICBT_DBG("%s: mMaxPacketSize %d, bEndpointAddress 0x%02x",
++			__func__, size, data->intr_ep->bEndpointAddress);
++
++	pipe = usb_rcvintpipe(data->udev, data->intr_ep->bEndpointAddress);
++
++	usb_fill_int_urb(urb, data->udev, pipe, buf, size,
++						btusb_intr_complete, hdev,
++						data->intr_ep->bInterval);
++
++	urb->transfer_flags |= URB_FREE_BUFFER;
++
++	usb_anchor_urb(urb, &data->intr_anchor);
++
++	err = usb_submit_urb(urb, mem_flags);
++	if (err < 0) {
++		AICBT_ERR("%s: Failed to submit urb %p, err %d",
++				__func__, urb, err);
++		usb_unanchor_urb(urb);
++	}
++
++	usb_free_urb(urb);
++
++	return err;
++}
++
++static void btusb_bulk_complete(struct urb *urb)
++{
++	struct hci_dev *hdev = urb->context;
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	int err;
++	uint8_t *data_;
++	(void)data_;
++
++	AICBT_DBG("%s: urb %p status %d count %d",
++			__func__, urb, urb->status, urb->actual_length);
++
++	if (!test_bit(HCI_RUNNING, &hdev->flags)) {
++		printk("%s HCI_RUNNING\n", __func__);
++		return;
++	}
++	if (urb->status == 0) {
++		hdev->stat.byte_rx += urb->actual_length;
++
++		#if 1
++		if (hci_recv_fragment(hdev, HCI_ACLDATA_PKT,
++						urb->transfer_buffer,
++						urb->actual_length) < 0) {
++			AICBT_ERR("%s: Corrupted ACL packet", __func__);
++			hdev->stat.err_rx++;
++		}
++		#else
++		data_ = urb->transfer_buffer;
++		if (hci_recv_fragment(hdev, data_[0],
++						&data_[1],
++						urb->actual_length - 1) < 0) {
++			AICBT_ERR("%s: Corrupted ACL packet", __func__);
++			hdev->stat.err_rx++;
++		}
++		#endif
++	} else if (urb->status == -ENOENT) {
++		/* Avoid suspend failed when usb_kill_urb */
++		printk("%s ENOENT\n", __func__);
++		return;
++	}
++	AICBT_DBG("%s: OUT", __func__);
++
++	if (!test_bit(BTUSB_BULK_RUNNING, &data->flags)) {
++		printk("%s BTUSB_BULK_RUNNING\n", __func__);
++		return;
++	}
++	usb_anchor_urb(urb, &data->bulk_anchor);
++	usb_mark_last_busy(data->udev);
++
++	err = usb_submit_urb(urb, GFP_ATOMIC);
++	if (err < 0) {
++		/* -EPERM: urb is being killed;
++		 * -ENODEV: device got disconnected */
++		if (err != -EPERM && err != -ENODEV)
++			AICBT_ERR("btusb_bulk_complete %s urb %p failed to resubmit (%d)",
++						hdev->name, urb, -err);
++		usb_unanchor_urb(urb);
++	}
++}
++
++static int btusb_submit_bulk_urb(struct hci_dev *hdev, gfp_t mem_flags)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	struct urb *urb;
++	unsigned char *buf;
++	unsigned int pipe;
++	int err, size = HCI_MAX_FRAME_SIZE;
++
++	AICBT_DBG("%s: hdev name %s", __func__, hdev->name);
++	AICBT_DBG("%s: mMaxPacketSize %d, bEndpointAddress 0x%02x",
++			__func__, size, data->bulk_rx_ep->bEndpointAddress);
++
++	if (!data->bulk_rx_ep)
++		return -ENODEV;
++
++	urb = usb_alloc_urb(0, mem_flags);
++	if (!urb)
++		return -ENOMEM;
++
++	buf = kmalloc(size, mem_flags);
++	if (!buf) {
++		usb_free_urb(urb);
++		return -ENOMEM;
++	}
++
++	pipe = usb_rcvbulkpipe(data->udev, data->bulk_rx_ep->bEndpointAddress);
++
++	usb_fill_bulk_urb(urb, data->udev, pipe,
++					buf, size, btusb_bulk_complete, hdev);
++
++	urb->transfer_flags |= URB_FREE_BUFFER;
++
++	usb_mark_last_busy(data->udev);
++	usb_anchor_urb(urb, &data->bulk_anchor);
++
++	err = usb_submit_urb(urb, mem_flags);
++	if (err < 0) {
++		AICBT_ERR("%s: Failed to submit urb %p, err %d", __func__, urb, err);
++		usb_unanchor_urb(urb);
++	}
++
++	usb_free_urb(urb);
++
++	return err;
++}
++
++static void btusb_isoc_complete(struct urb *urb)
++{
++	struct hci_dev *hdev = urb->context;
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	int i, err;
++
++
++	AICBT_DBG("%s: urb %p status %d count %d",
++			__func__, urb, urb->status, urb->actual_length);
++
++	if (!test_bit(HCI_RUNNING, &hdev->flags))
++		return;
++
++	if (urb->status == 0) {
++		for (i = 0; i < urb->number_of_packets; i++) {
++			unsigned int offset = urb->iso_frame_desc[i].offset;
++			unsigned int length = urb->iso_frame_desc[i].actual_length;
++
++			if (urb->iso_frame_desc[i].status)
++				continue;
++
++			hdev->stat.byte_rx += length;
++
++			if (hci_recv_fragment(hdev, HCI_SCODATA_PKT,
++						urb->transfer_buffer + offset,
++								length) < 0) {
++				AICBT_ERR("%s: Corrupted SCO packet", __func__);
++				hdev->stat.err_rx++;
++			}
++		}
++	} else if (urb->status == -ENOENT) {
++		/* Avoid suspend failed when usb_kill_urb */
++		return;
++	}
++
++	if (!test_bit(BTUSB_ISOC_RUNNING, &data->flags))
++		return;
++
++	usb_anchor_urb(urb, &data->isoc_anchor);
++	i = 0;
++retry:
++	err = usb_submit_urb(urb, GFP_ATOMIC);
++	if (err < 0) {
++		/* -EPERM: urb is being killed;
++		 * -ENODEV: device got disconnected */
++		if (err != -EPERM && err != -ENODEV)
++			AICBT_ERR("%s: Failed to re-sumbit urb %p, retry %d, err %d",
++					__func__, urb, i, err);
++		if (i < 10) {
++			i++;
++			mdelay(1);
++			goto retry;
++		}
++
++		usb_unanchor_urb(urb);
++	}
++}
++
++static inline void fill_isoc_descriptor(struct urb *urb, int len, int mtu)
++{
++	int i, offset = 0;
++
++	AICBT_DBG("%s: len %d mtu %d", __func__, len, mtu);
++
++	for (i = 0; i < BTUSB_MAX_ISOC_FRAMES && len >= mtu;
++					i++, offset += mtu, len -= mtu) {
++		urb->iso_frame_desc[i].offset = offset;
++		urb->iso_frame_desc[i].length = mtu;
++	}
++
++	if (len && i < BTUSB_MAX_ISOC_FRAMES) {
++		urb->iso_frame_desc[i].offset = offset;
++		urb->iso_frame_desc[i].length = len;
++		i++;
++	}
++
++	urb->number_of_packets = i;
++}
++
++static int btusb_submit_isoc_urb(struct hci_dev *hdev, gfp_t mem_flags)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	struct urb *urb;
++	unsigned char *buf;
++	unsigned int pipe;
++	int err, size;
++
++	if (!data->isoc_rx_ep)
++		return -ENODEV;
++	AICBT_DBG("%s: mMaxPacketSize %d, bEndpointAddress 0x%02x",
++			__func__, size, data->isoc_rx_ep->bEndpointAddress);
++
++	urb = usb_alloc_urb(BTUSB_MAX_ISOC_FRAMES, mem_flags);
++	if (!urb)
++		return -ENOMEM;
++
++	size = le16_to_cpu(data->isoc_rx_ep->wMaxPacketSize) *
++						BTUSB_MAX_ISOC_FRAMES;
++
++	buf = kmalloc(size, mem_flags);
++	if (!buf) {
++		usb_free_urb(urb);
++		return -ENOMEM;
++	}
++
++	pipe = usb_rcvisocpipe(data->udev, data->isoc_rx_ep->bEndpointAddress);
++
++	urb->dev      = data->udev;
++	urb->pipe     = pipe;
++	urb->context  = hdev;
++	urb->complete = btusb_isoc_complete;
++	urb->interval = data->isoc_rx_ep->bInterval;
++
++	urb->transfer_flags  = URB_FREE_BUFFER | URB_ISO_ASAP;
++	urb->transfer_buffer = buf;
++	urb->transfer_buffer_length = size;
++
++	fill_isoc_descriptor(urb, size,
++			le16_to_cpu(data->isoc_rx_ep->wMaxPacketSize));
++
++	usb_anchor_urb(urb, &data->isoc_anchor);
++
++	err = usb_submit_urb(urb, mem_flags);
++	if (err < 0) {
++		AICBT_ERR("%s: Failed to submit urb %p, err %d", __func__, urb, err);
++		usb_unanchor_urb(urb);
++	}
++
++	usb_free_urb(urb);
++
++	return err;
++}
++
++static void btusb_tx_complete(struct urb *urb)
++{
++	struct sk_buff *skb = urb->context;
++	struct hci_dev *hdev = (struct hci_dev *) skb->dev;
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++
++	if (!test_bit(HCI_RUNNING, &hdev->flags))
++		goto done;
++
++	if (!urb->status)
++		hdev->stat.byte_tx += urb->transfer_buffer_length;
++	else
++		hdev->stat.err_tx++;
++
++done:
++	spin_lock(&data->txlock);
++	data->tx_in_flight--;
++	spin_unlock(&data->txlock);
++
++	kfree(urb->setup_packet);
++
++	kfree_skb(skb);
++}
++
++static void btusb_isoc_tx_complete(struct urb *urb)
++{
++	struct sk_buff *skb = urb->context;
++	struct hci_dev *hdev = (struct hci_dev *) skb->dev;
++
++	AICBT_DBG("%s: urb %p status %d count %d",
++			__func__, urb, urb->status, urb->actual_length);
++
++	if (skb && hdev) {
++		if (!test_bit(HCI_RUNNING, &hdev->flags))
++			goto done;
++
++		if (!urb->status)
++			hdev->stat.byte_tx += urb->transfer_buffer_length;
++		else
++			hdev->stat.err_tx++;
++	} else
++		AICBT_ERR("%s: skb 0x%p hdev 0x%p", __func__, skb, hdev);
++
++done:
++	kfree(urb->setup_packet);
++
++	kfree_skb(skb);
++}
++
++static int btusb_open(struct hci_dev *hdev)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	int err = 0;
++
++	AICBT_INFO("%s: Start", __func__);
++
++	err = usb_autopm_get_interface(data->intf);
++	if (err < 0)
++		return err;
++
++	data->intf->needs_remote_wakeup = 1;
++
++	if (test_and_set_bit(HCI_RUNNING, &hdev->flags))
++		goto done;
++
++	if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
++		goto done;
++
++	err = btusb_submit_intr_urb(hdev, GFP_KERNEL);
++	if (err < 0)
++		goto failed;
++
++	err = btusb_submit_bulk_urb(hdev, GFP_KERNEL);
++	if (err < 0) {
++		mdelay(URB_CANCELING_DELAY_MS);
++		usb_kill_anchored_urbs(&data->intr_anchor);
++		goto failed;
++	}
++
++	set_bit(BTUSB_BULK_RUNNING, &data->flags);
++	btusb_submit_bulk_urb(hdev, GFP_KERNEL);
++
++done:
++	usb_autopm_put_interface(data->intf);
++	AICBT_INFO("%s: End", __func__);
++	return 0;
++
++failed:
++	clear_bit(BTUSB_INTR_RUNNING, &data->flags);
++	clear_bit(HCI_RUNNING, &hdev->flags);
++	usb_autopm_put_interface(data->intf);
++	AICBT_ERR("%s: Failed", __func__);
++	return err;
++}
++
++static void btusb_stop_traffic(struct btusb_data *data)
++{
++	mdelay(URB_CANCELING_DELAY_MS);
++	usb_kill_anchored_urbs(&data->intr_anchor);
++	usb_kill_anchored_urbs(&data->bulk_anchor);
++	usb_kill_anchored_urbs(&data->isoc_anchor);
++}
++
++static int btusb_close(struct hci_dev *hdev)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	int i, err;
++
++	AICBT_INFO("%s: hci running %lu", __func__, hdev->flags & HCI_RUNNING);
++
++	if (!test_and_clear_bit(HCI_RUNNING, &hdev->flags))
++		return 0;
++
++	if (!test_and_clear_bit(BTUSB_INTR_RUNNING, &data->flags))
++		return 0;
++
++	for (i = 0; i < NUM_REASSEMBLY; i++) {
++		if (hdev->reassembly[i]) {
++			AICBT_DBG("%s: free ressembly[%d]", __func__, i);
++			kfree_skb(hdev->reassembly[i]);
++			hdev->reassembly[i] = NULL;
++		}
++	}
++
++	cancel_work_sync(&data->work);
++	cancel_work_sync(&data->waker);
++
++	clear_bit(BTUSB_ISOC_RUNNING, &data->flags);
++	clear_bit(BTUSB_BULK_RUNNING, &data->flags);
++
++	btusb_stop_traffic(data);
++	err = usb_autopm_get_interface(data->intf);
++	if (err < 0)
++		goto failed;
++
++	data->intf->needs_remote_wakeup = 0;
++	usb_autopm_put_interface(data->intf);
++
++failed:
++	mdelay(URB_CANCELING_DELAY_MS);
++	usb_scuttle_anchored_urbs(&data->deferred);
++	return 0;
++}
++
++static int btusb_flush(struct hci_dev *hdev)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++
++	AICBT_DBG("%s", __func__);
++
++	mdelay(URB_CANCELING_DELAY_MS);
++	usb_kill_anchored_urbs(&data->tx_anchor);
++
++	return 0;
++}
++
++
++static int btusb_send_frame(struct sk_buff *skb)
++{
++	struct hci_dev *hdev = (struct hci_dev *) skb->dev;
++
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	struct usb_ctrlrequest *dr;
++	struct urb *urb;
++	unsigned int pipe;
++	int err;
++	int retries = 0;
++	u16 *opcode = NULL;
++
++	AICBT_DBG("%s: hdev %p, btusb data %p, pkt type %d",
++			__func__, hdev, data, bt_cb(skb)->pkt_type);
++
++	if (!test_bit(HCI_RUNNING, &hdev->flags))
++		return -EBUSY;
++
++
++	switch (bt_cb(skb)->pkt_type) {
++	case HCI_COMMAND_PKT:
++		print_command(skb);
++		urb = usb_alloc_urb(0, GFP_ATOMIC);
++		if (!urb)
++			return -ENOMEM;
++
++		dr = kmalloc(sizeof(*dr), GFP_ATOMIC);
++		if (!dr) {
++			usb_free_urb(urb);
++			return -ENOMEM;
++		}
++
++		dr->bRequestType = data->cmdreq_type;
++		dr->bRequest     = 0;
++		dr->wIndex       = 0;
++		dr->wValue       = 0;
++		dr->wLength      = __cpu_to_le16(skb->len);
++
++		pipe = usb_sndctrlpipe(data->udev, 0x00);
++
++		usb_fill_control_urb(urb, data->udev, pipe, (void *) dr,
++				skb->data, skb->len, btusb_tx_complete, skb);
++
++		hdev->stat.cmd_tx++;
++		break;
++
++	case HCI_ACLDATA_PKT:
++		if (bt_cb(skb)->pkt_type == HCI_COMMAND_PKT) {
++			print_command(skb);
++			opcode = (u16 *)(skb->data);
++			printk("aic cmd:0x%04x", *opcode);
++		} else {
++			print_acl(skb, 1);
++		}
++		if (!data->bulk_tx_ep)
++			return -ENODEV;
++
++		urb = usb_alloc_urb(0, GFP_ATOMIC);
++		if (!urb)
++			return -ENOMEM;
++
++		pipe = usb_sndbulkpipe(data->udev,
++					data->bulk_tx_ep->bEndpointAddress);
++
++		usb_fill_bulk_urb(urb, data->udev, pipe,
++				skb->data, skb->len, btusb_tx_complete, skb);
++
++		hdev->stat.acl_tx++;
++		break;
++
++	case HCI_SCODATA_PKT:
++		print_sco(skb, 1);
++		if (!data->isoc_tx_ep || SCO_NUM < 1) {
++			kfree(skb);
++			return -ENODEV;
++		}
++
++		urb = usb_alloc_urb(BTUSB_MAX_ISOC_FRAMES, GFP_ATOMIC);
++		if (!urb) {
++			AICBT_ERR("%s: Failed to allocate mem for sco pkts", __func__);
++			kfree(skb);
++			return -ENOMEM;
++		}
++
++		pipe = usb_sndisocpipe(data->udev, data->isoc_tx_ep->bEndpointAddress);
++
++		usb_fill_int_urb(urb, data->udev, pipe,
++				skb->data, skb->len, btusb_isoc_tx_complete,
++				skb, data->isoc_tx_ep->bInterval);
++
++		urb->transfer_flags  = URB_ISO_ASAP;
++
++		fill_isoc_descriptor(urb, skb->len,
++				le16_to_cpu(data->isoc_tx_ep->wMaxPacketSize));
++
++		hdev->stat.sco_tx++;
++		goto skip_waking;
++
++	default:
++		return -EILSEQ;
++	}
++
++	err = inc_tx(data);
++	if (err) {
++		usb_anchor_urb(urb, &data->deferred);
++		schedule_work(&data->waker);
++		err = 0;
++		goto done;
++	}
++
++skip_waking:
++	usb_anchor_urb(urb, &data->tx_anchor);
++retry:
++	err = usb_submit_urb(urb, GFP_ATOMIC);
++	if (err < 0) {
++		AICBT_ERR("%s: Failed to submit urb %p, pkt type %d, err %d, retries %d",
++				__func__, urb, bt_cb(skb)->pkt_type, err, retries);
++		if ((bt_cb(skb)->pkt_type != HCI_SCODATA_PKT) && (retries < 10)) {
++			mdelay(1);
++
++			if (bt_cb(skb)->pkt_type == HCI_COMMAND_PKT)
++				print_error_command(skb);
++			retries++;
++			goto retry;
++		}
++		kfree(urb->setup_packet);
++		usb_unanchor_urb(urb);
++	} else
++		usb_mark_last_busy(data->udev);
++	usb_free_urb(urb);
++
++done:
++	return err;
++}
++
++#if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 4, 0)
++static void btusb_destruct(struct hci_dev *hdev)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++
++	AICBT_DBG("%s: name %s", __func__, hdev->name);
++
++	kfree(data);
++}
++#endif
++
++static void btusb_notify(struct hci_dev *hdev, unsigned int evt)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++
++	AICBT_DBG("%s: name %s, evt %d", __func__, hdev->name, evt);
++
++	if (SCO_NUM != data->sco_num) {
++		data->sco_num = SCO_NUM;
++		schedule_work(&data->work);
++	}
++}
++
++static inline int set_isoc_interface(struct hci_dev *hdev, int altsetting)
++{
++	struct btusb_data *data = GET_DRV_DATA(hdev);
++	struct usb_interface *intf = data->isoc;
++	struct usb_endpoint_descriptor *ep_desc;
++	int i, err;
++
++	if (!data->isoc)
++		return -ENODEV;
++
++	err = usb_set_interface(data->udev, 1, altsetting);
++	if (err < 0) {
++		AICBT_ERR("%s: Failed to set interface, altsetting %d, err %d",
++				__func__, altsetting, err);
++		return err;
++	}
++
++	data->isoc_altsetting = altsetting;
++
++	data->isoc_tx_ep = NULL;
++	data->isoc_rx_ep = NULL;
++
++	for (i = 0; i < intf->cur_altsetting->desc.bNumEndpoints; i++) {
++		ep_desc = &intf->cur_altsetting->endpoint[i].desc;
++
++		if (!data->isoc_tx_ep && usb_endpoint_is_isoc_out(ep_desc)) {
++			data->isoc_tx_ep = ep_desc;
++			continue;
++		}
++
++		if (!data->isoc_rx_ep && usb_endpoint_is_isoc_in(ep_desc)) {
++			data->isoc_rx_ep = ep_desc;
++			continue;
++		}
++	}
++
++	if (!data->isoc_tx_ep || !data->isoc_rx_ep) {
++		AICBT_ERR("%s: Invalid SCO descriptors", __func__);
++		return -ENODEV;
++	}
++
++	return 0;
++}
++
++static void btusb_work(struct work_struct *work)
++{
++	struct btusb_data *data = container_of(work, struct btusb_data, work);
++	struct hci_dev *hdev = data->hdev;
++	int err;
++	int new_alts;
++	if (data->sco_num > 0) {
++		if (!test_bit(BTUSB_DID_ISO_RESUME, &data->flags)) {
++			err = usb_autopm_get_interface(data->isoc ? data->isoc : data->intf);
++			if (err < 0) {
++				clear_bit(BTUSB_ISOC_RUNNING, &data->flags);
++				mdelay(URB_CANCELING_DELAY_MS);
++				usb_kill_anchored_urbs(&data->isoc_anchor);
++				return;
++			}
++
++			set_bit(BTUSB_DID_ISO_RESUME, &data->flags);
++		}
++#if LINUX_VERSION_CODE > KERNEL_VERSION(3, 7, 1)
++		if (hdev->voice_setting & 0x0020) {
++			static const int alts[3] = { 2, 4, 5 };
++			new_alts = alts[data->sco_num - 1];
++		} else {
++			new_alts = data->sco_num;
++		}
++		if (data->isoc_altsetting != new_alts) {
++#else
++		if (data->isoc_altsetting != 2) {
++			new_alts = 2;
++#endif
++
++			clear_bit(BTUSB_ISOC_RUNNING, &data->flags);
++			mdelay(URB_CANCELING_DELAY_MS);
++			usb_kill_anchored_urbs(&data->isoc_anchor);
++
++			if (set_isoc_interface(hdev, new_alts) < 0)
++				return;
++		}
++
++		if (!test_and_set_bit(BTUSB_ISOC_RUNNING, &data->flags)) {
++			if (btusb_submit_isoc_urb(hdev, GFP_KERNEL) < 0)
++				clear_bit(BTUSB_ISOC_RUNNING, &data->flags);
++			else
++				btusb_submit_isoc_urb(hdev, GFP_KERNEL);
++		}
++	} else {
++		clear_bit(BTUSB_ISOC_RUNNING, &data->flags);
++		mdelay(URB_CANCELING_DELAY_MS);
++		usb_kill_anchored_urbs(&data->isoc_anchor);
++
++		set_isoc_interface(hdev, 0);
++		if (test_and_clear_bit(BTUSB_DID_ISO_RESUME, &data->flags))
++			usb_autopm_put_interface(data->isoc ? data->isoc : data->intf);
++	}
++}
++
++static void btusb_waker(struct work_struct *work)
++{
++	struct btusb_data *data = container_of(work, struct btusb_data, waker);
++	int err;
++
++	AICBT_DBG("%s", __func__);
++
++	err = usb_autopm_get_interface(data->intf);
++	if (err < 0)
++		return;
++
++	usb_autopm_put_interface(data->intf);
++}
++
++int bt_pm_notify(struct notifier_block *notifier, ulong pm_event, void *unused)
++{
++	struct btusb_data *data;
++	firmware_info *fw_info;
++	struct usb_device *udev;
++
++	AICBT_INFO("%s: pm event %ld", __func__, pm_event);
++
++	data = container_of(notifier, struct btusb_data, pm_notifier);
++	fw_info = data->fw_info;
++	udev = fw_info->udev;
++
++	switch (pm_event) {
++	case PM_SUSPEND_PREPARE:
++	case PM_HIBERNATION_PREPARE:
++#if 0
++		patch_entry->fw_len = load_firmware(fw_info, &patch_entry->fw_cache);
++		if (patch_entry->fw_len <= 0) {
++		/* We may encount failure in loading firmware, just give a warning */
++			AICBT_WARN("%s: Failed to load firmware", __func__);
++		}
++#endif
++		if (!device_may_wakeup(&udev->dev)) {
++#if (CONFIG_RESET_RESUME || CONFIG_BLUEDROID)
++			AICBT_INFO("%s:remote wakeup not supported, reset resume supported", __func__);
++#else
++			fw_info->intf->needs_binding = 1;
++			AICBT_INFO("%s:remote wakeup not supported, binding needed", __func__);
++#endif
++		}
++		break;
++
++	case PM_POST_SUSPEND:
++	case PM_POST_HIBERNATION:
++	case PM_POST_RESTORE:
++#if 0
++		/* Reclaim fw buffer when bt usb resumed */
++		if (patch_entry->fw_len > 0) {
++			kfree(patch_entry->fw_cache);
++			patch_entry->fw_cache = NULL;
++			patch_entry->fw_len = 0;
++		}
++#endif
++
++#if BTUSB_RPM
++		usb_disable_autosuspend(udev);
++		usb_enable_autosuspend(udev);
++		pm_runtime_set_autosuspend_delay(&(udev->dev), 2000);
++#endif
++		break;
++
++	default:
++		break;
++	}
++
++	return NOTIFY_DONE;
++}
++
++int bt_reboot_notify(struct notifier_block *notifier, ulong pm_event, void *unused)
++{
++	struct btusb_data *data;
++	firmware_info *fw_info;
++	struct usb_device *udev;
++
++	AICBT_INFO("%s: pm event %ld", __func__, pm_event);
++
++	data = container_of(notifier, struct btusb_data, reboot_notifier);
++	fw_info = data->fw_info;
++	udev = fw_info->udev;
++
++	switch (pm_event) {
++	case SYS_DOWN:
++		AICBT_DBG("%s:system down or restart", __func__);
++	break;
++
++	case SYS_HALT:
++	case SYS_POWER_OFF:
++#if SUSPNED_DW_FW
++		cancel_work_sync(&data->work);
++
++		btusb_stop_traffic(data);
++		mdelay(URB_CANCELING_DELAY_MS);
++		usb_kill_anchored_urbs(&data->tx_anchor);
++
++		if (fw_info_4_suspend) {
++			download_suspend_patch(fw_info_4_suspend, 1);
++		} else {
++			AICBT_ERR("%s: Failed to download suspend fw", __func__);
++		}
++#endif
++
++#ifdef SET_WAKEUP_DEVICE
++		set_wakeup_device_from_conf(fw_info_4_suspend);
++#endif
++		AICBT_DBG("%s:system halt or power off", __func__);
++		break;
++
++	default:
++		break;
++	}
++
++	return NOTIFY_DONE;
++}
++
++static int btusb_probe(struct usb_interface *intf, const struct usb_device_id *id)
++{
++	struct usb_device *udev = interface_to_usbdev(intf);
++	struct usb_endpoint_descriptor *ep_desc;
++	u8 endpoint_num;
++	struct btusb_data *data;
++	struct hci_dev *hdev;
++	firmware_info *fw_info;
++	int i, err = 0;
++	uint16_t vid = le16_to_cpu(udev->descriptor.idVendor);
++	uint16_t pid = le16_to_cpu(udev->descriptor.idProduct);
++
++	AICBT_INFO("%s: usb_interface %p, bInterfaceNumber %d, idVendor 0x%04x, "
++			"idProduct 0x%04x", __func__, intf,
++			intf->cur_altsetting->desc.bInterfaceNumber,
++			id->idVendor, id->idProduct);
++
++	usb_info = (uint32_t)(vid<<16) | pid;
++
++	/* interface numbers are hardcoded in the spec */
++	if (intf->cur_altsetting->desc.bInterfaceNumber != 0)
++		return -ENODEV;
++
++	AICBT_DBG("%s: can wakeup = %x, may wakeup = %x", __func__,
++			device_can_wakeup(&udev->dev), device_may_wakeup(&udev->dev));
++
++	data = aic_alloc(intf);
++	if (!data)
++		return -ENOMEM;
++
++	for (i = 0; i < intf->cur_altsetting->desc.bNumEndpoints; i++) {
++		ep_desc = &intf->cur_altsetting->endpoint[i].desc;
++
++		endpoint_num = usb_endpoint_num(ep_desc);
++		printk("endpoint num %d\n", endpoint_num);
++
++		if (!data->intr_ep && usb_endpoint_is_int_in(ep_desc)) {
++			data->intr_ep = ep_desc;
++			continue;
++		}
++
++		if (!data->bulk_tx_ep && usb_endpoint_is_bulk_out(ep_desc)) {
++			data->bulk_tx_ep = ep_desc;
++			continue;
++		}
++
++		if (!data->bulk_rx_ep && usb_endpoint_is_bulk_in(ep_desc)) {
++			data->bulk_rx_ep = ep_desc;
++			continue;
++		}
++	}
++
++	if (!data->intr_ep || !data->bulk_tx_ep || !data->bulk_rx_ep) {
++		aic_free(data);
++		return -ENODEV;
++	}
++
++	data->cmdreq_type = USB_TYPE_CLASS;
++
++	data->udev = udev;
++	data->intf = intf;
++
++	dlfw_dis_state = 0;
++	spin_lock_init(&queue_lock);
++	spin_lock_init(&dlfw_lock);
++	spin_lock_init(&data->lock);
++
++	INIT_WORK(&data->work, btusb_work);
++	INIT_WORK(&data->waker, btusb_waker);
++	spin_lock_init(&data->txlock);
++
++	init_usb_anchor(&data->tx_anchor);
++	init_usb_anchor(&data->intr_anchor);
++	init_usb_anchor(&data->bulk_anchor);
++	init_usb_anchor(&data->isoc_anchor);
++	init_usb_anchor(&data->deferred);
++
++	fw_info = firmware_info_init(intf);
++	if (fw_info)
++		data->fw_info = fw_info;
++	else {
++		AICBT_WARN("%s: Failed to initialize fw info", __func__);
++		/* Skip download patch */
++		goto end;
++	}
++
++	AICBT_INFO("%s: download begining...", __func__);
++
++#if CONFIG_BLUEDROID
++	mutex_lock(&btchr_mutex);
++#endif
++
++
++
++#if CONFIG_BLUEDROID
++	mutex_unlock(&btchr_mutex);
++#endif
++
++	AICBT_INFO("%s: download ending...", __func__);
++
++	hdev = hci_alloc_dev();
++	if (!hdev) {
++		aic_free(data);
++		data = NULL;
++		return -ENOMEM;
++	}
++
++	HDEV_BUS = HCI_USB;
++
++	data->hdev = hdev;
++
++	SET_HCIDEV_DEV(hdev, &intf->dev);
++
++	hdev->open     = btusb_open;
++	hdev->close    = btusb_close;
++	hdev->flush    = btusb_flush;
++	hdev->send     = btusb_send_frame;
++	hdev->notify   = btusb_notify;
++
++#if LINUX_VERSION_CODE > KERNEL_VERSION(3, 4, 0)
++	hci_set_drvdata(hdev, data);
++#else
++	hdev->driver_data = data;
++	hdev->destruct = btusb_destruct;
++	hdev->owner = THIS_MODULE;
++#endif
++
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 1)
++	if (!reset_on_close) {
++		/* set_bit(HCI_QUIRK_RESET_ON_CLOSE, &hdev->quirks); */
++		AICBT_DBG("%s: Set HCI_QUIRK_RESET_ON_CLOSE", __func__);
++	}
++#endif
++
++	/* Interface numbers are hardcoded in the specification */
++	data->isoc = usb_ifnum_to_if(data->udev, 1);
++	if (data->isoc) {
++		err = usb_driver_claim_interface(&btusb_driver,
++							data->isoc, data);
++		if (err < 0) {
++			hci_free_dev(hdev);
++			hdev = NULL;
++			aic_free(data);
++			data = NULL;
++			return err;
++		}
++	}
++
++	err = hci_register_dev(hdev);
++	if (err < 0) {
++		hci_free_dev(hdev);
++		hdev = NULL;
++		aic_free(data);
++		data = NULL;
++		return err;
++	}
++
++	usb_set_intfdata(intf, data);
++
++//#ifdef CONFIG_HAS_EARLYSUSPEND
++#if 0
++	data->early_suspend.level = EARLY_SUSPEND_LEVEL_BLANK_SCREEN;
++	data->early_suspend.suspend = btusb_early_suspend;
++	data->early_suspend.resume = btusb_late_resume;
++	register_early_suspend(&data->early_suspend);
++#else
++	data->pm_notifier.notifier_call = bt_pm_notify;
++	data->reboot_notifier.notifier_call = bt_reboot_notify;
++	register_pm_notifier(&data->pm_notifier);
++	register_reboot_notifier(&data->reboot_notifier);
++#endif
++
++#if CONFIG_BLUEDROID
++	AICBT_INFO("%s: Check bt reset flag %d", __func__, bt_reset);
++	/* Report hci hardware error after everthing is ready,
++	 * especially hci register is completed. Or, btchr_poll
++	 * will get null hci dev when hotplug in.
++	 */
++	if (bt_reset == 1) {
++		hci_hardware_error();
++		bt_reset = 0;
++	} else
++		bt_reset = 0; /* Clear and reset it anyway */
++#endif
++
++end:
++	return 0;
++}
++
++static void btusb_disconnect(struct usb_interface *intf)
++{
++	struct btusb_data *data;
++	struct hci_dev *hdev = NULL;
++
++	wait_event_interruptible(bt_dlfw_wait, (check_set_dlfw_state_value(2) == 2));
++
++	AICBT_INFO("%s: usb_interface %p, bInterfaceNumber %d",
++			__func__, intf, intf->cur_altsetting->desc.bInterfaceNumber);
++
++	data = usb_get_intfdata(intf);
++
++	if (intf->cur_altsetting->desc.bInterfaceNumber != 0)
++		return;
++
++	if (data)
++		hdev = data->hdev;
++	else {
++		AICBT_WARN("%s: Failed to get bt usb data[Null]", __func__);
++		return;
++	}
++
++//#ifdef CONFIG_HAS_EARLYSUSPEND
++#if 0
++	unregister_early_suspend(&data->early_suspend);
++#else
++	unregister_pm_notifier(&data->pm_notifier);
++	unregister_reboot_notifier(&data->reboot_notifier);
++#endif
++
++	firmware_info_destroy(intf);
++
++#if CONFIG_BLUEDROID
++	if (test_bit(HCI_RUNNING, &hdev->flags)) {
++		AICBT_INFO("%s: Set BT reset flag", __func__);
++		bt_reset = 1;
++	}
++#endif
++
++	usb_set_intfdata(data->intf, NULL);
++
++	if (data->isoc)
++		usb_set_intfdata(data->isoc, NULL);
++
++	hci_unregister_dev(hdev);
++
++	if (intf == data->isoc)
++		usb_driver_release_interface(&btusb_driver, data->intf);
++	else if (data->isoc)
++		usb_driver_release_interface(&btusb_driver, data->isoc);
++
++#if !CONFIG_BLUEDROID
++#if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 4, 0)
++	__hci_dev_put(hdev);
++#endif
++#endif
++
++	hci_free_dev(hdev);
++	aic_free(data);
++	data = NULL;
++	set_dlfw_state_value(0);
++}
++
++#ifdef CONFIG_PM
++static int btusb_suspend(struct usb_interface *intf, pm_message_t message)
++{
++	struct btusb_data *data = usb_get_intfdata(intf);
++	firmware_info *fw_info = data->fw_info;
++
++	AICBT_INFO("%s: event 0x%x, suspend count %d", __func__,
++			message.event, data->suspend_count);
++
++	if (intf->cur_altsetting->desc.bInterfaceNumber != 0)
++		return 0;
++
++	if (!test_bit(HCI_RUNNING, &data->hdev->flags))
++		set_bt_onoff(fw_info, 1);
++
++	if (data->suspend_count++)
++		return 0;
++
++	spin_lock_irq(&data->txlock);
++	if (!((message.event & PM_EVENT_AUTO) && data->tx_in_flight)) {
++		set_bit(BTUSB_SUSPENDING, &data->flags);
++		spin_unlock_irq(&data->txlock);
++	} else {
++		spin_unlock_irq(&data->txlock);
++		data->suspend_count--;
++		AICBT_ERR("%s: Failed to enter suspend", __func__);
++		return -EBUSY;
++	}
++
++	cancel_work_sync(&data->work);
++
++	btusb_stop_traffic(data);
++	mdelay(URB_CANCELING_DELAY_MS);
++	usb_kill_anchored_urbs(&data->tx_anchor);
++
++	return 0;
++}
++
++static void play_deferred(struct btusb_data *data)
++{
++	struct urb *urb;
++	int err;
++
++	while ((urb = usb_get_from_anchor(&data->deferred))) {
++		usb_anchor_urb(urb, &data->tx_anchor);
++		err = usb_submit_urb(urb, GFP_ATOMIC);
++		if (err < 0) {
++			AICBT_ERR("%s: Failed to submit urb %p, err %d",
++					__func__, urb, err);
++			kfree(urb->setup_packet);
++			usb_unanchor_urb(urb);
++		} else {
++			usb_mark_last_busy(data->udev);
++		}
++		usb_free_urb(urb);
++
++		data->tx_in_flight++;
++	}
++	mdelay(URB_CANCELING_DELAY_MS);
++	usb_scuttle_anchored_urbs(&data->deferred);
++}
++
++static int btusb_resume(struct usb_interface *intf)
++{
++	struct btusb_data *data = usb_get_intfdata(intf);
++	struct hci_dev *hdev = data->hdev;
++	int err = 0;
++
++	AICBT_INFO("%s: Suspend count %d", __func__, data->suspend_count);
++
++	if (intf->cur_altsetting->desc.bInterfaceNumber != 0)
++		return 0;
++
++	if (--data->suspend_count)
++		return 0;
++
++	if (test_bit(BTUSB_BULK_RUNNING, &data->flags)) {
++		err = btusb_submit_bulk_urb(hdev, GFP_NOIO);
++		if (err < 0) {
++			clear_bit(BTUSB_BULK_RUNNING, &data->flags);
++			goto failed;
++		}
++
++		btusb_submit_bulk_urb(hdev, GFP_NOIO);
++	}
++
++	if (test_bit(BTUSB_ISOC_RUNNING, &data->flags)) {
++		if (btusb_submit_isoc_urb(hdev, GFP_NOIO) < 0)
++			clear_bit(BTUSB_ISOC_RUNNING, &data->flags);
++		else
++			btusb_submit_isoc_urb(hdev, GFP_NOIO);
++	}
++
++	spin_lock_irq(&data->txlock);
++	play_deferred(data);
++	clear_bit(BTUSB_SUSPENDING, &data->flags);
++	spin_unlock_irq(&data->txlock);
++	schedule_work(&data->work);
++
++	return 0;
++
++failed:
++	mdelay(URB_CANCELING_DELAY_MS);
++	usb_scuttle_anchored_urbs(&data->deferred);
++	spin_lock_irq(&data->txlock);
++	clear_bit(BTUSB_SUSPENDING, &data->flags);
++	spin_unlock_irq(&data->txlock);
++
++	return err;
++}
++#endif
++
++static struct usb_driver btusb_driver = {
++	.name        = "aic_btusb",
++	.probe        = btusb_probe,
++	.disconnect    = btusb_disconnect,
++#ifdef CONFIG_PM
++	.suspend    = btusb_suspend,
++	.resume        = btusb_resume,
++#endif
++#if CONFIG_RESET_RESUME
++	.reset_resume    = btusb_resume,
++#endif
++	.id_table    = btusb_table,
++	.supports_autosuspend = 1,
++#if LINUX_VERSION_CODE > KERNEL_VERSION(3, 7, 1)
++	.disable_hub_initiated_lpm = 1,
++#endif
++};
++
++static int __init btusb_init(void)
++{
++	int err;
++
++	AICBT_INFO("AICBT_RELEASE_NAME: %s", AICBT_RELEASE_NAME);
++	AICBT_INFO("Driver Release Tag: %s", DRV_RELEASE_TAG);
++	AICBT_INFO("AicSemi Bluetooth USB driver module init, version %s", VERSION);
++#if CONFIG_BLUEDROID
++	err = btchr_init();
++	if (err < 0) {
++		/* usb register will go on, even bt char register failed */
++		AICBT_ERR("Failed to register usb char device interfaces");
++	} else
++		bt_char_dev_registered = 1;
++#endif
++	err = usb_register(&btusb_driver);
++	if (err < 0)
++		AICBT_ERR("Failed to register aic bluetooth USB driver");
++	return err;
++}
++
++static void __exit btusb_exit(void)
++{
++	AICBT_INFO("AicSemi Bluetooth USB driver module exit");
++#if CONFIG_BLUEDROID
++	if (bt_char_dev_registered > 0)
++		btchr_exit();
++#endif
++	usb_deregister(&btusb_driver);
++}
++
++module_init(btusb_init);
++module_exit(btusb_exit);
++
++MODULE_AUTHOR("AicSemi Corporation");
++MODULE_DESCRIPTION("AicSemi Bluetooth USB driver version");
++MODULE_VERSION(VERSION);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.h b/drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d924ae2b7e389ce1697f0bc74d1ae7fe0533141
+--- /dev/null
++++ b/drivers/net/wireless/aic8800/aic8800_btusb/aic_btusb.h
+@@ -0,0 +1,638 @@
++/*
++ *
++ *  Aic Bluetooth USB driver
++ *
++ *
++ *  This program is free software; you can redistribute it and/or modify
++ *  it under the terms of the GNU General Public License as published by
++ *  the Free Software Foundation; either version 2 of the License, or
++ *  (at your option) any later version.
++ *
++ *  This program is distributed in the hope that it will be useful,
++ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
++ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ *  GNU General Public License for more details.
++ *
++ */
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/slab.h>
++#include <linux/types.h>
++#include <linux/sched.h>
++#include <linux/skbuff.h>
++#include <linux/errno.h>
++#include <linux/usb.h>
++#include <linux/cdev.h>
++#include <linux/device.h>
++#include <linux/poll.h>
++
++#include <linux/version.h>
++#include <linux/pm_runtime.h>
++#include <linux/firmware.h>
++#include <linux/suspend.h>
++
++#define CONFIG_BLUEDROID        1 /* bleuz 0, bluedroid 1 */
++
++
++/* Some Android system may use standard Linux kernel, while
++ * standard Linux may also implement early suspend feature.
++ * So exclude earysuspend.h from CONFIG_BLUEDROID.
++ */
++#ifdef CONFIG_HAS_EARLYSUSPEND
++#include <linux/earlysuspend.h>
++#endif
++
++#if CONFIG_BLUEDROID
++#else
++#include <net/bluetooth/bluetooth.h>
++#include <net/bluetooth/hci_core.h>
++#include <net/bluetooth/hci.h>
++#endif
++
++#define USB_VENDOR_ID_AIC               0xA69C
++#define USB_VENDOR_ID_AIC_V2            0x368B
++
++#define USB_DEVICE_ID_AIC_8800          0x8800
++#define USB_DEVICE_ID_AIC_8801          0x8801
++
++#define USB_DEVICE_ID_AIC_8800D80       0x8D80
++#define USB_DEVICE_ID_AIC_8800D81       0x8D81
++#define USB_DEVICE_ID_AIC_8800D40       0x8D40
++#define USB_DEVICE_ID_AIC_8800D41       0x8D41
++
++#define USB_DEVICE_ID_AIC_8800D80X2     0x8D90
++#define USB_DEVICE_ID_AIC_8800D81X2     0x8D91
++
++/***********************************
++** AicSemi - For aic_btusb driver **
++***********************************/
++#define URB_CANCELING_DELAY_MS          10
++/* when OS suspended, module is still powered,usb is not powered,
++ * this may set to 1, and must comply with special patch code.
++ */
++#define CONFIG_RESET_RESUME     1
++#define PRINT_CMD_EVENT         0
++#define PRINT_ACL_DATA          0
++#define PRINT_SCO_DATA          0
++
++#define AICBT_DBG_FLAG          0
++
++#if AICBT_DBG_FLAG
++#define AICBT_DBG(fmt, arg...)  printk(KERN_INFO "aic_btusb: " fmt "\n", ## arg)
++#else
++#define AICBT_DBG(fmt, arg...)
++#endif
++#define AICBT_INFO(fmt, arg...) printk(KERN_INFO "aic_btusb: " fmt "\n", ## arg)
++#define AICBT_WARN(fmt, arg...) printk(KERN_WARNING "aic_btusb: " fmt "\n", ## arg)
++#define AICBT_ERR(fmt, arg...)  printk(KERN_ERR "aic_btusb: " fmt "\n", ## arg)
++
++
++#if LINUX_VERSION_CODE > KERNEL_VERSION(2, 6, 33)
++#define HDEV_BUS                hdev->bus
++#define USB_RPM                 1
++#else
++#define HDEV_BUS                hdev->type
++#define USB_RPM                 0
++#endif
++
++#if LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 38)
++#define NUM_REASSEMBLY          3
++#endif
++
++#if LINUX_VERSION_CODE > KERNEL_VERSION(3, 4, 0)
++#define GET_DRV_DATA(x)         hci_get_drvdata(x)
++#else
++#define GET_DRV_DATA(x)         x->driver_data
++#endif
++
++#define SCO_NUM                 hdev->conn_hash.sco_num
++
++
++#define BTUSB_RPM               (0 * USB_RPM) /* 1 SS enable; 0 SS disable */
++#define BTUSB_WAKEUP_HOST       0    /* 1  enable; 0  disable */
++#define BTUSB_MAX_ISOC_FRAMES   10
++#define BTUSB_INTR_RUNNING      0
++#define BTUSB_BULK_RUNNING      1
++#define BTUSB_ISOC_RUNNING      2
++#define BTUSB_SUSPENDING        3
++#define BTUSB_DID_ISO_RESUME    4
++
++#define HCI_VENDOR_USB_DISC_HARDWARE_ERROR   0xFF
++
++#define HCI_CMD_READ_BD_ADDR                 0x1009
++#define HCI_VENDOR_READ_LMP_VERISION         0x1001
++#define HCI_VENDOR_RESET                     0x0C03
++
++#define DRV_NORMAL_MODE         0
++#define DRV_MP_MODE             1
++
++#if CONFIG_BLUEDROID
++#define QUEUE_SIZE              500
++
++/***************************************
++** AicSemi - Integrate from bluetooth.h **
++*****************************************/
++/* Reserv for core and drivers use */
++#define BT_SKB_RESERVE          8
++
++/* BD Address */
++typedef struct {
++	__u8 b[6];
++} __packed bdaddr_t;
++
++/* Skb helpers */
++struct bt_skb_cb {
++	__u8 pkt_type;
++	__u8 incoming;
++	__u16 expect;
++	__u16 tx_seq;
++	__u8 retries;
++	__u8 sar;
++	__u8 force_active;
++};
++
++#define bt_cb(skb) ((struct bt_skb_cb *)((skb)->cb))
++
++static inline struct sk_buff *bt_skb_alloc(unsigned int len, gfp_t how)
++{
++	struct sk_buff *skb = alloc_skb(len + BT_SKB_RESERVE, how);
++	if (skb) {
++		skb_reserve(skb, BT_SKB_RESERVE);
++		bt_cb(skb)->incoming  = 0;
++	}
++	return skb;
++}
++/* AicSemi - Integrate from bluetooth.h end */
++
++/***********************************
++** AicSemi - Integrate from hci.h **
++***********************************/
++#define HCI_MAX_ACL_SIZE      1024
++#define HCI_MAX_SCO_SIZE      255
++#define HCI_MAX_EVENT_SIZE    260
++#define HCI_MAX_FRAME_SIZE    (HCI_MAX_ACL_SIZE + 4)
++
++/* HCI bus types */
++#define HCI_VIRTUAL           0
++#define HCI_USB               1
++#define HCI_PCCARD            2
++#define HCI_UART              3
++#define HCI_RS232             4
++#define HCI_PCI               5
++#define HCI_SDIO              6
++
++/* HCI controller types */
++#define HCI_BREDR             0x00
++#define HCI_AMP               0x01
++
++/* HCI device flags */
++enum {
++	HCI_UP,
++	HCI_INIT,
++	HCI_RUNNING,
++
++	HCI_PSCAN,
++	HCI_ISCAN,
++	HCI_AUTH,
++	HCI_ENCRYPT,
++	HCI_INQUIRY,
++
++	HCI_RAW,
++
++	HCI_RESET,
++};
++
++/*
++ * BR/EDR and/or LE controller flags: the flags defined here should represent
++ * states from the controller.
++ */
++enum {
++	HCI_SETUP,
++	HCI_AUTO_OFF,
++	HCI_MGMT,
++	HCI_PAIRABLE,
++	HCI_SERVICE_CACHE,
++	HCI_LINK_KEYS,
++	HCI_DEBUG_KEYS,
++	HCI_UNREGISTER,
++
++	HCI_LE_SCAN,
++	HCI_SSP_ENABLED,
++	HCI_HS_ENABLED,
++	HCI_LE_ENABLED,
++	HCI_CONNECTABLE,
++	HCI_DISCOVERABLE,
++	HCI_LINK_SECURITY,
++	HCI_PENDING_CLASS,
++};
++
++/* HCI data types */
++#define HCI_COMMAND_PKT            0x01
++#define HCI_ACLDATA_PKT            0x02
++#define HCI_SCODATA_PKT            0x03
++#define HCI_EVENT_PKT              0x04
++#define HCI_VENDOR_PKT             0xff
++
++#define HCI_MAX_NAME_LENGTH        248
++#define HCI_MAX_EIR_LENGTH         240
++
++#define HCI_OP_READ_LOCAL_VERSION  0x1001
++struct hci_rp_read_local_version {
++	__u8     status;
++	__u8     hci_ver;
++	__le16   hci_rev;
++	__u8     lmp_ver;
++	__le16   manufacturer;
++	__le16   lmp_subver;
++} __packed;
++
++#define HCI_EV_CMD_COMPLETE        0x0e
++struct hci_ev_cmd_complete {
++	__u8     ncmd;
++	__le16   opcode;
++} __packed;
++
++/* ---- HCI Packet structures ---- */
++#define HCI_COMMAND_HDR_SIZE       3
++#define HCI_EVENT_HDR_SIZE         2
++#define HCI_ACL_HDR_SIZE           4
++#define HCI_SCO_HDR_SIZE           3
++
++struct hci_command_hdr {
++	__le16    opcode;        /* OCF & OGF */
++	__u8    plen;
++} __packed;
++
++struct hci_event_hdr {
++	__u8    evt;
++	__u8    plen;
++} __packed;
++
++struct hci_acl_hdr {
++	__le16    handle;        /* Handle & Flags(PB, BC) */
++	__le16    dlen;
++} __packed;
++
++struct hci_sco_hdr {
++	__le16    handle;
++	__u8    dlen;
++} __packed;
++
++static inline struct hci_event_hdr *hci_event_hdr(const struct sk_buff *skb)
++{
++	return (struct hci_event_hdr *) skb->data;
++}
++
++static inline struct hci_acl_hdr *hci_acl_hdr(const struct sk_buff *skb)
++{
++	return (struct hci_acl_hdr *) skb->data;
++}
++
++static inline struct hci_sco_hdr *hci_sco_hdr(const struct sk_buff *skb)
++{
++	return (struct hci_sco_hdr *) skb->data;
++}
++
++/* ---- HCI Ioctl requests structures ---- */
++struct hci_dev_stats {
++	__u32 err_rx;
++	__u32 err_tx;
++	__u32 cmd_tx;
++	__u32 evt_rx;
++	__u32 acl_tx;
++	__u32 acl_rx;
++	__u32 sco_tx;
++	__u32 sco_rx;
++	__u32 byte_rx;
++	__u32 byte_tx;
++};
++/* AicSemi - Integrate from hci.h end */
++
++/*****************************************
++** AicSemi - Integrate from hci_core.h  **
++*****************************************/
++struct hci_conn_hash {
++	struct list_head list;
++	unsigned int     acl_num;
++	unsigned int     sco_num;
++	unsigned int     le_num;
++};
++
++#define HCI_MAX_SHORT_NAME_LENGTH  10
++
++#define NUM_REASSEMBLY             4
++struct hci_dev {
++	struct mutex    lock;
++
++	char             name[8];
++	unsigned long    flags;
++	__u16            id;
++	__u8             bus;
++	__u8             dev_type;
++
++	struct sk_buff   *reassembly[NUM_REASSEMBLY];
++
++	struct hci_conn_hash    conn_hash;
++
++	struct hci_dev_stats    stat;
++
++#if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 4, 0)
++	atomic_t                refcnt;
++	struct module           *owner;
++	void                    *driver_data;
++#endif
++
++	atomic_t              promisc;
++
++	struct device        *parent;
++	struct device        dev;
++
++	unsigned long        dev_flags;
++
++	int (*open)(struct hci_dev *hdev);
++	int (*close)(struct hci_dev *hdev);
++	int (*flush)(struct hci_dev *hdev);
++	int (*send)(struct sk_buff *skb);
++#if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 4, 0)
++	void (*destruct)(struct hci_dev *hdev);
++#endif
++#if LINUX_VERSION_CODE > KERNEL_VERSION(3, 7, 1)
++	__u16               voice_setting;
++#endif
++	void (*notify)(struct hci_dev *hdev, unsigned int evt);
++	int (*ioctl)(struct hci_dev *hdev, unsigned int cmd, unsigned long arg);
++};
++
++#if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 4, 0)
++static inline struct hci_dev *__hci_dev_hold(struct hci_dev *d)
++{
++	atomic_inc(&d->refcnt);
++	return d;
++}
++
++static inline void __hci_dev_put(struct hci_dev *d)
++{
++	if (atomic_dec_and_test(&d->refcnt))
++		d->destruct(d);
++}
++#endif
++
++static inline void *hci_get_drvdata(struct hci_dev *hdev)
++{
++	return dev_get_drvdata(&hdev->dev);
++}
++
++static inline void hci_set_drvdata(struct hci_dev *hdev, void *data)
++{
++	dev_set_drvdata(&hdev->dev, data);
++}
++
++#define SET_HCIDEV_DEV(hdev, pdev) ((hdev)->parent = (pdev))
++/* AicSemi - Integrate from hci_core.h end */
++
++/* -----  HCI Commands ---- */
++#define HCI_OP_INQUIRY                 0x0401
++#define HCI_OP_INQUIRY_CANCEL          0x0402
++#define HCI_OP_EXIT_PERIODIC_INQ       0x0404
++#define HCI_OP_CREATE_CONN             0x0405
++#define HCI_OP_DISCONNECT              0x0406
++#define HCI_OP_ADD_SCO                 0x0407
++#define HCI_OP_CREATE_CONN_CANCEL      0x0408
++#define HCI_OP_ACCEPT_CONN_REQ         0x0409
++#define HCI_OP_REJECT_CONN_REQ         0x040a
++#define HCI_OP_LINK_KEY_REPLY          0x040b
++#define HCI_OP_LINK_KEY_NEG_REPLY      0x040c
++#define HCI_OP_PIN_CODE_REPLY          0x040d
++#define HCI_OP_PIN_CODE_NEG_REPLY      0x040e
++#define HCI_OP_CHANGE_CONN_PTYPE       0x040f
++#define HCI_OP_AUTH_REQUESTED          0x0411
++#define HCI_OP_SET_CONN_ENCRYPT        0x0413
++#define HCI_OP_CHANGE_CONN_LINK_KEY    0x0415
++#define HCI_OP_REMOTE_NAME_REQ         0x0419
++#define HCI_OP_REMOTE_NAME_REQ_CANCEL  0x041a
++#define HCI_OP_READ_REMOTE_FEATURES    0x041b
++#define HCI_OP_READ_REMOTE_EXT_FEATURES  0x041c
++#define HCI_OP_READ_REMOTE_VERSION     0x041d
++#define HCI_OP_SETUP_SYNC_CONN         0x0428
++#define HCI_OP_ACCEPT_SYNC_CONN_REQ    0x0429
++#define HCI_OP_REJECT_SYNC_CONN_REQ    0x042a
++#define HCI_OP_SNIFF_MODE              0x0803
++#define HCI_OP_EXIT_SNIFF_MODE         0x0804
++#define HCI_OP_ROLE_DISCOVERY          0x0809
++#define HCI_OP_SWITCH_ROLE             0x080b
++#define HCI_OP_READ_LINK_POLICY        0x080c
++#define HCI_OP_WRITE_LINK_POLICY       0x080d
++#define HCI_OP_READ_DEF_LINK_POLICY    0x080e
++#define HCI_OP_WRITE_DEF_LINK_POLICY   0x080f
++#define HCI_OP_SNIFF_SUBRATE           0x0811
++#define HCI_OP_SET_EVENT_MASK          0x0c01
++#define HCI_OP_RESET                   0x0c03
++#define HCI_OP_SET_EVENT_FLT           0x0c05
++#define HCI_OP_Write_Extended_Inquiry_Response   0x0c52
++#define HCI_OP_Write_Simple_Pairing_Mode         0x0c56
++#define HCI_OP_Read_Buffer_Size        0x1005
++#define HCI_OP_Host_Buffer_Size        0x0c33
++#define HCI_OP_Read_Local_Version_Information    0x1001
++#define HCI_OP_Read_BD_ADDR            0x1009
++#define HCI_OP_Read_Local_Supported_Commands     0x1002
++#define HCI_OP_Write_Scan_Enable       0x0c1a
++#define HCI_OP_Write_Current_IAC_LAP   0x0c3a
++#define HCI_OP_Write_Inquiry_Scan_Activity       0x0c1e
++#define HCI_OP_Write_Class_of_Device   0x0c24
++#define HCI_OP_LE_Rand                 0x2018
++#define HCI_OP_LE_Set_Random_Address   0x2005
++#define HCI_OP_LE_Set_Extended_Scan_Enable       0x2042
++#define HCI_OP_LE_Set_Extended_Scan_Parameters   0x2041
++#define HCI_OP_Set_Event_Filter        0x0c05
++#define HCI_OP_Write_Voice_Setting     0x0c26
++#define HCI_OP_Change_Local_Name       0x0c13
++#define HCI_OP_Read_Local_Name         0x0c14
++#define HCI_OP_Wirte_Page_Timeout      0x0c18
++#define HCI_OP_LE_Clear_Resolving_List 0x0c29
++#define HCI_OP_LE_Set_Addres_Resolution_Enable_Command 0x0c2e
++#define HCI_OP_Write_Inquiry_mode      0x0c45
++#define HCI_OP_Write_Page_Scan_Type    0x0c47
++#define HCI_OP_Write_Inquiry_Scan_Type 0x0c43
++
++#define HCI_OP_Delete_Stored_Link_Key  0x0c12
++#define HCI_OP_LE_Read_Local_Resolvable_Address  0x202d
++#define HCI_OP_LE_Extended_Create_Connection     0x2043
++#define HCI_OP_Read_Remote_Version_Information   0x041d
++#define HCI_OP_LE_Start_Encryption     0x2019
++#define HCI_OP_LE_Add_Device_to_Resolving_List   0x2027
++#define HCI_OP_LE_Set_Privacy_Mode     0x204e
++#define HCI_OP_LE_Connection_Update    0x2013
++
++/* -----  HCI events---- */
++#define HCI_OP_DISCONNECT              0x0406
++#define HCI_EV_INQUIRY_COMPLETE        0x01
++#define HCI_EV_INQUIRY_RESULT          0x02
++#define HCI_EV_CONN_COMPLETE           0x03
++#define HCI_EV_CONN_REQUEST            0x04
++#define HCI_EV_DISCONN_COMPLETE        0x05
++#define HCI_EV_AUTH_COMPLETE           0x06
++#define HCI_EV_REMOTE_NAME             0x07
++#define HCI_EV_ENCRYPT_CHANGE          0x08
++#define HCI_EV_CHANGE_LINK_KEY_COMPLETE    0x09
++
++#define HCI_EV_REMOTE_FEATURES         0x0b
++#define HCI_EV_REMOTE_VERSION          0x0c
++#define HCI_EV_QOS_SETUP_COMPLETE      0x0d
++#define HCI_EV_CMD_COMPLETE            0x0e
++#define HCI_EV_CMD_STATUS              0x0f
++
++#define HCI_EV_ROLE_CHANGE             0x12
++#define HCI_EV_NUM_COMP_PKTS           0x13
++#define HCI_EV_MODE_CHANGE             0x14
++#define HCI_EV_PIN_CODE_REQ            0x16
++#define HCI_EV_LINK_KEY_REQ            0x17
++#define HCI_EV_LINK_KEY_NOTIFY         0x18
++#define HCI_EV_CLOCK_OFFSET            0x1c
++#define HCI_EV_PKT_TYPE_CHANGE         0x1d
++#define HCI_EV_PSCAN_REP_MODE          0x20
++
++#define HCI_EV_INQUIRY_RESULT_WITH_RSSI    0x22
++#define HCI_EV_REMOTE_EXT_FEATURES     0x23
++#define HCI_EV_SYNC_CONN_COMPLETE      0x2c
++#define HCI_EV_SYNC_CONN_CHANGED       0x2d
++#define HCI_EV_SNIFF_SUBRATE           0x2e
++#define HCI_EV_EXTENDED_INQUIRY_RESULT 0x2f
++#define HCI_EV_IO_CAPA_REQUEST         0x31
++#define HCI_EV_SIMPLE_PAIR_COMPLETE    0x36
++#define HCI_EV_REMOTE_HOST_FEATURES    0x3d
++#define HCI_EV_LE_Meta                 0x3e
++
++#define CONFIG_MAC_OFFSET_GEN_1_2      (0x3C)      //MAC's OFFSET in config/efuse for aic generation 1~2 bluetooth chip
++#define CONFIG_MAC_OFFSET_GEN_3PLUS    (0x44)      //MAC's OFFSET in config/efuse for aic generation 3+ bluetooth chip
++
++/*******************************
++**    Reasil patch code
++********************************/
++#define CMD_CMP_EVT                    0x0e
++#define PKT_LEN                        300
++#define MSG_TO                         1000
++#define PATCH_SEG_MAX                  252
++#define DATA_END                       0x80
++#define DOWNLOAD_OPCODE                0xfc20
++#define BTOFF_OPCODE                   0xfc28
++#define TRUE                           1
++#define FALSE                          0
++#define CMD_HDR_LEN                    sizeof(struct hci_command_hdr)
++#define EVT_HDR_LEN                    sizeof(struct hci_event_hdr)
++#define CMD_CMP_LEN                    sizeof(struct hci_ev_cmd_complete)
++#define MAX_PATCH_SIZE_24K             (1024*24)
++#define MAX_PATCH_SIZE_40K             (1024*40)
++
++enum aic_endpoit {
++	CTRL_EP = 0,
++	INTR_EP = 3,
++	BULK_EP = 1,
++	ISOC_EP = 4
++};
++
++typedef struct {
++	uint16_t    vid;
++	uint16_t    pid;
++	uint16_t    lmp_sub_default;
++	uint16_t    lmp_sub;
++	uint16_t    eversion;
++	char        *mp_patch_name;
++	char        *patch_name;
++	char        *config_name;
++	uint8_t     *fw_cache;
++	int         fw_len;
++	uint16_t    mac_offset;
++	uint32_t    max_patch_size;
++} patch_info;
++
++typedef struct {
++	struct usb_interface *intf;
++	struct usb_device    *udev;
++	int                  pipe_in, pipe_out;
++	uint8_t              *send_pkt;
++	uint8_t              *rcv_pkt;
++	struct hci_command_hdr      *cmd_hdr;
++	struct hci_event_hdr        *evt_hdr;
++	struct hci_ev_cmd_complete  *cmd_cmp;
++	uint8_t        *req_para,   *rsp_para;
++	uint8_t        *fw_data;
++	int            pkt_len;
++	int            fw_len;
++} firmware_info;
++
++
++//Define ioctl cmd the same as HCIDEVUP in the kernel
++#define DOWN_FW_CFG             _IOW('E', 176, int)
++#define SET_ISO_CFG             _IOW('E', 177, int)
++#define RESET_CONTROLLER        _IOW('E', 178, int)
++#define DWFW_CMPLT              _IOW('E', 179, int)
++
++#define GET_USB_INFO            _IOR('E', 180, int)
++
++/*  for altsettings*/
++#if IS_ENABLED(CONFIG_AW_MACADDR_MGT) || IS_ENABLED(CONFIG_SUNXI_ADDR_MGT)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
++extern int get_custom_mac_address(int fmt, char *name, char *addr);
++#else
++extern int get_wifi_custom_mac_address(char *addr_str);
++#endif
++#else
++#include <linux/fs.h>
++#define BDADDR_FILE "/data/misc/bluetooth/bdaddr"
++#define FACTORY_BT_BDADDR_STORAGE_LEN 17
++#endif
++
++static inline int getmacaddr(uint8_t *vnd_local_bd_addr)
++{
++	uint8_t mac_addr[6] = { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15};
++	int32_t i = 0;
++
++#if IS_ENABLED(CONFIG_AW_MACADDR_MGT) || IS_ENABLED(CONFIG_SUNXI_ADDR_MGT)
++	int ret = -1;
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
++	ret = get_custom_mac_address(1, "bt", mac_addr);
++#else
++	uint8_t addr_str[20];
++	ret = get_bt_custom_mac_address(addr_str);
++	if (ret >= 0) {
++		sscanf(addr_str, "%02hhx:%02hhx:%02hhx:%02hhx:%02hhx:%02hhx",
++				&mac_addr[0], &mac_addr[1], &mac_addr[2],
++				&mac_addr[3], &mac_addr[4], &mac_addr[5]);
++	}
++#endif
++#else
++	struct file  *bdaddr_file;
++	mm_segment_t oldfs;
++	char buf[FACTORY_BT_BDADDR_STORAGE_LEN];
++	memset(buf, 0, FACTORY_BT_BDADDR_STORAGE_LEN);
++	bdaddr_file = filp_open(BDADDR_FILE, O_RDONLY, 0);
++	if (IS_ERR(bdaddr_file)) {
++		AICBT_INFO("No Mac Config for BT\n");
++		return -1;
++	}
++	oldfs = get_fs(); set_fs(KERNEL_DS);
++	bdaddr_file->f_op->llseek(bdaddr_file, 0, 0);
++	bdaddr_file->f_op->read(bdaddr_file, buf, FACTORY_BT_BDADDR_STORAGE_LEN, &bdaddr_file->f_pos);
++	for (i = 0; i < 6; i++) {
++		if (buf[3*i] > '9') {
++			if (buf[3*i] > 'Z')
++				buf[3*i] -= ('a' - 'A'); //change  a to A
++			buf[3*i] -= ('A' - '9' - 1);
++		}
++		if (buf[3*i+1] > '9') {
++			if (buf[3*i+1] > 'Z')
++				buf[3*i+1] -= ('a' - 'A'); //change  a to A
++			buf[3*i+1] -= ('A' - '9' - 1);
++		}
++		mac_addr[i] = ((uint8_t)buf[3*i] - '0') * 16 + ((uint8_t)buf[3*i+1] - '0');
++	}
++	set_fs(oldfs);
++	filp_close(bdaddr_file, NULL);
++#endif
++
++	for (i = 0; i < 6; i++)
++		vnd_local_bd_addr[5 - i] = mac_addr[i];
++	return 0;
++}
++
++#endif /* CONFIG_BLUEDROID */

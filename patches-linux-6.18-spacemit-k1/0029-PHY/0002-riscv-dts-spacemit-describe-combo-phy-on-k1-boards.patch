@@ -1,0 +1,391 @@
+riscv: dts: spacemit: describe combo PHY on K1 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts          | 5 +++++
+ arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts       | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts             | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts            | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts          | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts          | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts            | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts        | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts        | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts            | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts       | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts               | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts             | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts         | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts       | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts          | 5 +++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb1.dts               | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_deb2.dts               | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts              | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts      | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_som.dts                | 4 ++++
+ arch/riscv/boot/dts/spacemit/k1-x_uav.dts                | 4 ++++
+ arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts      | 4 ++++
+ 24 files changed, 98 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+index 5cc59882ce0be8e8890dd3f2dc5ecfe3f39211e9..ec56e6ee63c0d42edd99338945b2c95e9fd31bb9 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_FusionOne.dts
+@@ -631,6 +631,11 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	rx-always-on;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+index 4e91730c6563fdd7ae509bb46674e6bdfa41d825..7a4b5b28f159df545d217dfa802f8c64312fe1ed 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_InnoBoard-Pi.dts
+@@ -685,6 +685,10 @@
+ };
+ 
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+index c15160fcbb8f9bfdf96a6ac21f61823717336f50..55880878a5ab8e761a8eb9fafd6cbfe0abb6aead 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_LX-V10.dts
+@@ -664,6 +664,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "disabled";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+index 187e815079c28a10be612841895195ac073e951a..b6706aa96d5a7bc9cd62f0facdf5f722095eb5d9 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MINI-PC.dts
+@@ -550,6 +550,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+index 72c8394fdddf0b5b5473bd5b8e53581f294db484..adbba93f87fb808435046923f839aa5791a2b92f 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Book.dts
+@@ -603,6 +603,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+index 70b62af704a193c76acc053d012133d2de4dca7d..7ee6951da12c0e3d024ed1c5c4a1a088d581d642 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Card.dts
+@@ -570,6 +570,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+index 44c9b702a33644c71a289b08dc0039908c43bbe8..70fde673f5f26bcbf3bf23e7a9d765a6f87f7858 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-N1.dts
+@@ -527,6 +527,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+index 3928861a3f01b479017c3229d2e5fb251207fee5..b2071483ee367e63af4aa7337bd5cd286cc2ad37 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper-mini-4g.dts
+@@ -768,6 +768,10 @@
+ 	};
+ };
+ 
++&combphy {
++	status = "disabled";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+index 13227ed9f397c8c53946f5d86eef31eb1cb5d5f1..8c0b03116b261dc27e0cd22d392f245a1e11dcbd 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Paper2.dts
+@@ -874,6 +874,10 @@
+ 	};
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &usbdrd3 {
+ 	status = "okay";
+ 	reset-on-resume;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+index ed310b57242fd9d378c1106a626aedfa65fd1c8b..09abf7e21cd63c41beb7ac850c0513eab8d1ceab 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi-Pro.dts
+@@ -690,6 +690,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+index 8b9ddee1122027037f0bf9fd6f78a8c3a80e6a97..7693eda9a7506afef65b9f8ee67ad651e7dab889 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_MUSE-Pi.dts
+@@ -664,6 +664,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+index f63a3e723f71fc5ec69712f84523356d1bf478a7..134f4bd71ee08136b57a587c9b329e11a1ae6077 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_NetBridge-C1.dts
+@@ -496,6 +496,10 @@
+ };
+ 
+ 
++&combphy {
++	status = "okay";
++};
++
+ &spi3 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_ssp3_0>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+index e05e59d6da04a286714c5574542426e76ff9ebfc..e0c72752d1e1bc42ceaec7d452a38fdde7220516 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_RV4B.dts
+@@ -674,6 +674,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+index 6caa2d389ca4fd764e28d6772107d04430744488..fd8d93a603812b549d1d49c91385913b3406a340 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT001H.dts
+@@ -632,6 +632,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "disabled";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+index 6f79eccee63cba4d50109a53b19fc35bc28222dc..fb022ade8ed78f4df1a6b0b71f985e3b58ad5f77 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_ZT_RVOH007.dts
+@@ -701,6 +701,10 @@
+ 	};
+ };
+ 
++&combphy {
++	status = "disabled";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+index 512560237808a1b73dd584d3283ae3b109f82d82..83c46e6fb6c8d00b661f6dd5fb2bc797ddc56b9e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_baton-camera.dts
+@@ -599,6 +599,10 @@
+ };
+ 
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+index 31a7992bfe430ae66e8fb6057de8ba859ec2e6c6..a8c774021df8a91e0f93383538850261777b6b73 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_bit-brick.dts
+@@ -650,6 +650,11 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	//vbus-gpios = <&gpio 127 0>;
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+index cd87098362a4c8b5a846e4cffa04fca2792846f1..f3e967dc7b850f89052731b40bada600a9aab8cb 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb1.dts
+@@ -649,6 +649,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+index 1ca6e68da8f9b7cdf68d30a94ced73d8eab98f5f..2767163b6483024bff7d20036b5995d1f1310333 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_deb2.dts
+@@ -591,6 +591,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+index a4db3e437ffa6fd3ff01d9de9ae27a0a7fbdd035..75a19b8281f8cda6439251085f69bfa0f24f425e 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_lpi3a.dts
+@@ -724,6 +724,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+index 6d34caea25ddf90f36b6ac628e3e97a977abf720..1f7c93c85b5d5f45191fcea0bca7d97bb13fcf1c 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_milkv-jupiter.dts
+@@ -671,6 +671,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_som.dts b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+index 0f4307e0ed8ab6f3b7de0a4af93545b5d1c0684d..0ed7df23734d8a334823a4ce784df7f85abe9ae4 100755
+--- a/arch/riscv/boot/dts/spacemit/k1-x_som.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_som.dts
+@@ -494,6 +494,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+index 5bc111c82c02d5bad12ec5a21394173d3b2465e9..1011bfeb839689efa676e213222e0e00e25a9671 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
++++ b/arch/riscv/boot/dts/spacemit/k1-x_uav.dts
+@@ -724,6 +724,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;
+diff --git a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+index 88fcd26062aabc81f3288c45e8cd0e7fefd174d6..e79b39a6cd589aa69d21b4cd226fe7b14ee9689d 100644
+--- a/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
++++ b/arch/riscv/boot/dts/spacemit/m1-x_milkv-jupiter.dts
+@@ -668,6 +668,10 @@
+ 	status = "okay";
+ };
+ 
++&combphy {
++	status = "okay";
++};
++
+ &qspi {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pinctrl_qspi>;

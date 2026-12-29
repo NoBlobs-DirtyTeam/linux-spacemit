@@ -1,0 +1,96 @@
+riscv: dts: spacemit: add USB nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 72 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 72 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index dffa12eb771d9e8806142f947d62ffe935c68eca..3f26d374bc979914895a7292bf49e2dde7e92384 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -1919,6 +1919,70 @@
+ 			status = "disabled";
+ 		};
+ 
++		ehci: ehci@c0900100 {
++			compatible = "spacemit,mv-ehci";
++			reg = <0x0 0xc0900100 0x0 0x4000>,
++				  <0x0 0xd428287c 0x0 0x4>;
++			interrupts = <105>,<106>;
++			interrupt-parent = <&intc>;
++			spacemit,ehci-name = "mv-ehci";
++			spacemit,otg-force-a-bus-req;
++			resets = <&reset RESET_USB_AXI>;
++			clocks = <&ccu CLK_USB_AXI>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			usb-phy = <&usbphy>;
++			usb-otg = <&otg>;
++			interconnects = <&dram_range0>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
++		usbphy1: usbphy1@c09c0000 {
++			compatible = "spacemit,usb2-phy";
++			reg = <0x0 0xc09c0000 0x0 0x200>;
++			clocks = <&ccu CLK_USB_P1>;
++			status = "disabled";
++		};
++
++		otg1: otg1@c0980100 {
++			compatible = "spacemit,mv-otg";
++			reg = <0x0 0xc0980100 0x0 0x4000>,
++				  <0x0 0xd4282bc4 0x0 0x4>;
++			interrupts = <118>;
++			interrupt-parent = <&intc>;
++			spacemit,otg-name = "mv-otg1";
++			spacemit,otg-force-a-bus-req;
++			clocks = <&ccu CLK_USB_P1>;
++			resets = <&reset RESET_USBP1_AXI>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			usb-phy = <&usbphy1>;
++			status = "disabled";
++		};
++
++		ehci1: ehci1@c0980100 {
++			compatible = "spacemit,mv-ehci";
++			reg = <0x0 0xc0980100 0x0 0x4000>,
++				  <0x0 0xd4282bc4 0x0 0x4>;
++			interrupts = <118>,<148>;
++			interrupt-parent = <&intc>;
++			spacemit,ehci-name = "mv-ehci1";
++			spacemit,otg-force-a-bus-req;
++			resets = <&reset RESET_USBP1_AXI>;
++			clocks = <&ccu CLK_USB_P1>;
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			usb-phy = <&usbphy1>;
++			usb-otg = <&otg1>;
++			interconnects = <&dram_range0>;
++			interconnect-names = "dma-mem";
++			status = "disabled";
++		};
++
+ 		combphy: phy@c0b10000{
+ 			compatible = "spacemit,k1x-combphy";
+ 			reg = <0x0 0xc0b10000 0x0 0x800>,
+@@ -1938,6 +2002,14 @@
+ 			status = "disabled";
+ 		};
+ 
++		usb3hub: usb3hub@0 {
++			compatible = "spacemit,usb3-hub";
++			power-domains = <&power K1X_PMU_DUMMY_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			status = "disabled";
++		};
++
+ 		usbdrd3: usb3@0 {
+ 			compatible = "spacemit,k1-x-dwc3";
+ 			#address-cells = <2>;

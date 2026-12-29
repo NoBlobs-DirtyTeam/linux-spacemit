@@ -1,0 +1,38 @@
+riscv: dts: spacemit: add remote processor nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 8a275ab06bc80c2c30b1aa852b4973b97639ead2..6668402f0f98302b95d2dc13ff0a8e5f545dc654 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -809,6 +809,27 @@
+ 			status = "okay";
+ 		};
+ 
++		rcpu: rcpu_rproc@0 {
++			compatible = "spacemit,k1-x-rproc";
++			reg =  <0 0xc088c000 0 0x1000>,
++				<0 0xc0880000 0 0x200>;
++			ddr-remap-base = <0x100000>;
++			esos-entry-point = <0x30300114>;
++			clocks = <&ccu CLK_AUDIO>, <&ccu CLK_AUDIO_APB>;
++			clock-names = "core", "apb";
++			apb-clk-rate = <122880000>;
++			resets = <&reset RESET_AUDIO_SYS>;
++			reset-names = "core_reset";
++			mboxes = <&mailbox 0>, <&mailbox 1>;
++			mbox-names = "vq0", "vq1";
++			firmware-name = "esos.elf";
++			power-domains = <&power K1X_PMU_AUD_PWR_DOMAIN>;
++			interconnects = <&dram_range8>;
++			interconnect-names = "dma-mem";
++			memory-region = <&rcpu_mem_0>, <&rcpu_mem_heap>, <&vdev0vring0>, <&vdev0vring1>, <&vdev0buffer>, <&rsc_table>;
++			status = "okay";
++		};
++
+ 		pdma0: pdma@d4000000 {
+ 			compatible = "spacemit,pdma-1.0";
+ 			reg = <0x0 0xd4000000 0x0 0x4000>;

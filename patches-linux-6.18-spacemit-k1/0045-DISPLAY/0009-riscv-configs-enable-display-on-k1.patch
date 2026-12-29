@@ -1,0 +1,77 @@
+riscv: configs: enable display on K1
+
+---
+ arch/riscv/configs/k1-x_evb_defconfig  | 2 ++
+ arch/riscv/configs/k1-x_fpga_defconfig | 2 ++
+ arch/riscv/configs/k1_debug_defconfig  | 2 ++
+ arch/riscv/configs/k1_defconfig        | 3 +++
+ arch/riscv/configs/k1_rt_defconfig     | 3 +++
+ 5 files changed, 12 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index c7effd5058b26f143ed7ade3537c23e677bcb0b2..89907913750e2a81170800d58f7d3611dfb9d6bf 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -362,6 +362,8 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set
+diff --git a/arch/riscv/configs/k1-x_fpga_defconfig b/arch/riscv/configs/k1-x_fpga_defconfig
+index e12ec1e71ff5407e15bdebb5c429e5bf336ef9bd..7c19f3936b14bf4bcae972df7c5a78f187f63dd4 100644
+--- a/arch/riscv/configs/k1-x_fpga_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_defconfig
+@@ -283,6 +283,8 @@ CONFIG_MEDIA_SUPPORT=y
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
+ CONFIG_FB=y
+ # CONFIG_VGA_CONSOLE is not set
+ # CONFIG_HID_GENERIC is not set
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index e84c9d941a6880ae9ba35b941902d6fc2e72b436..b80702a20f2cbdda3d0f13a7a58f11e414f9c206 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -873,6 +873,8 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_SP2 is not set
+ # CONFIG_DRM_DEBUG_MODESET_LOCK is not set
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index de8cc0494016406cec33ce98abb39325c337a896..d3d3342a0bc839e8c3010fc1575726ccfa631352 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -880,6 +880,9 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
++CONFIG_SPACEMIT_HDMI=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 71f38db4197b7578f96b9eb26c6af6d61a409090..a207b369db125bf60c626bc4d131fe0e97e61f81 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -868,6 +868,9 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
+ CONFIG_DRM=y
++CONFIG_DRM_SPACEMIT=y
++CONFIG_SPACEMIT_MIPI_PANEL=y
++CONFIG_SPACEMIT_HDMI=y
+ CONFIG_FB=y
+ CONFIG_BACKLIGHT_PWM=y
+ # CONFIG_VGA_CONSOLE is not set

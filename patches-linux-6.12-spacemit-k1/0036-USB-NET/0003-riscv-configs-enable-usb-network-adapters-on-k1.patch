@@ -1,0 +1,65 @@
+riscv: configs: enable USB network adapters on K1
+
+---
+ arch/riscv/configs/k1_debug_defconfig    | 2 ++
+ arch/riscv/configs/k1_defconfig          | 2 ++
+ arch/riscv/configs/k1_nulldisp_defconfig | 2 ++
+ arch/riscv/configs/k1_rt_defconfig       | 2 ++
+ 4 files changed, 8 insertions(+)
+
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index b21a4981517970442615543e0900682c71f3b02f..dc7bb7e93006e50cfe4565ceab77268e65e6d978 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -645,7 +645,9 @@ CONFIG_USB_USBNET=y
+ # CONFIG_USB_NET_AX88179_178A is not set
+ CONFIG_USB_NET_CDC_NCM=m
+ # CONFIG_USB_NET_NET1080 is not set
++CONFIG_USB_NET_QMI_WWAN_F=m
+ CONFIG_USB_NET_QMI_WWAN=m
++CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_ADMTEK is not set
+ # CONFIG_WLAN_VENDOR_ATH is not set
+ # CONFIG_WLAN_VENDOR_ATMEL is not set
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index 6f88239c9bba8eb7a52e30ed937566f8071fb301..12aae6dabccb27e44e0aaa1adbaf2a6084a07beb 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -651,7 +651,9 @@ CONFIG_USB_USBNET=y
+ CONFIG_USB_NET_CDC_NCM=m
+ # CONFIG_USB_NET_NET1080 is not set
+ CONFIG_USB_NET_RNDIS_HOST=m
++CONFIG_USB_NET_QMI_WWAN_F=m
+ CONFIG_USB_NET_QMI_WWAN=m
++CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_ADMTEK is not set
+ # CONFIG_WLAN_VENDOR_ATH is not set
+ # CONFIG_WLAN_VENDOR_ATMEL is not set
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index 41486ea8f7d2be95763ed45ac06bd7df1f3025c2..639a96f0c12bd0d646e0ed35f63cdabe54d78269 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -646,7 +646,9 @@ CONFIG_USB_USBNET=y
+ # CONFIG_USB_NET_AX88179_178A is not set
+ CONFIG_USB_NET_CDC_NCM=m
+ # CONFIG_USB_NET_NET1080 is not set
++CONFIG_USB_NET_QMI_WWAN_F=m
+ CONFIG_USB_NET_QMI_WWAN=m
++CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_ADMTEK is not set
+ # CONFIG_WLAN_VENDOR_ATH is not set
+ # CONFIG_WLAN_VENDOR_ATMEL is not set
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index eba00acc641ae936d5766da47f495155756db13b..032e2656af2705c0c44fc7dc1d699c50e3e8d71a 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -642,7 +642,9 @@ CONFIG_USB_USBNET=y
+ # CONFIG_USB_NET_AX88179_178A is not set
+ CONFIG_USB_NET_CDC_NCM=m
+ # CONFIG_USB_NET_NET1080 is not set
++CONFIG_USB_NET_QMI_WWAN_F=m
+ CONFIG_USB_NET_QMI_WWAN=m
++CONFIG_USB_NET_ASIX=m
+ # CONFIG_WLAN_VENDOR_ADMTEK is not set
+ # CONFIG_WLAN_VENDOR_ATH is not set
+ # CONFIG_WLAN_VENDOR_ATMEL is not set

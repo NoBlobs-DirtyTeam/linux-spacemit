@@ -1,0 +1,707 @@
+net: stmmac: add SpacemiT K1 Pro glue drivers
+
+---
+ drivers/net/ethernet/stmicro/stmmac/Kconfig                 |  19 ++
+ drivers/net/ethernet/stmicro/stmmac/Makefile                |   2 +
+ drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c | 323 ++++++++++++++++++++++++++++++++
+ drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit.c        | 319 +++++++++++++++++++++++++++++++
+ 4 files changed, 663 insertions(+)
+
+diff --git a/drivers/net/ethernet/stmicro/stmmac/Kconfig b/drivers/net/ethernet/stmicro/stmmac/Kconfig
+index 9507131875b2ca05fedcab95a3bb4c7f8e8810fc..8196cddd4e9f3e2345369d8056cbbbadf549ed2e 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/Kconfig
++++ b/drivers/net/ethernet/stmicro/stmmac/Kconfig
+@@ -337,6 +337,25 @@ config DWMAC_VISCONTI
+ 	help
+ 	  Support for ethernet controller on Visconti SoCs.
+ 
++config DWMAC_SPACEMIT
++	tristate "Spacemit DWMAC support"
++	help
++	  Support for ethernet controller on Spacemit SOCs.
++
++	  This selects Spacemit SoC glue layer support for the stmmac
++	  device driver. This driver is used for the Spacemit series
++	  SOCs GMAC ethernet controller.
++
++config DWMAC_SPACEMIT_ETHQOS
++	tristate "Spacemit ETHQOS support"
++	default CONFIG_SOC_SPACEMIT
++	depends on OF && (CONFIG_SOC_SPACEMIT || COMPILE_TEST)
++	help
++	  Support for the Spacemit ETHQOS core.
++
++	  This selects the Spacemit ETHQOS glue layer support for the
++	  stmmac device driver.
++
+ endif
+ 
+ config DWMAC_INTEL
+diff --git a/drivers/net/ethernet/stmicro/stmmac/Makefile b/drivers/net/ethernet/stmicro/stmmac/Makefile
+index 51e068e26ce499ee7f124a70827ebc34459a12f0..b4c2ec33e0d499cc3a16e8d948660721eb124ec3 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/Makefile
++++ b/drivers/net/ethernet/stmicro/stmmac/Makefile
+@@ -33,6 +33,8 @@ obj-$(CONFIG_DWMAC_SUNXI)	+= dwmac-sunxi.o
+ obj-$(CONFIG_DWMAC_SUN8I)	+= dwmac-sun8i.o
+ obj-$(CONFIG_DWMAC_SUN55I)	+= dwmac-sun55i.o
+ obj-$(CONFIG_DWMAC_THEAD)	+= dwmac-thead.o
++obj-$(CONFIG_DWMAC_SPACEMIT)	+= dwmac-spacemit.o
++obj-$(CONFIG_DWMAC_SPACEMIT_ETHQOS)	+= dwmac-spacemit-ethqos.o
+ obj-$(CONFIG_DWMAC_DWC_QOS_ETH)	+= dwmac-dwc-qos-eth.o
+ obj-$(CONFIG_DWMAC_INTEL_PLAT)	+= dwmac-intel-plat.o
+ obj-$(CONFIG_DWMAC_LOONGSON1)	+= dwmac-loongson1.o
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6997266a6432545846e81aa38b2128166dc1404
+--- /dev/null
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit-ethqos.c
+@@ -0,0 +1,323 @@
++// SPDX-License-Identifier: GPL-2.0
++// Copyright (c) 2023, spacemit Corporation.
++
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/platform_device.h>
++#include <linux/phy.h>
++#include "stmmac.h"
++#include "stmmac_platform.h"
++
++struct spacemit_ethqos {
++	struct device *dev;
++	void __iomem *sys_gmac_cfg;
++
++    unsigned int speed;
++	struct reset_control *gmac_csr_rstc;
++	struct reset_control *gmac_dma_rstc;
++	struct clk *clk_master;
++	struct clk *clk_slave;
++	struct clk *clk_tx;
++	struct clk *clk_rx;
++
++	struct gpio_desc *reset;
++};
++
++static int dwc_eth_dwmac_config_dt(struct platform_device *pdev,
++				   struct plat_stmmacenet_data *plat_dat)
++{
++	struct device *dev = &pdev->dev;
++	u32 burst_map = 0;
++	u32 bit_index = 0;
++	u32 a_index = 0;
++
++	if (!plat_dat->axi) {
++		plat_dat->axi = kzalloc(sizeof(struct stmmac_axi), GFP_KERNEL);
++
++		if (!plat_dat->axi)
++			return -ENOMEM;
++	}
++
++	plat_dat->axi->axi_lpi_en = device_property_read_bool(dev,
++							      "snps,en-lpi");
++	if (device_property_read_u32(dev, "snps,write-requests",
++				     &plat_dat->axi->axi_wr_osr_lmt)) {
++		/**
++		 * Since the register has a reset value of 1, if property
++		 * is missing, default to 1.
++		 */
++		plat_dat->axi->axi_wr_osr_lmt = 1;
++	} else {
++		/**
++		 * If property exists, to keep the behavior from dwc_eth_qos,
++		 * subtract one after parsing.
++		 */
++		plat_dat->axi->axi_wr_osr_lmt--;
++	}
++
++	if (device_property_read_u32(dev, "snps,read-requests",
++				     &plat_dat->axi->axi_rd_osr_lmt)) {
++		/**
++		 * Since the register has a reset value of 1, if property
++		 * is missing, default to 1.
++		 */
++		plat_dat->axi->axi_rd_osr_lmt = 1;
++	} else {
++		/**
++		 * If property exists, to keep the behavior from dwc_eth_qos,
++		 * subtract one after parsing.
++		 */
++		plat_dat->axi->axi_rd_osr_lmt--;
++	}
++	device_property_read_u32(dev, "snps,burst-map", &burst_map);
++
++	/* converts burst-map bitmask to burst array */
++	for (bit_index = 0; bit_index < 7; bit_index++) {
++		if (burst_map & (1 << bit_index)) {
++			switch (bit_index) {
++			case 0:
++			plat_dat->axi->axi_blen[a_index] = 4; break;
++			case 1:
++			plat_dat->axi->axi_blen[a_index] = 8; break;
++			case 2:
++			plat_dat->axi->axi_blen[a_index] = 16; break;
++			case 3:
++			plat_dat->axi->axi_blen[a_index] = 32; break;
++			case 4:
++			plat_dat->axi->axi_blen[a_index] = 64; break;
++			case 5:
++			plat_dat->axi->axi_blen[a_index] = 128; break;
++			case 6:
++			plat_dat->axi->axi_blen[a_index] = 256; break;
++			default:
++			break;
++			}
++			a_index++;
++		}
++	}
++
++	/* dwc-qos needs GMAC4, AAL, TSO and PMT */
++	plat_dat->has_gmac4 = 1;
++	plat_dat->dma_cfg->aal = 1;
++	plat_dat->tso_en = 1;
++	plat_dat->pmt = 1;
++
++	return 0;
++}
++
++struct dwc_eth_dwmac_data {
++	int (*probe)(struct platform_device *pdev,
++		     struct plat_stmmacenet_data *data,
++		     struct stmmac_resources *res);
++	int (*remove)(struct platform_device *pdev);
++};
++
++static int dwc_qos_probe(struct platform_device *pdev,
++			 struct plat_stmmacenet_data *plat_dat,
++			 struct stmmac_resources *stmmac_res)
++{
++    int err;
++
++	plat_dat->stmmac_clk = devm_clk_get(&pdev->dev, "apb_pclk");
++	if (IS_ERR(plat_dat->stmmac_clk)) {
++		dev_err(&pdev->dev, "apb_pclk clock not found.\n");
++		return PTR_ERR(plat_dat->stmmac_clk);
++	}
++
++	err = clk_prepare_enable(plat_dat->stmmac_clk);
++	if (err < 0) {
++		dev_err(&pdev->dev, "failed to enable apb_pclk clock: %d\n",
++			err);
++		return err;
++	}
++
++	plat_dat->pclk = devm_clk_get(&pdev->dev, "phy_ref_clk");
++	if (IS_ERR(plat_dat->pclk)) {
++		dev_err(&pdev->dev, "phy_ref_clk clock not found.\n");
++		err = PTR_ERR(plat_dat->pclk);
++		goto disable;
++	}
++
++	err = clk_prepare_enable(plat_dat->pclk);
++	if (err < 0) {
++		dev_err(&pdev->dev, "failed to enable phy_ref clock: %d\n",
++			err);
++		goto disable;
++	}
++
++	return 0;
++
++disable:
++	clk_disable_unprepare(plat_dat->stmmac_clk);
++	return err;
++}
++
++static int dwc_qos_remove(struct platform_device *pdev)
++{
++	struct net_device *ndev = platform_get_drvdata(pdev);
++	struct stmmac_priv *priv = netdev_priv(ndev);
++
++	clk_disable_unprepare(priv->plat->pclk);
++	clk_disable_unprepare(priv->plat->stmmac_clk);
++
++	return 0;
++}
++
++static const struct dwc_eth_dwmac_data dwc_qos_data = {
++	.probe = dwc_qos_probe,
++	.remove = dwc_qos_remove,
++};
++
++static void ethqos_fix_mac_speed(void *priv, unsigned int speed)
++{
++	struct spacemit_ethqos *ethqos = priv;
++    volatile unsigned int reg;
++
++	ethqos->speed = speed;
++
++    switch(speed) {
++	case SPEED_1000:
++        reg = readl(ethqos->sys_gmac_cfg);
++		reg &= ~BIT(0);
++		writel(reg, ethqos->sys_gmac_cfg);
++        break;
++
++    case SPEED_100:
++		reg = readl(ethqos->sys_gmac_cfg);
++		reg |= BIT(0);
++		writel(reg, ethqos->sys_gmac_cfg);
++		break;
++
++    default:
++    }
++}
++
++static void ethqos_dump(void *priv)
++{
++	struct spacemit_ethqos *ethqos = priv;
++
++	dev_dbg(ethqos->dev, "sys_gmac_cfg register dump\n");
++	dev_dbg(ethqos->dev, "sys_gmac_cfg: %x\n",
++		readl(ethqos->sys_gmac_cfg));
++}
++
++static int spacemit_ethqos_probe(struct platform_device *pdev)
++{
++	struct plat_stmmacenet_data *plat_dat;
++	struct stmmac_resources stmmac_res;
++	const struct dwc_eth_dwmac_data *data;
++	struct spacemit_ethqos *ethqos;
++	int ret;
++
++    data = device_get_match_data(&pdev->dev);
++
++    memset(&stmmac_res, 0, sizeof(struct stmmac_resources));
++	ret = stmmac_get_platform_resources(pdev, &stmmac_res);
++	if (ret)
++		return ret;
++
++	plat_dat = stmmac_probe_config_dt(pdev, stmmac_res.mac);
++	if (IS_ERR(plat_dat)) {
++		dev_err(&pdev->dev, "dt configuration failed\n");
++		return PTR_ERR(plat_dat);
++	}
++
++	ethqos = devm_kzalloc(&pdev->dev, sizeof(*ethqos), GFP_KERNEL);
++	if (!ethqos) {
++		ret = -ENOMEM;
++		goto err_mem;
++	}
++    ethqos->dev = &pdev->dev;
++
++    ethqos->sys_gmac_cfg = devm_platform_ioremap_resource_byname(pdev, "sys_gmac_cfg");
++    if (IS_ERR(ethqos->sys_gmac_cfg)) {
++		ret = PTR_ERR(ethqos->sys_gmac_cfg);
++		goto err_mem;
++	}
++
++    plat_dat->bsp_priv = ethqos;
++	plat_dat->fix_mac_speed = ethqos_fix_mac_speed;
++    plat_dat->dump_debug_regs = ethqos_dump;
++    ret = data->probe(pdev, plat_dat, &stmmac_res);
++	if (ret < 0) {
++		dev_err_probe(&pdev->dev, ret, "failed to probe subdriver\n");
++		goto err_mem;
++	}
++
++    ret = dwc_eth_dwmac_config_dt(pdev, plat_dat);
++	if (ret)
++		goto err_mem;
++
++    ethqos->gmac_csr_rstc = devm_reset_control_get_exclusive(&pdev->dev, "gmac_csr");
++    ethqos->gmac_dma_rstc = devm_reset_control_get_exclusive(&pdev->dev, "gmac_dma");
++    if (IS_ERR(ethqos->gmac_csr_rstc) \
++		|| IS_ERR(ethqos->gmac_dma_rstc)) {
++		dev_err(&pdev->dev, "failed to get reset.\n");
++		goto err_mem;
++	}
++    reset_control_deassert(ethqos->gmac_csr_rstc);
++	reset_control_deassert(ethqos->gmac_dma_rstc);
++
++	ret = stmmac_dvr_probe(&pdev->dev, plat_dat, &stmmac_res);
++	if (ret)
++		goto err_clk;
++
++	return ret;
++
++err_clk:
++    reset_control_assert(ethqos->gmac_dma_rstc);
++	reset_control_assert(ethqos->gmac_csr_rstc);
++	data->remove(pdev);
++
++err_mem:
++	stmmac_remove_config_dt(pdev, plat_dat);
++
++	return ret;
++}
++
++static void spacemit_ethqos_remove(struct platform_device *pdev)
++{
++	struct spacemit_ethqos *ethqos = get_stmmac_bsp_priv(&pdev->dev);
++    struct net_device *ndev = platform_get_drvdata(pdev);
++	struct stmmac_priv *priv = netdev_priv(ndev);
++	const struct dwc_eth_dwmac_data *data;
++	int err;
++
++	data = device_get_match_data(&pdev->dev);
++
++	err = stmmac_dvr_remove(&pdev->dev);
++	if (err < 0)
++		dev_err(&pdev->dev, "failed to remove platform: %d\n", err);
++
++	if (ethqos) {
++        reset_control_assert(ethqos->gmac_dma_rstc);
++		reset_control_assert(ethqos->gmac_csr_rstc);
++	}
++
++	err = data->remove(pdev);
++	if (err < 0)
++		dev_err(&pdev->dev, "failed to remove subdriver: %d\n", err);
++
++	stmmac_remove_config_dt(pdev, priv->plat);
++}
++
++static const struct of_device_id spacemit_ethqos_match[] = {
++	{ .compatible = "spacemit,k1-pro-ethqos", .data = &dwc_qos_data},
++    {}
++};
++MODULE_DEVICE_TABLE(of, spacemit_ethqos_match);
++
++static struct platform_driver spacemit_ethqos_driver = {
++	.probe  = spacemit_ethqos_probe,
++	.remove = spacemit_ethqos_remove,
++	.driver = {
++		.name           = "spacemit-ethqos",
++		.pm		= &stmmac_pltfr_pm_ops,
++		.of_match_table = of_match_ptr(spacemit_ethqos_match),
++	},
++};
++module_platform_driver(spacemit_ethqos_driver);
++
++MODULE_DESCRIPTION("Spacemit Quality-of-Service driver");
++MODULE_LICENSE("GPL v2");
+\ No newline at end of file
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bb4481bb1cf90fa866b8524c97257f2bb943b3c
+--- /dev/null
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-spacemit.c
+@@ -0,0 +1,319 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/**
++ * DOC: dwmac-spacemit.c - Spacemit DWMAC specific glue layer
++ *
++ * Copyright (c) 2023, spacemit Corporation.
++ */
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/of_net.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++
++#include "stmmac_platform.h"
++
++struct spacemit_dwmac_data {
++	u32 addr_width;
++};
++
++struct spacemit_dwmac_priv_data {
++	int id;
++	void __iomem *sys_gmac_cfg;
++	phy_interface_t interface;
++	struct clk *gmac_pll_clk;
++	unsigned long gmac_pll_clk_freq;
++	struct reset_control *gmac_csr_rstc;
++	struct reset_control *gmac_dma_rstc;
++
++	const struct spacemit_dwmac_data *data;
++};
++
++static struct spacemit_dwmac_data k1_pro_dwmac_data = {
++	.addr_width = 40,
++};
++
++static const struct of_device_id spacemit_dwmac_match[] = {
++	{ .compatible = "spacemit,k1-pro-mac", .data = &k1_pro_dwmac_data},
++	{ }
++};
++MODULE_DEVICE_TABLE(of, spacemit_dwmac_match);
++
++/* set gmac speed */
++static void spacemit_dwmac_set_speed(void __iomem *sys_gmac_cfg, int interface,
++				unsigned int speed)
++{
++	volatile unsigned int reg;
++
++	if (sys_gmac_cfg == NULL)
++		return;
++
++	if (interface == PHY_INTERFACE_MODE_MII
++	    || interface == PHY_INTERFACE_MODE_RMII) {
++		reg = readl(sys_gmac_cfg);
++		reg |= BIT(0);
++		writel(reg, sys_gmac_cfg);
++		return;
++	} else if (interface == PHY_INTERFACE_MODE_GMII
++		|| interface == PHY_INTERFACE_MODE_RGMII
++		|| interface == PHY_INTERFACE_MODE_RGMII_ID
++		|| interface == PHY_INTERFACE_MODE_RGMII_RXID
++		|| interface == PHY_INTERFACE_MODE_RGMII_TXID) {
++        reg = readl(sys_gmac_cfg);
++		reg &= ~BIT(0);
++		writel(reg, sys_gmac_cfg);
++	} else {
++		pr_err("phy interface %d not supported\n", interface);
++		return;
++	}
++}
++
++static int spacemit_dwmac_init(struct platform_device *pdev, void *bsp_priv)
++{
++    struct spacemit_dwmac_priv_data *spacemit_plat_dat = bsp_priv;
++	struct device *dev = &pdev->dev;
++	struct device_node *np = pdev->dev.of_node;
++	struct resource *res;
++	void __iomem *ptr;
++	struct clk *clktmp;
++	int ret;
++
++	spacemit_plat_dat->id = of_alias_get_id(np, "ethernet");
++	if (spacemit_plat_dat->id < 0) {
++		spacemit_plat_dat->id = 0;
++	}
++	dev_info(dev, "id: %d\n", spacemit_plat_dat->id);
++
++	if (of_get_phy_mode(dev->of_node, &(spacemit_plat_dat->interface))) {
++		dev_err(dev, "of_get_phy_mode error\n");
++		return -1;
++	}
++
++	dev_info(dev, "phy interface: %d\n", spacemit_plat_dat->interface);
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "sys_gmac_cfg");
++	if ((res != NULL) && (resource_type(res) == IORESOURCE_MEM)) {
++		ptr = devm_ioremap(dev, res->start, resource_size(res));
++		if (!ptr) {
++			dev_err(dev, "phy interface register not exist, skipped it\n");
++		} else {
++			spacemit_plat_dat->sys_gmac_cfg = ptr;
++		}
++	}
++
++    /* get gmac pll clk */
++	clktmp = devm_clk_get(dev, "gmac_pll_clk");
++	if (IS_ERR(clktmp)) {
++		dev_err(dev, "gmac_pll_clk not exist, skipped it\n");
++	} else {
++		spacemit_plat_dat->gmac_pll_clk = clktmp;
++
++		ret = clk_prepare_enable(spacemit_plat_dat->gmac_pll_clk);
++		if (ret) {
++			dev_err(dev, "Failed to enable clk 'gmac_pll_clk'\n");
++			return -1;
++		}
++
++		spacemit_plat_dat->gmac_pll_clk_freq =
++				clk_get_rate(spacemit_plat_dat->gmac_pll_clk);
++	}
++
++	spacemit_plat_dat->gmac_csr_rstc = devm_reset_control_get_exclusive(&pdev->dev, "gmac_csr");
++	spacemit_plat_dat->gmac_dma_rstc = devm_reset_control_get_exclusive(&pdev->dev, "gmac_dma");
++	if (IS_ERR(spacemit_plat_dat->gmac_csr_rstc) || IS_ERR(spacemit_plat_dat->gmac_dma_rstc)) {
++		dev_err(&pdev->dev, "failed to get reset.\n");
++		return -1;
++	}
++	reset_control_deassert(spacemit_plat_dat->gmac_csr_rstc);
++	reset_control_deassert(spacemit_plat_dat->gmac_dma_rstc);
++
++	/* default speed is 1Gbps */
++	spacemit_dwmac_set_speed(spacemit_plat_dat->sys_gmac_cfg,
++				spacemit_plat_dat->interface, SPEED_1000);
++
++	return 0;
++}
++
++static void spacemit_dwmac_fix_speed(void *bsp_priv, unsigned int speed)
++{
++	struct spacemit_dwmac_priv_data *spacemit_plat_dat = bsp_priv;
++
++	spacemit_dwmac_set_speed(spacemit_plat_dat->sys_gmac_cfg,
++				spacemit_plat_dat->interface, speed);
++}
++
++/**
++ * dwmac1000_validate_mcast_bins - validates the number of Multicast filter bins
++ * @mcast_bins: Multicast filtering bins
++ * Description:
++ * this function validates the number of Multicast filtering bins specified
++ * by the configuration through the device tree. The Synopsys GMAC supports
++ * 64 bins, 128 bins, or 256 bins. "bins" refer to the division of CRC
++ * number space. 64 bins correspond to 6 bits of the CRC, 128 corresponds
++ * to 7 bits, and 256 refers to 8 bits of the CRC. Any other setting is
++ * invalid and will cause the filtering algorithm to use Multicast
++ * promiscuous mode.
++ */
++static int dwmac1000_validate_mcast_bins(int mcast_bins)
++{
++	int x = mcast_bins;
++
++	switch (x) {
++	case HASH_TABLE_SIZE:
++	case 128:
++	case 256:
++		break;
++	default:
++		x = 0;
++		pr_info("Hash table entries set to unexpected value %d",
++			mcast_bins);
++		break;
++	}
++	return x;
++}
++
++/**
++ * dwmac1000_validate_ucast_entries - validate the Unicast address entries
++ * @ucast_entries: number of Unicast address entries
++ * Description:
++ * This function validates the number of Unicast address entries supported
++ * by a particular Synopsys 10/100/1000 controller. The Synopsys controller
++ * supports 1..32, 64, or 128 Unicast filter entries for it's Unicast filter
++ * logic. This function validates a valid, supported configuration is
++ * selected, and defaults to 1 Unicast address if an unsupported
++ * configuration is selected.
++ */
++static int dwmac1000_validate_ucast_entries(int ucast_entries)
++{
++	int x = ucast_entries;
++
++	switch (x) {
++	case 1 ... 32:
++	case 64:
++	case 128:
++		break;
++	default:
++		x = 1;
++		pr_info("Unicast table entries set to unexpected value %d\n",
++			ucast_entries);
++		break;
++	}
++	return x;
++}
++
++static int spacemit_dwmac_probe(struct platform_device *pdev)
++{
++	struct plat_stmmacenet_data *plat_dat;
++	struct stmmac_resources stmmac_res;
++	struct spacemit_dwmac_priv_data *spacemit_plat_dat;
++	const struct spacemit_dwmac_data *data;
++    struct device *dev = &pdev->dev;
++	struct device_node *np = pdev->dev.of_node;
++	int ret;
++
++    spacemit_plat_dat = devm_kzalloc(dev, sizeof(*spacemit_plat_dat), GFP_KERNEL);
++	if (spacemit_plat_dat == NULL) {
++		dev_err(&pdev->dev, "allocate memory failed\n");
++		return -ENOMEM;
++	}
++
++    ret = stmmac_get_platform_resources(pdev, &stmmac_res);
++	if (ret)
++		return ret;
++
++	if (pdev->dev.of_node) {
++		plat_dat = stmmac_probe_config_dt(pdev, stmmac_res.mac);
++		if (IS_ERR(plat_dat)) {
++			dev_err(&pdev->dev, "dt configuration failed\n");
++			return PTR_ERR(plat_dat);
++		}
++	} else {
++		plat_dat = dev_get_platdata(&pdev->dev);
++		if (!plat_dat) {
++			dev_err(&pdev->dev, "no platform data provided\n");
++			return  -EINVAL;
++		}
++
++		/* Set default value for multicast hash bins */
++		plat_dat->multicast_filter_bins = HASH_TABLE_SIZE;
++
++		/* Set default value for unicast filter entries */
++		plat_dat->unicast_filter_entries = 1;
++	}
++
++    data = of_device_get_match_data(&pdev->dev);
++	if (!data) {
++		dev_err(&pdev->dev, "failed to get match data\n");
++		ret = -EINVAL;
++		goto err_match_data;
++	}
++    spacemit_plat_dat->data = data;
++
++	/* Custom initialisation (if needed) */
++	if (plat_dat->init) {
++		ret = plat_dat->init(pdev, plat_dat->bsp_priv);
++		if (ret)
++			goto err_remove_config_dt;
++	}
++
++    /* populate bsp private data */
++	plat_dat->bsp_priv = spacemit_plat_dat;
++	plat_dat->fix_mac_speed = spacemit_dwmac_fix_speed;
++	of_property_read_u32(np, "max-frame-size", &plat_dat->maxmtu);
++	of_property_read_u32(np, "snps,multicast-filter-bins",
++			     &plat_dat->multicast_filter_bins);
++	of_property_read_u32(np, "snps,perfect-filter-entries",
++			     &plat_dat->unicast_filter_entries);
++	plat_dat->unicast_filter_entries = dwmac1000_validate_ucast_entries(
++				       plat_dat->unicast_filter_entries);
++	plat_dat->multicast_filter_bins = dwmac1000_validate_mcast_bins(
++				      plat_dat->multicast_filter_bins);
++	plat_dat->has_gmac = 1;
++	plat_dat->pmt = 1;
++	plat_dat->multi_msi_en = 0;
++	plat_dat->addr64 = spacemit_plat_dat->data->addr_width;
++	plat_dat->enh_desc = 1;
++
++	ret = spacemit_dwmac_init(pdev, plat_dat->bsp_priv);
++	if (ret)
++		goto err_exit;
++
++	ret = stmmac_dvr_probe(&pdev->dev, plat_dat, &stmmac_res);
++	if (ret)
++		goto err_exit;
++
++err_exit:
++	if (plat_dat->exit)
++		plat_dat->exit(pdev, plat_dat->bsp_priv);
++err_remove_config_dt:
++err_match_data:
++	if (pdev->dev.of_node)
++		stmmac_remove_config_dt(pdev, plat_dat);
++
++	return ret;
++}
++
++static void spacemit_dwmac_remove(struct platform_device *pdev)
++{
++	struct net_device *ndev = platform_get_drvdata(pdev);
++	struct stmmac_priv *priv = netdev_priv(ndev);
++	struct spacemit_dwmac_priv_data *spacemit_plat_dat = priv->plat->bsp_priv;
++
++	stmmac_pltfr_remove(pdev);
++	reset_control_assert(spacemit_plat_dat->gmac_dma_rstc);
++	reset_control_assert(spacemit_plat_dat->gmac_csr_rstc);
++}
++
++static struct platform_driver spacemit_dwmac_driver = {
++	.probe  = spacemit_dwmac_probe,
++	.remove = spacemit_dwmac_remove,
++	.driver = {
++		.name           = "spacemit_dwmac_eth",
++		.pm		= &stmmac_pltfr_pm_ops,
++		.of_match_table = of_match_ptr(spacemit_dwmac_match),
++	},
++};
++module_platform_driver(spacemit_dwmac_driver);
++
++MODULE_DESCRIPTION("Spacemit DWMAC specific glue layer");
++MODULE_LICENSE("GPL v2");

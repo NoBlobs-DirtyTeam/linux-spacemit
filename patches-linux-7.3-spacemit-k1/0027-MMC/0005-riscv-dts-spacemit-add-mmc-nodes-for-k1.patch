@@ -1,0 +1,88 @@
+riscv: dts: spacemit: add MMC nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 64 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 64 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 6901d00c0640bd51aab55036be74f570cbc0722f..8de9ec7738796c1b6f1c882c1460698cb7c8250a 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -32,6 +32,9 @@
+ 		serial9 = &uart9;
+ 		serial10 = &r_uart0;
+ 		serial11 = &r_uart1;
++		mmc0 = &sdhci0;
++		mmc1 = &sdhci1;
++		mmc2 = &sdhci2;
+ 	};
+ 
+ 	cpus: cpus {
+@@ -1965,6 +1968,67 @@
+ 			};
+ 		};
+ 
++		sdhci0: sdh@d4280000 {
++			compatible = "spacemit,k1-x-sdhci";
++			reg = <0x0 0xd4280000 0x0 0x200>;
++			interrupts = <99>;
++			interrupt-parent = <&intc>;
++			resets = <&reset RESET_SDH_AXI>,
++					 <&reset RESET_SDH0>;
++			reset-names = "sdh_axi", "sdh0";
++			clocks = <&ccu CLK_SDH0>,
++					 <&ccu CLK_SDH_AXI>,
++					 <&ccu CLK_AIB>;
++			clock-names = "sdh-io", "sdh-core","aib-clk";
++			interconnects = <&dram_range0>;
++			interconnect-names = "dma-mem";
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			regulator,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			status = "disabled";
++		};
++
++		sdhci1: sdh@d4280800 {
++			compatible = "spacemit,k1-x-sdhci";
++			reg = <0x0 0xd4280800 0x0 0x200>;
++			interrupts = <100>;
++			interrupt-parent = <&intc>;
++			resets = <&reset RESET_SDH_AXI>,
++					 <&reset RESET_SDH1>;
++			reset-names = "sdh_axi", "sdh1";
++			clocks = <&ccu CLK_SDH1>,
++					 <&ccu CLK_SDH_AXI>;
++			clock-names = "sdh-io", "sdh-core";
++			interconnects = <&dram_range0>;
++			interconnect-names = "dma-mem";
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			regulator,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			status = "disabled";
++		};
++
++		sdhci2: sdh@d4281000 {
++			compatible = "spacemit,k1-x-sdhci";
++			reg = <0x0 0xd4281000 0x0 0x200>;
++			interrupts = <101>;
++			interrupt-parent = <&intc>;
++			resets = <&reset RESET_SDH_AXI>,
++					 <&reset RESET_SDH2>;
++			reset-names = "sdh_axi", "sdh2";
++			clocks = <&ccu CLK_SDH2>,
++					 <&ccu CLK_SDH_AXI>;
++			clock-names = "sdh-io", "sdh-core";
++			interconnects = <&dram_range0>;
++			interconnect-names = "dma-mem";
++			power-domains = <&power K1X_PMU_BUS_PWR_DOMAIN>;
++			clk,pm-runtime,no-sleep;
++			regulator,pm-runtime,no-sleep;
++			cpuidle,pm-runtime,sleep;
++			status = "disabled";
++		};
++
+ 		qspi: spi@d420c000 {
+ 			compatible = "spacemit,k1x-qspi";
+ 			#address-cells = <1>;

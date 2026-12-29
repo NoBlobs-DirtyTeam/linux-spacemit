@@ -1,0 +1,29 @@
+build: ignore user_headers and silence key generation
+
+---
+ .gitignore     | 1 +
+ certs/Makefile | 2 +-
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/.gitignore b/.gitignore
+index f94178a69e3283cf943b0dfa00d96fdc89630296..4a42e910d4d4a3ab3a88cfb16ff14130b5a2507f 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -177,3 +177,4 @@ sphinx_*/
+ 
+ # Rust analyzer configuration
+ /rust-project.json
++user_headers
+diff --git a/certs/Makefile b/certs/Makefile
+index f6fa4d8d75e05feedcf03378546cf9af34a97784..6d70e323eb8cdc590450e24ecf53e4c2d834d25e 100644
+--- a/certs/Makefile
++++ b/certs/Makefile
+@@ -47,7 +47,7 @@ keytype-$(CONFIG_MODULE_SIG_KEY_TYPE_ECDSA) := -newkey ec -pkeyopt ec_paramgen_c
+ quiet_cmd_gen_key = GENKEY  $@
+       cmd_gen_key = openssl req -new -nodes -utf8 -$(CONFIG_MODULE_SIG_HASH) -days 36500 \
+ 		-batch -x509 -config $< \
+-		-outform PEM -out $@ -keyout $@ $(keytype-y) 2>&1
++		-outform PEM -out $@ -keyout $@ $(keytype-y) 2> /dev/null
+ 
+ $(obj)/signing_key.pem: $(obj)/x509.genkey FORCE
+ 	$(call if_changed,gen_key)

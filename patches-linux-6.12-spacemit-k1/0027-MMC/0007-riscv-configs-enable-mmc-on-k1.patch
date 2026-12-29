@@ -1,0 +1,161 @@
+riscv: configs: enable MMC on K1
+
+---
+ arch/riscv/configs/k1-pro_fpga_1x4_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_2x2_defconfig | 1 +
+ arch/riscv/configs/k1-pro_fpga_defconfig     | 1 +
+ arch/riscv/configs/k1-pro_verify_defconfig   | 1 +
+ arch/riscv/configs/k1-x_evb_defconfig        | 1 +
+ arch/riscv/configs/k1-x_fpga_1x4_defconfig   | 1 +
+ arch/riscv/configs/k1-x_fpga_2x2_defconfig   | 1 +
+ arch/riscv/configs/k1-x_fpga_defconfig       | 1 +
+ arch/riscv/configs/k1_debug_defconfig        | 1 +
+ arch/riscv/configs/k1_defconfig              | 1 +
+ arch/riscv/configs/k1_nulldisp_defconfig     | 1 +
+ arch/riscv/configs/k1_rt_defconfig           | 1 +
+ 12 files changed, 12 insertions(+)
+
+diff --git a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+index ea08dfef3c2d6f9d693c01ed23505400cfee0086..d89abbe12eb4bd3f396b31b92caddbe741afd5e1 100644
+--- a/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_1x4_defconfig
+@@ -212,6 +212,7 @@ CONFIG_MMC=y
+ # CONFIG_PWRSEQ_SIMPLE is not set
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1PRO=y
+ CONFIG_SYNC_FILE=y
+ CONFIG_SW_SYNC=y
+ CONFIG_UDMABUF=y
+diff --git a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+index ea08dfef3c2d6f9d693c01ed23505400cfee0086..d89abbe12eb4bd3f396b31b92caddbe741afd5e1 100644
+--- a/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_2x2_defconfig
+@@ -212,6 +212,7 @@ CONFIG_MMC=y
+ # CONFIG_PWRSEQ_SIMPLE is not set
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1PRO=y
+ CONFIG_SYNC_FILE=y
+ CONFIG_SW_SYNC=y
+ CONFIG_UDMABUF=y
+diff --git a/arch/riscv/configs/k1-pro_fpga_defconfig b/arch/riscv/configs/k1-pro_fpga_defconfig
+index 40446bc770bc5af7820d75d24d82abeeb4b9a55c..e390b9592b11876158207f3b018cd9440408bf4a 100644
+--- a/arch/riscv/configs/k1-pro_fpga_defconfig
++++ b/arch/riscv/configs/k1-pro_fpga_defconfig
+@@ -214,6 +214,7 @@ CONFIG_MMC=y
+ # CONFIG_PWRSEQ_SIMPLE is not set
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1PRO=y
+ CONFIG_DMADEVICES=y
+ CONFIG_DW_AXI_DMAC=y
+ CONFIG_SYNC_FILE=y
+diff --git a/arch/riscv/configs/k1-pro_verify_defconfig b/arch/riscv/configs/k1-pro_verify_defconfig
+index 22702c9685cff439461c5b0dca72cda08a0bc8ee..a588e35b6bbbc4c46d753eb8ea288d3ddb384b13 100644
+--- a/arch/riscv/configs/k1-pro_verify_defconfig
++++ b/arch/riscv/configs/k1-pro_verify_defconfig
+@@ -204,6 +204,7 @@ CONFIG_MMC=y
+ # CONFIG_PWRSEQ_SIMPLE is not set
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1PRO=y
+ CONFIG_SYNC_FILE=y
+ CONFIG_SW_SYNC=y
+ CONFIG_UDMABUF=y
+diff --git a/arch/riscv/configs/k1-x_evb_defconfig b/arch/riscv/configs/k1-x_evb_defconfig
+index 013a181650a31415101afe35a0082ccf36c1f7a5..d64d8d6e34dc59cb4d6b12001f0a70ed0b622470 100644
+--- a/arch/riscv/configs/k1-x_evb_defconfig
++++ b/arch/riscv/configs/k1-x_evb_defconfig
+@@ -390,6 +390,7 @@ CONFIG_USB_CONFIGFS_F_TCM=y
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_RTC_CLASS=y
+ CONFIG_RTC_DRV_SA1100=y
+ CONFIG_DMADEVICES=y
+diff --git a/arch/riscv/configs/k1-x_fpga_1x4_defconfig b/arch/riscv/configs/k1-x_fpga_1x4_defconfig
+index 01c4270dcb4accf9fc32fbc86a72fa3cc03914d3..cd482c1df617d79767238d74594dee46c225c0b0 100644
+--- a/arch/riscv/configs/k1-x_fpga_1x4_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_1x4_defconfig
+@@ -133,6 +133,7 @@ CONFIG_MFD_SYSCON=y
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_DMADEVICES=y
+ CONFIG_MMP_PDMA_SPACEMIT_K1X=y
+ CONFIG_USERSPACE_DMA=y
+diff --git a/arch/riscv/configs/k1-x_fpga_2x2_defconfig b/arch/riscv/configs/k1-x_fpga_2x2_defconfig
+index baf1766ada31dccc079d2654f494eb7d5367903a..56dd3b3fb524bdc546dc2082115494d9b4a06909 100644
+--- a/arch/riscv/configs/k1-x_fpga_2x2_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_2x2_defconfig
+@@ -130,6 +130,7 @@ CONFIG_MFD_SYSCON=y
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_DMADEVICES=y
+ CONFIG_MMP_PDMA_SPACEMIT_K1X=y
+ CONFIG_USERSPACE_DMA=y
+diff --git a/arch/riscv/configs/k1-x_fpga_defconfig b/arch/riscv/configs/k1-x_fpga_defconfig
+index 3309ae5489ffb464c52fb56e294b61599ecf6f4f..d68c611b5f654749277478c7e2e318b0aa347207 100644
+--- a/arch/riscv/configs/k1-x_fpga_defconfig
++++ b/arch/riscv/configs/k1-x_fpga_defconfig
+@@ -306,6 +306,7 @@ CONFIG_USB_CONFIGFS_F_FS=y
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_DMADEVICES=y
+ CONFIG_MMP_PDMA_SPACEMIT_K1X=y
+ CONFIG_USERSPACE_DMA=y
+diff --git a/arch/riscv/configs/k1_debug_defconfig b/arch/riscv/configs/k1_debug_defconfig
+index a385e937e4b9ea7b767e903c590244c6b246dee4..e4e24083e74f366039d68ebdcb2b0608ea960df4 100644
+--- a/arch/riscv/configs/k1_debug_defconfig
++++ b/arch/riscv/configs/k1_debug_defconfig
+@@ -964,6 +964,7 @@ CONFIG_TYPEC=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_NEW_LEDS=y
+ CONFIG_LEDS_CLASS=y
+ CONFIG_LEDS_GPIO=y
+diff --git a/arch/riscv/configs/k1_defconfig b/arch/riscv/configs/k1_defconfig
+index bb0161994f3e8c71907488b24580206163f9f0cc..2eee6b0eb58b19dd38d9ee6cf6d1b4bd1f9018c7 100644
+--- a/arch/riscv/configs/k1_defconfig
++++ b/arch/riscv/configs/k1_defconfig
+@@ -974,6 +974,7 @@ CONFIG_TYPEC=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_NEW_LEDS=y
+ CONFIG_LEDS_CLASS=y
+ CONFIG_LEDS_GPIO=y
+diff --git a/arch/riscv/configs/k1_nulldisp_defconfig b/arch/riscv/configs/k1_nulldisp_defconfig
+index f8babf0f0add41ea01100b2ee4eafb86ae449283..d0b4144f30bb408231ced38a03f42ba22a5db3a7 100644
+--- a/arch/riscv/configs/k1_nulldisp_defconfig
++++ b/arch/riscv/configs/k1_nulldisp_defconfig
+@@ -962,6 +962,7 @@ CONFIG_TYPEC=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_NEW_LEDS=y
+ CONFIG_LEDS_CLASS=y
+ CONFIG_LEDS_GPIO=y
+diff --git a/arch/riscv/configs/k1_rt_defconfig b/arch/riscv/configs/k1_rt_defconfig
+index 4ecff13cb3807d0af892449ebe838b97c5e7ba58..356a094511a9a3501e659208bd206c79b9ad4ee7 100644
+--- a/arch/riscv/configs/k1_rt_defconfig
++++ b/arch/riscv/configs/k1_rt_defconfig
+@@ -954,6 +954,7 @@ CONFIG_TYPEC=m
+ CONFIG_MMC=y
+ CONFIG_MMC_SDHCI=y
+ CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_OF_K1X=y
+ CONFIG_NEW_LEDS=y
+ CONFIG_LEDS_CLASS=y
+ CONFIG_LEDS_GPIO=y

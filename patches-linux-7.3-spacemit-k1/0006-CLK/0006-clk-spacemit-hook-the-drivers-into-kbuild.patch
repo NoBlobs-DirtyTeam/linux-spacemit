@@ -1,0 +1,43 @@
+clk: spacemit: hook the drivers into Kbuild
+
+---
+ drivers/clk/Kconfig           | 1 -
+ drivers/clk/spacemit/Kconfig  | 1 +
+ drivers/clk/spacemit/Makefile | 1 +
+ 3 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clk/Kconfig b/drivers/clk/Kconfig
+index f9592fd9ec2bb625084e7bca3fa1e63006caea96..590d5e1d80c73720c81e3f2c964c2803eaddf9eb 100644
+--- a/drivers/clk/Kconfig
++++ b/drivers/clk/Kconfig
+@@ -548,7 +548,6 @@ source "drivers/clk/visconti/Kconfig"
+ source "drivers/clk/x86/Kconfig"
+ source "drivers/clk/xilinx/Kconfig"
+ source "drivers/clk/zynqmp/Kconfig"
+-
+ # Kunit test cases
+ config CLK_KUNIT_TEST
+ 	tristate "Basic Clock Framework Kunit Tests" if !KUNIT_ALL_TESTS
+diff --git a/drivers/clk/spacemit/Kconfig b/drivers/clk/spacemit/Kconfig
+index 36aaf3b67ffbbd05b4cfefd1622e9db080e72612..318acef3b35e49b96a67b41011dd15d2f49cf7fe 100644
+--- a/drivers/clk/spacemit/Kconfig
++++ b/drivers/clk/spacemit/Kconfig
+@@ -21,6 +21,7 @@ config SPACEMIT_K3_CCU
+ 	  Support for clock controller unit in SpacemiT K3 SoC.
+ 
+ endmenu
++
+ config SPACEMIT_K1PRO_CCU
+ 	tristate "Clock support for Spacemit k1pro SoCs"
+ 	depends on SOC_SPACEMIT_K1PRO
+diff --git a/drivers/clk/spacemit/Makefile b/drivers/clk/spacemit/Makefile
+index 87f1d10020e87edaa0ca888e2950625c00ed89c1..b341230c54e5165a6851beb246466755c1232ecb 100644
+--- a/drivers/clk/spacemit/Makefile
++++ b/drivers/clk/spacemit/Makefile
+@@ -11,5 +11,6 @@ spacemit-ccu-k1-y		+= ccu-k1.o
+ 
+ obj-$(CONFIG_SPACEMIT_K3_CCU)	+= spacemit-ccu-k3.o
+ spacemit-ccu-k3-y		+= ccu-k3.o
++
+ obj-$(CONFIG_SPACEMIT_K1X_CCU)	+= k1x/
+ obj-$(CONFIG_SPACEMIT_K1PRO_CCU)	+= ccu-spacemit-k1pro.o

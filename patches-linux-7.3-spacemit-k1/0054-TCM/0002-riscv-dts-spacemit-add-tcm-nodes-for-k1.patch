@@ -1,0 +1,43 @@
+riscv: dts: spacemit: add TCM nodes for K1
+
+---
+ arch/riscv/boot/dts/spacemit/k1-x.dtsi | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k1-x.dtsi b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+index 5b77bbb3b546c1d7297d905d15a77c7830b75a5d..fb670708e0c966fef22088d1d380a3de17d7d291 100644
+--- a/arch/riscv/boot/dts/spacemit/k1-x.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k1-x.dtsi
+@@ -2466,6 +2466,32 @@
+ 
+ 		};
+ 
++		tcm: tcm@0xd8000000 {
++			compatible = "spacemit,k1-x-tcm";
++			reg = <0x0 0xd8000000 0x0 0x80000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++			ranges = <0x0 0x0 0xd8000000 0x80000>;
++			no-memory-wc;
++
++			core0_tcm@0 {
++				reg = <0x00000 0x20000>;
++				pool;
++			};
++			core1_tcm@20000 {
++				reg = <0x20000 0x20000>;
++				pool;
++			};
++			core2_tcm@40000 {
++				reg = <0x40000 0x20000>;
++				pool;
++			};
++			core3_tcm@60000 {
++				reg = <0x60000 0x20000>;
++				pool;
++			};
++		};
++
+ 		linlon-v5@c0500000 {
+ 			compatible = "arm china,linlon-v5";
+ 			reg = <0x0 0xC0500000 0x0 0x10000>;

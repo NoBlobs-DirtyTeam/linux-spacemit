@@ -1,0 +1,1188 @@
+soc: spacemit: add Wi-Fi and Bluetooth power sequencing
+
+---
+ drivers/soc/spacemit/Kconfig                       |   1 +
+ drivers/soc/spacemit/Makefile                      |   1 +
+ drivers/soc/spacemit/spacemit-rf/Kconfig           |   9 ++
+ drivers/soc/spacemit/spacemit-rf/Makefile          |   6 +
+ drivers/soc/spacemit/spacemit-rf/spacemit-bt.c     | 197 +++++++++++++++++++++++++
+ drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.c | 315 ++++++++++++++++++++++++++++++++++++++++
+ drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.h |  24 ++++
+ drivers/soc/spacemit/spacemit-rf/spacemit-rfkill.c | 319 +++++++++++++++++++++++++++++++++++++++++
+ drivers/soc/spacemit/spacemit-rf/spacemit-wlan.c   | 243 +++++++++++++++++++++++++++++++
+ 9 files changed, 1115 insertions(+)
+
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+index 7b3f80bf966c47a6cd303a27f8fe69c55250f5ce..2053369f285d8b9776d3d6d19f41744457317ecc 100644
+--- a/drivers/soc/spacemit/Kconfig
++++ b/drivers/soc/spacemit/Kconfig
+@@ -43,3 +43,4 @@ config SPACEMIT_DDRBW
+ 	help
+ 	  Spacemit k1x soc ddrbw driver.
+ 
++source "drivers/soc/spacemit/spacemit-rf/Kconfig"
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+index 94a67150f52dfc8c8b2ec2a4aa50c0af41a5f196..183e29db472a3c7e7f73a0332765f2ec662c558b 100644
+--- a/drivers/soc/spacemit/Makefile
++++ b/drivers/soc/spacemit/Makefile
+@@ -3,4 +3,5 @@ obj-$(CONFIG_SPACEMIT_REBOOT_CONTROL)	+= spacemit_reboot.o
+ obj-$(CONFIG_SPACEMI_SOCINFO) += spacemit-socinfo.o
+ obj-$(CONFIG_PM) += pm/
+ obj-$(CONFIG_SPACEMIT_PM_DOMAINS) += pm_domain/
++obj-$(CONFIG_SPACEMIT_RFKILL)   += spacemit-rf/
+ obj-$(CONFIG_SPACEMIT_DDRBW) += ddr-bw/
+diff --git a/drivers/soc/spacemit/spacemit-rf/Kconfig b/drivers/soc/spacemit/spacemit-rf/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..8410233ee4bc012c3334bfeb9345434b2e2686f7
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-rf/Kconfig
+@@ -0,0 +1,9 @@
++#
++# Spacemit rfkill driver.
++#
++config SPACEMIT_RFKILL
++  tristate "Spacemit rfkill driver"
++  depends on WIRELESS || RFKILL
++  help
++    Spacemit rfkill driver
++
+diff --git a/drivers/soc/spacemit/spacemit-rf/Makefile b/drivers/soc/spacemit/spacemit-rf/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..5bd183c2b043bbf0641033bbd9f4ef83a744cdc6
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-rf/Makefile
+@@ -0,0 +1,6 @@
++
++#
++# Makefile for wifi bluetooth power controller drivers
++#
++
++obj-$(CONFIG_SPACEMIT_RFKILL)   += spacemit-pwrseq.o spacemit-wlan.o spacemit-bt.o spacemit-rfkill.o
+diff --git a/drivers/soc/spacemit/spacemit-rf/spacemit-bt.c b/drivers/soc/spacemit/spacemit-rf/spacemit-bt.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad0d111b8a7e8b252943fd2ca2eb9fd6fdb13142
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-rf/spacemit-bt.c
+@@ -0,0 +1,197 @@
++/*
++ * spacemit-bt.c -- power on/off bt part of SoC
++ *
++ * Copyright 2023, Spacemit Inc.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ *
++ */
++ 
++#include <linux/of.h>
++#include <linux/kernel.h>
++#include <linux/types.h>
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/gpio.h>
++#include <linux/err.h>
++#include <linux/device.h>
++#include <linux/delay.h>
++#include <linux/clk.h>
++#include <linux/rfkill.h>
++#include <linux/property.h>
++#include <linux/of_device.h>
++#include <linux/gpio/consumer.h>
++#include <linux/platform_device.h>
++#include "spacemit-pwrseq.h"
++
++struct bt_pwrseq {
++	struct device		*dev;
++	struct spacemit_pwrseq *parent;
++	bool power_state;
++	u32 power_on_delay_ms;
++
++	struct gpio_desc *reset_n;
++	struct clk *ext_clk;
++	struct rfkill *rfkill;
++};
++
++static int spacemit_bt_on(struct bt_pwrseq *pwrseq, bool on_off)
++{
++	if (!pwrseq || IS_ERR(pwrseq->reset_n))
++		return 0;
++
++	if (on_off){
++		if(pwrseq->parent)
++			spacemit_power_on(pwrseq->parent, 1);
++		gpiod_set_value_cansleep(pwrseq->reset_n, 1);
++		if (pwrseq->power_on_delay_ms)
++			msleep(pwrseq->power_on_delay_ms);
++	}else{
++		gpiod_set_value_cansleep(pwrseq->reset_n, 0);
++		if(pwrseq->parent)
++			spacemit_power_on(pwrseq->parent, 0);
++	}
++
++	pwrseq->power_state = on_off;
++	return 0;
++}
++
++static int spacemit_bt_set_block(void *data, bool blocked)
++{
++	struct bt_pwrseq *pwrseq = data;
++	int ret;
++
++	if (blocked != pwrseq->power_state) {
++		dev_warn(pwrseq->dev, "block state already is %d\n", blocked);
++		return 0;
++	}
++
++	dev_info(pwrseq->dev, "set block: %d\n", blocked);
++	ret = spacemit_bt_on(pwrseq, !blocked);
++	if (ret) {
++		dev_err(pwrseq->dev, "set block failed\n");
++		return ret;
++	}
++
++	return 0;
++}
++
++static const struct rfkill_ops spacemit_bt_rfkill_ops = {
++	.set_block = spacemit_bt_set_block,
++};
++
++static int spacemit_bt_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct bt_pwrseq *pwrseq;
++	int ret;
++
++	pwrseq = devm_kzalloc(dev, sizeof(*pwrseq), GFP_KERNEL);
++	if (!pwrseq)
++		return -ENOMEM;
++
++	pwrseq->dev = dev;
++	pwrseq->parent = spacemit_get_pwrseq_from_dev(pwrseq->dev);
++	platform_set_drvdata(pdev, pwrseq);
++
++	pwrseq->reset_n = devm_gpiod_get(dev, "reset", GPIOD_OUT_LOW);
++	if (IS_ERR(pwrseq->reset_n) &&
++		PTR_ERR(pwrseq->reset_n) != -ENOENT &&
++		PTR_ERR(pwrseq->reset_n) != -ENOSYS) {
++		return PTR_ERR(pwrseq->reset_n);
++	}
++
++	pwrseq->ext_clk = devm_clk_get(dev, "clock");
++	if (IS_ERR_OR_NULL(pwrseq->ext_clk)){
++		dev_dbg(dev, "failed get ext clock\n");
++	} else {
++		ret = clk_prepare_enable(pwrseq->ext_clk);
++		if (ret < 0)
++			dev_warn(dev, "can't enable clk\n");
++	}
++
++	if(device_property_read_u32(dev, "power-on-delay-ms",
++				 &pwrseq->power_on_delay_ms))
++		pwrseq->power_on_delay_ms = 10;
++
++	pwrseq->rfkill = rfkill_alloc(pdev->name, dev, RFKILL_TYPE_BLUETOOTH,
++				    &spacemit_bt_rfkill_ops, pwrseq);
++	if (!pwrseq->rfkill) {
++		dev_err(dev, "failed alloc bt rfkill\n");
++		ret = -ENOMEM;
++		goto alloc_err;
++	}
++
++	rfkill_set_states(pwrseq->rfkill, true, false);
++
++	ret = rfkill_register(pwrseq->rfkill);
++	if (ret) {
++		dev_err(dev, "failed register bt rfkill\n");
++		goto register_err;
++	}
++
++	return 0;
++
++register_err:
++	if (pwrseq->rfkill)
++		rfkill_destroy(pwrseq->rfkill);
++alloc_err:
++	if (!IS_ERR_OR_NULL(pwrseq->ext_clk))
++		clk_disable_unprepare(pwrseq->ext_clk);
++	return ret;
++}
++
++static void spacemit_bt_remove(struct platform_device *pdev)
++{
++	struct bt_pwrseq *pwrseq = platform_get_drvdata(pdev);
++
++	if (pwrseq->rfkill) {
++		rfkill_unregister(pwrseq->rfkill);
++		rfkill_destroy(pwrseq->rfkill);
++	}
++
++	if (!IS_ERR_OR_NULL(pwrseq->ext_clk))
++		clk_disable_unprepare(pwrseq->ext_clk);
++}
++
++static const struct of_device_id spacemit_bt_ids[] = {
++	{ .compatible = "spacemit,bt-pwrseq" },
++	{ /* Sentinel */ }
++};
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_bt_suspend(struct device *dev)
++{
++	return 0;
++}
++
++static int spacemit_bt_resume(struct device *dev)
++{
++	return 0;
++}
++
++static const struct dev_pm_ops spacemit_bt_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_bt_suspend, spacemit_bt_resume)
++};
++
++#define DEV_PM_OPS	(&spacemit_bt_dev_pm_ops)
++#else
++#define DEV_PM_OPS	NULL
++#endif /* CONFIG_PM_SLEEP */
++
++static struct platform_driver spacemit_bt_driver = {
++	.probe		= spacemit_bt_probe,
++	.remove	= spacemit_bt_remove,
++	.driver	= {
++		.owner	= THIS_MODULE,
++		.name	= "spacemit-bt",
++		.of_match_table	= spacemit_bt_ids,
++	},
++};
++
++module_platform_driver(spacemit_bt_driver);
++
++MODULE_DESCRIPTION("spacemit bt pwrseq driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.c b/drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3121fb6d75ace509740b3e333ec04d45240dc44a
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.c
+@@ -0,0 +1,315 @@
++/*
++ * spacemit-pwrseq.c -- power on/off pwrseq part of SoC
++ *
++ * Copyright 2023, Spacemit Inc.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ *
++ */
++ 
++#include <linux/of.h>
++#include <linux/kernel.h>
++#include <linux/types.h>
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/gpio.h>
++#include <linux/err.h>
++#include <linux/device.h>
++#include <linux/delay.h>
++#include <soc/spacemit/of_gpio.h>
++#include <linux/clk.h>
++#include <linux/of_platform.h>
++#include <linux/regulator/consumer.h>
++#include <linux/platform_device.h>
++#include "spacemit-pwrseq.h"
++
++
++struct spacemit_pwrseq *spacemit_get_pwrseq_from_dev(struct device *dev)
++{
++	if (dev && dev->parent && dev->parent->of_node &&
++	    of_device_is_compatible(dev->parent->of_node, "spacemit,rf-pwrseq"))
++		return platform_get_drvdata(to_platform_device(dev->parent));
++	return NULL;
++}
++
++static void spacemit_set_gpios_value(struct spacemit_pwrseq *pwrseq,
++						int value)
++{
++	struct gpio_descs *pwr_gpios = pwrseq->pwr_gpios;
++
++	if (!IS_ERR(pwr_gpios)) {
++		unsigned long *values;
++		int nvalues = pwr_gpios->ndescs;
++
++		values = bitmap_alloc(nvalues, GFP_KERNEL);
++		if (!values)
++			return;
++
++		if (value)
++			bitmap_fill(values, nvalues);
++		else
++			bitmap_zero(values, nvalues);
++
++		gpiod_set_array_value_cansleep(nvalues, pwr_gpios->desc,
++					       pwr_gpios->info, values);
++
++		bitmap_free(values);
++	}
++}
++
++static int spacemit_regulator_set_voltage_if_supported(struct regulator *regulator,
++						  int min_uV, int target_uV,
++						  int max_uV)
++{
++	int current_uV;
++
++	/*
++	 * Check if supported first to avoid errors since we may try several
++	 * signal levels during power up and don't want to show errors.
++	 */
++	if (!regulator_is_supported_voltage(regulator, min_uV, max_uV))
++		return -EINVAL;
++
++	/*
++	 * The voltage is already set, no need to switch.
++	 * Return 1 to indicate that no switch happened.
++	 */
++	current_uV = regulator_get_voltage(regulator);
++	if (current_uV == target_uV)
++		return 1;
++
++	return regulator_set_voltage_triplet(regulator, min_uV, target_uV,
++					     max_uV);
++}
++
++static void spacemit_regulator_on(struct spacemit_pwrseq *pwrseq,
++						struct regulator *regulator, int volt, bool on_off)
++{
++	struct device *dev = pwrseq->dev;
++	int ret, min_uV, max_uV;
++
++	if(on_off){
++		/*
++		 * mostly, vdd voltage is 3.3V, io voltage is 1.8V or 3.3V.
++		 * maybe need support 1.2V io signaling later.
++		 */
++		if(regulator == pwrseq->io_supply){
++			min_uV = max(volt - 100000, 1700000);
++			max_uV = min(volt + 150000, 3300000);
++		}else{
++			min_uV = max(volt - 300000, 2700000);
++			max_uV = min(volt + 200000, 3600000);
++		}
++
++		ret = spacemit_regulator_set_voltage_if_supported(regulator,
++					min_uV, volt, max_uV);
++		if (ret < 0) {
++			dev_err(dev, "set voltage failed!\n");
++			return;
++		}
++
++		ret = regulator_enable(regulator);
++		if (ret < 0) {
++			dev_err(dev, "enable failed\n");
++			return;
++		}
++
++		ret = regulator_get_voltage(regulator);
++		if (ret < 0) {
++			dev_err(dev, "get voltage failed\n");
++			return;
++		}
++
++		dev_info(dev, "check voltage: %d\n", ret);
++	}else{
++		regulator_disable(regulator);
++	}
++}
++
++static void spacemit_pre_power_on(struct spacemit_pwrseq *pwrseq,
++						bool on_off)
++{
++	if(!IS_ERR(pwrseq->vdd_supply))
++		spacemit_regulator_on(pwrseq, pwrseq->vdd_supply, pwrseq->vdd_voltage, on_off);
++
++	if(!IS_ERR(pwrseq->io_supply))
++		spacemit_regulator_on(pwrseq, pwrseq->io_supply, pwrseq->io_voltage, on_off);
++}
++
++static void spacemit_post_power_on(struct spacemit_pwrseq *pwrseq,
++						bool on_off)
++{
++	if (!IS_ERR(pwrseq->ext_clk)) {
++		if(on_off && !pwrseq->clk_enabled){
++			clk_prepare_enable(pwrseq->ext_clk);
++			pwrseq->clk_enabled = true;
++		}
++
++		if(!on_off && pwrseq->clk_enabled){
++			clk_disable_unprepare(pwrseq->ext_clk);
++			pwrseq->clk_enabled = false;
++		}
++	}
++}
++
++void spacemit_power_on(struct spacemit_pwrseq *pwrseq,
++						bool on_off)
++{
++	mutex_lock(&pwrseq->pwrseq_mutex);
++	if(on_off){
++		if (!atomic_read(&pwrseq->pwrseq_count)){
++			dev_info(pwrseq->dev, "turn power on\n");
++			spacemit_pre_power_on(pwrseq, on_off);
++			spacemit_set_gpios_value(pwrseq, on_off);
++			if (pwrseq->power_on_delay_ms)
++				msleep(pwrseq->power_on_delay_ms);
++			spacemit_post_power_on(pwrseq, on_off);
++		}
++		atomic_inc(&pwrseq->pwrseq_count);
++	}else{
++		if (atomic_read(&pwrseq->pwrseq_count)){
++			if (!atomic_dec_return(&pwrseq->pwrseq_count)){
++				dev_info(pwrseq->dev, "turn power off\n");
++				spacemit_post_power_on(pwrseq, on_off);
++				spacemit_set_gpios_value(pwrseq, on_off);
++				spacemit_pre_power_on(pwrseq, on_off);
++			}
++		}else{
++			dev_err(pwrseq->dev, "already power off, please check\n");
++		}
++	}
++	mutex_unlock(&pwrseq->pwrseq_mutex);
++}
++
++static int spacemit_pwrseq_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *node = dev->of_node;
++	struct spacemit_pwrseq *pwrseq;
++	int ret;
++
++	pwrseq = devm_kzalloc(dev, sizeof(*pwrseq), GFP_KERNEL);
++	if (!pwrseq)
++		return -ENOMEM;
++
++	pwrseq->dev = dev;
++	platform_set_drvdata(pdev, pwrseq);
++
++	pwrseq->vdd_supply = devm_regulator_get_optional(dev, "vdd");
++	if (IS_ERR(pwrseq->vdd_supply)) {
++		if (PTR_ERR(pwrseq->vdd_supply) == -EPROBE_DEFER)
++			return -EPROBE_DEFER;
++		dev_dbg(dev, "No vdd regulator found\n");
++	}else{
++		if (device_property_read_u32(dev, "vdd_voltage", &pwrseq->vdd_voltage)) {
++			pwrseq->vdd_voltage = 3300000;
++			dev_dbg(dev, "failed get vdd voltage,use default value (%u)\n", pwrseq->vdd_voltage);
++		}
++	}
++
++	pwrseq->io_supply = devm_regulator_get_optional(dev, "io");
++	if (IS_ERR(pwrseq->io_supply)) {
++		if (PTR_ERR(pwrseq->io_supply) == -EPROBE_DEFER)
++			return -EPROBE_DEFER;
++		dev_dbg(dev, "No io regulator found\n");
++	}else{
++		if (device_property_read_u32(dev, "io_voltage", &pwrseq->io_voltage)) {
++			pwrseq->io_voltage = 1800000;
++			dev_dbg(dev, "failed get io voltage,use default value (%u)\n", pwrseq->io_voltage);
++		}
++	}
++
++	pwrseq->pwr_gpios = devm_gpiod_get_array(dev, "pwr",
++							GPIOD_OUT_LOW);
++	if (IS_ERR(pwrseq->pwr_gpios) &&
++		PTR_ERR(pwrseq->pwr_gpios) != -ENOENT &&
++		PTR_ERR(pwrseq->pwr_gpios) != -ENOSYS) {
++		return PTR_ERR(pwrseq->pwr_gpios);
++	}
++
++	pwrseq->ext_clk = devm_clk_get(dev, "clock");
++	if (IS_ERR(pwrseq->ext_clk) && PTR_ERR(pwrseq->ext_clk) != -ENOENT){
++		dev_dbg(dev, "failed get ext clock\n");
++		return PTR_ERR(pwrseq->ext_clk);
++	}
++
++	if(device_property_read_u32(dev, "power-on-delay-ms",
++				 &pwrseq->power_on_delay_ms))
++		pwrseq->power_on_delay_ms = 100;
++
++	if(device_property_read_bool(dev, "power-always-on"))
++		pwrseq->always_on = true;
++
++	if (node) {
++		ret = of_platform_populate(node, NULL, NULL, dev);
++		if (ret) {
++			dev_err(dev, "failed to add sub pwrseq\n");
++			return ret;
++		}
++	} else {
++		dev_err(dev, "no device node, failed to add sub pwrseq\n");
++		ret = -ENODEV;
++		return ret;
++	}
++
++	mutex_init(&pwrseq->pwrseq_mutex);
++	atomic_set(&pwrseq->pwrseq_count, 0);
++
++	if(pwrseq->always_on)
++		spacemit_power_on(pwrseq, 1);
++
++	return 0;
++}
++
++static void spacemit_pwrseq_remove(struct platform_device *pdev)
++{
++	struct spacemit_pwrseq *pwrseq = platform_get_drvdata(pdev);
++
++	if(pwrseq->always_on)
++		spacemit_power_on(pwrseq, 0);
++
++	mutex_destroy(&pwrseq->pwrseq_mutex);
++	of_platform_depopulate(&pdev->dev);
++}
++
++static const struct of_device_id spacemit_pwrseq_ids[] = {
++	{ .compatible = "spacemit,rf-pwrseq" },
++	{ /* Sentinel */ }
++};
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_pwrseq_suspend(struct device *dev)
++{
++	return 0;
++}
++
++static int spacemit_pwrseq_resume(struct device *dev)
++{
++	return 0;
++}
++
++static const struct dev_pm_ops spacemit_pwrseq_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_pwrseq_suspend, spacemit_pwrseq_resume)
++};
++
++#define DEV_PM_OPS	(&spacemit_pwrseq_dev_pm_ops)
++#else
++#define DEV_PM_OPS	NULL
++#endif /* CONFIG_PM_SLEEP */
++
++static struct platform_driver spacemit_pwrseq_driver = {
++	.probe		= spacemit_pwrseq_probe,
++	.remove	= spacemit_pwrseq_remove,
++	.driver	= {
++		.owner	= THIS_MODULE,
++		.name	= "spacemit-rf-pwrseq",
++		.of_match_table	= spacemit_pwrseq_ids,
++	},
++};
++
++module_platform_driver(spacemit_pwrseq_driver);
++
++MODULE_DESCRIPTION("spacemit rf pwrseq driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.h b/drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..22ff0189075732ddb4b751edcbb7a2145fe1a015
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-rf/spacemit-pwrseq.h
+@@ -0,0 +1,24 @@
++#ifndef __SPACEMIT_PWRSEQ_H
++#define __SPACEMIT_PWRSEQ_H
++
++struct spacemit_pwrseq {
++	struct device		*dev;
++	bool clk_enabled;
++	u32 power_on_delay_ms;
++
++	struct clk *ext_clk;
++	struct gpio_descs *pwr_gpios;
++	struct regulator *vdd_supply;
++	struct regulator *io_supply;
++	int	vdd_voltage;
++	int io_voltage;
++
++	bool always_on;
++
++	struct mutex pwrseq_mutex;
++	atomic_t pwrseq_count;
++};
++
++void spacemit_power_on(struct spacemit_pwrseq *pwrseq, bool on_off);
++struct spacemit_pwrseq *spacemit_get_pwrseq_from_dev(struct device*);
++#endif
+diff --git a/drivers/soc/spacemit/spacemit-rf/spacemit-rfkill.c b/drivers/soc/spacemit/spacemit-rf/spacemit-rfkill.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2469eadd9debc76143360c34195b0b885e83c97c
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-rf/spacemit-rfkill.c
+@@ -0,0 +1,319 @@
++/*
++ * spacemit-rfkill.c -- power on/off rfkill part of SoC
++ *
++ * Copyright 2023, Spacemit Inc.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ *
++ */
++
++#include <linux/kernel.h>
++#include <linux/types.h>
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/gpio.h>
++#include <linux/err.h>
++#include <linux/device.h>
++#include <linux/delay.h>
++#include <linux/clk.h>
++#include <linux/rfkill.h>
++#include <linux/gpio/consumer.h>
++#include <linux/platform_device.h>
++#include <linux/property.h>
++#include <linux/of.h>
++#include "spacemit-pwrseq.h"
++
++struct rfkill_pwrseq {
++	struct device *dev;
++	struct spacemit_pwrseq *parent;
++
++	bool unblock_at_boot;
++	bool power_state;
++	u32 power_on_delay_ms;
++
++	bool power_use_pulse;
++	u32 power_pulse_delay_ms;
++	u32 power_off_pulse_delay_ms;
++
++	bool reset_power_off;
++	bool reset_use_pulse;
++	u32 reset_pulse_delay_ms;
++
++	struct gpio_desc *reset_n;
++	struct gpio_desc *power_n;
++	struct clk *ext_clk;
++	struct rfkill *rfkill;
++};
++
++static void spacemit_rfkill_set_pin(struct gpio_desc *gpio, int value,
++				    bool use_pulse, u32 pulse_delay)
++{
++	if (!gpio)
++		return;
++	if (use_pulse) {
++		value = 1;
++		gpiod_set_value_cansleep(gpio, value);
++		msleep(pulse_delay);
++		/* Pulse power key should restore to original level after pulse */
++		value = !value;
++	}
++	gpiod_set_value_cansleep(gpio, value);
++}
++
++static int spacemit_rfkill_on(struct rfkill_pwrseq *pwrseq, bool on_off)
++{
++	if (!pwrseq || IS_ERR(pwrseq->reset_n))
++		return 0;
++
++	if (on_off) {
++		if (pwrseq->parent)
++			spacemit_power_on(pwrseq->parent, 1);
++		spacemit_rfkill_set_pin(pwrseq->power_n, 1,
++					pwrseq->power_use_pulse,
++					pwrseq->power_pulse_delay_ms);
++		if (pwrseq->power_on_delay_ms)
++			msleep(pwrseq->power_on_delay_ms);
++		spacemit_rfkill_set_pin(pwrseq->reset_n, 1,
++					pwrseq->reset_use_pulse,
++					pwrseq->reset_pulse_delay_ms);
++	} else {
++		if (pwrseq->reset_power_off)
++			spacemit_rfkill_set_pin(pwrseq->reset_n, 0,
++						pwrseq->reset_use_pulse,
++						pwrseq->reset_pulse_delay_ms);
++		spacemit_rfkill_set_pin(pwrseq->power_n, 0,
++					pwrseq->power_use_pulse,
++					pwrseq->power_off_pulse_delay_ms);
++		if (pwrseq->parent)
++			spacemit_power_on(pwrseq->parent, 0);
++	}
++
++	pwrseq->power_state = on_off;
++	return 0;
++}
++
++static int spacemit_rfkill_set_block(void *data, bool blocked)
++{
++	struct rfkill_pwrseq *pwrseq = data;
++	int ret;
++
++	if (blocked != pwrseq->power_state) {
++		dev_warn(pwrseq->dev, "block state already is %d\n", blocked);
++		return 0;
++	}
++
++	dev_info(pwrseq->dev, "set block: %d\n", blocked);
++	ret = spacemit_rfkill_on(pwrseq, !blocked);
++	if (ret) {
++		dev_err(pwrseq->dev, "set block failed\n");
++		return ret;
++	}
++
++	return 0;
++}
++
++static const struct rfkill_ops spacemit_rfkill_ops = {
++	.set_block = spacemit_rfkill_set_block,
++};
++
++static const char *const spacemit_rfkill_types[] = {
++	[RFKILL_TYPE_ALL] = "spacemit,rfkill-pwrseq",
++	[RFKILL_TYPE_WLAN] = "spacemit,wlan-pwrseq",
++	[RFKILL_TYPE_BLUETOOTH] = "spacemit,bt-pwrseq",
++	[RFKILL_TYPE_UWB] = "spacemit,uwb-pwrseq",
++	[RFKILL_TYPE_WIMAX] = "spacemit,wimax-pwrseq",
++	[RFKILL_TYPE_WWAN] = "spacemit,wwan-pwrseq",
++	[RFKILL_TYPE_GPS] = "spacemit,gps-pwrseq",
++	[RFKILL_TYPE_FM] = "spacemit,fm-pwrseq",
++	[RFKILL_TYPE_NFC] = "spacemit,nfc-pwrseq"
++};
++
++static enum rfkill_type
++spacemit_rfkill_determine_type(struct rfkill_pwrseq *pwrseq)
++{
++	struct device *dev = pwrseq->dev;
++	const char *compatible;
++	int ret;
++	ret = of_property_read_string(dev->of_node, "compatible", &compatible);
++	if (ret) {
++		dev_warn(dev, "failed to get compatible\n");
++		compatible = "spacemit,rfkill-pwrseq";
++	}
++	ret = match_string(spacemit_rfkill_types,
++			   ARRAY_SIZE(spacemit_rfkill_types), compatible);
++	return (ret < 0) ? RFKILL_TYPE_ALL : ret;
++}
++
++static int spacemit_rfkill_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct rfkill_pwrseq *pwrseq;
++	const char *device_name;
++	enum rfkill_type rftype;
++	int ret;
++
++	pwrseq = devm_kzalloc(dev, sizeof(*pwrseq), GFP_KERNEL);
++	if (!pwrseq)
++		return -ENOMEM;
++
++	pwrseq->dev = dev;
++	pwrseq->parent = spacemit_get_pwrseq_from_dev(dev);
++	platform_set_drvdata(pdev, pwrseq);
++
++	pwrseq->reset_n = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
++	if (IS_ERR(pwrseq->reset_n) && PTR_ERR(pwrseq->reset_n) != -ENOENT &&
++	    PTR_ERR(pwrseq->reset_n) != -ENOSYS) {
++		return PTR_ERR(pwrseq->reset_n);
++	}
++
++	pwrseq->power_n = devm_gpiod_get_optional(dev, "power", GPIOD_OUT_LOW);
++	if (IS_ERR(pwrseq->power_n) && PTR_ERR(pwrseq->power_n) != -ENOENT &&
++	    PTR_ERR(pwrseq->power_n) != -ENOSYS) {
++		return PTR_ERR(pwrseq->power_n);
++	}
++
++	pwrseq->ext_clk = devm_clk_get(dev, "clock");
++	if (IS_ERR_OR_NULL(pwrseq->ext_clk)) {
++		dev_dbg(dev, "failed get ext clock\n");
++	} else {
++		ret = clk_prepare_enable(pwrseq->ext_clk);
++		if (ret < 0)
++			dev_warn(dev, "can't enable clk\n");
++	}
++
++	if (device_property_read_u32(dev, "power-on-delay-ms",
++				     &pwrseq->power_on_delay_ms))
++		pwrseq->power_on_delay_ms = 10;
++
++	if (device_property_read_u32(dev, "power-pulse-delay-ms",
++				     &pwrseq->power_pulse_delay_ms))
++		pwrseq->power_pulse_delay_ms = 10;
++
++	if (device_property_read_u32(dev, "power-off-pulse-delay-ms",
++				     &pwrseq->power_off_pulse_delay_ms))
++		pwrseq->power_off_pulse_delay_ms = pwrseq->power_pulse_delay_ms;
++
++	/* Some rf modules reset cause power on, thus not reset on power-off sequence by default */
++	pwrseq->reset_power_off =
++		device_property_read_bool(dev, "reset-power-off");
++
++	pwrseq->power_use_pulse =
++		device_property_read_bool(dev, "power-use-pulse");
++	if (pwrseq->power_use_pulse) {
++		dev_info(dev, "power use pulse, delay: %dms/%dms\n",
++			 pwrseq->power_pulse_delay_ms,
++			 pwrseq->power_off_pulse_delay_ms);
++	}
++
++	if (device_property_read_u32(dev, "reset-pulse-delay-ms",
++				     &pwrseq->reset_pulse_delay_ms))
++		pwrseq->reset_pulse_delay_ms = 10;
++
++	pwrseq->reset_use_pulse =
++		device_property_read_bool(dev, "reset-use-pulse");
++	if (pwrseq->reset_use_pulse) {
++		dev_info(dev, "reset use pulse, delay: %dms\n",
++			 pwrseq->reset_pulse_delay_ms);
++	}
++
++	rftype = spacemit_rfkill_determine_type(pwrseq);
++
++	ret = device_property_read_string(dev, "rfkill-name", &device_name);
++	if (ret) {
++		dev_warn(dev, "no rfkill name specificed, use default one\n");
++		device_name = spacemit_rfkill_types[rftype];
++	}
++
++	pwrseq->rfkill = rfkill_alloc(device_name, dev, rftype,
++				      &spacemit_rfkill_ops, pwrseq);
++	if (!pwrseq->rfkill) {
++		dev_err(dev, "failed alloc rfkill device\n");
++		ret = -ENOMEM;
++		goto alloc_err;
++	}
++
++	rfkill_set_states(pwrseq->rfkill, true, false);
++
++	ret = rfkill_register(pwrseq->rfkill);
++	if (ret) {
++		dev_err(dev, "failed register %s rfkill\n", device_name);
++		goto register_err;
++	}
++
++	if (device_property_read_bool(dev, "rfkill-unblock-at-boot")) {
++		spacemit_rfkill_on(pwrseq, true);
++		rfkill_set_states(pwrseq->rfkill, false, false);
++	}
++
++	return 0;
++
++register_err:
++	if (pwrseq->rfkill)
++		rfkill_destroy(pwrseq->rfkill);
++alloc_err:
++	if (!IS_ERR_OR_NULL(pwrseq->ext_clk))
++		clk_disable_unprepare(pwrseq->ext_clk);
++	return ret;
++}
++
++static void spacemit_rfkill_remove(struct platform_device *pdev)
++{
++	struct rfkill_pwrseq *pwrseq = platform_get_drvdata(pdev);
++
++	if (pwrseq->rfkill) {
++		rfkill_unregister(pwrseq->rfkill);
++		rfkill_destroy(pwrseq->rfkill);
++	}
++
++	if (!IS_ERR_OR_NULL(pwrseq->ext_clk))
++		clk_disable_unprepare(pwrseq->ext_clk);
++}
++
++static const struct of_device_id spacemit_rfkill_ids[] = {
++	{ .compatible = "spacemit,rfkill-pwrseq" },
++	/* { .compatible =  "spacemit,wlan-pwrseq" },
++	 * { .compatible =  "spacemit,bt-pwrseq" }, */
++	{ .compatible =  "spacemit,uwb-pwrseq" },
++	{ .compatible = "spacemit,wwan-pwrseq" },
++	{ .compatible = "spacemit,gps-pwrseq" },
++	{ .compatible = "spacemit,fm-pwrseq" },
++	{ .compatible = "spacemit,nfc-pwrseq" },
++	{ /* Sentinel */ }
++};
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_rfkill_suspend(struct device *dev)
++{
++	return 0;
++}
++
++static int spacemit_rfkill_resume(struct device *dev)
++{
++	return 0;
++}
++
++static const struct dev_pm_ops spacemit_rfkill_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_rfkill_suspend, spacemit_rfkill_resume)
++};
++
++#define DEV_PM_OPS (&spacemit_rfkill_dev_pm_ops)
++#else
++#define DEV_PM_OPS NULL
++#endif /* CONFIG_PM_SLEEP */
++
++static struct platform_driver spacemit_rfkill_driver = {
++	.probe		= spacemit_rfkill_probe,
++	.remove	= spacemit_rfkill_remove,
++	.driver	= {
++		.owner	= THIS_MODULE,
++		.name	= "spacemit-rfkill",
++		.of_match_table	= spacemit_rfkill_ids,
++	},
++};
++
++module_platform_driver(spacemit_rfkill_driver);
++
++MODULE_DESCRIPTION("spacemit rfkill pwrseq driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/spacemit/spacemit-rf/spacemit-wlan.c b/drivers/soc/spacemit/spacemit-rf/spacemit-wlan.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d9059ac1a7e64895f358d9769a94f30dbfa7407
+--- /dev/null
++++ b/drivers/soc/spacemit/spacemit-rf/spacemit-wlan.c
+@@ -0,0 +1,243 @@
++/*
++ * spacemit-wlan.c -- power on/off wlan part of SoC
++ *
++ * Copyright 2023, Spacemit Inc.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ *
++ */
++ 
++#include <linux/of.h>
++#include <linux/kernel.h>
++#include <linux/types.h>
++#include <linux/module.h>
++#include <linux/init.h>
++#include <linux/gpio.h>
++#include <linux/err.h>
++#include <linux/device.h>
++#include <linux/delay.h>
++#include <linux/property.h>
++#include <linux/of_device.h>
++#include <linux/interrupt.h>
++#include <linux/gpio/consumer.h>
++#include <linux/platform_device.h>
++#include "spacemit-pwrseq.h"
++
++static LIST_HEAD(pwrseq_list);
++/* Protects pwrseq_list */
++static DEFINE_MUTEX(pwrseq_lock);
++
++struct wlan_pwrseq {
++	struct device		*dev;
++	struct spacemit_pwrseq *parent;
++	bool power_state;
++	u32 power_on_delay_ms;
++
++	struct gpio_desc *regon;
++	struct gpio_desc *hostwake;
++	int irq;
++
++	const char *type;
++	struct list_head list;
++	struct mutex wlan_mutex;
++};
++
++static int spacemit_wlan_on(struct wlan_pwrseq *pwrseq, bool on_off);
++
++/**
++ * spacemit_get_pwrseq_from_type - returns wlan_pwrseq whose type is the same as sting passed
++ *	in parameter or NULL if searched pwrseq not found
++ * @type: type of searched pwrseq
++ */
++static struct wlan_pwrseq *spacemit_get_pwrseq_from_type(char *type)
++{
++	struct wlan_pwrseq *pwrseq;
++
++	mutex_lock(&pwrseq_lock);
++	list_for_each_entry(pwrseq, &pwrseq_list, list) {
++		if (type && !strcmp(pwrseq->type, type)) {
++			dev_info(pwrseq->dev, "get pwrseq ok, type: %s\n", pwrseq->type);
++			mutex_unlock(&pwrseq_lock);
++			return pwrseq;
++		}
++	}
++	mutex_unlock(&pwrseq_lock);
++	return NULL;
++}
++
++void spacemit_wlan_set_power(char *type, bool on_off)
++{
++	struct wlan_pwrseq *pwrseq = spacemit_get_pwrseq_from_type(type);
++	int ret = 0;
++
++	if (!pwrseq)
++		return;
++
++	mutex_lock(&pwrseq->wlan_mutex);
++	if (on_off != pwrseq->power_state) {
++		ret = spacemit_wlan_on(pwrseq, on_off);
++		if (ret)
++			dev_err(pwrseq->dev, "set power failed\n");
++	}
++	mutex_unlock(&pwrseq->wlan_mutex);
++}
++EXPORT_SYMBOL_GPL(spacemit_wlan_set_power);
++
++int spacemit_wlan_get_oob_irq(char *type)
++{
++	struct wlan_pwrseq *pwrseq = spacemit_get_pwrseq_from_type(type);
++
++	if (!pwrseq)
++		return 0;
++
++	if (pwrseq->irq <= 0){
++		dev_err(pwrseq->dev, "get oob irq failed\n");
++		return 0;
++	}
++	return pwrseq->irq;
++}
++EXPORT_SYMBOL_GPL(spacemit_wlan_get_oob_irq);
++
++int spacemit_wlan_get_oob_irq_flags(char *type)
++{
++	struct wlan_pwrseq *pwrseq = spacemit_get_pwrseq_from_type(type);
++	int oob_irq_flags;
++
++	if (!pwrseq)
++		return 0;
++
++	oob_irq_flags = (IRQF_TRIGGER_FALLING | IRQF_NO_SUSPEND);
++
++	return oob_irq_flags;
++}
++EXPORT_SYMBOL_GPL(spacemit_wlan_get_oob_irq_flags);
++
++static int spacemit_wlan_on(struct wlan_pwrseq *pwrseq, bool on_off)
++{
++	if (!pwrseq || IS_ERR(pwrseq->regon))
++		return 0;
++
++	if (on_off){
++		if(pwrseq->parent)
++			spacemit_power_on(pwrseq->parent, 1);
++		gpiod_set_value_cansleep(pwrseq->regon, 1);
++		if (pwrseq->power_on_delay_ms)
++			msleep(pwrseq->power_on_delay_ms);
++	}else{
++		gpiod_set_value_cansleep(pwrseq->regon, 0);
++		if(pwrseq->parent)
++			spacemit_power_on(pwrseq->parent, 0);
++	}
++
++	pwrseq->power_state = on_off;
++	return 0;
++}
++
++static void spacemit_get_gpio_irq(struct wlan_pwrseq *pwrseq)
++{
++	pwrseq->hostwake = devm_gpiod_get(pwrseq->dev, "hostwake", GPIOD_IN);
++	if (IS_ERR_OR_NULL(pwrseq->hostwake)) {
++		dev_err(pwrseq->dev, "no interrupt gpio property\n");
++		return;
++	}
++
++	pwrseq->irq = gpiod_to_irq(pwrseq->hostwake);
++	if (pwrseq->irq < 0)
++		dev_err(pwrseq->dev, "failed to get GPIO IRQ\n");
++}
++
++static int spacemit_wlan_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct wlan_pwrseq *pwrseq;
++
++	pwrseq = devm_kzalloc(dev, sizeof(*pwrseq), GFP_KERNEL);
++	if (!pwrseq)
++		return -ENOMEM;
++
++	pwrseq->dev = dev;
++	pwrseq->parent = spacemit_get_pwrseq_from_dev(dev);
++	platform_set_drvdata(pdev, pwrseq);
++
++	pwrseq->regon = devm_gpiod_get(dev, "regon", GPIOD_OUT_LOW);
++	if (IS_ERR(pwrseq->regon) &&
++		PTR_ERR(pwrseq->regon) != -ENOENT &&
++		PTR_ERR(pwrseq->regon) != -ENOSYS) {
++		return PTR_ERR(pwrseq->regon);
++	}
++
++	pwrseq->irq = platform_get_irq(pdev, 0);
++	if (pwrseq->irq < 0) {
++		dev_info(pwrseq->dev, "get platform irq failed, try to get gpio irq\n");
++		spacemit_get_gpio_irq(pwrseq);
++	}
++
++	if (pwrseq->irq < 0)
++		dev_err(pwrseq->dev, "get hostwake irq failed, ignore wow\n");
++
++	if(device_property_read_u32(dev, "power-on-delay-ms",
++				 &pwrseq->power_on_delay_ms))
++		pwrseq->power_on_delay_ms = 10;
++
++	if (device_property_read_string(dev, "device_type", &pwrseq->type))
++		pwrseq->type = "sdio";//sdio default
++
++	mutex_init(&pwrseq->wlan_mutex);
++
++	mutex_lock(&pwrseq_lock);
++	list_add_tail(&pwrseq->list, &pwrseq_list);
++	mutex_unlock(&pwrseq_lock);
++	return 0;
++}
++
++static void spacemit_wlan_remove(struct platform_device *pdev)
++{
++	struct wlan_pwrseq *pwrseq = platform_get_drvdata(pdev);
++
++	mutex_destroy(&pwrseq->wlan_mutex);
++	mutex_lock(&pwrseq_lock);
++	list_del(&pwrseq->list);
++	mutex_unlock(&pwrseq_lock);
++}
++
++static const struct of_device_id spacemit_wlan_ids[] = {
++	{ .compatible = "spacemit,wlan-pwrseq" },
++	{ /* Sentinel */ }
++};
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_wlan_suspend(struct device *dev)
++{
++	return 0;
++}
++
++static int spacemit_wlan_resume(struct device *dev)
++{
++	return 0;
++}
++
++static const struct dev_pm_ops spacemit_wlan_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_wlan_suspend, spacemit_wlan_resume)
++};
++
++#define DEV_PM_OPS	(&spacemit_wlan_dev_pm_ops)
++#else
++#define DEV_PM_OPS	NULL
++#endif /* CONFIG_PM_SLEEP */
++
++static struct platform_driver spacemit_wlan_driver = {
++	.probe		= spacemit_wlan_probe,
++	.remove	= spacemit_wlan_remove,
++	.driver	= {
++		.owner	= THIS_MODULE,
++		.name	= "spacemit-wlan",
++		.of_match_table	= spacemit_wlan_ids,
++	},
++};
++
++module_platform_driver(spacemit_wlan_driver);
++
++MODULE_DESCRIPTION("spacemit wlan pwrseq driver");
++MODULE_LICENSE("GPL");

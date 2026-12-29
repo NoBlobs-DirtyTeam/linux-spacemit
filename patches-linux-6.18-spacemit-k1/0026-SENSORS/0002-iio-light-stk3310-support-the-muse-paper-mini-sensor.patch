@@ -1,0 +1,42 @@
+iio: light: stk3310: support the MUSE Paper mini sensor
+
+---
+ drivers/iio/light/stk3310.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/drivers/iio/light/stk3310.c b/drivers/iio/light/stk3310.c
+index ca1cb5dd776a66c719fb964dd1897f9fd4fa157c..4cbd21ff1c6508b6c03cb030a8ead171461dd7b1 100644
+--- a/drivers/iio/light/stk3310.c
++++ b/drivers/iio/light/stk3310.c
+@@ -16,6 +16,7 @@
+ #include <linux/iio/events.h>
+ #include <linux/iio/iio.h>
+ #include <linux/iio/sysfs.h>
++#include <linux/gpio.h>
+ 
+ #define STK3310_REG_STATE			0x00
+ #define STK3310_REG_PSCTRL			0x01
+@@ -626,6 +627,9 @@ static int stk3310_probe(struct i2c_client *client)
+ 	int ret;
+ 	struct iio_dev *indio_dev;
+ 	struct stk3310_data *data;
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	struct gpio_desc *pwr;
++#endif
+ 
+ 	indio_dev = devm_iio_device_alloc(&client->dev, sizeof(*data));
+ 	if (!indio_dev)
+@@ -638,6 +642,13 @@ static int stk3310_probe(struct i2c_client *client)
+ 	device_property_read_u32(&client->dev, "proximity-near-level",
+ 				 &data->ps_near_level);
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K1X
++	pwr = devm_gpiod_get(&client->dev, "pwr", GPIOD_OUT_LOW);
++	if(IS_ERR(pwr))
++		return PTR_ERR(pwr);
++	gpiod_set_value(pwr, 1);
++#endif
++
+ 	mutex_init(&data->lock);
+ 
+ 	ret = stk3310_regmap_init(data);

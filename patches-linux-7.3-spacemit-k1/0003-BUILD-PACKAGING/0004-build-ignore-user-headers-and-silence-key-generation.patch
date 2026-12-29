@@ -1,0 +1,30 @@
+build: ignore user_headers and silence key generation
+
+---
+ .gitignore     | 2 ++
+ certs/Makefile | 2 +-
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/.gitignore b/.gitignore
+index 01e6a1f7a49e44afd9ddee9fa698e67ade4c3631..75880578148ed75248cc87563b8c321b46aa4a12 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -193,3 +193,5 @@ sphinx_*/
+ 
+ # bc language scripts (not LLVM bitcode)
+ !kernel/time/timeconst.bc
++
++user_headers
+diff --git a/certs/Makefile b/certs/Makefile
+index 3ee1960f9f4a59e0c27a94f433716e1a68e5ea1d..80f01a421993a848e32afbae5dd33a5ec2ddfc5c 100644
+--- a/certs/Makefile
++++ b/certs/Makefile
+@@ -50,7 +50,7 @@ keytype-$(CONFIG_MODULE_SIG_KEY_TYPE_MLDSA_87) := -newkey ml-dsa-87
+ quiet_cmd_gen_key = GENKEY  $@
+       cmd_gen_key = openssl req -new -nodes -utf8 -$(CONFIG_MODULE_SIG_HASH) -days 36500 \
+ 		-batch -x509 -config $< \
+-		-outform PEM -out $@ -keyout $@ $(keytype-y) 2>&1
++		-outform PEM -out $@ -keyout $@ $(keytype-y) 2> /dev/null
+ 
+ $(obj)/signing_key.pem: $(obj)/x509.genkey FORCE
+ 	$(call if_changed,gen_key)
