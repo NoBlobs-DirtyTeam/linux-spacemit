@@ -1,0 +1,69 @@
+riscv: dts: spacemit: describe audio on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 4 ++++
+ 4 files changed, 16 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 6e46f21c9d98be1a32d1eb192c7a516ad44f690a..e241c0c5ca5b59225e662aeeb93741e928d6c886 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -1188,6 +1188,10 @@
+ 	status = "okay";
+ };
+ 
++&ri2s3 {
++	status = "okay";
++};
++
+ &sound_card_dp1 {
+ 	status = "okay";
+ 	simple-audio-card,name = "snd-dp1";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 23f7667d4d574d05b860febfcbcc22710361f4ed..bf607bf01e7ab71badebaab988853d1e107dd341 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -1403,6 +1403,10 @@
+ 	status = "okay";
+ };
+ 
++&ri2s3 {
++	status = "okay";
++};
++
+ &sound_card_dp1 {
+ 	status = "okay";
+ 	simple-audio-card,name = "snd-dp1";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index 6ca3ec2e6b47d187532ca791c69fec68f0d12ff6..e64c93058c57fa90ae5b1e5dbf777b37783dbb6d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -540,6 +540,10 @@
+ 	status = "okay";
+ };
+ 
++&ri2s3 {
++	status = "okay";
++};
++
+ &sound_card_dp1 {
+ 	status = "okay";
+ 	simple-audio-card,name = "snd-dp1";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 4abc6d301c08b1c331d3d5b1d4769907fd1d3bad..9ba4e8d1a2a14423950605c9baf46f3559ace652 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -1391,6 +1391,10 @@
+ 	status = "okay";
+ };
+ 
++&ri2s3 {
++	status = "okay";
++};
++
+ &sound_card_dp1 {
+ 	status = "okay";
+ 	simple-audio-card,name = "snd-dp1";

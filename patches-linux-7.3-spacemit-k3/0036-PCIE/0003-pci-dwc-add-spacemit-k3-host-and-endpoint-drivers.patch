@@ -1,0 +1,2004 @@
+PCI: dwc: add SpacemiT K3 host and endpoint drivers
+
+---
+ drivers/pci/controller/dwc/Kconfig             |  20 ++
+ drivers/pci/controller/dwc/Makefile            |  10 +-
+ drivers/pci/controller/dwc/pcie-spacemit-ep.c  | 656 +++++++++++++++++++++++++++++++++++++++++
+ drivers/pci/controller/dwc/pcie-spacemit.c     | 714 +++++++++++++++++++++++++++++++++++++++++++++
+ drivers/pci/controller/dwc/spacemit_pcie_phy.c | 520 +++++++++++++++++++++++++++++++++
+ drivers/pci/controller/dwc/spacemit_pcie_phy.h |  15 +
+ 6 files changed, 1932 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/pci/controller/dwc/Kconfig b/drivers/pci/controller/dwc/Kconfig
+index dcfbe7e229fde3a6528f90b102fed74c14739459..65f7a5b2e16bc7394651a032cdabec23c664f745 100644
+--- a/drivers/pci/controller/dwc/Kconfig
++++ b/drivers/pci/controller/dwc/Kconfig
+@@ -455,6 +455,16 @@ config PCIE_SPACEMIT_K1
+ 	  are available on the K1 SoC; the first of these shares a PHY
+ 	  with a USB 3.0 host controller (one or the other can be used).
+ 
++config PCIE_SPACEMIT_EP
++	tristate "Spacemit PCIe controller (endpoint mode)"
++	depends on OF && (ARCH_SPACEMIT || COMPILE_TEST)
++	depends on PCI_ENDPOINT
++	select PCIE_DW_EP
++	help
++	  Say Y here to enable support for the PCIe controllers on Spacemit SoCs
++	  to work in endpoint mode. The PCIe controller uses the DesignWare core
++	  plus Spacemit-specific hardware wrappers.
++
+ config PCIE_SPEAR13XX
+ 	bool "STMicroelectronics SPEAr PCIe controller"
+ 	depends on ARCH_SPEAR13XX || COMPILE_TEST
+@@ -577,4 +587,14 @@ config PCIE_ULTRARISC
+ 	  By default, this symbol is enabled when ARCH_ULTRARISC is active,
+ 	  requiring no further configuration on that platform.
+ 
++config PCIE_SPACEMIT
++	bool "Spacemit PCIe Controller (Host Mode)"
++	depends on SOC_SPACEMIT
++	depends on PCI_MSI
++	depends on OF && HAS_IOMEM
++	select PCIE_DW_HOST
++	help
++	  Enables support for the PCIe controller in the K1X SoC to work in
++	  host mode.
++
+ endmenu
+diff --git a/drivers/pci/controller/dwc/Makefile b/drivers/pci/controller/dwc/Makefile
+index 888864fca2c1e704d239c2817a47e637cb4c8c53..4a933be83a44db4134eb6bc6e7693a28850f20c6 100644
+--- a/drivers/pci/controller/dwc/Makefile
++++ b/drivers/pci/controller/dwc/Makefile
+@@ -40,7 +40,9 @@ obj-$(CONFIG_PCIE_SPACEMIT_K1) += pcie-spacemit-k1.o
+ obj-$(CONFIG_PCIE_STM32_HOST) += pcie-stm32.o
+ obj-$(CONFIG_PCIE_STM32_EP) += pcie-stm32-ep.o
+ obj-$(CONFIG_PCIE_ULTRARISC) += pcie-ultrarisc.o
++obj-$(CONFIG_PCIE_SPACEMIT) += pcie-spacemit.o spacemit_pcie_phy.o
+ obj-$(CONFIG_PCIE_SPACEMIT_K1) += pcie-spacemit-k1.o
++obj-$(CONFIG_PCIE_SPACEMIT_EP) += pcie-spacemit-ep.o
+ 
+ # The following drivers are for devices that use the generic ACPI
+ # pci_root.c driver but don't support standard ECAM config access.
+@@ -57,8 +59,10 @@ obj-$(CONFIG_PCI_HISI) += pcie-hisi.o
+ 
+ ifdef CONFIG_ACPI
+ ifdef CONFIG_PCI_QUIRKS
+-obj-$(CONFIG_ARM64) += pcie-al.o
+-obj-$(CONFIG_ARM64) += pcie-hisi.o
+-obj-$(CONFIG_ARM64) += pcie-tegra194-acpi.o
++ifneq ($(or $(CONFIG_ARM64),$(CONFIG_RISCV)), )
++obj-y += pcie-al.o
++obj-y += pcie-hisi.o
++obj-y += pcie-tegra194-acpi.o
++endif
+ endif
+ endif
+diff --git a/drivers/pci/controller/dwc/pcie-spacemit-ep.c b/drivers/pci/controller/dwc/pcie-spacemit-ep.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ae5c63e93672fc1df9008b38e421b2f4b8cd0f4
+--- /dev/null
++++ b/drivers/pci/controller/dwc/pcie-spacemit-ep.c
+@@ -0,0 +1,656 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * SpacemiT PCIe Endpoint controller driver
++ *
++ * Copyright (c) 2025, spacemit Corporation.
++ */
++
++#include <linux/of.h>
++#include <linux/clk.h>
++#include <linux/mfd/syscon.h>
++#include <linux/of_platform.h>
++#include <linux/gpio/consumer.h>
++#include <linux/phy/phy.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/regmap.h>
++#include <linux/reset.h>
++#include "pcie-designware.h"
++
++/* Offsets and field definitions for PHY AHB registers */
++#define SPACEMIT_PHY_AHB_IRQ_EN		0x0000
++#define PCIE_INTERRUPT_EN		BIT(0)
++
++#define	SPACEMIT_PHY_AHB_LINK_STS	0x0004
++#define SOFT_RESET	BIT(0)
++#define	SMLH_LINK_UP	BIT(1)
++#define	RDLH_LINK_UP	BIT(12)
++#define	PCIE_CLIENT_DEBUG_LTSSM_MASK	GENMASK(11, 6)
++#define	PCIE_CLIENT_DEBUG_LTSSM_L1	(BIT(10) | BIT(8))
++#define	PCIE_CLIENT_DEBUG_LTSSM_L2	(BIT(10) | BIT(8) | BIT(6))
++
++#define SPACEMIT_PHY_AHB_IRQSTATUS_INTX		0x0008
++#define SPACEMIT_PHY_AHB_IRQENABLE_SET_INTX	0x000c
++#define LEG_EP_INTERRUPTS (BIT(6) | BIT(7) | BIT(8) | BIT(9))
++
++#define INTR_STATUS			0x0010
++
++#define INTR_ENABLE			0x0014
++#define EDMA_INT			GENMASK(15, 0)
++#define RDLH_LINK_UP_INT		BIT(20)
++
++#define ADDR_INTR_STATUS1		0x0018
++#define ADDR_INTR_ENABLE1		0x001C
++#define MSI_INT				BIT(0)
++#define MSIX_INT			GENMASK(8, 1)
++
++/* Some controls require APMU regmap access */
++#define SYSCON_APMU			"spacemit,apmu"
++
++/* Offsets and field definitions for APMU registers */
++#define PCIE_CLK_RESET_CONTROL		0x0000
++#define LTSSM_EN			BIT(6)
++#define PCIE_PERSTN_IN			BIT(7)
++#define PCIE_AUX_PWR_DET		BIT(9)
++#define PCIE_RC_PERST			BIT(12)	/* 1: assert PERST# */
++#define APP_HOLD_PHY_RST		BIT(30)
++#define DEVICE_TYPE_EP			BIT(31)	/* 0: RC; 1: endpoint */
++
++#define PCIE_CONTROL_LOGIC		0x0004
++#define PCIE_SOFT_RESET			BIT(0)
++#define PCIE_WAKEUP_MASK		GENMASK(3, 1)
++#define PCIE_EP_PERSTN_MASK		BIT(2)
++#define PCIE_WAKEUP_INT_CLR		GENMASK(6, 4)
++#define PCIE_WAKEUP_INT_STATUS		GENMASK(13, 11)
++#define PCIE_WAKEUP_INT_EN		BIT(15)
++#define PCIE_EP_PERSTN_OFFSET		BIT(1)
++
++/* PMU / APB registers for Lane Muxing */
++#define PMUA_PCIE_SUBSYS_MGMT		0x1d8
++
++/* Port A Modes */
++#define PORTA_MODE_MASK			(BIT(4) | BIT(3))
++#define PORTA_MODE_X8			(0)			/* [4:3] = 00b */
++#define PORTA_MODE_X4			(BIT(4))		/* [4:3] = 10b */
++#define PORTA_MODE_X2_PORTB_X2		(BIT(4) | BIT(3))	/* [4:3] = 11b */
++
++/* Port C Modes */
++#define PORTC_LANE_MASK			(BIT(4) | GENMASK(2, 1))
++#define PORTC_MODE_X2			(0)			/* [2:1] = 00b */
++#define PORTC_MODE_X1_PHY2		(BIT(1))		/* [2:1] = 01b */
++#define PORTC_MODE_X1_PHY3		(BIT(2))		/* [2:1] = 10b */
++
++/* Port D Modes */
++#define PORTD_LANE_MASK			(BIT(4) | BIT(0))
++#define PORTD_MODE_PCIE			(0)
++#define PORTD_MODE_USB			BIT(0)
++
++#define to_spacemit_pcie(x)	dev_get_drvdata((x)->dev)
++
++#define MAX_PHYS 6
++
++enum spacemit_pcie_ep_status {
++	SPACEMIT_PCIE_EP_DISABLED,
++	SPACEMIT_PCIE_EP_ENABLED,
++};
++
++struct spacemit_pcie_ep {
++	struct dw_pcie pci;
++
++	void __iomem *link;		/* DT link */
++	struct regmap *pmu;	/* Errors ignored; MMIO-backed regmap */
++	u32 pmu_off;
++
++	struct gpio_desc *reset;
++
++	struct phy *phys[MAX_PHYS];	/* multiple PHYs (from 'phys' property) */
++	int phy_count;		/* number of valid entries in phys[] */
++	int num_lanes;
++	struct gpio_desc *detect_gpiod;
++	int port_id;
++
++	struct clk_bulk_data *clks;
++	int num_clks;
++	struct reset_control_bulk_data rsts[DW_PCIE_NUM_APP_RSTS];
++
++	enum spacemit_pcie_ep_status ep_status;
++	int global_irq;
++	int perst_irq;
++};
++
++static void spacemit_pcie_ep_clear_irq_status(struct spacemit_pcie_ep *pcie_ep)
++{
++	u32 status0;
++	u32 status1;
++	u32 status2;
++	u32 logic_ctrl = pcie_ep->pmu_off + PCIE_CONTROL_LOGIC;
++	u32 logic_val, wakeup_status;
++
++	regmap_read(pcie_ep->pmu, logic_ctrl, &logic_val);
++	wakeup_status = FIELD_GET(PCIE_WAKEUP_INT_STATUS, logic_val);
++	regmap_update_bits(pcie_ep->pmu, logic_ctrl, PCIE_WAKEUP_INT_CLR,
++			   FIELD_PREP(PCIE_WAKEUP_INT_CLR, wakeup_status));
++
++	status0 = readl_relaxed(pcie_ep->link + SPACEMIT_PHY_AHB_IRQSTATUS_INTX);
++	status1 = readl_relaxed(pcie_ep->link + INTR_STATUS);
++	status2 = readl_relaxed(pcie_ep->link + ADDR_INTR_STATUS1);
++
++	writel_relaxed(status0, pcie_ep->link + SPACEMIT_PHY_AHB_IRQSTATUS_INTX);
++	writel_relaxed(status1, pcie_ep->link + INTR_STATUS);
++	writel_relaxed(status2, pcie_ep->link + ADDR_INTR_STATUS1);
++}
++
++static bool spacemit_pcie_link_up(struct dw_pcie *pci)
++{
++	struct spacemit_pcie_ep *pcie_ep = to_spacemit_pcie(pci);
++	u32 reg = readl_relaxed(pcie_ep->link + SPACEMIT_PHY_AHB_LINK_STS);
++
++	return (reg & RDLH_LINK_UP) && (reg & SMLH_LINK_UP);
++}
++
++static int spacemit_pcie_start_link(struct dw_pcie *pci)
++{
++	struct spacemit_pcie_ep *pcie_ep = to_spacemit_pcie(pci);
++	u32 logic_ctrl = pcie_ep->pmu_off + PCIE_CONTROL_LOGIC;
++
++	/* enable ep perstn int */
++	regmap_set_bits(pcie_ep->pmu, logic_ctrl, PCIE_EP_PERSTN_MASK);
++	return 0;
++}
++
++static void spacemit_pcie_stop_link(struct dw_pcie *pci)
++{
++	struct spacemit_pcie_ep *pcie_ep = to_spacemit_pcie(pci);
++	u32 logic_ctrl = pcie_ep->pmu_off + PCIE_CONTROL_LOGIC;
++
++	/* disable ep perstn int */
++	regmap_update_bits(pcie_ep->pmu, logic_ctrl, PCIE_EP_PERSTN_MASK, 0);
++}
++
++static int spacemit_pcie_config_lane_mux(struct spacemit_pcie_ep *pcie_ep)
++{
++	u32 mask = 0, val = 0;
++
++	if (!pcie_ep->pmu) {
++		dev_warn(pcie_ep->pci.dev, "PMU regmap not found, lane mux skipped\n");
++		return 0;
++	}
++
++	switch (pcie_ep->port_id) {
++	case 0: /* Port A */
++		mask = PORTA_MODE_MASK;
++		if (pcie_ep->num_lanes == 8)
++			val = PORTA_MODE_X8;
++		else if (pcie_ep->num_lanes == 4)
++			val = PORTA_MODE_X4;
++		else
++			val = PORTA_MODE_X2_PORTB_X2;
++		break;
++
++	default:
++		dev_warn(pcie_ep->pci.dev, "Unsupported port_id %d, lane mux skipped\n", pcie_ep->port_id);
++		return -1;
++	}
++
++	return regmap_update_bits(pcie_ep->pmu, PMUA_PCIE_SUBSYS_MGMT, mask, val);
++}
++
++static int spacemit_pcie_enable_phy(struct spacemit_pcie_ep *pcie_ep)
++{
++	int i, ret;
++
++	for (i = 0; i < pcie_ep->phy_count; i++) {
++		ret = phy_init(pcie_ep->phys[i]);
++		if (ret)
++			goto err_phy;
++
++		ret = phy_power_on(pcie_ep->phys[i]);
++		if (ret) {
++			phy_exit(pcie_ep->phys[i]);
++			goto err_phy;
++		}
++	}
++
++	return 0;
++
++err_phy:
++	while (--i >= 0) {
++		phy_power_off(pcie_ep->phys[i]);
++		phy_exit(pcie_ep->phys[i]);
++	}
++
++	return ret;
++}
++
++static void spacemit_pcie_disable_phy(struct spacemit_pcie_ep *pcie_ep)
++{
++	int i;
++
++	for (i = 0; i < pcie_ep->phy_count; i++) {
++		phy_power_off(pcie_ep->phys[i]);
++		phy_exit(pcie_ep->phys[i]);
++	}
++}
++
++static int spacemit_pcie_enable_resources(struct spacemit_pcie_ep *pcie_ep)
++{
++	u32 reset_ctrl = pcie_ep->pmu_off + PCIE_CLK_RESET_CONTROL;
++	int ret;
++
++	ret = clk_bulk_prepare_enable(pcie_ep->num_clks, pcie_ep->clks);
++	if (ret)
++		return ret;
++
++	ret = reset_control_bulk_deassert(ARRAY_SIZE(pcie_ep->rsts), pcie_ep->rsts);
++	if (ret)
++		goto err_disable_clk;
++
++	regmap_update_bits(pcie_ep->pmu, reset_ctrl, APP_HOLD_PHY_RST, 0);
++
++	ret = spacemit_pcie_config_lane_mux(pcie_ep);
++	if (ret)
++		goto err_assert_reset;
++
++	ret = spacemit_pcie_enable_phy(pcie_ep);
++	if (ret)
++		goto err_assert_reset;
++
++	return 0;
++
++err_assert_reset:
++	reset_control_bulk_assert(ARRAY_SIZE(pcie_ep->rsts), pcie_ep->rsts);
++
++err_disable_clk:
++	clk_bulk_disable_unprepare(pcie_ep->num_clks, pcie_ep->clks);
++
++	return ret;
++}
++
++static void spacemit_pcie_disable_resources(struct spacemit_pcie_ep *pcie_ep)
++{
++	spacemit_pcie_disable_phy(pcie_ep);
++	reset_control_bulk_assert(ARRAY_SIZE(pcie_ep->rsts), pcie_ep->rsts);
++	clk_bulk_disable_unprepare(pcie_ep->num_clks, pcie_ep->clks);
++}
++
++static int spacemit_pcie_perst_deassert(struct dw_pcie *pci)
++{
++	struct spacemit_pcie_ep *pcie_ep = to_spacemit_pcie(pci);
++	struct device *dev = pci->dev;
++	u32 reset_ctrl = pcie_ep->pmu_off + PCIE_CLK_RESET_CONTROL;
++	u32 val;
++	int ret;
++
++	if (pcie_ep->ep_status == SPACEMIT_PCIE_EP_ENABLED)
++		return 0;
++
++	ret = spacemit_pcie_enable_resources(pcie_ep);
++	if (ret) {
++		dev_err(dev, "Failed to enable resources: %d\n", ret);
++		return ret;
++	}
++
++	/* Perform cleanup that requires refclk */
++	pci_epc_deinit_notify(pci->ep.epc);
++	dw_pcie_ep_cleanup(&pci->ep);
++
++	/* Top-level interrupt enable */
++	val = readl_relaxed(pcie_ep->link + SPACEMIT_PHY_AHB_IRQ_EN);
++	val |= PCIE_INTERRUPT_EN;
++	writel_relaxed(val, pcie_ep->link + SPACEMIT_PHY_AHB_IRQ_EN);
++
++	/* edma Interrupt Enable */
++	val = readl_relaxed(pcie_ep->link + INTR_ENABLE);
++	val |= EDMA_INT;
++	writel_relaxed(val, pcie_ep->link + INTR_ENABLE);
++
++	/* Configure PCIe to endpoint mode */
++	regmap_set_bits(pcie_ep->pmu, reset_ctrl, DEVICE_TYPE_EP);
++
++	ret = dw_pcie_ep_init_registers(&pcie_ep->pci.ep);
++	if (ret) {
++		dev_err(dev, "Failed to complete initialization: %d\n", ret);
++		goto err_disable_resources;
++	}
++
++	pci_epc_init_notify(pcie_ep->pci.ep.epc);
++
++	/* Enable LTSSM */
++	regmap_set_bits(pcie_ep->pmu, reset_ctrl, LTSSM_EN);
++
++	pcie_ep->ep_status = SPACEMIT_PCIE_EP_ENABLED;
++
++	return 0;
++
++err_disable_resources:
++	spacemit_pcie_disable_resources(pcie_ep);
++
++	return ret;
++}
++
++static void spacemit_pcie_perst_assert(struct dw_pcie *pci)
++{
++	struct spacemit_pcie_ep *pcie_ep = to_spacemit_pcie(pci);
++	struct dw_pcie_ep *ep = &pci->ep;
++	u32 reset_ctrl = pcie_ep->pmu_off + PCIE_CLK_RESET_CONTROL;
++
++	if (pcie_ep->ep_status == SPACEMIT_PCIE_EP_DISABLED)
++		return;
++
++	regmap_update_bits(pcie_ep->pmu, reset_ctrl, LTSSM_EN, 0);
++	pci_epc_deinit_notify(ep->epc);
++	spacemit_pcie_disable_resources(pcie_ep);
++	pcie_ep->ep_status = SPACEMIT_PCIE_EP_DISABLED;
++}
++
++/* Common DWC controller ops */
++static const struct dw_pcie_ops pci_ops = {
++	.link_up = spacemit_pcie_link_up,
++	.start_link = spacemit_pcie_start_link,
++	.stop_link = spacemit_pcie_stop_link,
++};
++
++static int spacemit_pcie_ep_init(struct dw_pcie_ep *ep)
++{
++	struct dw_pcie *pci = to_dw_pcie_from_ep(ep);
++	enum pci_barno bar;
++
++	for (bar = BAR_0; bar <= BAR_5; bar++)
++		dw_pcie_ep_reset_bar(pci, bar);
++
++	return 0;
++}
++
++static irqreturn_t spacemit_pcie_ep_global_irq_thread(int irq, void *data)
++{
++	struct spacemit_pcie_ep *pcie_ep = data;
++	struct dw_pcie *pci = &pcie_ep->pci;
++	struct device *dev = pci->dev;
++	u32 reset_ctrl = pcie_ep->pmu_off + PCIE_CLK_RESET_CONTROL;
++	u32 logic_ctrl = pcie_ep->pmu_off + PCIE_CONTROL_LOGIC;
++	u32 reset_val, logic_val, mask, status;
++
++	/* get int status */
++	regmap_read(pcie_ep->pmu, logic_ctrl, &logic_val);
++	mask = FIELD_GET(PCIE_WAKEUP_MASK, logic_val);
++	status = FIELD_GET(PCIE_WAKEUP_INT_STATUS, logic_val);
++
++	/* ep perstn int */
++	if (FIELD_GET(PCIE_EP_PERSTN_OFFSET, (mask & status))) {
++		regmap_read(pcie_ep->pmu, reset_ctrl, &reset_val);
++		if (reset_val & PCIE_PERSTN_IN) {
++			dev_dbg(dev, "PERST de-asserted by host.Starting link training!\n");
++			spacemit_pcie_perst_deassert(pci);
++		} else {
++			dev_dbg(dev, "PERST asserted by host.Shutting down the PCIe link!\n");
++			spacemit_pcie_perst_assert(pci);
++		}
++	}
++
++	/* clear int status */
++	regmap_update_bits(pcie_ep->pmu, logic_ctrl, PCIE_WAKEUP_INT_CLR,
++			   FIELD_PREP(PCIE_WAKEUP_INT_CLR, status));
++
++	return IRQ_HANDLED;
++}
++
++static int spacemit_pcie_ep_enable_irq_resources(struct platform_device *pdev,
++						 struct spacemit_pcie_ep *pcie_ep)
++{
++	struct device *dev = pcie_ep->pci.dev;
++	u32 logic_ctrl = pcie_ep->pmu_off + PCIE_CONTROL_LOGIC;
++	char *name;
++	int ret;
++
++	name = devm_kasprintf(dev, GFP_KERNEL, "spacemit_pcie_ep_global_irq%d",
++			      pcie_ep->pci.ep.epc->domain_nr);
++	if (!name)
++		return -ENOMEM;
++
++	pcie_ep->global_irq = platform_get_irq_byname(pdev, "global");
++	if (pcie_ep->global_irq < 0)
++		return pcie_ep->global_irq;
++
++	regmap_set_bits(pcie_ep->pmu, logic_ctrl, PCIE_WAKEUP_INT_EN);
++	regmap_update_bits(pcie_ep->pmu, logic_ctrl, PCIE_WAKEUP_MASK, 0);
++	ret = devm_request_threaded_irq(&pdev->dev, pcie_ep->global_irq, NULL,
++					spacemit_pcie_ep_global_irq_thread,
++					IRQF_ONESHOT,
++					name, pcie_ep);
++	if (ret) {
++		dev_err(&pdev->dev, "Failed to request Global IRQ\n");
++		return ret;
++	}
++
++	return 0;
++}
++
++static int spacemit_pcie_ep_raise_irq(struct dw_pcie_ep *ep, u8 func_no,
++				      unsigned int type, u16 interrupt_num)
++{
++	struct dw_pcie *pci = to_dw_pcie_from_ep(ep);
++
++	switch (type) {
++	case PCI_IRQ_INTX:
++		return dw_pcie_ep_raise_intx_irq(ep, func_no);
++	case PCI_IRQ_MSI:
++		return dw_pcie_ep_raise_msi_irq(ep, func_no, interrupt_num);
++	case PCI_IRQ_MSIX:
++		return dw_pcie_ep_raise_msix_irq(ep, func_no, interrupt_num);
++	default:
++		dev_err(pci->dev, "Unknown IRQ type\n");
++		return -EINVAL;
++	}
++}
++
++static const struct pci_epc_features spacemit_pcie_epc_features = {
++	.linkup_notifier = false,
++	.msi_capable = true,
++	.msix_capable = true,
++	.align = SZ_64K,
++	.bar[BAR_2] = { .type = BAR_RESERVED, },
++};
++
++static const struct pci_epc_features *
++spacemit_pcie_epc_get_features(struct dw_pcie_ep *ep)
++{
++	return &spacemit_pcie_epc_features;
++}
++
++static const struct dw_pcie_ep_ops pci_ep_ops = {
++	.init = spacemit_pcie_ep_init,
++	.raise_irq = spacemit_pcie_ep_raise_irq,
++	.get_features = spacemit_pcie_epc_get_features,
++};
++
++static int spacemit_pcie_ep_get_io_resources(struct platform_device *pdev,
++					     struct spacemit_pcie_ep *pcie_ep)
++{
++	struct device *dev = &pdev->dev;
++	struct dw_pcie *pci = &pcie_ep->pci;
++	struct resource *res;
++
++	pcie_ep->pmu = syscon_regmap_lookup_by_phandle_args(dev_of_node(dev),
++							    SYSCON_APMU, 1,
++							    &pcie_ep->pmu_off);
++	if (IS_ERR(pcie_ep->pmu))
++		return dev_err_probe(dev, PTR_ERR(pcie_ep->pmu),
++				     "failed to lookup PMU registers\n");
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "dbi");
++	pci->dbi_base = devm_pci_remap_cfg_resource(dev, res);
++	if (IS_ERR(pci->dbi_base))
++		return PTR_ERR(pci->dbi_base);
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "link");
++	pcie_ep->link = devm_pci_remap_cfg_resource(dev, res);
++	if (IS_ERR(pcie_ep->link))
++		return PTR_ERR(pcie_ep->link);
++
++	return 0;
++}
++
++static int spacemit_pcie_ep_get_resources(struct platform_device *pdev,
++					  struct spacemit_pcie_ep *pcie_ep)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	u32 val;
++	int ret;
++
++	ret = spacemit_pcie_ep_get_io_resources(pdev, pcie_ep);
++	if (ret) {
++		dev_err(dev, "Failed to get io resources %d\n", ret);
++		return ret;
++	}
++
++	pcie_ep->num_clks = devm_clk_bulk_get_all(dev, &pcie_ep->clks);
++	if (pcie_ep->num_clks < 0) {
++		dev_err(dev, "Failed to get clocks\n");
++		return pcie_ep->num_clks;
++	}
++
++	pcie_ep->rsts[0].id = "dbi";
++	pcie_ep->rsts[1].id = "mstr";
++	pcie_ep->rsts[2].id = "slv";
++	ret = devm_reset_control_bulk_get_exclusive(dev, DW_PCIE_NUM_APP_RSTS, pcie_ep->rsts);
++	if (ret) {
++		dev_err(dev, "Failed to get resets\n");
++		return ret;
++	}
++
++	/* k3 only port 0 support ep */
++	if (!of_property_read_u32(np, "spacemit,pcie-port", &val) && val == 0) {
++		pcie_ep->port_id = val;
++	} else {
++		dev_err(dev, "spacemit,pcie-port property not provided or invalid\n");
++		return -EINVAL;
++	}
++
++	if (!of_property_read_u32(np, "num-lanes", &val) &&
++	    val >= 1 && val <= 8) {
++		pcie_ep->num_lanes = val;
++	} else {
++		dev_warn(dev,
++			 "num-lanes property not provided or invalid, setting num-lanes to 1\n");
++		pcie_ep->num_lanes = 1;
++	}
++
++	ret = of_count_phandle_with_args(np, "phys", "#phy-cells");
++	if (ret > 0) {
++		pcie_ep->phy_count = ret;
++		if (pcie_ep->phy_count > MAX_PHYS) {
++			dev_warn(dev, "Too many PHYs (%d), limiting to %d\n",
++				 pcie_ep->phy_count, MAX_PHYS);
++			pcie_ep->phy_count = MAX_PHYS;
++		}
++
++		pcie_ep->detect_gpiod = devm_gpiod_get_optional(dev, "spacemit,device-detect", GPIOD_IN);
++		if (IS_ERR(pcie_ep->detect_gpiod))
++			return dev_err_probe(dev, PTR_ERR(pcie_ep->detect_gpiod),
++					"failed to get detect gpio\n");
++
++		if (pcie_ep->port_id == 0) {
++			if (pcie_ep->detect_gpiod && gpiod_get_value(pcie_ep->detect_gpiod)) {
++				dev_info(dev, "Port B device detected, degrading Port A to x2 mode\n");
++				pcie_ep->phy_count = 1;
++				pcie_ep->num_lanes = 2;
++			}
++		}
++
++		for (int i = 0; i < pcie_ep->phy_count; i++) {
++			pcie_ep->phys[i] = devm_of_phy_get_by_index(dev, np, i);
++			if (IS_ERR(pcie_ep->phys[i]))
++				return dev_err_probe(dev, PTR_ERR(pcie_ep->phys[i]),
++						     "failed to get PCIe PHY %d\n", i);
++		}
++		ret = 0;
++	}
++
++	return ret;
++}
++
++static int spacemit_pcie_ep_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct spacemit_pcie_ep *pcie_ep;
++	struct dw_pcie_ep *ep;
++	int ret;
++
++	pcie_ep = devm_kzalloc(dev, sizeof(*pcie_ep), GFP_KERNEL);
++	if (!pcie_ep)
++		return -ENOMEM;
++
++	pcie_ep->pci.dev = dev;
++	pcie_ep->pci.ops = &pci_ops;
++	ep = &pcie_ep->pci.ep;
++	ep->ops = &pci_ep_ops;
++	pcie_ep->pci.edma.ll_wr_cnt = 8;
++	pcie_ep->pci.edma.ll_rd_cnt = 8;
++	pcie_ep->pci.edma.mf = EDMA_MF_HDMA_NATIVE;
++
++	platform_set_drvdata(pdev, pcie_ep);
++
++	ret = spacemit_pcie_ep_get_resources(pdev, pcie_ep);
++	if (ret)
++		return ret;
++
++	dma_set_mask_and_coherent(dev, DMA_BIT_MASK(64));
++	ep->page_size = SZ_64K;
++	ret = dw_pcie_ep_init(&pcie_ep->pci.ep);
++	if (ret) {
++		dev_err(dev, "Failed to initialize endpoint: %d\n", ret);
++		return ret;
++	}
++
++	spacemit_pcie_ep_clear_irq_status(pcie_ep);
++	ret = spacemit_pcie_ep_enable_irq_resources(pdev, pcie_ep);
++	if (ret)
++		goto err_ep_deinit;
++
++	return 0;
++
++err_ep_deinit:
++	dw_pcie_ep_deinit(&pcie_ep->pci.ep);
++
++	return ret;
++}
++
++static void spacemit_pcie_ep_remove(struct platform_device *pdev)
++{
++	struct spacemit_pcie_ep *pcie_ep = platform_get_drvdata(pdev);
++	struct dw_pcie *pci = &pcie_ep->pci;
++	struct dw_pcie_ep *ep = &pci->ep;
++	u32 reset_ctrl = pcie_ep->pmu_off + PCIE_CLK_RESET_CONTROL;
++
++	dw_pcie_stop_link(pci);
++
++	pci_epc_deinit_notify(ep->epc);
++	dw_pcie_ep_deinit(ep);
++
++	disable_irq(pcie_ep->global_irq);
++
++	if (pcie_ep->ep_status == SPACEMIT_PCIE_EP_DISABLED)
++		return;
++
++	regmap_update_bits(pcie_ep->pmu, reset_ctrl, LTSSM_EN, 0);
++	spacemit_pcie_disable_resources(pcie_ep);
++}
++
++static const struct of_device_id spacemit_pcie_ep_match[] = {
++	{ .compatible = "spacemit,k3-pcie-ep",},
++	{ }
++};
++MODULE_DEVICE_TABLE(of, spacemit_pcie_ep_match);
++
++static struct platform_driver spacemit_pcie_ep_driver = {
++	.probe	= spacemit_pcie_ep_probe,
++	.remove = spacemit_pcie_ep_remove,
++	.driver	= {
++		.name = "spacemit-pcie-ep",
++		.of_match_table	= spacemit_pcie_ep_match,
++	},
++};
++builtin_platform_driver(spacemit_pcie_ep_driver);
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("SpacemiT PCIe endpoint controller driver");
+diff --git a/drivers/pci/controller/dwc/pcie-spacemit.c b/drivers/pci/controller/dwc/pcie-spacemit.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..0c043124741030026422e8f17c747fe7d975d5ce
+--- /dev/null
++++ b/drivers/pci/controller/dwc/pcie-spacemit.c
+@@ -0,0 +1,714 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Spacemit PCIe rc && ep driver
++ *
++ * Copyright (c) 2025, spacemit Corporation.
++ *
++ */
++#include <linux/of.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/device.h>
++#include <linux/err.h>
++#include <linux/interrupt.h>
++#include <linux/irq.h>
++#include <linux/irqdomain.h>
++#include <linux/kernel.h>
++#include <linux/init.h>
++#include <linux/of_device.h>
++#include <linux/of_gpio.h>
++#include <linux/of_pci.h>
++#include <linux/pci.h>
++#include <linux/phy/phy.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/resource.h>
++#include <linux/types.h>
++#include <linux/mfd/syscon.h>
++#include <linux/regmap.h>
++#include <linux/reset.h>
++
++#include "../../pci.h"
++#include "pcie-designware.h"
++#include "spacemit_pcie_phy.h"
++
++#define	PCIE_VENDORID_MASK	0xffff
++#define	PCIE_DEVICEID_SHIFT	16
++#define	SPACEMIT_PCIE_VENDOR_ID	0x201F
++#define	k1_PCIE_DEVICE_ID	0x0001
++#define	K3_PCIE_DEVICE_ID	0x0002
++
++/* PCIe controller wrapper k1x configuration registers */
++
++#define	SPACEMIT_PHY_AHB_IRQ_EN	0x0000
++#define	IRQ_EN	BIT(0)
++#define	PME_TURN_OFF	BIT(5)
++
++#define	SPACEMIT_PHY_AHB_IRQSTATUS_INTX	0x0008
++#define	INTA	BIT(6)
++#define	INTB	BIT(7)
++#define	INTC	BIT(8)
++#define	INTD	BIT(9)
++#define	LEG_EP_INTERRUPTS (INTA | INTB | INTC | INTD)
++#define	INTX_MASK	GENMASK(9, 6)
++#define	INTX_SHIFT	6
++
++#define	SPACEMIT_PHY_AHB_IRQENABLE_SET_INTX	0x000c
++
++#define	SPACEMIT_PHY_AHB_IRQSTATUS_MSI	0x0010
++#define	MSI	BIT(11)
++#define	PCIE_REMOTE_INTERRUPT	BIT(31)
++/* DMA write channel 0~7 irq*/
++#define	EDMA_INT0	BIT(0)
++#define	EDMA_INT1	BIT(1)
++#define	EDMA_INT2	BIT(2)
++#define	EDMA_INT3	BIT(3)
++#define	EDMA_INT4	BIT(4)
++#define	EDMA_INT5	BIT(5)
++#define	EDMA_INT6	BIT(6)
++#define	EDMA_INT7	BIT(7)
++/* DMA read channel 0~7 irq*/
++#define	EDMA_INT8	BIT(8)
++#define	EDMA_INT9	BIT(9)
++#define	EDMA_INT10	BIT(10)
++#define	EDMA_INT11	BIT(11)
++#define	EDMA_INT12	BIT(12)
++#define	EDMA_INT13	BIT(13)
++#define	EDMA_INT14	BIT(14)
++#define	EDMA_INT15	BIT(15)
++#define	DMA_READ_INT	GENMASK(11, 8)
++
++#define	SPACEMIT_PHY_AHB_IRQENABLE_SET_MSI	0x0014
++
++#define	PCIECTRL_SPACEMIT_CONF_DEVICE_CMD	0x0000
++#define	LTSSM_EN	BIT(6)
++/* Perst input value in ep mode */
++#define	PCIE_PERST_IN	BIT(7)
++#define	PCIE_AUX_PWR_DET	BIT(9)
++#define	APP_HOLD_PHY_RST	BIT(30)
++/* BIT31 0: EP, 1: RC*/
++#define	DEVICE_TYPE_RC	BIT(31)
++
++#define	PCIE_CTRL_LOGIC	0x0004
++#define	PCIE_IGNORE_PERSTN	BIT(31)
++/* Perst GPIO en in RC mode 1: perst# low, 0: perst# high */
++#define	PCIE_PERSTN_OE	BIT(24)
++#define	PCIE_PERSTN_OUT	BIT(25)
++
++#define	SPACEMIT_PHY_AHB_LINK_STS	0x0004
++#define SOFT_RESET	BIT(0)
++#define	SMLH_LINK_UP	BIT(1)
++#define	RDLH_LINK_UP	BIT(12)
++#define	PCIE_CLIENT_DEBUG_LTSSM_MASK	GENMASK(11, 6)
++#define	PCIE_CLIENT_DEBUG_LTSSM_L1	(BIT(10) | BIT(8))
++#define	PCIE_CLIENT_DEBUG_LTSSM_L2	(BIT(10) | BIT(8) | BIT(6))
++
++#define	ADDR_INTR_STATUS1	0x0018
++#define	ADDR_INTR_ENABLE1	0x001C
++#define	MSI_INT	BIT(0)
++#define	MSIX_INT	GENMASK(8, 1)
++
++#define	ADDR_MSI_RECV_CTRL	0x0080
++#define	MSI_MON_EN	BIT(0)
++#define	MSIX_MON_EN	GENMASK(8, 1)
++#define	MSIX_AFIFO_FULL	BIT(30)
++#define	MSIX_AFIFO_EMPTY	BIT(29)
++#define	ADDR_MSI_RECV_ADDR0	0x0084
++#define	ADDR_MSIX_MON_MASK	0x0088
++#define	ADDR_MSIX_MON_BASE0	0x008c
++
++#define	ADDR_MON_FIFO_DATA0	0x00b0
++#define	ADDR_MON_FIFO_DATA1	0x00b4
++#define	FIFO_EMPTY	0xFFFFFFFF
++#define	FIFO_LEN	32
++#define	INT_VEC_MASK	GENMASK(7, 0)
++
++#define	EXP_CAP_ID_OFFSET	0x70
++
++#define	PCIECTRL_SPACEMIT_CONF_INTX_ASSERT	0x0124
++#define	PCIECTRL_SPACEMIT_CONF_INTX_DEASSERT	0x0128
++
++/*RC write config  0xD28 offset register which equal with ELBI offset 0x028 addr*/
++#define PCIE_ELBI_EP_DMA_IRQ_STATUS	0x028
++#define	PC_TO_EP_INT	(0x3fffffff)
++
++#define PCIE_ELBI_EP_DMA_IRQ_MASK	0x02c
++#define	PC_TO_EP_INT_MASK	(0x3fffffff)
++
++#define PCIE_ELBI_EP_MSI_REASON         0x018
++#define COHERENCY_CONTROL_3_OFF		0x8E8
++
++#define PCIE_LINK_IS_L2(x) \
++	(((x) & PCIE_CLIENT_DEBUG_LTSSM_MASK) == PCIE_CLIENT_DEBUG_LTSSM_L2)
++struct spacemit_pcie {
++	int			port_id;
++	struct dw_pcie		*pci;
++	void __iomem		*app_base;		/* DT app */
++	void __iomem		*phy_ahb;		/* DT phy_ahb */
++	struct phy		**phy;
++	int pcie_init_before_kernel;
++	int			link_gen;
++	int			num_lanes;
++	bool			link_is_up;
++	struct irq_domain	*irq_domain;
++	struct	clk *clk_master;
++	struct	clk *clk_slave;
++	struct reset_control *reset;
++};
++
++#define to_spacemit_pcie(x)	dev_get_drvdata((x)->dev)
++
++static inline u32 spacemit_pcie_readl(struct spacemit_pcie *pcie, u32 offset)
++{
++	return readl(pcie->app_base + offset);
++}
++
++static inline void spacemit_pcie_writel(struct spacemit_pcie *pcie, u32 offset, u32 value)
++{
++	writel(value, pcie->app_base + offset);
++}
++
++static inline u32 spacemit_pcie_phy_ahb_readl(struct spacemit_pcie *pcie, u32 offset)
++{
++	return readl(pcie->phy_ahb + offset);
++}
++
++static inline void spacemit_pcie_phy_ahb_writel(struct spacemit_pcie *pcie, u32 offset, u32 value)
++{
++	writel(value, pcie->phy_ahb + offset);
++}
++
++int is_pcie_init = 0;
++static int __init pcie_already_init(char *str)
++{
++	is_pcie_init = 1;
++	return 0;
++}
++__setup("pcie_init", pcie_already_init);
++
++static bool spacemit_pcie_link_up(struct dw_pcie *pci)
++{
++	struct spacemit_pcie *pcie = to_spacemit_pcie(pci);
++	u32 reg = spacemit_pcie_phy_ahb_readl(pcie, SPACEMIT_PHY_AHB_LINK_STS);
++
++	return (reg & RDLH_LINK_UP) && (reg & SMLH_LINK_UP);
++}
++
++static void spacemit_pcie_stop_link(struct dw_pcie *pci)
++{
++	struct spacemit_pcie *pcie = to_spacemit_pcie(pci);
++	u32 reg;
++
++	reg = spacemit_pcie_readl(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD);
++	reg &= ~LTSSM_EN;
++	spacemit_pcie_writel(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD, reg);
++}
++
++static int spacemit_pcie_establish_link(struct dw_pcie *pci)
++{
++	struct spacemit_pcie *pcie = to_spacemit_pcie(pci);
++	struct device *dev = pci->dev;
++	u32 reg;
++
++	if (dw_pcie_link_up(pci)) {
++		dev_err(dev, "link is already up\n");
++		return 0;
++	}
++
++	reg = spacemit_pcie_readl(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD);
++	reg |= LTSSM_EN;
++	reg &= ~APP_HOLD_PHY_RST;
++	spacemit_pcie_writel(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD, reg);
++
++	pr_debug("ltssm enable\n");
++	return 0;
++}
++
++static void spacemit_pcie_enable_msi_interrupts(struct spacemit_pcie *pcie)
++{
++	u32 reg;
++
++	reg = spacemit_pcie_phy_ahb_readl(pcie, SPACEMIT_PHY_AHB_IRQENABLE_SET_MSI);
++	reg |= MSI;
++	spacemit_pcie_phy_ahb_writel(pcie, SPACEMIT_PHY_AHB_IRQENABLE_SET_MSI, reg);
++
++	reg = spacemit_pcie_phy_ahb_readl(pcie, SPACEMIT_PHY_AHB_IRQENABLE_SET_INTX);
++	reg |= LEG_EP_INTERRUPTS;
++	spacemit_pcie_phy_ahb_writel(pcie, SPACEMIT_PHY_AHB_IRQENABLE_SET_INTX, reg);
++
++	reg = spacemit_pcie_phy_ahb_readl(pcie, SPACEMIT_PHY_AHB_IRQ_EN);
++	reg |= IRQ_EN;
++	spacemit_pcie_phy_ahb_writel(pcie, SPACEMIT_PHY_AHB_IRQ_EN, reg);
++
++	reg = spacemit_pcie_phy_ahb_readl(pcie, ADDR_INTR_ENABLE1);
++	reg |= (MSI_INT | MSIX_INT);
++	spacemit_pcie_phy_ahb_writel(pcie, ADDR_INTR_ENABLE1, reg);
++}
++
++static int __init spacemit_pcie_init_id(struct spacemit_pcie *pcie)
++{
++	struct dw_pcie *pci = pcie->pci;
++
++	dw_pcie_dbi_ro_wr_en(pci);
++	dw_pcie_writew_dbi(pci, PCI_VENDOR_ID, SPACEMIT_PCIE_VENDOR_ID);
++	dw_pcie_writew_dbi(pci, PCI_DEVICE_ID, K3_PCIE_DEVICE_ID);
++	dw_pcie_dbi_ro_wr_dis(pci);
++
++	return 0;
++}
++
++static void spacemit_pcie_eq_preset(struct spacemit_pcie *pcie)
++{
++    struct dw_pcie *pci = pcie->pci;
++    u32 val;
++
++    val = dw_pcie_readl_dbi(pci, GEN3_EQ_CONTROL_OFF);
++    val &= ~(0xffff << 8);
++    val |= ((0x1 << 4) << 8);
++    dw_pcie_writel_dbi(pci, GEN3_EQ_CONTROL_OFF, val);
++}
++
++static int spacemit_pcie_host_init(struct dw_pcie_rp *pp)
++{
++	struct dw_pcie *pci = to_dw_pcie_from_pp(pp);
++	struct spacemit_pcie *pcie = to_spacemit_pcie(pci);
++	u32 reg;
++
++	mdelay(100);
++	/* set Perst# gpio high state*/
++	reg = spacemit_pcie_readl(pcie, PCIE_CTRL_LOGIC);
++	reg |= PCIE_PERSTN_OE;
++	reg |= PCIE_PERSTN_OUT;
++	spacemit_pcie_writel(pcie, PCIE_CTRL_LOGIC, reg);
++
++	spacemit_pcie_init_phy(pcie->port_id, pcie->num_lanes);
++	spacemit_pcie_eq_preset(pcie);
++
++	/* read the link status register, get the current speed */
++	reg = dw_pcie_readw_dbi(pci, EXP_CAP_ID_OFFSET + PCI_EXP_LNKSTA);
++	pr_debug("Link up, Gen%i\n", reg & PCI_EXP_LNKSTA_CLS);
++
++	spacemit_pcie_init_id(pcie);
++	spacemit_pcie_enable_msi_interrupts(pcie);
++
++	return 0;
++}
++
++static int spacemit_pcie_msi_host_init(struct dw_pcie_rp *pp)
++{
++	struct dw_pcie *pci = to_dw_pcie_from_pp(pp);
++	u32 val;
++
++	dw_pcie_dbi_ro_wr_en(pci);
++
++	val = dw_pcie_readl_dbi(pci, COHERENCY_CONTROL_3_OFF);
++	val |= (0xf << 11);
++	dw_pcie_writel_dbi(pci, COHERENCY_CONTROL_3_OFF, val);
++
++	dw_pcie_dbi_ro_wr_dis(pci);
++
++	return 0;
++}
++
++static int spacemit_pcie_intx_map(struct irq_domain *domain, unsigned int irq,
++				  irq_hw_number_t hwirq)
++{
++	irq_set_chip_and_handler(irq, &dummy_irq_chip, handle_simple_irq);
++	irq_set_chip_data(irq, domain->host_data);
++
++	return 0;
++}
++
++static const struct irq_domain_ops intx_domain_ops = {
++	.map = spacemit_pcie_intx_map,
++	.xlate = pci_irqd_intx_xlate,
++};
++
++static int spacemit_pcie_init_irq_domain(struct dw_pcie_rp *pp)
++{
++	struct dw_pcie *pci = to_dw_pcie_from_pp(pp);
++	struct device *dev = pci->dev;
++	struct spacemit_pcie *pcie = to_spacemit_pcie(pci);
++	struct device_node *node = dev->of_node;
++	struct device_node *pcie_intc_node =  of_get_next_child(node, NULL);
++
++	if (!pcie_intc_node) {
++		dev_err(dev, "No PCIe Intc node found\n");
++		return -ENODEV;
++	}
++
++	pcie->irq_domain = irq_domain_create_linear(of_fwnode_handle(pcie_intc_node), PCI_NUM_INTX,
++						 &intx_domain_ops, pp);
++	if (!pcie->irq_domain) {
++		dev_err(dev, "Failed to get a INTx IRQ domain\n");
++		return -ENODEV;
++	}
++
++	return 0;
++}
++
++static const struct dw_pcie_host_ops spacemit_pcie_host_ops = {
++	.init = spacemit_pcie_host_init,
++	.msi_init = spacemit_pcie_msi_host_init,
++};
++
++
++
++/* local cpu interrupt, vendor specific*/
++static irqreturn_t spacemit_pcie_irq_handler(int irq, void *arg)
++{
++	struct spacemit_pcie *pcie = arg;
++	u32 reg_ahb;
++	__maybe_unused u8 chan;
++
++	reg_ahb = spacemit_pcie_phy_ahb_readl(pcie, SPACEMIT_PHY_AHB_IRQSTATUS_MSI);
++	if (reg_ahb & DMA_READ_INT)
++		pr_debug("dma read done irq reg_ahb=%x\n", reg_ahb);
++
++	return IRQ_HANDLED;
++}
++
++static int __init spacemit_add_pcie_port(struct spacemit_pcie *pcie,
++					 struct platform_device *pdev)
++{
++	int ret;
++	struct dw_pcie *pci = pcie->pci;
++	struct dw_pcie_rp *pp = &pci->pp;
++	struct device *dev = pci->dev;
++	u32 reg;
++
++	/* set Perst# (fundamental reset) gpio low state*/
++	reg = spacemit_pcie_readl(pcie, PCIE_CTRL_LOGIC);
++	reg |= PCIE_PERSTN_OE;
++	reg |= PCIE_PERSTN_OUT;
++	spacemit_pcie_writel(pcie, PCIE_CTRL_LOGIC, reg);
++
++	usleep_range(1000, 2000);
++
++	reg = spacemit_pcie_readl(pcie, PCIE_CTRL_LOGIC);
++	reg &= ~PCIE_PERSTN_OUT;
++	spacemit_pcie_writel(pcie, PCIE_CTRL_LOGIC, reg);
++
++	pp->irq = platform_get_irq(pdev, 0);
++	if (pp->irq < 0) {
++		dev_err(dev, "missing IRQ resource\n");
++		return pp->irq;
++	}
++
++	ret = spacemit_pcie_init_irq_domain(pp);
++	if (ret < 0)
++		return ret;
++
++	pp->ops = &spacemit_pcie_host_ops;
++	pp->num_vectors = MAX_MSI_IRQS;
++	ret = dw_pcie_host_init(pp);
++	if (ret) {
++		dev_err(dev, "failed to initialize host\n");
++		return ret;
++	}
++
++	if (dw_pcie_link_up(pci))
++		dev_info(dev, "spacemit-pcie: link is up after host_init\n");
++	else
++		dev_info(dev, "spacemit-pcie: link is down after host_init\n");
++
++	return 0;
++}
++
++static const struct dw_pcie_ops spacemit_pcie_ops = {
++	.start_link = spacemit_pcie_establish_link,
++	.stop_link = spacemit_pcie_stop_link,
++	.link_up = spacemit_pcie_link_up,
++};
++
++static const struct of_device_id of_spacemit_pcie_match[] = {
++	{
++		.compatible = "spacemit,k3-pcie",
++	},
++	{},
++};
++
++static void spacemit_pcie_hold_phy_rst(struct spacemit_pcie *pcie)
++{
++	u32 reg;
++
++	reg = spacemit_pcie_readl(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD);
++	if (reg & APP_HOLD_PHY_RST) {
++		dev_dbg(pcie->pci->dev, "%s: phy reset already held\n", __func__);
++		return;
++	}
++	reg |= APP_HOLD_PHY_RST;
++	spacemit_pcie_writel(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD, reg);
++}
++
++static int spacemit_pcie_clk_enable(struct spacemit_pcie *pcie)
++{
++#ifdef CONFIG_SOC_SPACEMIT_K3_FPGA
++	u32 reg;
++
++	reg = spacemit_pcie_readl(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD);
++	reg |= 0x7;
++	spacemit_pcie_writel(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD, reg);
++	return 0;
++#else
++	int ret;
++
++	pcie->clk_master = devm_clk_get(pcie->pci->dev, "pcie-master");
++	if (IS_ERR(pcie->clk_master))
++		return PTR_ERR(pcie->clk_master);
++
++	pcie->clk_slave = devm_clk_get(pcie->pci->dev, "pcie-slave");
++	if (IS_ERR(pcie->clk_slave))
++		return PTR_ERR(pcie->clk_slave);
++
++	ret = clk_prepare_enable(pcie->clk_master);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(pcie->clk_slave);
++	if (ret) {
++		clk_disable_unprepare(pcie->clk_master);
++		return ret;
++	}
++
++	return 0;
++#endif
++}
++
++static void spacemit_pcie_clk_disable(struct spacemit_pcie *pcie)
++{
++	clk_disable_unprepare(pcie->clk_slave);
++	clk_disable_unprepare(pcie->clk_master);
++}
++
++static int spacemit_pcie_probe(struct platform_device *pdev)
++{
++	u32 reg;
++	int ret;
++	int irq;
++	void __iomem *base;
++	struct resource *res;
++	struct dw_pcie *pci;
++	struct spacemit_pcie *pcie;
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++
++	const struct of_device_id *match;
++
++	match = of_match_device(of_match_ptr(of_spacemit_pcie_match), dev);
++	if (!match)
++		return -EINVAL;
++
++	pcie = devm_kzalloc(dev, sizeof(*pcie), GFP_KERNEL);
++	if (!pcie)
++		return -ENOMEM;
++
++	pci = devm_kzalloc(dev, sizeof(*pci), GFP_KERNEL);
++	if (!pci)
++		return -ENOMEM;
++
++	pci->dev = dev;
++	pci->ops = &spacemit_pcie_ops;
++
++	irq = platform_get_irq(pdev, 1);
++	if (irq < 0) {
++		dev_err(dev, "missing IRQ resource: %d\n", irq);
++		return irq;
++	}
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "app");
++	base = devm_ioremap(dev, res->start, resource_size(res));
++	if (!base)
++		return -ENOMEM;
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "phy_ahb");
++	pcie->phy_ahb = devm_ioremap(dev, res->start, resource_size(res));
++	if (!pcie->phy_ahb)
++		return -ENOMEM;
++
++	if (of_property_read_u32(np, "spacemit,pcie-port", &pcie->port_id)) {
++		dev_err(dev, "Failed to get pcie's port id\n");
++		return -EINVAL;
++	}
++
++	ret = of_property_read_u32(np, "num-lanes", &pcie->num_lanes);
++	if (ret || (pcie->num_lanes < 1) || (pcie->num_lanes > 8)) {
++		dev_warn(dev, "num-lanes property not provided or invalid, setting num-lanes to 1\n");
++		pcie->num_lanes = 1;
++	}
++
++	pcie->reset = devm_reset_control_get_optional(dev, NULL);
++	if (IS_ERR(pcie->reset)) {
++		dev_err(dev, "failed to get reset control\n");
++		return PTR_ERR(pcie->reset);
++	}
++
++	pcie->app_base = base;
++	pcie->pci = pci;
++	platform_set_drvdata(pdev, pcie);
++
++	ret = spacemit_pcie_clk_enable(pcie);
++	if (ret) {
++		dev_err(dev, "failed to enable PCIe clocks: %d\n", ret);
++		return ret;
++	}
++	reset_control_assert(pcie->reset);
++	spacemit_pcie_hold_phy_rst(pcie);
++	reset_control_deassert(pcie->reset);
++
++	reg = spacemit_pcie_readl(pcie, SPACEMIT_PHY_AHB_LINK_STS);
++	reg |= SOFT_RESET;
++	spacemit_pcie_writel(pcie, SPACEMIT_PHY_AHB_LINK_STS, reg);
++
++	mdelay(2);
++
++	reg = spacemit_pcie_readl(pcie, SPACEMIT_PHY_AHB_LINK_STS);
++	reg &= ~SOFT_RESET;
++	spacemit_pcie_writel(pcie, SPACEMIT_PHY_AHB_LINK_STS, reg);
++
++	pcie->pcie_init_before_kernel = is_pcie_init;
++	if (is_pcie_init == 0) {
++		reg = spacemit_pcie_readl(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD);
++		reg &= ~LTSSM_EN;
++		spacemit_pcie_writel(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD, reg);
++	}
++	pcie->link_gen = of_pci_get_max_link_speed(np);
++	if (pcie->link_gen < 0 || pcie->link_gen > 3)
++		pcie->link_gen = 3;
++
++	reg = spacemit_pcie_readl(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD);
++	dev_info(dev, "pcie config device cmd fault: 0x%x\n", reg);
++	reg |= PCIE_AUX_PWR_DET;
++	spacemit_pcie_writel(pcie, PCIECTRL_SPACEMIT_CONF_DEVICE_CMD, reg);
++	dev_info(dev, "pcie config device cmd in rc mode: 0x%x\n", reg);
++
++	reg = spacemit_pcie_readl(pcie, PCIE_CTRL_LOGIC);
++	reg |= PCIE_IGNORE_PERSTN;
++	spacemit_pcie_writel(pcie, PCIE_CTRL_LOGIC, reg);
++
++	ret = spacemit_add_pcie_port(pcie, pdev);
++	if (ret < 0)
++		goto err_clk;
++
++	ret = devm_request_irq(dev, irq, spacemit_pcie_irq_handler,
++			       IRQF_SHARED, "spacemit-pcie", pcie);
++	if (ret) {
++		dev_err(dev, "failed to request spacemit-pcie irq\n");
++		goto err_clk;
++	}
++
++	return 0;
++
++err_clk:
++	spacemit_pcie_clk_disable(pcie);
++	return ret;
++}
++
++#ifdef CONFIG_PM_SLEEP
++static int spacemit_pcie_wait_l2(struct spacemit_pcie *pcie)
++{
++	u32 value;
++	u32 reg;
++	int err;
++
++	reg = spacemit_pcie_phy_ahb_readl(pcie, SPACEMIT_PHY_AHB_IRQ_EN);
++	reg |= PME_TURN_OFF;
++	spacemit_pcie_phy_ahb_writel(pcie, SPACEMIT_PHY_AHB_IRQ_EN, reg);
++	udelay(1);
++	reg = spacemit_pcie_phy_ahb_readl(pcie, SPACEMIT_PHY_AHB_IRQ_EN);
++	reg &= ~PME_TURN_OFF;
++	spacemit_pcie_phy_ahb_writel(pcie, SPACEMIT_PHY_AHB_IRQ_EN, reg);
++
++	err = readl_poll_timeout(pcie->phy_ahb + SPACEMIT_PHY_AHB_LINK_STS,
++				 value, PCIE_LINK_IS_L2(value), 20,
++				 jiffies_to_usecs(5 * HZ));
++	if (err) {
++		pr_err("PCIe link enter L2 timeout!\n");
++		return err;
++	}
++
++	return 0;
++}
++
++static int spacemit_pcie_suspend(struct device *dev)
++{
++	struct spacemit_pcie *pcie = dev_get_drvdata(dev);
++	struct dw_pcie *pci = pcie->pci;
++	u32 val;
++
++	if (pcie->mode != DW_PCIE_RC_TYPE)
++		return 0;
++
++	/* clear MSE */
++	val = dw_pcie_readl_dbi(pci, PCI_COMMAND);
++	val &= ~PCI_COMMAND_MEMORY;
++	dw_pcie_writel_dbi(pci, PCI_COMMAND, val);
++
++	return 0;
++}
++
++static int spacemit_pcie_resume(struct device *dev)
++{
++	struct spacemit_pcie *pcie = dev_get_drvdata(dev);
++	struct dw_pcie *pci = pcie->pci;
++	u32 val;
++
++	if (pcie->mode != DW_PCIE_RC_TYPE)
++		return 0;
++
++	/* set MSE */
++	val = dw_pcie_readl_dbi(pci, PCI_COMMAND);
++	val |= PCI_COMMAND_MEMORY;
++	dw_pcie_writel_dbi(pci, PCI_COMMAND, val);
++
++	return 0;
++}
++
++static int spacemit_pcie_suspend_noirq(struct device *dev)
++{
++	struct spacemit_pcie *pcie = dev_get_drvdata(dev);
++	struct dw_pcie  *pci = pcie->pci;
++	u32 reg;
++
++	pcie->link_is_up = dw_pcie_link_up(pci);
++	dev_info(dev, "link is %s\n", pcie->link_is_up ? "up" : "down");
++
++	if (pcie->link_is_up)
++		spacemit_pcie_wait_l2(pcie);
++	spacemit_pcie_disable_phy(pcie);
++
++	return 0;
++}
++
++static int spacemit_pcie_resume_noirq(struct device *dev)
++{
++	struct spacemit_pcie *pcie = dev_get_drvdata(dev);
++	struct dw_pcie  *pci = pcie->pci;
++	struct dw_pcie_rp *pp = &pci->pp;
++	u32 reg;
++
++	ret = spacemit_pcie_enable_phy(pcie);
++	if (ret) {
++		dev_err(dev, "failed to enable phy\n");
++		return ret;
++	}
++
++	return 0;
++}
++#endif
++
++static const struct dev_pm_ops spacemit_pcie_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(spacemit_pcie_suspend, spacemit_pcie_resume)
++	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(spacemit_pcie_suspend_noirq,
++				      spacemit_pcie_resume_noirq)
++};
++
++static struct platform_driver spacemit_pcie_driver = {
++	.probe = spacemit_pcie_probe,
++	.driver = {
++		.name	= "spacemit-pcie",
++		.of_match_table = of_spacemit_pcie_match,
++		.suppress_bind_attrs = true,
++		.pm	= &spacemit_pcie_pm_ops,
++	},
++};
++module_platform_driver(spacemit_pcie_driver);
+diff --git a/drivers/pci/controller/dwc/spacemit_pcie_phy.c b/drivers/pci/controller/dwc/spacemit_pcie_phy.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b8fa80f8767abf04f9d66dc0b54981ee96800a8
+--- /dev/null
++++ b/drivers/pci/controller/dwc/spacemit_pcie_phy.c
+@@ -0,0 +1,520 @@
++/*
++ * spacemit_pcie_phy.c
++ * Ported from Spacemit U-Boot PHY driver
++ */
++
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/delay.h>
++#include <linux/printk.h>
++#include <linux/types.h>
++#include <linux/iopoll.h>
++#include "spacemit_pcie_phy.h"
++
++#define PHYS_PU_COMBO_MGMT_BASE 0x81400000
++#define PHYS_PMUA_REG_BASE      0xD4282800
++#define PHYS_K2_APB_BASE        0xD4090000
++
++#define MAP_SIZE_DEFAULT        0x10000
++#define MAP_SIZE_PHY_COMBO      0x2000000
++
++#define PHY0_OFFSET  0x0900000
++#define PHY1_OFFSET  0x0A00000
++#define PHY2_OFFSET  0x0B00000
++#define PHY3_OFFSET  0x0C00000
++#define PHY4_OFFSET  0x0D00000
++#define PHY5_OFFSET  0x0E00000
++
++#define PORTA_APP_OFFSET     0x1F0
++#define PORTB_APP_OFFSET     0x1D0
++#define PORTC_APP_OFFSET     0x1C8
++#define PORTD_APP_OFFSET     0x1E0
++#define PORTE_APP_OFFSET     0x1E8
++
++#define K2_APB_SPARE31_OFFSET   0x178
++#define K2_APB_SPARE32_OFFSET   0x17C
++
++#define PCIE_REF_CLK_OUTPUT
++#define PORTA_X4
++
++static inline u32 phy_readl(void __iomem *base, u32 offset)
++{
++	return readl(base + offset);
++}
++
++static inline void phy_writel(void __iomem *base, u32 offset, u32 val)
++{
++	writel(val, base + offset);
++}
++
++static inline void phy_mod_bit(void __iomem *base, u32 offset, u32 mask, u32 set)
++{
++	u32 val = readl(base + offset);
++	val &= ~mask;
++	if (set)
++		val |= mask;
++	writel(val, base + offset);
++}
++
++
++#ifdef R_CAL_CHECK
++static void hsio_rcal_ovrd_start(void __iomem *apb_base)
++{
++	u32 rd_data;
++
++	phy_mod_bit(apb_base, 0x178, (1 << 17), 0);
++
++	rd_data = phy_readl(apb_base, 0x17c);
++	pr_debug("APB+0x17c: %x\n", rd_data);
++
++	phy_mod_bit(apb_base, 0x17c, (0xff << 20), 0);
++
++	rd_data = phy_readl(apb_base, 0x17c);
++	rd_data |= (0x9 << 20);
++	rd_data |= (0x9 << 24);
++	phy_writel(apb_base, 0x17c, rd_data);
++
++	rd_data = phy_readl(apb_base, 0x17c);
++	pr_debug("APB+0x17c after: %x\n", rd_data);
++}
++
++static void hsio_rcal_ovrd_check(void __iomem *phy_base, void __iomem *apb_base)
++{
++	u32 rd_data;
++	u32 val;
++
++	phy_mod_bit(phy_base, 0x14c, (1 << 9), 0);
++
++	/* ovrd settings */
++	val = phy_readl(apb_base, 0x17c);
++	val |= (3 << 28);
++	val |= (1 << 30);
++	val |= (1U << 31);
++	phy_writel(apb_base, 0x17c, val);
++
++	/* wait for r calibration status done stable */
++	readl_poll_timeout(phy_base + 0x150, rd_data, ((rd_data >> 8) & 0x1), 10, 10000);
++
++	phy_mod_bit(phy_base, 0x14c, (1 << 9), 1);
++
++	rd_data = phy_readl(phy_base, 0x150);
++	if (((rd_data >> 4 & 0xf) == 0x9) && (rd_data & 0xf) == 0x9)
++		pr_debug("R calibration value top ovrd success\n");
++	else
++		pr_err("R calibration value top ovrd Error\n");
++}
++#endif
++
++static void init_x1_phy(void __iomem *phy_base, void __iomem *app_base)
++{
++	int i;
++	u32 rd_data;
++
++	rd_data = phy_readl(app_base, 0);
++	rd_data &= ~(0x1 << 30);
++	phy_writel(app_base, 0, rd_data);
++
++	pr_info("Now int init_x1_puphy...\n");
++
++#ifndef PCIE_100M_REF_CLK
++	/* select 24Mhz refclock input pll_reg2[7:4]=2 */
++	rd_data = phy_readl(phy_base, (0x16 << 2));
++	rd_data &= 0xffff0fff;
++	rd_data |= 0x00002000;
++	phy_writel(phy_base, (0x16 << 2), rd_data);
++
++	phy_mod_bit(phy_base, (0x17 << 2), (0x1 << 21), 0);
++
++	for (i = 0; i < 2; i++)
++		phy_mod_bit(phy_base + (0x400 * i), (0x14 << 2), 0x3, 0);
++
++#ifdef PCIE_REF_CLK_OUTPUT
++	phy_mod_bit(phy_base, (0x17 << 2), (0x1 << 20), 1);
++	phy_writel(phy_base, (0x14 << 2), 0x00006505);
++#endif
++#endif
++
++	/* pll_reg1 of lane0, disable ssc pll_reg4[3:0]=4'h0 */
++	rd_data = phy_readl(phy_base, (0x16 << 2));
++	rd_data &= 0xf0ffffff;
++	phy_writel(phy_base, (0x16 << 2), rd_data);
++
++	for (i = 0; i < 1; i++) {
++		void __iomem *lane_base = phy_base + (0x400 * i);
++
++		phy_mod_bit(lane_base, (0x10 << 2), (0x1 << 13), 1);
++
++		phy_writel(lane_base, (0x02 << 2), 0xf << 3);
++
++		phy_mod_bit(lane_base, (0x50 << 2), (1 << 4), 1);
++
++		phy_mod_bit(lane_base, (0x19 << 2), (1 << 22), 1);
++	}
++
++	/* Force RCV Good / Dynamic Lock */
++	for (i = 0; i < 1; i++) {
++		void __iomem *lane_base = phy_base + (0x400 * i);
++
++		/* cdr fix bypass */
++		phy_mod_bit(lane_base, 0x4, (0x1 << 6), 0);
++		/* dynamic lock */
++		phy_mod_bit(lane_base, 0xC, (0x1 << 2), 1);
++	}
++
++	/* Force RCV done */
++	for (i = 0; i < 1; i++)
++		phy_mod_bit(phy_base + (0x400 * i), (0x06 << 2), (0x1 << 10), 1);
++
++	/* Set init done */
++	for (i = 0; i < 1; i++) {
++		void __iomem *lane_base = phy_base + (0x400 * i);
++		/* cfg_sw_phy_init_done */
++		phy_mod_bit(lane_base, (0x02 << 2), (0x1 << 11), 1);
++
++		rd_data = phy_readl(lane_base, (0x02 << 2));
++		rd_data &= ~(0xf << 7);
++		phy_writel(lane_base, (0x02 << 2), rd_data);
++
++		/* aux clk 24M */
++		rd_data = phy_readl(lane_base, (0x02 << 2));
++		rd_data |= (0x2 << 7);
++		phy_writel(lane_base, (0x02 << 2), rd_data);
++	}
++}
++
++static void init_x2_phy(void __iomem *phy_base, void __iomem *app_base)
++{
++	int i;
++	u32 rd_data;
++
++	rd_data = phy_readl(app_base, 0);
++	rd_data &= ~(0x1 << 30);
++	phy_writel(app_base, 0, rd_data);
++
++	pr_info("Now int init_x2_puphy...\n");
++
++#ifndef PCIE_100M_REF_CLK
++	/* select 24Mhz refclock input pll_reg2[7:4]=2 */
++	rd_data = phy_readl(phy_base, (0x16 << 2));
++	rd_data &= 0xffff0fff;
++	rd_data |= 0x00002000;
++	phy_writel(phy_base, (0x16 << 2), rd_data);
++
++	phy_mod_bit(phy_base, (0x17 << 2), (0x1 << 21), 0);
++
++	for (i = 0; i < 2; i++)
++		phy_mod_bit(phy_base + (0x400 * i), (0x14 << 2), 0x3, 0);
++
++#ifdef PCIE_REF_CLK_OUTPUT
++	phy_mod_bit(phy_base, (0x17 << 2), (0x1 << 20), 1);
++	phy_writel(phy_base, (0x14 << 2), 0x00006505);
++#endif
++#endif
++
++	/* pll_reg1 of lane0, disable ssc pll_reg4[3:0]=4'h0 */
++	rd_data = phy_readl(phy_base, (0x16 << 2));
++	rd_data &= 0xf0ffffff;
++	phy_writel(phy_base, (0x16 << 2), rd_data);
++
++	for (i = 0; i < 2; i++) {
++		void __iomem *lane_base = phy_base + (0x400 * i);
++
++		phy_mod_bit(lane_base, (0x10 << 2), (0x1 << 13), 1);
++
++		phy_writel(lane_base, (0x02 << 2), 0xf << 3);
++
++		phy_mod_bit(lane_base, (0x50 << 2), (1 << 4), 1);
++
++		phy_mod_bit(lane_base, (0x19 << 2), (1 << 22), 1);
++	}
++
++	/* Force RCV Good / Dynamic Lock */
++	for (i = 0; i < 2; i++) {
++		void __iomem *lane_base = phy_base + (0x400 * i);
++
++		/* cdr fix bypass */
++		phy_mod_bit(lane_base, 0x4, (0x1 << 6), 0);
++		/* dynamic lock */
++		phy_mod_bit(lane_base, 0xC, (0x1 << 2), 1);
++	}
++
++	/* Force RCV done */
++	for (i = 0; i < 2; i++) {
++		phy_mod_bit(phy_base + (0x400 * i), (0x06 << 2), (0x1 << 10), 1);
++	}
++
++	/* Set init done */
++	for (i = 0; i < 2; i++) {
++		void __iomem *lane_base = phy_base + (0x400 * i);
++		/* cfg_sw_phy_init_done */
++		phy_mod_bit(lane_base, (0x02 << 2), (0x1 << 11), 1);
++
++		rd_data = phy_readl(lane_base, (0x02 << 2));
++		rd_data &= ~(0xf << 7);
++		phy_writel(lane_base, (0x02 << 2), rd_data);
++
++		/* aux clk 24M */
++		rd_data = phy_readl(lane_base, (0x02 << 2));
++		rd_data |= (0x2 << 7);
++		phy_writel(lane_base, (0x02 << 2), rd_data);
++	}
++}
++
++static void pcie_ssc_open(void __iomem *phy_base)
++{
++	/* SSC option is not used; keep empty stub for callers */
++	(void)phy_base;
++}
++
++static void wait_phy_pll_lock(void __iomem *phy_base)
++{
++	u32 rd_data = 0;
++	pr_info("waiting pll lock...\n");
++	if (readl_poll_timeout(phy_base + 0x8, rd_data, (rd_data & 0x1), 100, 100000)) {
++		pr_err("PHY PLL Lock Timeout! Status: 0x%x\n", rd_data);
++	} else {
++		pr_info("PHY PLL Locked.\n");
++	}
++}
++
++static int phy_init_porta(void __iomem *phy_bases[], void __iomem *pmu_base, int num_lanes)
++{
++	switch (num_lanes) {
++	case 2:
++		/* PCIe A x2(phy0) + PCIe B x2(phy1) */
++		pr_info("Configuring PCIe A x2\n");
++		phy_mod_bit(pmu_base, 0x1D8, (0x1 << 3), 1);
++		init_x2_phy(phy_bases[0], pmu_base + PORTA_APP_OFFSET);
++		wait_phy_pll_lock(phy_bases[0]);
++		pr_info("Now finish puphy PHY0 init ...\n");
++		pcie_ssc_open(phy_bases[0]);
++		break;
++	case 4:
++		pr_info("Configuring PCIe A x4\n");
++		phy_mod_bit(pmu_base, 0x1D8, (0x1 << 3), 0);
++		init_x2_phy(phy_bases[0], pmu_base + PORTA_APP_OFFSET);
++		init_x2_phy(phy_bases[1], pmu_base + PORTA_APP_OFFSET);
++
++		wait_phy_pll_lock(phy_bases[0]);
++		wait_phy_pll_lock(phy_bases[1]);
++
++		pcie_ssc_open(phy_bases[0]);
++		break;
++	case 8:
++		/* PCIe A x8(phy0,phy1,phy2,phy3,phy4,phy5) */
++		pr_info("Configuring PCIe A x8\n");
++		phy_mod_bit(pmu_base, 0x1D8, (0x1 << 3), 0);
++		init_x2_phy(phy_bases[0], pmu_base + PORTA_APP_OFFSET);
++		init_x2_phy(phy_bases[1], pmu_base + PORTA_APP_OFFSET);
++		init_x1_phy(phy_bases[2], pmu_base + PORTA_APP_OFFSET);
++		init_x1_phy(phy_bases[3], pmu_base + PORTA_APP_OFFSET);
++		init_x1_phy(phy_bases[4], pmu_base + PORTA_APP_OFFSET);
++		init_x1_phy(phy_bases[5], pmu_base + PORTA_APP_OFFSET);
++
++		wait_phy_pll_lock(phy_bases[0]);
++		wait_phy_pll_lock(phy_bases[1]);
++		wait_phy_pll_lock(phy_bases[2]);
++		wait_phy_pll_lock(phy_bases[3]);
++		wait_phy_pll_lock(phy_bases[4]);
++		wait_phy_pll_lock(phy_bases[5]);
++
++		pcie_ssc_open(phy_bases[0]);
++		break;
++	default:
++		pr_err("Invalid configuration: PCIe A supports only x2, x4 or x8 mode\n");
++		break;
++	}
++
++	return 0;
++}
++
++static int phy_init_portb(void __iomem *phy_bases[], void __iomem *pmu_base, int num_lanes)
++{
++	u32 rd_data;
++
++	if (num_lanes != 2) {
++		pr_err("Invalid configuration: PCIe B supports only x2 mode\n");
++		return -EINVAL;
++	}
++
++	rd_data = phy_readl(pmu_base, 0x1D8);
++	if (((rd_data >> 3) & 0x1) == 0)
++		phy_mod_bit(pmu_base, 0x1D8, (0x1 << 3), 1);
++
++	/* PCIe B x2 */
++	pr_info("Configuring PCIe B x2\n");
++	init_x2_phy(phy_bases[1], pmu_base + PORTB_APP_OFFSET);
++	wait_phy_pll_lock(phy_bases[1]);
++	pcie_ssc_open(phy_bases[1]);
++
++	return 0;
++}
++
++static int phy_init_portc(void __iomem *phy_bases[], void __iomem *pmu_base, int num_lanes)
++{
++	switch (num_lanes) {
++	case 1:
++		/* PCIe C x1(phy2) */
++		pr_info("Configuring PCIe C x1\n");
++		phy_mod_bit(pmu_base, 0x1D8, (0x1 << 1), 0);
++		init_x1_phy(phy_bases[2], pmu_base + PORTC_APP_OFFSET);
++		wait_phy_pll_lock(phy_bases[2]);
++		pcie_ssc_open(phy_bases[2]);
++		break;
++	case 2:
++		/* PCIe C x2(phy2, phy3) */
++		pr_info("Configuring PCIe C x2\n");
++		phy_mod_bit(pmu_base, 0x1D8, (0x1 << 1), 0);
++		phy_mod_bit(pmu_base, 0x1D8, (0x1 << 2), 0);
++
++		init_x1_phy(phy_bases[2], pmu_base + PORTC_APP_OFFSET);
++		init_x1_phy(phy_bases[3], pmu_base + PORTC_APP_OFFSET);
++
++		wait_phy_pll_lock(phy_bases[2]);
++		wait_phy_pll_lock(phy_bases[3]);
++
++		pcie_ssc_open(phy_bases[2]);
++		break;
++	default:
++		pr_err("Invalid configuration: PCIe C supports only x1 or x2 mode\n");
++		break;
++	}
++
++	return 0;
++}
++
++static int phy_init_portd(void __iomem *phy_bases[], void __iomem *pmu_base, int num_lanes)
++{
++	if (num_lanes != 1) {
++		pr_err("Invalid configuration: PCIe D supports only x1 mode\n");
++		return -EINVAL;
++	}
++
++	/* PCIe D x1 */
++	pr_info("Configuring PCIe D x1\n");
++	phy_mod_bit(pmu_base, 0x1D8, 0x1, 0);
++	init_x1_phy(phy_bases[4], pmu_base + PORTD_APP_OFFSET);
++	wait_phy_pll_lock(phy_bases[4]);
++	pcie_ssc_open(phy_bases[4]);
++
++	return 0;
++}
++
++static int phy_init_porte(void __iomem *phy_bases[], void __iomem *pmu_base, int num_lanes)
++{
++	if (num_lanes != 1) {
++		pr_err("Invalid configuration: PCIe E supports only x1 mode\n");
++		return -EINVAL;
++	}
++
++	/* PCIe E x1 */
++	pr_info("Configuring PCIe E x1\n");
++	init_x1_phy(phy_bases[5], pmu_base + PORTE_APP_OFFSET);
++	wait_phy_pll_lock(phy_bases[5]);
++	pcie_ssc_open(phy_bases[5]);
++
++	return 0;
++}
++
++int spacemit_pcie_init_phy(int port_id, int num_lanes)
++{
++	int ret;
++	void __iomem *combo_base;
++	void __iomem *pmu_base;
++	void __iomem *apb_base;
++	void __iomem *phy_base_addrs[6];
++
++	int phy_init_done = 0;
++
++	pr_info("spacemit-pcie: Initializing PHY for port %d\n", port_id);
++
++	if (phy_init_done) {
++		pr_info("spacemit-pcie: PHY already initialized\n");
++		return 0;
++	}
++
++	combo_base = ioremap(PHYS_PU_COMBO_MGMT_BASE, MAP_SIZE_PHY_COMBO);
++	if (!combo_base) {
++		pr_err("Failed to map PHY COMBO base\n");
++		ret = -ENOMEM;
++		goto exit;
++	}
++
++	pmu_base = ioremap(PHYS_PMUA_REG_BASE, MAP_SIZE_DEFAULT);
++	if (!pmu_base) {
++		pr_err("Failed to map PMU base\n");
++		ret = -ENOMEM;
++		goto fail_map_pmu;
++	}
++
++	apb_base = ioremap(PHYS_K2_APB_BASE, MAP_SIZE_DEFAULT);
++	if (!apb_base) {
++		pr_err("Failed to map APB base\n");
++		ret = -ENOMEM;
++		goto fail_map_apb;
++	}
++
++	phy_base_addrs[0] = combo_base + PHY0_OFFSET;
++	phy_base_addrs[1] = combo_base + PHY1_OFFSET;
++	phy_base_addrs[2] = combo_base + PHY2_OFFSET;
++	phy_base_addrs[3] = combo_base + PHY3_OFFSET;
++	phy_base_addrs[4] = combo_base + PHY4_OFFSET;
++	phy_base_addrs[5] = combo_base + PHY5_OFFSET;
++
++	pr_info("spacemit-pcie: Starting PHY initialization...\n");
++
++	phy_mod_bit(apb_base, K2_APB_SPARE31_OFFSET, (0x1 << 17), 1);
++
++	if (num_lanes == 8 && port_id != 0) {
++		pr_err("Invalid configuration: port_id %d with num_lanes %d\n", port_id, num_lanes);
++		ret = -EINVAL;
++		goto fail_config;
++	}
++
++	if (num_lanes == 8)
++		phy_mod_bit(pmu_base, 0x1D8, 0x00000010, 0);
++	else
++		phy_mod_bit(pmu_base, 0x1D8, 0x00000010, 1);
++
++	switch (port_id) {
++	case 0:
++		ret = phy_init_porta(phy_base_addrs, pmu_base, num_lanes);
++		break;
++	case 1:
++		ret = phy_init_portb(phy_base_addrs, pmu_base, num_lanes);
++		break;
++	case 2:
++		ret = phy_init_portc(phy_base_addrs, pmu_base, num_lanes);
++		break;
++	case 3:
++		ret = phy_init_portd(phy_base_addrs, pmu_base, num_lanes);
++		break;
++	case 4:
++		ret = phy_init_porte(phy_base_addrs, pmu_base, num_lanes);
++		break;
++	default:
++		pr_err("Invalid port_id: %d\n", port_id);
++		ret = -EINVAL;
++		goto fail_config;
++	}
++
++	if (ret) {
++		pr_err("PHY initialization failed for port %d\n", port_id);
++		goto fail_config;
++	}
++
++	phy_init_done = 1;
++	pr_info("spacemit-pcie: PHY initialization done.\n");
++
++fail_config:
++	iounmap(apb_base);
++
++fail_map_apb:
++	iounmap(pmu_base);
++
++fail_map_pmu:
++	iounmap(combo_base);
++
++exit:
++	return ret;
++}
+diff --git a/drivers/pci/controller/dwc/spacemit_pcie_phy.h b/drivers/pci/controller/dwc/spacemit_pcie_phy.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..d444ed1623951ed89076151ac2a2195dbc3028fa
+--- /dev/null
++++ b/drivers/pci/controller/dwc/spacemit_pcie_phy.h
+@@ -0,0 +1,15 @@
++/*
++ * spacemit_pcie_phy.h
++ * Header for Spacemit PCIe PHY initialization
++ */
++
++#ifndef _SPACEMIT_PCIE_PHY_H
++#define _SPACEMIT_PCIE_PHY_H
++
++#include <linux/types.h>
++
++struct spacemit_pcie;
++
++int spacemit_pcie_init_phy(int port_id, int num_lanes);
++
++#endif /* _SPACEMIT_PCIE_PHY_H */

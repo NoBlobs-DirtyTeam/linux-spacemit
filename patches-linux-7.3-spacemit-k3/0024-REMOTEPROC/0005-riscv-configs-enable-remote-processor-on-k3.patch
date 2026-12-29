@@ -1,0 +1,64 @@
+riscv: configs: enable remote processor on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 4 ++++
+ arch/riscv/configs/k3_defconfig           | 3 +++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 4 ++++
+ 3 files changed, 11 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 0675f59964f9002f065183118e101751371c7a7e..f5c74e9ad7bdf4de0e1c85bf2812defac10809c7 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -911,10 +911,14 @@ CONFIG_CROS_EC_TYPEC=m
+ CONFIG_SPACEMIT_CCU=y
+ CONFIG_SPACEMIT_K3_CCU=y
+ CONFIG_HWSPINLOCK=y
++CONFIG_HWSPINLOCK_SPACEMIT=y
+ CONFIG_SPACEMIT_K1X_TIMER=y
++CONFIG_SPACEMIT_MAILBOX=y
++CONFIG_K3_MAILBOX=y
+ CONFIG_RISCV_IOMMU_SPACEMIT_K3=y
+ CONFIG_REMOTEPROC=y
+ CONFIG_REMOTEPROC_CDEV=y
++CONFIG_SPACEMIT_K3_REMOTEPROC=y
+ CONFIG_RPMSG_CHAR=y
+ CONFIG_RPMSG_CTRL=y
+ CONFIG_RPMSG_VIRTIO=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 5fbce8e2490f5193b5d2059068ba514d93367499..fc8bdc55d757afb81cb4e988be7a713963b87e66 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -435,9 +435,12 @@ CONFIG_SPACEMIT_CCU=y
+ CONFIG_SPACEMIT_K3_CCU=y
+ CONFIG_HWSPINLOCK=y
+ CONFIG_SPACEMIT_K1X_TIMER=y
++CONFIG_SPACEMIT_MAILBOX=y
++CONFIG_K3_MAILBOX=y
+ CONFIG_RISCV_IOMMU_SPACEMIT_K3=y
+ CONFIG_REMOTEPROC=y
+ CONFIG_REMOTEPROC_CDEV=y
++CONFIG_SPACEMIT_K3_REMOTEPROC=y
+ CONFIG_RPMSG_CHAR=y
+ CONFIG_RPMSG_CTRL=y
+ CONFIG_RPMSG_VIRTIO=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index 9cd06ba34a32d04a2a96ff01bfb232af8beb88d8..8e83729d2014e65828e666f31c77749371acd0c4 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -845,11 +845,15 @@ CONFIG_CROS_EC_TYPEC=m
+ CONFIG_SPACEMIT_CCU=y
+ CONFIG_SPACEMIT_K3_CCU=y
+ CONFIG_HWSPINLOCK=y
++CONFIG_HWSPINLOCK_SPACEMIT=y
+ CONFIG_SPACEMIT_K1X_TIMER=y
+ CONFIG_MAILBOX=y
++CONFIG_SPACEMIT_MAILBOX=y
++CONFIG_K3_MAILBOX=y
+ CONFIG_RISCV_IOMMU_SPACEMIT_K3=y
+ CONFIG_REMOTEPROC=y
+ CONFIG_REMOTEPROC_CDEV=y
++CONFIG_SPACEMIT_K3_REMOTEPROC=y
+ CONFIG_RPMSG_CHAR=y
+ CONFIG_RPMSG_CTRL=y
+ CONFIG_RPMSG_VIRTIO=y

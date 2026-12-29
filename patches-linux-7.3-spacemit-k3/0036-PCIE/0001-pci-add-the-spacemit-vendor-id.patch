@@ -1,0 +1,17 @@
+PCI: add the SpacemiT vendor ID
+
+---
+ include/linux/pci_ids.h | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/include/linux/pci_ids.h b/include/linux/pci_ids.h
+index 63774ae2bf71d266e1403501ecbff2ec829bb7d9..afae482c7b25d38af218535df71dac6aa35afb66 100644
+--- a/include/linux/pci_ids.h
++++ b/include/linux/pci_ids.h
+@@ -3274,4 +3274,6 @@
+ 
+ #define PCI_VENDOR_ID_NCUBE		0x10ff
+ 
++#define PCI_VENDOR_ID_SPACEMIT		0x201f
++
+ #endif /* _LINUX_PCI_IDS_H */

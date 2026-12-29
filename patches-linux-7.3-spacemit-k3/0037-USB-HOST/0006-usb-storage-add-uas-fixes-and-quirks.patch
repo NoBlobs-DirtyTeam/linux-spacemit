@@ -1,0 +1,51 @@
+usb: storage: add UAS fixes and quirks
+
+---
+ drivers/usb/storage/uas.c         | 12 ++++++++++++
+ drivers/usb/storage/unusual_uas.h |  6 ++++++
+ 2 files changed, 18 insertions(+)
+
+diff --git a/drivers/usb/storage/uas.c b/drivers/usb/storage/uas.c
+index 26516298126948dd335809d2b267037a4650b7c6..89e5316171a64738dc110362cdb88b86477baadd 100644
+--- a/drivers/usb/storage/uas.c
++++ b/drivers/usb/storage/uas.c
+@@ -31,6 +31,7 @@
+ #include "scsiglue.h"
+ 
+ #define MAX_CMNDS 256
++#define UAS_STREAM_IN_MAX_BUF_SIZE 1024
+ 
+ struct uas_dev_info {
+ 	struct usb_interface *intf;
+@@ -565,6 +566,17 @@ static int uas_submit_urbs(struct scsi_cmnd *cmnd,
+ 	struct uas_cmd_info *cmdinfo = scsi_cmd_priv(cmnd);
+ 	int err;
+ 
++#ifdef CONFIG_SOC_SPACEMIT_K3
++	if (devinfo->use_streams && (cmnd->cmnd[0] == REPORT_LUNS) &&
++		(cmnd->sdb.length > UAS_STREAM_IN_MAX_BUF_SIZE)) {
++		/*
++		 * Software workaround: Use Transfer TRBs' data buffer size
++		 * of not more than 1KB for Stream IN Endpoints.
++		 */
++		cmnd->sdb.length = UAS_STREAM_IN_MAX_BUF_SIZE;
++	}
++#endif
++
+ 	lockdep_assert_held(&devinfo->lock);
+ 	if (cmdinfo->state & SUBMIT_STATUS_URB) {
+ 		err = uas_submit_sense_urb(cmnd, GFP_ATOMIC);
+diff --git a/drivers/usb/storage/unusual_uas.h b/drivers/usb/storage/unusual_uas.h
+index d6f86d5db3bf2469ff1fadd83d3588d1ac6edf8e..80bee03f079a8854e6ba907938d7fc5c6cb5e1a6 100644
+--- a/drivers/usb/storage/unusual_uas.h
++++ b/drivers/usb/storage/unusual_uas.h
+@@ -206,3 +206,9 @@ UNUSUAL_DEV(0x4971, 0x8024, 0x0000, 0x9999,
+ 		"External HDD",
+ 		USB_SC_DEVICE, USB_PR_DEVICE, NULL,
+ 		US_FL_ALWAYS_SYNC),
++
++UNUSUAL_DEV(0x0781, 0x55a3, 0x0000, 0x9999,
++		"SanDisk",
++		"55A3",
++		USB_SC_DEVICE, USB_PR_DEVICE, NULL,
++		US_FL_IGNORE_UAS),

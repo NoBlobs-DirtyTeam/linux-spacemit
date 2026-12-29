@@ -1,0 +1,95 @@
+cpufreq: dt: export hooks for the K3 driver
+
+---
+ drivers/cpufreq/cpufreq-dt-platdev.c |  5 +++++
+ drivers/cpufreq/cpufreq-dt.c         | 21 +++++++++++++++++++++
+ drivers/cpufreq/cpufreq-dt.h         | 15 +++++++++++++++
+ 3 files changed, 41 insertions(+)
+
+diff --git a/drivers/cpufreq/cpufreq-dt-platdev.c b/drivers/cpufreq/cpufreq-dt-platdev.c
+index 371ca1fe9020914052c2bf0536152596d3582a07..667eedc31b0c911c0a9f343d267264874e3d5d32 100644
+--- a/drivers/cpufreq/cpufreq-dt-platdev.c
++++ b/drivers/cpufreq/cpufreq-dt-platdev.c
+@@ -246,4 +246,9 @@ create_pdev:
+ 			       -1, data,
+ 			       sizeof(struct cpufreq_dt_platform_data)));
+ }
++
++#if defined(CONFIG_SOC_SPACEMIT)
++late_initcall(cpufreq_dt_platdev_init);
++#else
+ core_initcall(cpufreq_dt_platdev_init);
++#endif
+diff --git a/drivers/cpufreq/cpufreq-dt.c b/drivers/cpufreq/cpufreq-dt.c
+index 7d5079fd1688257062bc9660143d6f3b498570a6..6a28e39a46a8bb4893553fe051de82738697b2c0 100644
+--- a/drivers/cpufreq/cpufreq-dt.c
++++ b/drivers/cpufreq/cpufreq-dt.c
+@@ -24,6 +24,7 @@
+ 
+ #include "cpufreq-dt.h"
+ 
++#ifndef CONFIG_SOC_SPACEMIT
+ struct private_data {
+ 	struct list_head node;
+ 
+@@ -33,9 +34,11 @@ struct private_data {
+ 	bool have_static_opps;
+ 	int opp_token;
+ };
++#endif
+ 
+ static LIST_HEAD(priv_list);
+ 
++#ifndef CONFIG_SOC_SPACEMIT
+ static struct private_data *cpufreq_dt_find_data(int cpu)
+ {
+ 	struct private_data *priv;
+@@ -47,6 +50,24 @@ static struct private_data *cpufreq_dt_find_data(int cpu)
+ 
+ 	return NULL;
+ }
++#else
++struct private_data *cpufreq_dt_find_data(int cpu)
++{
++	struct private_data *priv;
++
++	list_for_each_entry(priv, &priv_list, node) {
++		if (cpumask_test_cpu(cpu, priv->cpus))
++			return priv;
++	}
++
++	return NULL;
++}
++
++void cpufreq_dt_add_data(struct private_data *priv)
++{
++	list_add(&priv->node, &priv_list);
++}
++#endif
+ 
+ static int set_target(struct cpufreq_policy *policy, unsigned int index)
+ {
+diff --git a/drivers/cpufreq/cpufreq-dt.h b/drivers/cpufreq/cpufreq-dt.h
+index fc1889aeb4f1f15fa7c46c2380021bbf40b62f11..2488469e933033b4a0846153decc4168f4d3b11b 100644
+--- a/drivers/cpufreq/cpufreq-dt.h
++++ b/drivers/cpufreq/cpufreq-dt.h
+@@ -24,4 +24,19 @@ struct cpufreq_dt_platform_data {
+ 
+ struct platform_device *cpufreq_dt_pdev_register(struct device *dev);
+ 
++#ifdef CONFIG_SOC_SPACEMIT
++struct private_data {
++	struct list_head node;
++
++	cpumask_var_t cpus;
++	struct device *cpu_dev;
++	struct cpufreq_frequency_table *freq_table;
++	bool have_static_opps;
++	int opp_token;
++};
++
++struct private_data *cpufreq_dt_find_data(int cpu);
++void cpufreq_dt_add_data(struct private_data *priv);
++#endif
++
+ #endif /* __CPUFREQ_DT_H__ */

@@ -1,0 +1,65 @@
+soc: spacemit: add driver directory
+
+---
+ arch/riscv/Kconfig.socs       | 6 ++++++
+ drivers/soc/Kconfig           | 1 +
+ drivers/soc/Makefile          | 1 +
+ drivers/soc/spacemit/Kconfig  | 2 ++
+ drivers/soc/spacemit/Makefile | 4 ++++
+ 5 files changed, 14 insertions(+)
+
+diff --git a/arch/riscv/Kconfig.socs b/arch/riscv/Kconfig.socs
+index afb061f985a4607d44d6bd7b842658ab5c6d95be..4459ad7775f9b541f7e6f1a778b8f35038391da8 100644
+--- a/arch/riscv/Kconfig.socs
++++ b/arch/riscv/Kconfig.socs
+@@ -115,6 +115,12 @@ config SOC_CANAAN_K210
+ 	help
+ 	  This enables support for Canaan Kendryte K210 SoC platform hardware.
+ 
++config SOC_SPACEMIT
++	bool "Spacemit SoCs"
++	select SIFIVE_PLIC
++	help
++	  This enables support for Spacemit SoCs platform hardware.
++
+ config SOC_SPACEMIT_K1
+         bool "enable spacemit K1 SoC platforms"
+         depends on SOC_SPACEMIT
+diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
+index a2d65adffb8052c0ac5a6b60bf33fa9c644701bb..285108a8b80e61b14886b6b910bc89adb290281e 100644
+--- a/drivers/soc/Kconfig
++++ b/drivers/soc/Kconfig
+@@ -31,5 +31,6 @@ source "drivers/soc/ux500/Kconfig"
+ source "drivers/soc/versatile/Kconfig"
+ source "drivers/soc/vt8500/Kconfig"
+ source "drivers/soc/xilinx/Kconfig"
++source "drivers/soc/spacemit/Kconfig"
+ 
+ endmenu
+diff --git a/drivers/soc/Makefile b/drivers/soc/Makefile
+index c9e689080ceb759384f690c2b65a82b3cb451c74..d41e27cbc9f0f85ed59671f98ebb167417dcf351 100644
+--- a/drivers/soc/Makefile
++++ b/drivers/soc/Makefile
+@@ -37,3 +37,4 @@ obj-$(CONFIG_ARCH_U8500)	+= ux500/
+ obj-y				+= versatile/
+ obj-y				+= vt8500/
+ obj-y				+= xilinx/
++obj-$(CONFIG_SOC_SPACEMIT)	+= spacemit/
+diff --git a/drivers/soc/spacemit/Kconfig b/drivers/soc/spacemit/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..452ce836fd27ef5f1da2e381b64ed7f6939c6caf
+--- /dev/null
++++ b/drivers/soc/spacemit/Kconfig
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++
+diff --git a/drivers/soc/spacemit/Makefile b/drivers/soc/spacemit/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..071fbacdff7ac5e6807c10e43e5ca906d853fb3c
+--- /dev/null
++++ b/drivers/soc/spacemit/Makefile
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0
++#
++# Makefile for the Spacemit SOC specific device drivers.
++#

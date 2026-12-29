@@ -1,0 +1,143 @@
+Input: i8042: support ACPI PNP on RISC-V
+
+---
+ arch/riscv/Kconfig                    |  1 +
+ drivers/input/serio/i8042-acpipnpio.h | 61 ++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ drivers/input/serio/i8042.h           |  2 +-
+ 3 files changed, 58 insertions(+), 6 deletions(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index 79c90b72e2774facfc637331c226b532931d6adc..c5a2cafc95f56f9267501e02d539383b4f07b13f 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -59,6 +59,7 @@ config RISCV
+ 	select ARCH_HAS_VDSO_ARCH_DATA
+ 	select ARCH_HAVE_NMI_SAFE_CMPXCHG
+ 	select ARCH_KEEP_MEMBLOCK if ACPI || KEXEC
++	select ARCH_MIGHT_HAVE_PC_SERIO if ACPI
+ 	select ARCH_MHP_MEMMAP_ON_MEMORY_ENABLE	if 64BIT && MMU
+ 	select ARCH_OPTIONAL_KERNEL_RWX if ARCH_HAS_STRICT_KERNEL_RWX
+ 	select ARCH_OPTIONAL_KERNEL_RWX_DEFAULT
+diff --git a/drivers/input/serio/i8042-acpipnpio.h b/drivers/input/serio/i8042-acpipnpio.h
+index 1b1c5d4ac01c9e2eef69a782da4a1003e34b71cf..c614ebae270d6552d6403f42fc905d69ba03e68e 100644
+--- a/drivers/input/serio/i8042-acpipnpio.h
++++ b/drivers/input/serio/i8042-acpipnpio.h
+@@ -1507,9 +1507,51 @@ static void i8042_pnp_id_to_string(struct pnp_id *id, char *dst, int dst_size)
+ 	}
+ }
+ 
++static int i8042_pnp_get_irq(struct pnp_dev *dev, unsigned int index)
++{
++	struct resource *res = pnp_get_resource(dev, IORESOURCE_IRQ, index);
++#ifdef CONFIG_RISCV
++	int irq;
++#endif
++
++	if (!res) {
++#ifdef CONFIG_RISCV
++		return -ENXIO;
++#else
++		return 0;
++#endif
++	}
++
++#ifdef CONFIG_RISCV
++	/*
++	 * PNPACPI may parse _CRS before the RISC-V interrupt controller has
++	 * created its IRQ domain. In that case it preserves the GSI in a
++	 * disabled resource; resolve it now that PNP drivers are probing.
++	 */
++	if (!pnp_resource_enabled(res)) {
++		int triggering = res->flags & (IORESOURCE_IRQ_HIGHEDGE |
++						    IORESOURCE_IRQ_LOWEDGE) ?
++				 ACPI_EDGE_SENSITIVE : ACPI_LEVEL_SENSITIVE;
++		int polarity = res->flags & (IORESOURCE_IRQ_LOWEDGE |
++						  IORESOURCE_IRQ_LOWLEVEL) ?
++			       ACPI_ACTIVE_LOW : ACPI_ACTIVE_HIGH;
++
++		irq = acpi_register_gsi(&dev->dev, res->start,
++					triggering, polarity);
++		if (irq <= 0)
++			return irq < 0 ? irq : -EINVAL;
++
++		return irq;
++	}
++#endif
++
++	return res->start;
++}
++
+ static int i8042_pnp_kbd_probe(struct pnp_dev *dev, const struct pnp_device_id *did)
+ {
+ 	const char *name = pnp_dev_name(dev);
++	int irq;
+ 
+ 	if (pnp_port_valid(dev, 0) && pnp_port_len(dev, 0) == 1)
+ 		i8042_pnp_data_reg = pnp_port_start(dev,0);
+@@ -1517,8 +1559,11 @@ static int i8042_pnp_kbd_probe(struct pnp_dev *dev, const struct pnp_device_id *
+ 	if (pnp_port_valid(dev, 1) && pnp_port_len(dev, 1) == 1)
+ 		i8042_pnp_command_reg = pnp_port_start(dev, 1);
+ 
+-	if (pnp_irq_valid(dev,0))
+-		i8042_pnp_kbd_irq = pnp_irq(dev, 0);
++	irq = i8042_pnp_get_irq(dev, 0);
++	if (irq < 0)
++		return dev_err_probe(&dev->dev, irq,
++				     "failed to map keyboard IRQ\n");
++	i8042_pnp_kbd_irq = irq;
+ 
+ 	scnprintf(i8042_pnp_kbd_name, sizeof(i8042_pnp_kbd_name), "%s%s%s",
+ 		  did->id, strlen(name) ? ":" : "", name);
+@@ -1536,6 +1581,7 @@ static int i8042_pnp_kbd_probe(struct pnp_dev *dev, const struct pnp_device_id *
+ static int i8042_pnp_aux_probe(struct pnp_dev *dev, const struct pnp_device_id *did)
+ {
+ 	const char *name = pnp_dev_name(dev);
++	int irq;
+ 
+ 	if (pnp_port_valid(dev, 0) && pnp_port_len(dev, 0) == 1)
+ 		i8042_pnp_data_reg = pnp_port_start(dev,0);
+@@ -1543,8 +1589,11 @@ static int i8042_pnp_aux_probe(struct pnp_dev *dev, const struct pnp_device_id *
+ 	if (pnp_port_valid(dev, 1) && pnp_port_len(dev, 1) == 1)
+ 		i8042_pnp_command_reg = pnp_port_start(dev, 1);
+ 
+-	if (pnp_irq_valid(dev, 0))
+-		i8042_pnp_aux_irq = pnp_irq(dev, 0);
++	irq = i8042_pnp_get_irq(dev, 0);
++	if (irq < 0)
++		return dev_err_probe(&dev->dev, irq,
++				     "failed to map auxiliary IRQ\n");
++	i8042_pnp_aux_irq = irq;
+ 
+ 	scnprintf(i8042_pnp_aux_name, sizeof(i8042_pnp_aux_name), "%s%s%s",
+ 		  did->id, strlen(name) ? ":" : "", name);
+@@ -1647,6 +1696,8 @@ static int __init i8042_pnp_init(void)
+ 		i8042_pnp_exit();
+ #if defined(__ia64__)
+ 		return -ENODEV;
++#elif defined(CONFIG_RISCV)
++		return -ENODEV;
+ #else
+ 		pr_info("PNP: No PS/2 controller found.\n");
+ #if defined(__loongarch__)
+@@ -1676,7 +1727,7 @@ static int __init i8042_pnp_init(void)
+ 		kbd_irq_str, (i8042_pnp_kbd_devices && i8042_pnp_aux_devices) ? "," : "",
+ 		aux_irq_str);
+ 
+-#if defined(__ia64__)
++#if defined(__ia64__) || defined(CONFIG_RISCV)
+ 	if (!i8042_pnp_kbd_devices)
+ 		i8042_nokbd = true;
+ 	if (!i8042_pnp_aux_devices)
+diff --git a/drivers/input/serio/i8042.h b/drivers/input/serio/i8042.h
+index 5f61672d55b73aaa02aebe38a4c61a92b107d97d..92043ff151bf7c62d5565e2c23d6db2ebc84cbbe 100644
+--- a/drivers/input/serio/i8042.h
++++ b/drivers/input/serio/i8042.h
+@@ -19,7 +19,7 @@
+ #include "i8042-snirm.h"
+ #elif defined(CONFIG_SPARC)
+ #include "i8042-sparcio.h"
+-#elif defined(CONFIG_X86) || defined(CONFIG_LOONGARCH)
++#elif defined(CONFIG_X86) || defined(CONFIG_LOONGARCH) || defined(CONFIG_RISCV)
+ #include "i8042-acpipnpio.h"
+ #else
+ #include "i8042-io.h"

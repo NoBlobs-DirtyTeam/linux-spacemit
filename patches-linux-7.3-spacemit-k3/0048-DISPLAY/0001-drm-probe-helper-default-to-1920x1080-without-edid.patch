@@ -1,0 +1,19 @@
+drm/probe-helper: default to 1920x1080 without EDID
+
+---
+ drivers/gpu/drm/drm_probe_helper.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/drm_probe_helper.c b/drivers/gpu/drm/drm_probe_helper.c
+index e26ead5b5e58937560da9ec7bdf5611ab0ce6600..0375586ee221897070e1b6d7538b3ce8f9f9d1eb 100644
+--- a/drivers/gpu/drm/drm_probe_helper.c
++++ b/drivers/gpu/drm/drm_probe_helper.c
+@@ -650,7 +650,7 @@ retry:
+ 
+ 	if (count == 0 && (connector->status == connector_status_connected ||
+ 			   connector->status == connector_status_unknown)) {
+-		count = drm_add_modes_noedid(connector, 1024, 768);
++		count = drm_add_modes_noedid(connector, 1920, 1080);
+ 
+ 		/*
+ 		 * Section 4.2.2.6 (EDID Corruption Detection) of the DP 1.4a

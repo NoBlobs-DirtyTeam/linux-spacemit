@@ -1,0 +1,54 @@
+riscv: add SpacemiT K3 SoC options
+
+---
+ arch/riscv/Kconfig      |  2 +-
+ arch/riscv/Kconfig.socs | 18 ++++++++++++++----
+ 2 files changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index 5874ca30f4f6d3cb3a5aeb7afd2ae09b1d69392f..129f2dabdc65449f63f97f082c13f33af366322f 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -232,7 +232,7 @@ config RISCV
+ 	select VDSO_DATASTORE if MMU
+ 	select VDSO_GETRANDOM if MMU && 64BIT
+ 	select USER_STACKTRACE_SUPPORT
+-	select ZONE_DMA32 if 64BIT
++	select ZONE_DMA32 if 64BIT && !SOC_SPACEMIT_K3
+ 
+ config RUSTC_SUPPORTS_RISCV
+ 	def_bool y
+diff --git a/arch/riscv/Kconfig.socs b/arch/riscv/Kconfig.socs
+index cecbce0c498384d3283ed23cbf2514391eee361d..afb061f985a4607d44d6bd7b842658ab5c6d95be 100644
+--- a/arch/riscv/Kconfig.socs
++++ b/arch/riscv/Kconfig.socs
+@@ -44,10 +44,7 @@ config ARCH_SOPHGO
+ 	  This enables support for Sophgo SoC platform hardware.
+ 
+ config ARCH_SPACEMIT
+-	bool "SpacemiT SoCs"
+-	select PINCTRL
+-	help
+-	  This enables support for SpacemiT SoC platform hardware.
++	def_bool SOC_SPACEMIT
+ 
+ config ARCH_STARFIVE
+ 	def_bool SOC_STARFIVE
+@@ -118,4 +115,17 @@ config SOC_CANAAN_K210
+ 	help
+ 	  This enables support for Canaan Kendryte K210 SoC platform hardware.
+ 
++config SOC_SPACEMIT_K1
++        bool "enable spacemit K1 SoC platforms"
++        depends on SOC_SPACEMIT
++        help
++          Enable Spacemit k1 Platform SOCs.
++
++config SOC_SPACEMIT_K3_FPGA
++	bool "Spacemit K3 serial SoC FPGA platform"
++	depends on SOC_SPACEMIT_K3
++	default n
++	help
++	  This enable FPGA platform for K3 SoCs.
++
+ endmenu # "SoC selection"

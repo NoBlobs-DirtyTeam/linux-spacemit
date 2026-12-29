@@ -1,0 +1,132 @@
+usb: host: xhci: adapt to SpacemiT K3
+
+PHY disconnect quirk, reset on resume and compliance mode control.
+
+---
+ drivers/usb/host/xhci-debugfs.c | 14 ++++++++++++++
+ drivers/usb/host/xhci-plat.c    | 22 ++++++++++++++++++++++
+ drivers/usb/host/xhci-ring.c    | 22 ++++++++++++++++++++++
+ drivers/usb/host/xhci.h         |  3 +++
+ 4 files changed, 61 insertions(+)
+
+diff --git a/drivers/usb/host/xhci-debugfs.c b/drivers/usb/host/xhci-debugfs.c
+index 2aa01d99f23df5b8b7e193c8c921b0adb748c219..69b3d54ba7d04388f067861214925e446c8d4f4d 100644
+--- a/drivers/usb/host/xhci-debugfs.c
++++ b/drivers/usb/host/xhci-debugfs.c
+@@ -370,6 +370,20 @@ static ssize_t xhci_port_write(struct file *file,  const char __user *ubuf,
+ 		portsc |= PORT_LINK_STROBE | XDEV_COMP_MODE;
+ 		xhci_portsc_writel(port, portsc);
+ 		spin_unlock_irqrestore(&xhci->lock, flags);
++#ifdef CONFIG_SOC_SPACEMIT
++	} else if (!strncmp(buf, "disable", 7)) {
++		spin_lock_irqsave(&xhci->lock, flags);
++		/* compliance mode can only be enabled on ports in RxDetect */
++		portsc = xhci_portsc_readl(port);
++		if ((portsc & PORT_PLS_MASK) != XDEV_RXDETECT) {
++			spin_unlock_irqrestore(&xhci->lock, flags);
++			return -EPERM;
++		}
++		portsc = xhci_port_state_to_neutral(portsc);
++		portsc &= ~PORT_POWER;
++		xhci_portsc_writel(port, portsc);
++		spin_unlock_irqrestore(&xhci->lock, flags);
++#endif
+ 	} else {
+ 		return -EINVAL;
+ 	}
+diff --git a/drivers/usb/host/xhci-plat.c b/drivers/usb/host/xhci-plat.c
+index 6fd595f81a306acf8e43b44bac66376acf60ccf6..7d42160499a0a14d8fc6e0846b7adb12b3202137 100644
+--- a/drivers/usb/host/xhci-plat.c
++++ b/drivers/usb/host/xhci-plat.c
+@@ -164,6 +164,10 @@ int xhci_plat_probe(struct platform_device *pdev, struct device *sysdev, const s
+ 	int			irq;
+ 	struct xhci_plat_priv	*priv = NULL;
+ 	const struct of_device_id *of_match;
++#if CONFIG_SOC_SPACEMIT
++	u64			disc_clr_reg;
++	u32			disc_clr_bit;
++#endif
+ 
+ 	if (usb_disabled())
+ 		return -ENODEV;
+@@ -277,6 +281,24 @@ int xhci_plat_probe(struct platform_device *pdev, struct device *sysdev, const s
+ 		if (device_property_read_bool(tmpdev, "xhci-skip-phy-init-quirk"))
+ 			xhci->quirks |= XHCI_SKIP_PHY_INIT;
+ 
++#if CONFIG_SOC_SPACEMIT
++		if (device_property_read_bool(tmpdev, "reset-on-resume"))
++			xhci->quirks |= XHCI_RESET_ON_RESUME;
++
++		if (!device_property_read_u64(tmpdev, "spacemit,usb2-disc-clear-reg",
++					      &disc_clr_reg) &&
++		    !device_property_read_u32(tmpdev, "spacemit,usb2-disc-clear-bit",
++					      &disc_clr_bit) &&
++		    disc_clr_bit < 32) {
++			xhci->disc_clr_reg = devm_ioremap(&pdev->dev, disc_clr_reg,
++							  sizeof(u32));
++			if (xhci->disc_clr_reg) {
++				xhci->disc_clr_bit = disc_clr_bit;
++				xhci->quirks |= XHCI_SPACEMIT_CLEAR_DISC;
++			}
++		}
++#endif
++
+ 		device_property_read_u32(tmpdev, "imod-interval-ns",
+ 					 &xhci->imod_interval);
+ 		device_property_read_u16(tmpdev, "num-hc-interrupters",
+diff --git a/drivers/usb/host/xhci-ring.c b/drivers/usb/host/xhci-ring.c
+index af2190d671a1790d53357da41f7e107324f980b1..ba148d1ba7a9d308beddf3a3db1a20d8806bc8e4 100644
+--- a/drivers/usb/host/xhci-ring.c
++++ b/drivers/usb/host/xhci-ring.c
+@@ -2048,6 +2048,25 @@ static void xhci_cavium_reset_phy_quirk(struct xhci_hcd *xhci)
+ 	} while (!(pll_lock_check & 0x1) && --retry_count);
+ }
+ 
++/*
++ * Quirk handler for the SpacemiT K3 USB2 PHY.
++ * The PHY latches a "host disconnect" status on every HS disconnect that
++ * must be cleared, or the next connect on that root-hub port misbehaves.
++ *
++ * Clear the latch bit through the disconnect-clear register described by
++ * ACPI _DSD when a USB2 root-hub port reports a disconnect edge.
++ */
++static void xhci_spacemit_clear_disconnect(struct xhci_hcd *xhci)
++{
++	if (!xhci->disc_clr_reg)
++		return;
++
++	writel(readl(xhci->disc_clr_reg) | BIT(xhci->disc_clr_bit),
++	       xhci->disc_clr_reg);
++	xhci_dbg(xhci, "Spacemit: cleared USB2 PHY disconnect latch bit %d\n",
++		 xhci->disc_clr_bit);
++}
++
+ static void handle_port_status(struct xhci_hcd *xhci, union xhci_trb *event)
+ {
+ 	struct xhci_virt_device *vdev = NULL;
+@@ -2200,6 +2219,9 @@ static void handle_port_status(struct xhci_hcd *xhci, union xhci_trb *event)
+ 		if ((xhci->quirks & XHCI_RESET_PLL_ON_DISCONNECT) &&
+ 		    (portsc & PORT_CSC) && !(portsc & PORT_CONNECT))
+ 			xhci_cavium_reset_phy_quirk(xhci);
++		if ((xhci->quirks & XHCI_SPACEMIT_CLEAR_DISC) &&
++		    (portsc & PORT_CSC) && !(portsc & PORT_CONNECT))
++			xhci_spacemit_clear_disconnect(xhci);
+ 	}
+ 
+ cleanup:
+diff --git a/drivers/usb/host/xhci.h b/drivers/usb/host/xhci.h
+index 52d86e02ce9bf153edb6f325aac9ba9350254b6d..dcbc370c543f90d6b7378ec9231d8fb9ec56ab9a 100644
+--- a/drivers/usb/host/xhci.h
++++ b/drivers/usb/host/xhci.h
+@@ -1647,8 +1647,11 @@ struct xhci_hcd {
+ #define XHCI_CDNS_SCTX_QUIRK	BIT_ULL(48)
+ #define XHCI_ETRON_HOST	BIT_ULL(49)
+ #define XHCI_LIMIT_ENDPOINT_INTERVAL_9 BIT_ULL(50)
++#define XHCI_SPACEMIT_CLEAR_DISC	BIT_ULL(51)
+ 
+ 	unsigned int		num_active_eps;
++	void __iomem		*disc_clr_reg;
++	u32			disc_clr_bit;
+ 	unsigned int		limit_active_eps;
+ 	struct xhci_port	*hw_ports;
+ 	struct xhci_hub		usb2_rhub;

@@ -1,0 +1,206 @@
+coresight: prepare the core and TMC for RISC-V
+
+Also allow activating a sink at boot.
+
+---
+ drivers/hwtracing/coresight/coresight-core.c     |  8 ++++++++
+ drivers/hwtracing/coresight/coresight-funnel.c   |  5 +++--
+ drivers/hwtracing/coresight/coresight-platform.c |  1 -
+ drivers/hwtracing/coresight/coresight-tmc-core.c | 16 +++++++++++++++-
+ drivers/hwtracing/coresight/coresight-tmc-etf.c  |  4 ++++
+ drivers/hwtracing/coresight/coresight-tmc-etr.c  |  4 ++++
+ include/linux/coresight-pmu.h                    |  4 ++++
+ include/linux/perf/arm_pmu.h                     |  2 ++
+ 8 files changed, 40 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/hwtracing/coresight/coresight-core.c b/drivers/hwtracing/coresight/coresight-core.c
+index 928488a216d4eafa3cdb5f882ae5f44ddaff0448..2e979e010147afd3eeb997a688d67123a4e4b2f4 100644
+--- a/drivers/hwtracing/coresight/coresight-core.c
++++ b/drivers/hwtracing/coresight/coresight-core.c
+@@ -242,7 +242,11 @@ static void coresight_set_self_claim_tag_unlocked(struct coresight_device *csdev
+ {
+ 	csdev_access_relaxed_write32(&csdev->access, CORESIGHT_CLAIM_SELF_HOSTED,
+ 				     CORESIGHT_CLAIMSET);
++#if defined(__riscv)
++	local_flush_icache_all();
++#else
+ 	isb();
++#endif
+ }
+ 
+ void coresight_clear_self_claim_tag(struct csdev_access *csa)
+@@ -259,7 +263,11 @@ void coresight_clear_self_claim_tag_unlocked(struct csdev_access *csa)
+ {
+ 	csdev_access_relaxed_write32(csa, CORESIGHT_CLAIM_SELF_HOSTED,
+ 				     CORESIGHT_CLAIMCLR);
++#if defined(__riscv)
++	local_flush_icache_all();
++#else
+ 	isb();
++#endif
+ }
+ EXPORT_SYMBOL_GPL(coresight_clear_self_claim_tag_unlocked);
+ 
+diff --git a/drivers/hwtracing/coresight/coresight-funnel.c b/drivers/hwtracing/coresight/coresight-funnel.c
+index 0abc11f0690c5272ebd55df9e98544e3b401cfe6..adee795a02aa613bd50fde512023f5f8ea2fcfcc 100644
+--- a/drivers/hwtracing/coresight/coresight-funnel.c
++++ b/drivers/hwtracing/coresight/coresight-funnel.c
+@@ -306,6 +306,7 @@ static int funnel_runtime_resume(struct device *dev)
+ #endif
+ 
+ static const struct dev_pm_ops funnel_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(funnel_runtime_suspend, funnel_runtime_resume, NULL)
+ };
+ 
+@@ -362,7 +363,7 @@ static struct platform_driver funnel_driver = {
+ 		/* THIS_MODULE is taken care of by platform_driver_register() */
+ 		.of_match_table = funnel_match,
+ 		.acpi_match_table = ACPI_PTR(funnel_acpi_ids),
+-		.pm	= &funnel_dev_pm_ops,
++		.pm	= pm_ptr(&funnel_dev_pm_ops),
+ 		.suppress_bind_attrs = true,
+ 	},
+ };
+@@ -402,7 +403,7 @@ MODULE_DEVICE_TABLE(amba, dynamic_funnel_ids);
+ static struct amba_driver dynamic_funnel_driver = {
+ 	.drv = {
+ 		.name	= "coresight-dynamic-funnel",
+-		.pm	= &funnel_dev_pm_ops,
++		.pm	= pm_ptr(&funnel_dev_pm_ops),
+ 		.suppress_bind_attrs = true,
+ 	},
+ 	.probe		= dynamic_funnel_probe,
+diff --git a/drivers/hwtracing/coresight/coresight-platform.c b/drivers/hwtracing/coresight/coresight-platform.c
+index 93c2d075cad66fdef1bfca918e9533e9006c58e2..ac688901e1342644486fdd847ccd2813095a5f85 100644
+--- a/drivers/hwtracing/coresight/coresight-platform.c
++++ b/drivers/hwtracing/coresight/coresight-platform.c
+@@ -14,7 +14,6 @@
+ #include <linux/amba/bus.h>
+ #include <linux/coresight.h>
+ #include <linux/cpumask.h>
+-#include <asm/smp_plat.h>
+ 
+ #include "coresight-priv.h"
+ 
+diff --git a/drivers/hwtracing/coresight/coresight-tmc-core.c b/drivers/hwtracing/coresight/coresight-tmc-core.c
+index bc5a133ada3e35c1a6f6835ffc10842073b7a735..8fe0e97c91981ec14aca7f36cbd8cd44f6bad190 100644
+--- a/drivers/hwtracing/coresight/coresight-tmc-core.c
++++ b/drivers/hwtracing/coresight/coresight-tmc-core.c
+@@ -32,6 +32,11 @@
+ #include "coresight-priv.h"
+ #include "coresight-tmc.h"
+ 
++static int sysfs_etb_activated, sysfs_etf_activated, sysfs_etr_activated;
++module_param_named(sysfs_etb_activated, sysfs_etb_activated, int, S_IRUGO);
++module_param_named(sysfs_etf_activated, sysfs_etf_activated, int, S_IRUGO);
++module_param_named(sysfs_etr_activated, sysfs_etr_activated, int, S_IRUGO);
++
+ int tmc_wait_for_tmcready(struct tmc_drvdata *drvdata)
+ {
+ 	struct coresight_device *csdev = drvdata->csdev;
+@@ -871,6 +876,11 @@ static int __tmc_probe(struct device *dev, struct resource *res)
+ 		goto out;
+ 	}
+ 
++	if ((drvdata->config_type == TMC_CONFIG_TYPE_ETB && sysfs_etb_activated) ||
++		(drvdata->config_type == TMC_CONFIG_TYPE_ETR && sysfs_etr_activated) ||
++		(drvdata->config_type == TMC_CONFIG_TYPE_ETF && sysfs_etf_activated))
++		drvdata->csdev->sysfs_sink_activated = true;
++
+ 	drvdata->miscdev.name = desc.name;
+ 	drvdata->miscdev.minor = MISC_DYNAMIC_MINOR;
+ 	drvdata->miscdev.fops = &tmc_fops;
+@@ -953,10 +963,13 @@ static const struct amba_id tmc_ids[] = {
+ 
+ MODULE_DEVICE_TABLE(amba, tmc_ids);
+ 
++static const struct dev_pm_ops tmc_dev_pm_ops;
++
+ static struct amba_driver tmc_driver = {
+ 	.drv = {
+ 		.name   = "coresight-tmc",
+ 		.suppress_bind_attrs = true,
++		.pm	= pm_ptr(&tmc_dev_pm_ops),
+ 	},
+ 	.probe		= tmc_probe,
+ 	.shutdown	= tmc_shutdown,
+@@ -1021,6 +1034,7 @@ static int tmc_runtime_resume(struct device *dev)
+ #endif
+ 
+ static const struct dev_pm_ops tmc_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(tmc_runtime_suspend, tmc_runtime_resume, NULL)
+ };
+ 
+@@ -1040,7 +1054,7 @@ static struct platform_driver tmc_platform_driver = {
+ 		.name			= "coresight-tmc-platform",
+ 		.acpi_match_table	= ACPI_PTR(tmc_acpi_ids),
+ 		.suppress_bind_attrs	= true,
+-		.pm			= &tmc_dev_pm_ops,
++		.pm			= pm_ptr(&tmc_dev_pm_ops),
+ 	},
+ };
+ 
+diff --git a/drivers/hwtracing/coresight/coresight-tmc-etf.c b/drivers/hwtracing/coresight/coresight-tmc-etf.c
+index 8882b1c4cdc05353fb2efd6a9ba862943048f0ff..dc366f4a5ca8fb2b5770492f3aaec97b8f9623de 100644
+--- a/drivers/hwtracing/coresight/coresight-tmc-etf.c
++++ b/drivers/hwtracing/coresight/coresight-tmc-etf.c
+@@ -661,7 +661,11 @@ static int tmc_panic_sync_etf(struct coresight_device *csdev)
+ 	 * Make sure all previous writes are ordered,
+ 	 * before we mark valid
+ 	 */
++#if defined(__riscv)
++	__mb();
++#else
+ 	dmb(sy);
++#endif
+ 	mdata->valid = true;
+ 	/*
+ 	 * Below order need to maintained, since crc of metadata
+diff --git a/drivers/hwtracing/coresight/coresight-tmc-etr.c b/drivers/hwtracing/coresight/coresight-tmc-etr.c
+index 361a433e6f0c5544596e4a6594855e9a05eff66c..5398c4aed1b823c2f43d6d0aecc0ecc074ccf29c 100644
+--- a/drivers/hwtracing/coresight/coresight-tmc-etr.c
++++ b/drivers/hwtracing/coresight/coresight-tmc-etr.c
+@@ -1883,7 +1883,11 @@ static int tmc_panic_sync_etr(struct coresight_device *csdev)
+ 	 * Make sure all previous writes are ordered,
+ 	 * before we mark valid
+ 	 */
++#if defined(__riscv)
++	__mb();
++#else
+ 	dmb(sy);
++#endif
+ 	mdata->valid = true;
+ 	/*
+ 	 * Below order need to maintained, since crc of metadata
+diff --git a/include/linux/coresight-pmu.h b/include/linux/coresight-pmu.h
+index 2e179abe472a0a2b058916dbd5e36619962c33e5..0b63af9b8a914f7138c392570a5d4a30fa0cdbdd 100644
+--- a/include/linux/coresight-pmu.h
++++ b/include/linux/coresight-pmu.h
+@@ -9,7 +9,11 @@
+ 
+ #include <linux/bits.h>
+ 
++#ifdef CONFIG_RVTRACE
++#define CORESIGHT_ETM_PMU_NAME "rvtrace"
++#else
+ #define CORESIGHT_ETM_PMU_NAME "cs_etm"
++#endif /* CONFIG_RVTRACE */
+ 
+ /*
+  * The legacy Trace ID system based on fixed calculation from the cpu
+diff --git a/include/linux/perf/arm_pmu.h b/include/linux/perf/arm_pmu.h
+index 02d2c7f45b527d024e60415b11359d346b63cfe8..b0d908c229f450c0a57c359a746d05229079fc9f 100644
+--- a/include/linux/perf/arm_pmu.h
++++ b/include/linux/perf/arm_pmu.h
+@@ -12,7 +12,9 @@
+ #include <linux/perf_event.h>
+ #include <linux/platform_device.h>
+ #include <linux/sysfs.h>
++#ifdef CONFIG_ARM_PMU
+ #include <asm/cputype.h>
++#endif
+ 
+ #ifdef CONFIG_ARM_PMU
+ 

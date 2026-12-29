@@ -1,0 +1,369 @@
+riscv: dts: spacemit: add PWM nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi | 120 ++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi         | 220 +++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 340 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index a9573689764366fc8ed1b1a276677254a055f419..215606206cd6b95a5b334e90a5577f519e04e9f5 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -119,6 +119,126 @@
+ 		status = "disabled";
+ 	};
+ 
++	rpwm0: pwm@c088d100 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d100 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM0>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM0_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM0>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm1: pwm@c088d200 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d200 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM1>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM1_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM1>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm2: pwm@c088d300 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d300 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM2>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM2_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM2>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm3: pwm@c088d400 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d400 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM3>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM3_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM3>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm4: pwm@c088d500 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d500 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM4>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM4_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM4>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm5: pwm@c088d600 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d600 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM5>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM5_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM5>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm6: pwm@c088d700 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d700 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM6>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM6_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM6>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm7: pwm@c088d800 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d800 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM7>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM7_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM7>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm8: pwm@c088d900 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088d900 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM8>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM8_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM8>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
++	rpwm9: pwm@c088da00 {
++		compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++		reg = <0x0 0xc088da00 0x0 0x10>;
++		clocks = <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM9>,
++			 <&syscon_rcpu_pwmctrl CLK_RCPU_PWMCTRL_RPWM9_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_pwmctrl RESET_RCPU_PWMCTRL_PWM9>;
++		#pwm-cells = <3>;
++		k1,pwm-disable-fd;
++		status = "disabled";
++	};
++
+ 	r_i2c0: ri2c@c0886000 {
+ 		compatible = "spacemit,k1-i2c";
+ 		reg = <0x0 0xc0886000 0x0 0x38>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 3b725bdefd889e552cb0aefc8aecb44412482ef6..a99159aef2521bcfc2a2bf8116f61b13b062d8c9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -849,6 +849,226 @@
+ 			status = "disabled";
+ 		};
+ 
++		pwm0: pwm@d401a000 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401a000 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM0>,<&syscon_apbc CLK_APBC_PWM0_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM0>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm1: pwm@d401a400 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401a400 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM1>,<&syscon_apbc CLK_APBC_PWM1_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM1>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm2: pwm@d401a800 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401a800 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM2>,<&syscon_apbc CLK_APBC_PWM2_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM2>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm3: pwm@d401ac00 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401ac00 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM3>,<&syscon_apbc CLK_APBC_PWM3_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM3>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm4: pwm@d401b000 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401b000 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM4>,<&syscon_apbc CLK_APBC_PWM4_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM4>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm5: pwm@d401b400 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401b400 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM5>,<&syscon_apbc CLK_APBC_PWM5_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM5>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm6: pwm@d401b800 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401b800 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM6>,<&syscon_apbc CLK_APBC_PWM6_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM6>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm7: pwm@d401bc00 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd401bc00 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM7>,<&syscon_apbc CLK_APBC_PWM7_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM7>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm8: pwm@d4020000 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4020000 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM8>,<&syscon_apbc CLK_APBC_PWM8_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM8>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm9: pwm@d4020400 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4020400 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM9>,<&syscon_apbc CLK_APBC_PWM9_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM9>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm10: pwm@d4020800 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4020800 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM10>,<&syscon_apbc CLK_APBC_PWM10_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM10>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm11: pwm@d4020c00 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4020c00 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM11>,<&syscon_apbc CLK_APBC_PWM11_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM11>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm12: pwm@d4021000 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4021000 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM12>,<&syscon_apbc CLK_APBC_PWM12_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM12>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm13: pwm@d4021400 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4021400 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM13>,<&syscon_apbc CLK_APBC_PWM13_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM13>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm14: pwm@d4021800 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4021800 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM14>,<&syscon_apbc CLK_APBC_PWM14_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM14>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm15: pwm@d4021c00 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4021c00 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM15>,<&syscon_apbc CLK_APBC_PWM15_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM15>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm16: pwm@d4022000 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4022000 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM16>,<&syscon_apbc CLK_APBC_PWM16_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM16>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm17: pwm@d4022400 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4022400 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM17>,<&syscon_apbc CLK_APBC_PWM17_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM17>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm18: pwm@d4022800 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4022800 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM18>,<&syscon_apbc CLK_APBC_PWM18_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM18>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
++		pwm19: pwm@d4022c00 {
++			compatible = "spacemit,k1-pwm", "marvell,pxa910-pwm";
++			reg = <0x0 0xd4022c00 0x0 0x10>;
++			clocks = <&syscon_apbc CLK_APBC_PWM19>,<&syscon_apbc CLK_APBC_PWM19_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_PWM19>;
++			#pwm-cells = <3>;
++			k1,pwm-disable-fd;
++			status = "disabled";
++		};
++
+ 		spi0: spi@d4040000 {
+ 			compatible = "spacemit,k3-spi";
+ 			reg = <0x0 0xd4040000 0x0 0x30>;

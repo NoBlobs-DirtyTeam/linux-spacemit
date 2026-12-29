@@ -1,0 +1,904 @@
+irqchip/riscv-imsic: support multiple MSIs per PCI device
+
+Vector groups stay together on one CPU, and pending interrupts are synced when a CPU
+goes down.
+
+---
+ drivers/irqchip/Kconfig                    |  10 +-
+ drivers/irqchip/Makefile                   |   2 +-
+ drivers/irqchip/irq-riscv-imsic-early.c    |   5 +
+ drivers/irqchip/irq-riscv-imsic-platform.c | 482 +++++++++++++++++++++++++++++++++++++++++++++----
+ drivers/irqchip/irq-riscv-imsic-state.c    | 120 ++++++++++++
+ drivers/irqchip/irq-riscv-imsic-state.h    |  26 +++
+ 6 files changed, 608 insertions(+), 37 deletions(-)
+
+diff --git a/drivers/irqchip/Kconfig b/drivers/irqchip/Kconfig
+index 0f3bbf14c8432717af916ea3754883c38f73e1c1..72312e3949e26d016249f641932096b0339ef169 100644
+--- a/drivers/irqchip/Kconfig
++++ b/drivers/irqchip/Kconfig
+@@ -629,11 +629,6 @@ config TI_PRUSS_INTC
+ 	  The PRUSS INTC enables various interrupts to be routed to multiple
+ 	  different processors within the SoC.
+ 
+-config RISCV_INTC
+-	bool
+-	depends on RISCV
+-	select IRQ_DOMAIN_HIERARCHY
+-
+ config RISCV_APLIC
+ 	bool
+ 	depends on RISCV
+@@ -645,6 +640,11 @@ config RISCV_APLIC_MSI
+ 	select GENERIC_MSI_IRQ
+ 	default RISCV_APLIC
+ 
++config RISCV_INTC
++	bool
++	depends on RISCV
++	select IRQ_DOMAIN_HIERARCHY
++
+ config RISCV_IMSIC
+ 	bool
+ 	depends on RISCV
+diff --git a/drivers/irqchip/Makefile b/drivers/irqchip/Makefile
+index ab33cccd847197d331e430f11174e1052fb139fc..fff04b7c1105a1e11c5c64d4262c8a2f833b126f 100644
+--- a/drivers/irqchip/Makefile
++++ b/drivers/irqchip/Makefile
+@@ -102,9 +102,9 @@ obj-$(CONFIG_QCOM_MPM)			+= irq-qcom-mpm.o
+ obj-$(CONFIG_CSKY_MPINTC)		+= irq-csky-mpintc.o
+ obj-$(CONFIG_CSKY_APB_INTC)		+= irq-csky-apb-intc.o
+ obj-$(CONFIG_RISCV_INTC)		+= irq-riscv-intc.o
++obj-$(CONFIG_RISCV_IMSIC)		+= irq-riscv-imsic-state.o irq-riscv-imsic-early.o irq-riscv-imsic-platform.o
+ obj-$(CONFIG_RISCV_APLIC)		+= irq-riscv-aplic-main.o irq-riscv-aplic-direct.o
+ obj-$(CONFIG_RISCV_APLIC_MSI)		+= irq-riscv-aplic-msi.o
+-obj-$(CONFIG_RISCV_IMSIC)		+= irq-riscv-imsic-state.o irq-riscv-imsic-early.o irq-riscv-imsic-platform.o
+ obj-$(CONFIG_RISCV_RPMI_SYSMSI)		+= irq-riscv-rpmi-sysmsi.o
+ obj-$(CONFIG_SIFIVE_PLIC)		+= irq-sifive-plic.o
+ obj-$(CONFIG_STARFIVE_JHB100_INTC)	+= irq-starfive-jhb100-intc.o
+diff --git a/drivers/irqchip/irq-riscv-imsic-early.c b/drivers/irqchip/irq-riscv-imsic-early.c
+index 12efd241ce8800c73d74eda8d02a566a595e9e10..09d71750db8405496426fb3098e96abcf7a9ede7 100644
+--- a/drivers/irqchip/irq-riscv-imsic-early.c
++++ b/drivers/irqchip/irq-riscv-imsic-early.c
+@@ -155,6 +155,11 @@ static int imsic_starting_cpu(unsigned int cpu)
+ 
+ static int imsic_dying_cpu(unsigned int cpu)
+ {
++#ifdef CONFIG_SOC_SPACEMIT_K3
++	/* sync irqs on this cpu */
++	imsic_local_sync_all(true);
++#endif
++
+ 	/* Cleanup IPIs */
+ 	imsic_ipi_dying_cpu();
+ 
+diff --git a/drivers/irqchip/irq-riscv-imsic-platform.c b/drivers/irqchip/irq-riscv-imsic-platform.c
+index 52673ff9edf4a8849d07fd0486430ac7b628b928..df90408378c8baa8c57b1cbe48c46a2f9f791e09 100644
+--- a/drivers/irqchip/irq-riscv-imsic-platform.c
++++ b/drivers/irqchip/irq-riscv-imsic-platform.c
+@@ -13,12 +13,16 @@
+ #include <linux/irq.h>
+ #include <linux/irqchip.h>
+ #include <linux/irqdomain.h>
++#include <linux/log2.h>
+ #include <linux/module.h>
+ #include <linux/msi.h>
+ #include <linux/pci.h>
+ #include <linux/platform_device.h>
+ #include <linux/spinlock.h>
+ #include <linux/smp.h>
++#ifdef CONFIG_SPACEMIT_HMP
++#include <linux/soc/spacemit/spacemit-hmp.h>
++#endif
+ 
+ #include <linux/irqchip/irq-msi-lib.h>
+ #include "irq-riscv-imsic-state.h"
+@@ -41,26 +45,57 @@ static bool imsic_cpu_page_phys(unsigned int cpu, unsigned int guest_index,
+ 	return true;
+ }
+ 
++/*
++ * Migrating a Multi-MSI group replaces the chip_data of every member and hands
++ * the old vectors over to the asynchronous synchronization, which releases
++ * them back to the vector matrix and lets them be reused. The chip callbacks
++ * below resolve the vector from chip_data, but the descriptor lock of the
++ * member they run on does not order them against a migration started from
++ * another member of the same group.
++ *
++ * Take the same per-IMSIC affinity lock as the group migration so that the
++ * pointer lookup and the state change on the vector cannot straddle a move.
++ * A lock-free fast path is deliberately not attempted here: the vector lives
++ * in a fixed per-CPU array and is recycled, so group membership cannot be
++ * sampled without already being protected against the move.
++ */
+ static void imsic_irq_mask(struct irq_data *d)
+ {
++	unsigned long flags;
++
++	raw_spin_lock_irqsave(&imsic->affinity_lock, flags);
+ 	imsic_vector_mask(irq_data_get_irq_chip_data(d));
++	raw_spin_unlock_irqrestore(&imsic->affinity_lock, flags);
+ }
+ 
+ static void imsic_irq_unmask(struct irq_data *d)
+ {
++	unsigned long flags;
++
++	raw_spin_lock_irqsave(&imsic->affinity_lock, flags);
+ 	imsic_vector_unmask(irq_data_get_irq_chip_data(d));
++	raw_spin_unlock_irqrestore(&imsic->affinity_lock, flags);
+ }
+ 
+ static int imsic_irq_retrigger(struct irq_data *d)
+ {
+-	struct imsic_vector *vec = irq_data_get_irq_chip_data(d);
+ 	struct imsic_local_config *local;
++	struct imsic_vector *vec;
++	unsigned long flags;
+ 
+-	if (WARN_ON(!vec))
++	raw_spin_lock_irqsave(&imsic->affinity_lock, flags);
++
++	vec = irq_data_get_irq_chip_data(d);
++	if (WARN_ON(!vec)) {
++		raw_spin_unlock_irqrestore(&imsic->affinity_lock, flags);
+ 		return -ENOENT;
++	}
+ 
+ 	local = per_cpu_ptr(imsic->global.local, vec->cpu);
+ 	writel_relaxed(vec->local_id, local->msi_va);
++
++	raw_spin_unlock_irqrestore(&imsic->affinity_lock, flags);
++
+ 	return 1;
+ }
+ 
+@@ -86,7 +121,26 @@ static void imsic_irq_compose_vector_msg(struct imsic_vector *vec, struct msi_ms
+ 
+ static void imsic_irq_compose_msg(struct irq_data *d, struct msi_msg *msg)
+ {
++	unsigned long flags;
++
++	raw_spin_lock_irqsave(&imsic->affinity_lock, flags);
+ 	imsic_irq_compose_vector_msg(irq_data_get_irq_chip_data(d), msg);
++	raw_spin_unlock_irqrestore(&imsic->affinity_lock, flags);
++}
++
++/*
++ * Undo the Multi-MSI group bookkeeping done by imsic_vector_alloc_range().
++ * This is kept outside of the CONFIG_SMP block below because batched vector
++ * allocations are not SMP specific either.
++ */
++static void imsic_vector_clear_group(struct imsic_vector *vec, unsigned int nr_irqs)
++{
++	unsigned int i;
++
++	for (i = 0; i < nr_irqs; i++) {
++		vec[i].group_size = 1;
++		vec[i].group_base = vec[i].local_id;
++	}
+ }
+ 
+ #ifdef CONFIG_SMP
+@@ -98,11 +152,242 @@ static void imsic_msi_update_msg(struct irq_data *d, struct imsic_vector *vec)
+ 	irq_data_get_irq_chip(d)->irq_write_msi_msg(d, &msg);
+ }
+ 
++static void imsic_vector_free_range(struct imsic_vector *vec, unsigned int nr_irqs)
++{
++	unsigned int i;
++
++	for (i = 0; i < nr_irqs; i++)
++		imsic_vector_free(vec + i);
++}
++
++/*
++ * Multi-MSI group affinity records must not lose a CPU just because that CPU
++ * happened to be offline when the group was last configured.
++ *
++ * CPU hotplug calls ->irq_set_affinity() with the recorded affinity minus the
++ * dying CPUs, and the broke-affinity fallback passes a snapshot of
++ * cpu_online_mask. IRQ_SET_MASK_OK_NOCOPY then makes that trimmed mask the
++ * recorded one, because the generic IRQ core deliberately does not write the
++ * raw request back for a group whose single MSI message can only be rewritten
++ * through its base member. The loss is permanent: irq_restore_affinity_of_irq()
++ * only re-arms a group when the returning CPU is still part of the recorded
++ * affinity, so a CPU which was offline at that moment is gone for good and the
++ * mask keeps shrinking by one CPU per hotplug round until the group can no
++ * longer be migrated at all.
++ *
++ * Keep the recorded mask when every CPU which disappeared from @mask_val is
++ * offline, because then nothing was dropped on purpose. Adopt @mask_val when an
++ * online CPU was dropped, which means the caller is really changing policy.
++ * Adopt @mask_val as well when it contains a CPU which is not part of the
++ * record yet, because a caller asking for a CPU that was never recorded can
++ * only be widening its policy, while CPU hotplug and the broke-affinity
++ * fallback only ever hand down masks which are derived from the record itself.
++ * The record is only kept while it still has an online CPU, so that the generic
++ * broke-affinity fallback of a group which was narrowed down to a single CPU
++ * keeps working after that CPU went away.
++ */
++static void imsic_group_affinity_mask(struct irq_data *d,
++				      const struct cpumask *mask_val,
++				      struct cpumask *group_mask)
++{
++	struct cpumask recorded, dropped, added;
++
++	cpumask_copy(&recorded, irq_data_get_affinity_mask(d));
++	cpumask_andnot(&dropped, &recorded, mask_val);
++	cpumask_andnot(&added, mask_val, &recorded);
++	if (!cpumask_empty(&dropped) &&
++	    cpumask_empty(&added) &&
++	    !cpumask_intersects(&dropped, cpu_online_mask) &&
++	    cpumask_intersects(&recorded, cpu_online_mask))
++		cpumask_copy(group_mask, &recorded);
++	else
++		cpumask_copy(group_mask, mask_val);
++}
++
++/*
++ * PCI Multi-MSI encodes the vector index in the MSI data, so a group can never
++ * hold more than 32 members.
++ */
++#define IMSIC_MAX_GROUP_MEMBERS	32
++
++static int imsic_irq_set_affinity_range(struct irq_data *d,
++					struct imsic_vector *old_vec,
++					const struct cpumask *mask_val)
++{
++	struct imsic_vector *new_base, tmp_vec;
++	struct irq_data *base_d, *members[IMSIC_MAX_GROUP_MEMBERS];
++	struct cpumask group_mask, online_mask;
++	unsigned int align_order, base_irq, i, nr_irqs, offset;
++	unsigned int old_cpu = old_vec->cpu, old_base = old_vec->group_base;
++
++	/*
++	 * imsic_vector_move() below hands the old members over to the local
++	 * synchronization which frees them, and imsic_vector_free() clears
++	 * group_base of the member which triggered this move. Keep the old CPU
++	 * and the old group base in local variables so that the loops below
++	 * always operate on the group this move started from.
++	 */
++	nr_irqs = old_vec->group_size;
++	offset = old_vec->local_id - old_base;
++	base_irq = old_vec->irq - offset;
++	align_order = ilog2(nr_irqs);
++	if (!is_power_of_2(nr_irqs))
++		align_order++;
++
++	/*
++	 * The whole group is one logical interrupt, so the request of the
++	 * member which triggered this change is adopted for the entire group
++	 * and published on every member below. Intersecting it with the
++	 * affinity recorded by the other members would look desirable, but it
++	 * cannot work: the members are migrated one by one by the CPU hotplug
++	 * code, so the first member which finds a new range already rewrites
++	 * the effective affinity of the whole group and the intersection with
++	 * the still stale siblings would degrade into the broke-affinity
++	 * fallback.
++	 */
++	imsic_group_affinity_mask(d, mask_val, &group_mask);
++
++	for (i = 0; i < nr_irqs; i++) {
++		struct imsic_vector *old_member;
++
++		old_member = imsic_vector_from_local_id(old_cpu, old_base + i);
++		if (WARN_ON_ONCE(!old_member || old_member->irq != base_irq + i))
++			return -EINVAL;
++
++		if (!imsic_vector_try_complete_move(old_member))
++			return -EBUSY;
++	}
++
++	/*
++	 * irq_do_set_affinity() already intersects the requested mask with
++	 * cpu_online_mask before invoking this callback (unless the caller
++	 * passes @force, which the CPU hotplug path deliberately does not),
++	 * so @mask_val cannot contain an offline CPU in the first place and
++	 * the recorded affinity of the group is necessarily the online
++	 * subset. Re-intersecting here is therefore only a safety net, but
++	 * the allocation must never be handed an empty mask.
++	 */
++	cpumask_and(&online_mask, &group_mask, cpu_online_mask);
++	if (cpumask_empty(&online_mask)) {
++		pr_warn_ratelimited("IRQ %u: Multi-MSI group %u..%u has no online CPU left\n",
++				    d->irq, base_irq, base_irq + nr_irqs - 1);
++		return -EINVAL;
++	}
++
++	new_base = imsic_vector_alloc_range(base_irq, nr_irqs, align_order,
++					    &online_mask);
++	if (!new_base)
++		return -ENOSPC;
++
++	base_d = irq_get_irq_data(base_irq);
++	if (WARN_ON_ONCE(!base_d)) {
++		imsic_vector_free_range(new_base, nr_irqs);
++		return -EINVAL;
++	}
++
++	/*
++	 * irq_domain_get_irq_data() returns NULL when a sibling mapping is
++	 * gone, and the shared MSI message must not be rewritten before the
++	 * whole group is known to be addressable: imsic_msi_update_msg() below
++	 * programs the device with the new range, so a member discovered to be
++	 * missing afterwards would leave the device and part of the group
++	 * pointing at different vectors with no way back. Validate every
++	 * member first and keep the commit below infallible.
++	 */
++	if (WARN_ON_ONCE(nr_irqs > IMSIC_MAX_GROUP_MEMBERS)) {
++		imsic_vector_free_range(new_base, nr_irqs);
++		return -EINVAL;
++	}
++
++	/*
++	 * Pin the descriptors found here and reuse them below instead of
++	 * looking them up again. affinity_lock does not serialize against an
++	 * MSI-domain teardown of a sibling, so a second lookup performed after
++	 * imsic_msi_update_msg() could return NULL and dereferencing it would
++	 * leave the device and part of the group on different vectors. With
++	 * the descriptors pinned, the commit below cannot fail half-way.
++	 */
++	for (i = 0; i < nr_irqs; i++) {
++		members[i] = irq_domain_get_irq_data(d->domain, base_irq + i);
++		if (WARN_ON_ONCE(!members[i])) {
++			imsic_vector_free_range(new_base, nr_irqs);
++			return -EINVAL;
++		}
++	}
++
++	if (!irq_can_move_in_process_context(d) &&
++	    new_base->local_id != old_base) {
++		tmp_vec.cpu = old_cpu;
++		tmp_vec.local_id = new_base->local_id;
++		imsic_msi_update_msg(base_d, &tmp_vec);
++	}
++
++	imsic_msi_update_msg(base_d, new_base);
++
++	for (i = 0; i < nr_irqs; i++) {
++		struct imsic_vector *old_member, *new_member = new_base + i;
++		struct irq_data *member_d = members[i];
++
++		old_member = imsic_vector_from_local_id(old_cpu, old_base + i);
++		member_d->chip_data = new_member;
++
++		/*
++		 * Publish the common group mask on every member so that the
++		 * recorded affinity keeps describing the placement of the whole
++		 * group. IRQ_SET_MASK_OK_NOCOPY below stops the generic IRQ core
++		 * from overwriting the value of the triggering member with the raw
++		 * request, which may be wider than what the group agreed on.
++		 */
++		irq_data_update_affinity(member_d, &group_mask);
++		irq_data_update_effective_affinity(member_d,
++						   cpumask_of(new_member->cpu));
++		imsic_vector_move(old_member, new_member);
++	}
++
++	if (old_cpu == smp_processor_id())
++		imsic_local_sync_all(false);
++
++	return IRQ_SET_MASK_OK_NOCOPY;
++}
++
++/*
++ * Publish @mask on every member of the group @d belongs to. Used when the group
++ * does not have to move, so that reporting and the next hotplug decision do not
++ * depend on which member happened to be configured last.
++ */
++static void imsic_irq_set_affinity_group(struct irq_data *d,
++					 const struct cpumask *mask)
++{
++	struct imsic_vector *vec = irq_data_get_irq_chip_data(d);
++	struct cpumask group_mask;
++	unsigned int base_irq, i, nr_irqs, offset;
++
++	if (WARN_ON_ONCE(!vec))
++		return;
++
++	nr_irqs = vec->group_size;
++	offset = vec->local_id - vec->group_base;
++	base_irq = vec->irq - offset;
++
++	imsic_group_affinity_mask(d, mask, &group_mask);
++
++	for (i = 0; i < nr_irqs; i++) {
++		struct irq_data *member_d;
++
++		member_d = irq_domain_get_irq_data(d->domain, base_irq + i);
++		if (WARN_ON_ONCE(!member_d))
++			return;
++		irq_data_update_affinity(member_d, &group_mask);
++	}
++}
++
+ static int imsic_irq_set_affinity(struct irq_data *d, const struct cpumask *mask_val,
+ 				  bool force)
+ {
+ 	struct imsic_vector *old_vec, *new_vec;
+ 	struct imsic_vector tmp_vec;
++	unsigned long flags;
++	int ret;
+ 
+ 	/*
+ 	 * Requirements for the downstream irqdomains (or devices):
+@@ -118,22 +403,77 @@ static int imsic_irq_set_affinity(struct irq_data *d, const struct cpumask *mask
+ 	 *    must set the IRQCHIP_MOVE_DEFERRED flag.
+ 	 */
+ 
++	/*
++	 * The members of a Multi-MSI group share one MSI message, so the
++	 * affinity of a member can only be changed together with the affinity
++	 * of all the other members of the group. The descriptor lock of the
++	 * generic IRQ core only serializes the member which triggered this
++	 * change against itself, hence take the per-IMSIC lock to serialize
++	 * the group handling against affinity changes of the other members as
++	 * well as against CPU hotplug migrating the group. The chip callbacks
++	 * which resolve the vector hold the same lock, so it also protects the
++	 * chip_data read below against a concurrent group migration.
++	 */
++	raw_spin_lock_irqsave(&imsic->affinity_lock, flags);
++
+ 	old_vec = irq_data_get_irq_chip_data(d);
+-	if (WARN_ON(!old_vec))
+-		return -ENOENT;
++	if (WARN_ON(!old_vec)) {
++		ret = -ENOENT;
++		goto out_unlock;
++	}
++
++	/*
++	 * A Multi-MSI group is allocated as a consecutive, naturally
++	 * aligned range of local IDs on a single CPU and the device has
++	 * only one MSI message for the whole group: the message data of
++	 * the N-th interrupt is derived from "group base data + N".
++	 * Moving one member to another CPU (or to another local ID)
++	 * therefore breaks the addressing of all other members and the
++	 * affected queues never receive an interrupt again, while
++	 * pci_msi_domain_write_msg() can only ever rewrite the message
++	 * for the first interrupt of the group. Keep the allowed affinity
++	 * mask wider than the current target CPU, so CPU hotplug can move
++	 * the whole group away from a dying CPU. If no suitable target range
++	 * exists, return the allocation error and let the generic IRQ hotplug
++	 * path apply its normal failure policy.
++	 */
++	if (old_vec->group_size > 1) {
++		if (cpumask_test_cpu(old_vec->cpu, mask_val)) {
++			/*
++			 * No hardware move is needed, but the group is one
++			 * logical interrupt: publish the request on every
++			 * member so that all of them report the same requested
++			 * affinity. IRQ_SET_MASK_OK_NOCOPY keeps the generic IRQ
++			 * core from writing the request back to the triggering
++			 * member only.
++			 */
++			imsic_irq_set_affinity_group(d, mask_val);
++			ret = IRQ_SET_MASK_OK_NOCOPY;
++		} else {
++			ret = imsic_irq_set_affinity_range(d, old_vec, mask_val);
++		}
++
++		goto out_unlock;
++	}
+ 
+ 	/* If old vector cpu belongs to the target cpumask then do nothing */
+-	if (cpumask_test_cpu(old_vec->cpu, mask_val))
+-		return IRQ_SET_MASK_OK_DONE;
++	if (cpumask_test_cpu(old_vec->cpu, mask_val)) {
++		ret = IRQ_SET_MASK_OK_DONE;
++		goto out_unlock;
++	}
+ 
+ 	/* If move is already in-flight then return failure */
+-	if (imsic_vector_get_move(old_vec))
+-		return -EBUSY;
++	if (!imsic_vector_try_complete_move(old_vec)) {
++		ret = -EBUSY;
++		goto out_unlock;
++	}
+ 
+ 	/* Get a new vector on the desired set of CPUs */
+ 	new_vec = imsic_vector_alloc(old_vec->irq, mask_val);
+-	if (!new_vec)
+-		return -ENOSPC;
++	if (!new_vec) {
++		ret = -ENOSPC;
++		goto out_unlock;
++	}
+ 
+ 	/*
+ 	 * Device having non-atomic MSI update might see an intermediate
+@@ -173,25 +513,39 @@ static int imsic_irq_set_affinity(struct irq_data *d, const struct cpumask *mask
+ 	/* Move state of the old vector to the new vector */
+ 	imsic_vector_move(old_vec, new_vec);
+ 
+-	return IRQ_SET_MASK_OK_DONE;
++	ret = IRQ_SET_MASK_OK_DONE;
++
++out_unlock:
++	raw_spin_unlock_irqrestore(&imsic->affinity_lock, flags);
++
++	return ret;
+ }
+ 
+ static void imsic_irq_force_complete_move(struct irq_data *d)
+ {
+-	struct imsic_vector *mvec, *vec = irq_data_get_irq_chip_data(d);
++	struct imsic_vector *mvec, *vec;
+ 	unsigned int cpu = smp_processor_id();
++	unsigned long flags;
+ 
++	/*
++	 * The in-flight move cleaned up below can also be completed by a
++	 * concurrent affinity change of another member of the same Multi-MSI
++	 * group, so serialize against imsic_irq_set_affinity().
++	 */
++	raw_spin_lock_irqsave(&imsic->affinity_lock, flags);
++
++	vec = irq_data_get_irq_chip_data(d);
+ 	if (WARN_ON(!vec))
+-		return;
++		goto out_unlock;
+ 
+ 	/* Do nothing if there is no in-flight move */
+ 	mvec = imsic_vector_get_move(vec);
+ 	if (!mvec)
+-		return;
++		goto out_unlock;
+ 
+ 	/* Do nothing if the old IMSIC vector does not belong to current CPU */
+ 	if (mvec->cpu != cpu)
+-		return;
++		goto out_unlock;
+ 
+ 	/*
+ 	 * The best we can do is force cleanup the old IMSIC vector.
+@@ -205,6 +559,9 @@ static void imsic_irq_force_complete_move(struct irq_data *d)
+ 	pr_info("IRQ fixup: irq %d move in progress, old vector cpu %d local_id %d\n",
+ 		d->irq, mvec->cpu, mvec->local_id);
+ 	imsic_vector_force_move_cleanup(vec);
++
++out_unlock:
++	raw_spin_unlock_irqrestore(&imsic->affinity_lock, flags);
+ }
+ #endif
+ 
+@@ -225,21 +582,78 @@ static struct irq_chip imsic_irq_base_chip = {
+ static int imsic_irq_domain_alloc(struct irq_domain *domain, unsigned int virq,
+ 				  unsigned int nr_irqs, void *args)
+ {
++	msi_alloc_info_t *info = args;
+ 	struct imsic_vector *vec;
++	struct cpumask cpu_mask;
++	unsigned int i;
++
++#ifdef CONFIG_SPACEMIT_HMP
++	/* try allocate irq domain from online regular cpus as default */
++	if (!hmp_get_cpumask(&cpu_mask, HMP_REGULAR))
++		cpumask_and(&cpu_mask, cpu_online_mask, &cpu_mask);
++	else
++		cpumask_copy(&cpu_mask, cpu_online_mask);
++#else
++	cpumask_copy(&cpu_mask, cpu_online_mask);
++#endif
+ 
+-	/* Multi-MSI is not supported yet. */
+-	if (nr_irqs > 1)
+-		return -EOPNOTSUPP;
+-
+-	vec = imsic_vector_alloc(virq, cpu_online_mask);
+-	if (!vec)
+-		return -ENOSPC;
+-
+-	irq_domain_set_info(domain, virq, virq, &imsic_irq_base_chip, vec,
+-			    handle_edge_irq, NULL, NULL);
+-	irq_set_noprobe(virq);
+-	irq_set_affinity(virq, cpu_online_mask);
+-	irq_data_update_effective_affinity(irq_get_irq_data(virq), cpumask_of(vec->cpu));
++	if (nr_irqs > 1) {
++		unsigned int align_order = ilog2(nr_irqs);
++		bool is_multi_msi = info && info->desc && dev_is_pci(info->desc->dev) &&
++				    !info->desc->pci.msi_attrib.is_msix &&
++				    info->desc->nvec_used == nr_irqs;
++
++		/*
++		 * Multi-MSI requires consecutive, naturally aligned
++		 * interrupt IDs (PCIe spec requirement).
++		 */
++		if (!is_power_of_2(nr_irqs))
++			align_order++;
++
++		vec = imsic_vector_alloc_range(virq, nr_irqs, align_order,
++					       &cpu_mask);
++		if (!vec)
++			return -ENOSPC;
++
++		if (!is_multi_msi)
++			imsic_vector_clear_group(vec, nr_irqs);
++
++		for (i = 0; i < nr_irqs; i++) {
++			struct imsic_vector *v = vec + i;
++			struct irq_data *irqd;
++
++			irq_domain_set_info(domain, virq + i, virq + i,
++					    &imsic_irq_base_chip, v,
++					    handle_edge_irq, NULL, NULL);
++			irq_set_noprobe(virq + i);
++
++			/*
++			 * A single non MSI-X PCI MSI descriptor covering the whole
++			 * range is a Multi-MSI group. Keep the allowed IRQ affinity
++			 * mask wide enough for CPU hotplug to migrate the group, but
++			 * expose the actual target through the effective affinity.
++			 * Batched allocations of standalone descriptors, e.g. MSI-X,
++			 * must stay independently movable.
++			 */
++			irqd = irq_get_irq_data(virq + i);
++			irq_data_update_affinity(irqd, &cpu_mask);
++			irq_data_update_effective_affinity(irqd,
++							   cpumask_of(v->cpu));
++			irqd_set_single_target(irqd);
++			irqd_set_affinity_on_activate(irqd);
++		}
++	} else {
++		vec = imsic_vector_alloc(virq, &cpu_mask);
++		if (!vec)
++			return -ENOSPC;
++
++		irq_domain_set_info(domain, virq, virq, &imsic_irq_base_chip,
++				    vec, handle_edge_irq, NULL, NULL);
++		irq_set_noprobe(virq);
++		irq_set_affinity(virq, &cpu_mask);
++		irq_data_update_effective_affinity(
++			irq_get_irq_data(virq), cpumask_of(vec->cpu));
++	}
+ 
+ 	return 0;
+ }
+@@ -247,9 +661,14 @@ static int imsic_irq_domain_alloc(struct irq_domain *domain, unsigned int virq,
+ static void imsic_irq_domain_free(struct irq_domain *domain, unsigned int virq,
+ 				  unsigned int nr_irqs)
+ {
+-	struct irq_data *d = irq_domain_get_irq_data(domain, virq);
++	unsigned int i;
++
++	for (i = 0; i < nr_irqs; i++) {
++		struct irq_data *d = irq_domain_get_irq_data(domain, virq + i);
+ 
+-	imsic_vector_free(irq_data_get_irq_chip_data(d));
++		if (d)
++			imsic_vector_free(irq_data_get_irq_chip_data(d));
++	}
+ 	irq_domain_free_irqs_parent(domain, virq, nr_irqs);
+ }
+ 
+@@ -295,7 +714,8 @@ static bool imsic_init_dev_msi_info(struct device *dev, struct irq_domain *domai
+ 
+ static const struct msi_parent_ops imsic_msi_parent_ops = {
+ 	.supported_flags	= MSI_GENERIC_FLAGS_MASK |
+-				  MSI_FLAG_PCI_MSIX,
++				  MSI_FLAG_PCI_MSIX |
++				  MSI_FLAG_MULTI_PCI_MSI,
+ 	.required_flags		= MSI_FLAG_USE_DEF_DOM_OPS |
+ 				  MSI_FLAG_USE_DEF_CHIP_OPS |
+ 				  MSI_FLAG_PCI_MSI_MASK_PARENT,
+diff --git a/drivers/irqchip/irq-riscv-imsic-state.c b/drivers/irqchip/irq-riscv-imsic-state.c
+index 960c71d6295ba86dea37a2a330501367a85f43f6..63fab25b2c3e3aecffaade87936195acb541ee9d 100644
+--- a/drivers/irqchip/irq-riscv-imsic-state.c
++++ b/drivers/irqchip/irq-riscv-imsic-state.c
+@@ -351,6 +351,38 @@ void imsic_vector_force_move_cleanup(struct imsic_vector *vec)
+ 	raw_spin_unlock_irqrestore(&lpriv->lock, flags);
+ }
+ 
++bool imsic_vector_try_complete_move(struct imsic_vector *vec)
++{
++	struct imsic_local_priv *lpriv;
++	struct imsic_vector *mvec;
++	unsigned long flags;
++	bool complete = true;
++
++	lpriv = per_cpu_ptr(imsic->lpriv, vec->cpu);
++	if (WARN_ON_ONCE(&lpriv->vectors[vec->local_id] != vec))
++		return false;
++
++	raw_spin_lock_irqsave(&lpriv->lock, flags);
++
++	mvec = READ_ONCE(vec->move_prev);
++	if (mvec) {
++		/*
++		 * The source CPU may have released the old vector already and
++		 * another IRQ may own that slot by now, in which case move_next
++		 * does not refer to @vec anymore. Only a link which still points
++		 * back to @vec is an outstanding move of this IRQ.
++		 */
++		if (READ_ONCE(mvec->move_next) == vec)
++			complete = false;
++		else
++			WRITE_ONCE(vec->move_prev, NULL);
++	}
++
++	raw_spin_unlock_irqrestore(&lpriv->lock, flags);
++
++	return complete;
++}
++
+ static bool imsic_vector_move_update(struct imsic_local_priv *lpriv,
+ 				     struct imsic_vector *vec, bool is_old_vec,
+ 				     bool new_enable, struct imsic_vector *move_vec)
+@@ -435,6 +467,16 @@ void imsic_vector_debug_show_summary(struct seq_file *m, int ind)
+ }
+ #endif
+ 
++struct imsic_vector *imsic_vector_from_local_id(unsigned int cpu, unsigned int local_id)
++{
++	struct imsic_local_priv *lpriv = per_cpu_ptr(imsic->lpriv, cpu);
++
++	if (!lpriv || imsic->global.nr_ids < local_id)
++		return NULL;
++
++	return &lpriv->vectors[local_id];
++}
++
+ struct imsic_vector *imsic_vector_alloc(unsigned int irq, const struct cpumask *mask)
+ {
+ 	struct imsic_vector *vec = NULL;
+@@ -452,6 +494,8 @@ struct imsic_vector *imsic_vector_alloc(unsigned int irq, const struct cpumask *
+ 	lpriv = per_cpu_ptr(imsic->lpriv, cpu);
+ 	vec = &lpriv->vectors[local_id];
+ 	vec->irq = irq;
++	vec->group_size = 1;
++	vec->group_base = local_id;
+ 	vec->enable = false;
+ 	vec->move_next = NULL;
+ 	vec->move_prev = NULL;
+@@ -459,12 +503,87 @@ struct imsic_vector *imsic_vector_alloc(unsigned int irq, const struct cpumask *
+ 	return vec;
+ }
+ 
++/**
++ * imsic_vector_alloc_range - Allocate a range of consecutive aligned vectors
++ * @base_irq:	Base Linux IRQ number
++ * @nr_irqs:	Number of consecutive vectors to allocate
++ * @align_order: Alignment order (2^align_order)
++ * @mask:	CPU mask to allocate from
++ *
++ * Returns pointer to the first vector on success, NULL on failure.
++ * All vectors in the range are on the same CPU with consecutive local_ids.
++ */
++struct imsic_vector *imsic_vector_alloc_range(unsigned int base_irq,
++					      unsigned int nr_irqs,
++					      unsigned int align_order,
++					      const struct cpumask *mask)
++{
++	struct imsic_local_priv *lpriv;
++	struct imsic_vector *vec;
++	unsigned long flags;
++	unsigned int cpu, i, mapped_cpu = 0;
++	int local_id;
++
++	/*
++	 * Try the whole mask first so that a batched allocation keeps using
++	 * matrix_find_best_cpu() and stays balanced across the allowed CPUs.
++	 * Walking the CPUs one by one unconditionally would always pick the
++	 * lowest numbered CPU with a large enough aligned hole, so every
++	 * batched allocation would be pushed onto the same CPU, fragment its
++	 * matrix and make later range allocations fail.
++	 *
++	 * matrix_find_best_cpu() only looks at the number of free vectors, so
++	 * the CPU it picks may not have a large enough aligned hole while
++	 * another allowed CPU does. Walk the allowed CPUs only when the
++	 * balanced choice cannot satisfy the alignment, otherwise a Multi-MSI
++	 * group would fail to migrate away from an outgoing CPU even though a
++	 * suitable target exists.
++	 */
++	raw_spin_lock_irqsave(&imsic->matrix_lock, flags);
++	local_id = irq_matrix_alloc_range(imsic->matrix, mask, false, nr_irqs,
++					  align_order, &mapped_cpu);
++	raw_spin_unlock_irqrestore(&imsic->matrix_lock, flags);
++
++	if (local_id < 0) {
++		for_each_cpu(cpu, mask) {
++			raw_spin_lock_irqsave(&imsic->matrix_lock, flags);
++			local_id = irq_matrix_alloc_range(imsic->matrix,
++							  cpumask_of(cpu), false,
++							  nr_irqs, align_order,
++							  &mapped_cpu);
++			raw_spin_unlock_irqrestore(&imsic->matrix_lock, flags);
++			if (local_id >= 0)
++				break;
++		}
++	}
++
++	if (local_id < 0)
++		return NULL;
++
++	cpu = mapped_cpu;
++
++	lpriv = per_cpu_ptr(imsic->lpriv, cpu);
++	for (i = 0; i < nr_irqs; i++) {
++		vec = &lpriv->vectors[local_id + i];
++		vec->irq = base_irq + i;
++		vec->group_size = nr_irqs;
++		vec->group_base = local_id;
++		vec->enable = false;
++		vec->move_next = NULL;
++		vec->move_prev = NULL;
++	}
++
++	return &lpriv->vectors[local_id];
++}
++
+ void imsic_vector_free(struct imsic_vector *vec)
+ {
+ 	unsigned long flags;
+ 
+ 	raw_spin_lock_irqsave(&imsic->matrix_lock, flags);
+ 	vec->irq = 0;
++	vec->group_size = 0;
++	vec->group_base = 0;
+ 	irq_matrix_free(imsic->matrix, vec->cpu, vec->local_id, false);
+ 	raw_spin_unlock_irqrestore(&imsic->matrix_lock, flags);
+ }
+@@ -565,6 +684,7 @@ static int __init imsic_matrix_init(void)
+ 	struct imsic_global_config *global = &imsic->global;
+ 
+ 	raw_spin_lock_init(&imsic->matrix_lock);
++	raw_spin_lock_init(&imsic->affinity_lock);
+ 	imsic->matrix = irq_alloc_matrix(global->nr_ids + 1,
+ 					 0, global->nr_ids + 1);
+ 	if (!imsic->matrix)
+diff --git a/drivers/irqchip/irq-riscv-imsic-state.h b/drivers/irqchip/irq-riscv-imsic-state.h
+index c42ee180b3050c239e2e4d07664fac5651378097..897cdaa7b5a20922c6f576d73ececcfe96f03653 100644
+--- a/drivers/irqchip/irq-riscv-imsic-state.h
++++ b/drivers/irqchip/irq-riscv-imsic-state.h
+@@ -21,6 +21,17 @@ struct imsic_vector {
+ 	unsigned int				local_id;
+ 	/* Details saved by driver in the vector */
+ 	unsigned int				irq;
++	/*
++	 * Multi-MSI (range allocated) group details. A group is a set of
++	 * consecutive, naturally aligned local IDs on one CPU. The device
++	 * has a single MSI message for the whole group and derives the
++	 * message data of the N-th interrupt from "group base data + N",
++	 * so all members of a group must always reside on the same CPU.
++	 * The group moves as a whole, it is never split across CPUs.
++	 * group_size <= 1 means the vector is standalone.
++	 */
++	unsigned int				group_size;
++	unsigned int				group_base;
+ 	/* Details accessed using local lock held */
+ 	bool					enable;
+ 	struct imsic_vector			*move_next;
+@@ -57,6 +68,15 @@ struct imsic_priv {
+ 	raw_spinlock_t				matrix_lock;
+ 	struct irq_matrix			*matrix;
+ 
++	/*
++	 * Serializes affinity changes of IMSIC vectors. The members of a
++	 * Multi-MSI group share a single MSI message, so an affinity change
++	 * triggered by one member has to be serialized against affinity
++	 * changes of the other members as well as against CPU hotplug
++	 * migrating the group.
++	 */
++	raw_spinlock_t				affinity_lock;
++
+ 	/* IRQ domains (created by platform driver) */
+ 	struct irq_domain			*base_domain;
+ };
+@@ -92,10 +112,16 @@ static inline struct imsic_vector *imsic_vector_get_move(struct imsic_vector *ve
+ 	return READ_ONCE(vec->move_prev);
+ }
+ 
++bool imsic_vector_try_complete_move(struct imsic_vector *vec);
+ void imsic_vector_force_move_cleanup(struct imsic_vector *vec);
+ void imsic_vector_move(struct imsic_vector *old_vec, struct imsic_vector *new_vec);
+ 
++struct imsic_vector *imsic_vector_from_local_id(unsigned int cpu, unsigned int local_id);
+ struct imsic_vector *imsic_vector_alloc(unsigned int irq, const struct cpumask *mask);
++struct imsic_vector *imsic_vector_alloc_range(unsigned int base_irq,
++					      unsigned int nr_irqs,
++					      unsigned int align_order,
++					      const struct cpumask *mask);
+ void imsic_vector_free(struct imsic_vector *vector);
+ 
+ void imsic_vector_debug_show(struct seq_file *m, struct imsic_vector *vec, int ind);

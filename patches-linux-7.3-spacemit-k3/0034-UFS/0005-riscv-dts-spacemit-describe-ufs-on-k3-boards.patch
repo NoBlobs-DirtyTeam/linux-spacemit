@@ -1,0 +1,165 @@
+riscv: dts: spacemit: describe UFS on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi        | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              | 4 ++++
+ 10 files changed, 40 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 3cd4e15143deac6a5f63814f9cbdb72a33524b82..41fca8738e509ee0f23e7f88c2cd5e65b361db6a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -319,6 +319,10 @@
+ 	};
+ };
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &pcie0_rc {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&pcie0_1_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 492e38762dae5e53d88b0f98dda5b29b00f32854..6a31b07b9c870689e1c45d60f940642cf341f38d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -370,6 +370,10 @@
+ 	status = "okay";
+ };
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &phy0 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+index 04a8cba0c9560fdbf985411639b4d90ba91fef85..93a7361d522e4632e2816443d6f4af71b0d7b46a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+@@ -53,6 +53,10 @@
+ 	};
+ };
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &i2c1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c1_1_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index bcbdd544f9fc4c591ce6ea3e294cbc1a34ce65d4..812201f91e727046a1c59cdeb7dd29f86745a715 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -419,6 +419,10 @@
+ 	};
+ };
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &phy0 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index ec9f620d44ff2e30a6fe58154672a204edc73522..6a3ff4efc9390c414c85839b09d583031e9bd7c7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -311,6 +311,10 @@
+ 	status = "okay";
+ };
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &phy0 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index a19c93ad0e07b6cde66e1d8339a9270fb3e86798..e7bbe41cea404fea1f3de9f4bbe0fdb96a1daaa9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -493,6 +493,10 @@
+ };
+ */
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &phy0{
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 3e44a6f0add30db3f49f2bca42282293abefb367..1fccf1ac389349981f3c2e6548363c8d52bcdd4c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -452,6 +452,10 @@
+ };
+ */
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &phy0{
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 0970ae7385e76cd75b3b9e10f07bb9cca9759555..85f41a37af1ff9f41b9e8cd237a35d67a286ab1e 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -452,6 +452,10 @@
+ };
+ */
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &phy0{
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index 59c8a8dffd93781aa2455206600ff18486aa9716..f8fd4170dba6b6cf71518f8cb811b4c03dc8c3bf 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -280,6 +280,10 @@
+ 	status = "okay";
+ };
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &phy0{
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index 69e01b1645e5c9df2c8ba3cad3c39732b6db3ae7..ed0d34caf5c6bded072a5c796efbec033d4b4bf8 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -178,6 +178,10 @@
+ 	status = "okay";
+ };
+ 
++&ufshc {
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;

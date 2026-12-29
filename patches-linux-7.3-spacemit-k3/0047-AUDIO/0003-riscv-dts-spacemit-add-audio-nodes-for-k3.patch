@@ -1,0 +1,51 @@
+riscv: dts: spacemit: add audio nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi | 34 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index 15c8ef5cde1848669e8ef12f6394b2468b7b47db..7fe0e67d4b8f4301fff1ef79a00867220e0c8953 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -390,6 +390,40 @@
+ 		status = "disabled";
+ 	};
+ 
++	ri2s0: ri2s0@c0883100 {
++		compatible = "spacemit,k3-ri2s";
++		#sound-dai-cells = <0>;
++		reg = <0x0 0xc0883100 0x0 0x300>,
++		      <0x0 0xc08d0400 0x0 0x4000>;
++		clocks = <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S0>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S0_BUS>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RI2S0_SYSCLK>;
++		clock-names = "func", "bus", "sysclk";
++		resets = <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S0>,
++			 <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RI2S0_SYSCLK>;
++		reset-names = "reset", "reset-sys";
++		dmas = <&adma0 1>, <&adma0 0>;
++		dma-names = "rx", "tx";
++		status = "disabled";
++	};
++
++	ri2s1: ri2s1@c0883500 {
++		compatible = "spacemit,k3-ri2s";
++		#sound-dai-cells = <0>;
++		reg = <0x0 0xc0883500 0x0 0x300>,
++		      <0x0 0xc08d4400 0x0 0x4000>;
++		clocks = <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S1>,
++			 <&syscon_rcpu_i2sctrl CLK_RCPU_I2SCTRL_RI2S1_BUS>,
++			 <&syscon_rcpu_sysctrl CLK_RCPU_SYSCTRL_RI2S1_SYSCLK>;
++		clock-names = "func", "bus", "sysclk";
++		resets = <&syscon_rcpu_i2sctrl RESET_RCPU_I2SCTRL_RI2S1>,
++			 <&syscon_rcpu_sysctrl RESET_RCPU_SYSCTRL_RI2S1_SYSCLK>;
++		reset-names = "reset", "reset-sys";
++		dmas = <&adma1 1>, <&adma1 0>;
++		dma-names = "rx", "tx";
++		status = "disabled";
++	};
++
+ 	ri2s2: ri2s2@c0883900 {
+ 		compatible = "spacemit,k3-ri2s";
+ 		#sound-dai-cells = <0>;

@@ -1,0 +1,26 @@
+riscv: dts: spacemit: add PMIC and RTC nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 8898eaa28d1df8d669c1a41a8b8fda874dc58b96..c498d1e3784cbf18325af25f9379daa4cf4d81a3 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -631,6 +631,15 @@
+ 			status = "okay";
+ 		};
+ 
++		rpmi_rtc: rpmi_rtc@0 {
++			compatible = "riscv,rpmi-rtc";
++			mboxes = <&mpxy_mbox 0xe 0x0>;
++			interrupt-parent = <&saplic>;
++			interrupts = <64 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "rpmi rtc";
++			status = "okay";
++		};
++
+ 		pwrkey_monitor: pwrkey_monitor@1101 {
+ 			compatible = "spacemit,k3-pwrkey-monitor";
+ 			status = "disabled";

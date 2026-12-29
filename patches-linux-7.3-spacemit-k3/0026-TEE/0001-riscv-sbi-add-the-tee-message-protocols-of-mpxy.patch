@@ -1,0 +1,34 @@
+riscv: sbi: add the TEE message protocols of MPXY
+
+---
+ arch/riscv/include/asm/sbi.h          | 2 ++
+ drivers/mailbox/riscv-sbi-mpxy-mbox.c | 3 +++
+ 2 files changed, 5 insertions(+)
+
+diff --git a/arch/riscv/include/asm/sbi.h b/arch/riscv/include/asm/sbi.h
+index bfdcecf71d87729aa91ef17cd81df089acef477e..58c9b37fcbcfa0020f3b4843035bb97258c635dd 100644
+--- a/arch/riscv/include/asm/sbi.h
++++ b/arch/riscv/include/asm/sbi.h
+@@ -486,6 +486,8 @@ enum sbi_mpxy_attribute_id {
+ /* Possible values of MSG_PROT_ID attribute as-per SBI v3.0 (or higher) */
+ enum sbi_mpxy_msgproto_id {
+ 	SBI_MPXY_MSGPROTO_RPMI_ID = 0x0,
++	SBI_MPXY_MSGPROTO_STMM_ID = 0x1,
++	SBI_MPXY_MSGPROTO_TEE_ID = 0x2,
+ };
+ 
+ /* RPMI message protocol specific MPXY attributes */
+diff --git a/drivers/mailbox/riscv-sbi-mpxy-mbox.c b/drivers/mailbox/riscv-sbi-mpxy-mbox.c
+index ea69c6b6b4f99b7a243c2f54e80b372399af2e0d..8291b76acf63825360e0950c67c7ab699a32bc58 100644
+--- a/drivers/mailbox/riscv-sbi-mpxy-mbox.c
++++ b/drivers/mailbox/riscv-sbi-mpxy-mbox.c
+@@ -519,6 +519,9 @@ static int mpxy_mbox_send_data(struct mbox_chan *chan, void *data)
+ 	if (mchan->attrs.msg_proto_id == SBI_MPXY_MSGPROTO_RPMI_ID) {
+ 		mpxy_mbox_send_rpmi_data(mchan, data);
+ 		return 0;
++	} else if (mchan->attrs.msg_proto_id == SBI_MPXY_MSGPROTO_TEE_ID) {
++		mpxy_mbox_send_rpmi_data(mchan, data);
++		return 0;
+ 	}
+ 
+ 	return -EOPNOTSUPP;

@@ -1,0 +1,36 @@
+OPP: simplify the ceil frequency lookup on SpacemiT SoCs
+
+---
+ drivers/opp/core.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/drivers/opp/core.c b/drivers/opp/core.c
+index 4ccce7b6afcb1553c8241c2dcc18218b4b167bfc..501409a0bc410f9a264d34daacf861173451f8fa 100644
+--- a/drivers/opp/core.c
++++ b/drivers/opp/core.c
+@@ -765,8 +765,13 @@ EXPORT_SYMBOL_GPL(dev_pm_opp_find_freq_exact_indexed);
+ static noinline struct dev_pm_opp *_find_freq_ceil(struct opp_table *opp_table,
+ 						   unsigned long *freq)
+ {
++#ifndef CONFIG_SOC_SPACEMIT
+ 	return _opp_table_find_key_ceil(opp_table, freq, 0, true, _read_freq,
+ 					assert_single_clk);
++#else
++	return _opp_table_find_key_ceil(opp_table, freq, 0, true, _read_freq,
++					NULL);
++#endif
+ }
+ 
+ /**
+@@ -790,7 +795,11 @@ static noinline struct dev_pm_opp *_find_freq_ceil(struct opp_table *opp_table,
+ struct dev_pm_opp *dev_pm_opp_find_freq_ceil(struct device *dev,
+ 					     unsigned long *freq)
+ {
++#ifndef CONFIG_SOC_SPACEMIT
+ 	return _find_key_ceil(dev, freq, 0, true, _read_freq, assert_single_clk);
++#else
++	return _find_key_ceil(dev, freq, 0, true, _read_freq, NULL);
++#endif
+ }
+ EXPORT_SYMBOL_GPL(dev_pm_opp_find_freq_ceil);
+ 

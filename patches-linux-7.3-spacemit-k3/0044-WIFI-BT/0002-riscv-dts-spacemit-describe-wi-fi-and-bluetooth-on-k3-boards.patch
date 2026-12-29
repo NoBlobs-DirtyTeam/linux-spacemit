@@ -1,0 +1,79 @@
+riscv: dts: spacemit: describe Wi-Fi and Bluetooth on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts | 6 ++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts      | 8 ++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts   | 6 ++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts   | 6 ++++++
+ 4 files changed, 26 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 3920de4a92cdd46c91ade52e617fadc0a581de40..10af137836f97de70fff96dfbc1caa36131b50bf 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -197,6 +197,12 @@
+ 	pinctrl-0 = <&uart2_0_cfg>;
+ 	status = "disabled";
+ 
++	bluetooth {
++		compatible = "realtek,rtl8852bs-bt";
++		device-wake-gpios = <&gpio 2 30 GPIO_ACTIVE_HIGH>;
++		enable-gpios = <&gpio 2 29 GPIO_ACTIVE_HIGH>;
++		host-wake-gpios = <&gpio 2 28 GPIO_ACTIVE_HIGH>;
++	};
+ };
+ 
+ &qspi {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index 8b5d211a423758a4286669c470659d126e7fbc64..e51e22ece6bbaaff14e74aca839962209c12a81f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -387,6 +387,14 @@
+ 	pinctrl-0 = <&uart2_0_cfg>;
+ 	status = "disabled";
+ 
++	bluetooth {
++		compatible = "realtek,rtl8852bs-bt";
++		pinctrl-names = "default";
++		pinctrl-0 = <&bt_hostwake_cfg &bt_enable_cfg>;
++		device-wake-gpios = <&gpio 1 31 GPIO_ACTIVE_HIGH>;
++		enable-gpios = <&gpio 2 29 GPIO_ACTIVE_HIGH>;
++		interrupts-extended = <&pinctrl 62 IRQ_TYPE_EDGE_FALLING>;
++	};
+ };
+ 
+ &qspi {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index f499a93d9cc305163124009ba2d177aa0f43cd9d..a3baf756e4aff7b35b6e38089022bbddac0019fc 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -357,6 +357,12 @@
+ 	pinctrl-0 = <&uart2_0_cfg>;
+ 	status = "disabled";
+ 
++	bluetooth {
++		compatible = "realtek,rtl8852bs-bt";
++		device-wake-gpios = <&gpio 2 30 GPIO_ACTIVE_HIGH>;
++		enable-gpios = <&gpio 2 29 GPIO_ACTIVE_HIGH>;
++		host-wake-gpios = <&gpio 2 28 GPIO_ACTIVE_HIGH>;
++	};
+ };
+ 
+ &qspi {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 8be9492ca9994db8ccfc5a19877a28376d7ca584..bd944d43d12302effbfafc1427b5826ec97d1831 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -357,6 +357,12 @@
+ 	pinctrl-0 = <&uart2_0_cfg>;
+ 	status = "disabled";
+ 
++	bluetooth {
++		compatible = "realtek,rtl8852bs-bt";
++		device-wake-gpios = <&gpio 2 30 GPIO_ACTIVE_HIGH>;
++		enable-gpios = <&gpio 2 29 GPIO_ACTIVE_HIGH>;
++		host-wake-gpios = <&gpio 2 28 GPIO_ACTIVE_HIGH>;
++	};
+ };
+ 
+ &qspi {

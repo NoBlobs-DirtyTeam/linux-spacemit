@@ -1,0 +1,31 @@
+riscv: dts: spacemit: add V2D nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index b5eea7022b541c4171d57a46fb733678e2943154..a0435116e41bfcf8b3711a0ee0ae245dcb0b64e9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1166,6 +1166,20 @@
+ 			status = "disabled";
+ 		};
+ 
++		v2d: v2d@c0100000 {
++			compatible = "spacemit,v2d";
++			reg =  <0x0 0xc0100000 0x0 0x1000>;
++			reg-names = "v2dreg";
++			clocks = <&syscon_apmu CLK_APMU_LCD_MCLK>,
++				 <&syscon_apmu CLK_APMU_V2D>;
++			clock-names = "v2d-io", "v2d-core";
++			resets = <&syscon_apmu RESET_APMU_V2D>;
++			reset-names = "v2d_reset";
++			interrupt-parent = <&saplic>;
++			interrupts = <86 IRQ_TYPE_LEVEL_HIGH>;
++			status = "okay";
++		};
++
+ 		mailbox0: mailbox0@cac90000 {
+ 			compatible = "spacemit,k3-mailbox";
+ 			reg = <0x0 0xcac90000 0x0 0x400>;

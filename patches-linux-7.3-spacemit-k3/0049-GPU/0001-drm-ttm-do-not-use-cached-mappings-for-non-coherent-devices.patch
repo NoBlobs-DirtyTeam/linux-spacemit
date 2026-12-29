@@ -1,0 +1,159 @@
+drm/ttm: do not use cached mappings for non-coherent devices
+
+Remember whether the device is DMA coherent and downgrade cached mappings to
+write-combined when it is not.
+
+---
+ drivers/gpu/drm/ttm/ttm_bo_util.c  | 13 +++++++++++++
+ drivers/gpu/drm/ttm/ttm_device.c   |  7 +++++++
+ drivers/gpu/drm/ttm/ttm_resource.c | 13 +++++++++++--
+ drivers/gpu/drm/ttm/ttm_tt.c       |  8 ++++++++
+ include/drm/ttm/ttm_caching.h      |  3 ++-
+ include/drm/ttm/ttm_device.h       |  9 +++++++++
+ 6 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/ttm/ttm_bo_util.c b/drivers/gpu/drm/ttm/ttm_bo_util.c
+index 7f3459db596ad0784a8dedb16f041caec756d978..e0b98cffaf5fd733837c2bcdcb28ffb631618be4 100644
+--- a/drivers/gpu/drm/ttm/ttm_bo_util.c
++++ b/drivers/gpu/drm/ttm/ttm_bo_util.c
+@@ -327,6 +327,14 @@ pgprot_t ttm_io_prot(struct ttm_buffer_object *bo, struct ttm_resource *res,
+ 		caching = res->bus.caching;
+ 	}
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/* Downgrade cached mapping for non-snooping devices */
++	if (!bo->bdev->dma_coherent && caching == ttm_cached)
++		caching = ttm_write_combined;
++#endif
++
+ 	return ttm_prot_from_caching(caching, tmp);
+ }
+ EXPORT_SYMBOL(ttm_io_prot);
+@@ -381,6 +389,11 @@ static int ttm_bo_kmap_ttm(struct ttm_buffer_object *bo,
+ 		return -EINVAL;
+ 
+ 	if (num_pages == 1 && ttm->caching == ttm_cached &&
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	    bo->bdev->dma_coherent &&
++#endif
+ 	    !(man->use_tt && (ttm->page_flags & TTM_TT_FLAG_DECRYPTED))) {
+ 		/*
+ 		 * We're mapping a single page, and the desired
+diff --git a/drivers/gpu/drm/ttm/ttm_device.c b/drivers/gpu/drm/ttm/ttm_device.c
+index d3bfb9a696a7415bf9e2a00f967eb1c32c7eb057..29091cbf4aec1852783bf5389bda92bd4e868414 100644
+--- a/drivers/gpu/drm/ttm/ttm_device.c
++++ b/drivers/gpu/drm/ttm/ttm_device.c
+@@ -27,6 +27,7 @@
+ 
+ #define pr_fmt(fmt) "[TTM DEVICE] " fmt
+ 
++#include <linux/dma-map-ops.h>
+ #include <linux/debugfs.h>
+ #include <linux/export.h>
+ #include <linux/mm.h>
+@@ -244,6 +245,12 @@ int ttm_device_init(struct ttm_device *bdev, const struct ttm_device_funcs *func
+ 	list_add_tail(&bdev->device_list, &glob->device_list);
+ 	mutex_unlock(&ttm_global_mutex);
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	bdev->dma_coherent = dev_is_dma_coherent(dev);
++#endif
++
+ 	return 0;
+ }
+ EXPORT_SYMBOL(ttm_device_init);
+diff --git a/drivers/gpu/drm/ttm/ttm_resource.c b/drivers/gpu/drm/ttm/ttm_resource.c
+index 4e6d3d658d85898b0059f71e9c306725e0c8d50c..342f4d879e08a553a5fa50cdd643f7ff0ede531f 100644
+--- a/drivers/gpu/drm/ttm/ttm_resource.c
++++ b/drivers/gpu/drm/ttm/ttm_resource.c
+@@ -867,8 +867,17 @@ ttm_kmap_iter_linear_io_init(struct ttm_kmap_iter_linear_io *iter_io,
+ 			     struct ttm_device *bdev,
+ 			     struct ttm_resource *mem)
+ {
++	enum ttm_caching caching = mem->bus.caching;
+ 	int ret;
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/* Downgrade cached mapping for non-snooping devices */
++	if (!bdev->dma_coherent && caching == ttm_cached)
++		caching = ttm_write_combined;
++#endif
++
+ 	ret = ttm_mem_io_reserve(bdev, mem);
+ 	if (ret)
+ 		goto out_err;
+@@ -883,11 +892,11 @@ ttm_kmap_iter_linear_io_init(struct ttm_kmap_iter_linear_io *iter_io,
+ 	} else {
+ 		iter_io->needs_unmap = true;
+ 		memset(&iter_io->dmap, 0, sizeof(iter_io->dmap));
+-		if (mem->bus.caching == ttm_write_combined)
++		if (caching == ttm_write_combined)
+ 			iosys_map_set_vaddr_iomem(&iter_io->dmap,
+ 						  ioremap_wc(mem->bus.offset,
+ 							     mem->size));
+-		else if (mem->bus.caching == ttm_cached)
++		else if (caching == ttm_cached)
+ 			iosys_map_set_vaddr(&iter_io->dmap,
+ 					    memremap(mem->bus.offset, mem->size,
+ 						     MEMREMAP_WB |
+diff --git a/drivers/gpu/drm/ttm/ttm_tt.c b/drivers/gpu/drm/ttm/ttm_tt.c
+index b645a18181843165ceaa64e9d6ed2ff26f3d58da..47244d1c1b7aeb8de8ea316e9fcf8eac3f7f265d 100644
+--- a/drivers/gpu/drm/ttm/ttm_tt.c
++++ b/drivers/gpu/drm/ttm/ttm_tt.c
+@@ -156,6 +156,14 @@ static void ttm_tt_init_fields(struct ttm_tt *ttm,
+ 			       enum ttm_caching caching,
+ 			       unsigned long extra_pages)
+ {
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/* Downgrade cached mapping for non-snooping devices */
++	if (!bo->bdev->dma_coherent && caching == ttm_cached)
++		caching = ttm_write_combined;
++#endif
++
+ 	ttm->num_pages = (PAGE_ALIGN(bo->base.size) >> PAGE_SHIFT) + extra_pages;
+ 	ttm->page_flags = page_flags;
+ 	ttm->dma_address = NULL;
+diff --git a/include/drm/ttm/ttm_caching.h b/include/drm/ttm/ttm_caching.h
+index a18f43e93abab4e73244079018d9bd87ac68758b..f92d7911f50e4dbbe75bd6402c40ba0ef3ce6e8e 100644
+--- a/include/drm/ttm/ttm_caching.h
++++ b/include/drm/ttm/ttm_caching.h
+@@ -47,7 +47,8 @@ enum ttm_caching {
+ 
+ 	/**
+ 	 * @ttm_cached: Fully cached like normal system memory, requires that
+-	 * devices snoop the CPU cache on accesses.
++	 * devices snoop the CPU cache on accesses. Downgraded to
++	 * ttm_write_combined when the snooping capaiblity is missing.
+ 	 */
+ 	ttm_cached
+ };
+diff --git a/include/drm/ttm/ttm_device.h b/include/drm/ttm/ttm_device.h
+index 5618aef462f21bf296698475cbae013518d9a1fd..5b7c6a7a0e3b349cd068c8a57d49241a5bf85391 100644
+--- a/include/drm/ttm/ttm_device.h
++++ b/include/drm/ttm/ttm_device.h
+@@ -231,6 +231,15 @@ struct ttm_device {
+ 	 */
+ 	const struct ttm_device_funcs *funcs;
+ 
++#if defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU) || \
++	defined(CONFIG_ARCH_HAS_SYNC_DMA_FOR_CPU_ALL)
++	/**
++	 * @dma_coherent: if the device backed is dma-coherent.
++	 */
++	bool dma_coherent;
++#endif
++
+ 	/**
+ 	 * @sysman: Resource manager for the system domain.
+ 	 * Access via ttm_manager_type.

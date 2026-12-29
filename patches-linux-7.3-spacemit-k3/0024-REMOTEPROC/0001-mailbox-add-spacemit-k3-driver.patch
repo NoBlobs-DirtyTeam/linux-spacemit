@@ -1,0 +1,771 @@
+mailbox: add SpacemiT K3 driver
+
+---
+ drivers/mailbox/Kconfig                 |  20 ++++
+ drivers/mailbox/Makefile                |   1 +
+ drivers/mailbox/spacemit/Makefile       |   1 +
+ drivers/mailbox/spacemit/k3-mailbox.c   | 319 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ drivers/mailbox/spacemit/k3_mailbox.h   | 155 +++++++++++++++++++++++++
+ drivers/mailbox/spacemit/mailbox-test.c | 223 ++++++++++++++++++++++++++++++++++++
+ 6 files changed, 719 insertions(+)
+
+diff --git a/drivers/mailbox/Kconfig b/drivers/mailbox/Kconfig
+index ab869769e2789206da52db62cbfe63f34f8b1af2..e29b37f4456eed0fcc2ebafc7ac7ce7bfba57a22 100644
+--- a/drivers/mailbox/Kconfig
++++ b/drivers/mailbox/Kconfig
+@@ -409,4 +409,24 @@ config AXIADO_MAILBOX
+ 	  Axiado SoCs.
+ 	  If unsure, say N.
+ 
++config SPACEMIT_MAILBOX
++        tristate "Spacemit Message Box"
++        depends on SOC_SPACEMIT
++        help
++          Mailbox implementation for the hardware message box present in
++          various Spacemit SoCs. This mailbox is used for communication
++          between the application CPUs and the power management coprocessor.
++
++if SPACEMIT_MAILBOX
++
++config K3_MAILBOX
++        tristate "Spacemit K3 Message Box"
++        depends on SOC_SPACEMIT
++        help
++          Mailbox implementation for the hardware message box present in
++          various Spacemit SoCs. This mailbox is used for communication
++          between the application CPUs and the power management coprocessor.
++endif
++
++
+ endif
+diff --git a/drivers/mailbox/Makefile b/drivers/mailbox/Makefile
+index 45dc59bb3e7f4733ed501c5576bdf5b527cc6576..fb5d08cab63cf299cfd02d28efb7c4ad832c447f 100644
+--- a/drivers/mailbox/Makefile
++++ b/drivers/mailbox/Makefile
+@@ -86,3 +86,4 @@ obj-$(CONFIG_BCM74110_MAILBOX)	+= bcm74110-mailbox.o
+ obj-$(CONFIG_RISCV_SBI_MPXY_MBOX)	+= riscv-sbi-mpxy-mbox.o
+ 
+ obj-$(CONFIG_AXIADO_MAILBOX)	+= axiado-mailbox.o
++obj-$(CONFIG_SPACEMIT_MAILBOX)		+= spacemit/
+diff --git a/drivers/mailbox/spacemit/Makefile b/drivers/mailbox/spacemit/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc7a197102fad7c638a6549247831ee9bfd39eee
+--- /dev/null
++++ b/drivers/mailbox/spacemit/Makefile
+@@ -0,0 +1 @@
++obj-$(CONFIG_K3_MAILBOX) += k3-mailbox.o
+diff --git a/drivers/mailbox/spacemit/k3-mailbox.c b/drivers/mailbox/spacemit/k3-mailbox.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddb1ed8bd0a1edf453940211e4af443d349e540a
+--- /dev/null
++++ b/drivers/mailbox/spacemit/k3-mailbox.c
+@@ -0,0 +1,319 @@
++// SPDX-License-Identifier: GPL-2.0
++
++#include <linux/bitops.h>
++#include <linux/clk.h>
++#include <linux/device.h>
++#include <linux/err.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/mailbox_controller.h>
++#include <linux/mailbox_client.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_irq.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <linux/spinlock.h>
++#include <linux/of_address.h>
++#include "k3_mailbox.h"
++
++#define mbox_dbg(mbox, ...)	dev_dbg((mbox)->controller.dev, __VA_ARGS__)
++
++static irqreturn_t spacemit_mbox_irq(int irq, void *dev_id)
++{
++	struct spacemit_mailbox *mbox = dev_id;
++	struct mbox_chan *chan;
++	u32 status, msgs[SPACEMIT_NUM_CHANNELS] = {};
++	u32 txdone_mask = 0, rxdata_mask = 0;
++	int i, j;
++	mbox_msg_status_t mstatus;
++	unsigned long flags;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++	status = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status) &
++		 readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++
++	if (!(status & 0xff)) {
++		spin_unlock_irqrestore(&mbox->lock, flags);
++		return IRQ_HANDLED;
++	}
++
++	for (i = 0; i < SPACEMIT_NUM_CHANNELS; ++i) {
++		chan = &mbox->controller.chans[i];
++
++		/* not full irq */
++		if (status & (1 << (i * 2 + 1))) {
++			/* disable not full irq */
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++			j |= (1 << (i * 2 + 1));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++			j |= (1 << (i * 2 + 1));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++
++			if (chan->txdone_method & MBOX_TXDONE_BY_IRQ)
++				txdone_mask |= BIT(i);
++		}
++
++		/* new msg irq */
++		if (status & (1 << (i * 2))) {
++
++			/* clear the fifo */
++			while (1) {
++				msgs[i] = readl((void *)&mbox->regs->mbox_msg[i]);
++				mstatus.val = readl((void *)&mbox->regs->msg_status[i]);
++				if (mstatus.bits.num_msg == 0)
++					break;
++			}
++			rxdata_mask |= BIT(i);
++
++#if 0
++			/* disable the new msg irq */
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++			j |= (1 << (i * 2));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_clr);
++#endif
++			/* clear the irq pending */
++			j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++			j |= (1 << (i * 2));
++			writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_status_clr);
++		}
++	}
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++
++	/*
++	 * Call framework callbacks without holding mbox->lock. mbox_chan_txdone
++	 * acquires chan->lock, while the send path holds chan->lock when calling
++	 * into this driver (which takes mbox->lock), causing lock inversion.
++	 */
++	for (i = 0; i < SPACEMIT_NUM_CHANNELS; ++i) {
++		chan = &mbox->controller.chans[i];
++		if (txdone_mask & BIT(i))
++			mbox_chan_txdone(chan, 0);
++		if (rxdata_mask & BIT(i))
++			mbox_chan_received_data(chan, &msgs[i]);
++	}
++
++	return IRQ_HANDLED;
++}
++
++static int spacemit_chan_send_data(struct mbox_chan *chan, void *data)
++{
++	int j;
++	unsigned long flags;
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++        /* send data */
++	writel(data ? *(u32 *)data : 0, (void *)&mbox->regs->mbox_msg[chan_num]);
++
++	if (!mbox->is_remote) {
++		/* enable the other end new msg irq */
++		j = readl((void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_set);
++		j |= (1 << (chan_num * 2));
++		writel(j, (void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_set);
++
++		/* set not full thresh */
++		j = readl((void *)&mbox->regs->mbox_thresh[USER0_MBOX_OFFSET].thresh0);
++		j |= 1 << (chan_num * 8 + 4);
++		writel(j, (void *)&mbox->regs->mbox_thresh[USER0_MBOX_OFFSET].thresh0);
++
++		/* enable not full irq */
++		j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++		j |= (1 << (chan_num * 2 + 1));
++		writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++	}
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++
++	return 0;
++}
++
++static int spacemit_chan_startup(struct mbox_chan *chan)
++{
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++	u32 msg, j;
++	mbox_msg_status_t mstatus;
++	unsigned long flags;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++	/* clear the fifo */
++	while (1) {
++		mstatus.val = readl((void *)&mbox->regs->msg_status[chan_num]);
++		msg = readl((void *)&mbox->regs->mbox_msg[chan_num]);
++		if (mstatus.bits.num_msg == 0)
++			break;
++	}
++
++	/* Enable USER0 new-msg IRQ for local mailbox to receive cross-die messages */
++	if (!mbox->is_remote) {
++		j = readl((void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++		j |= (1 << (chan_num * 2));
++		writel(j, (void *)&mbox->regs->mbox_irq[USER0_MBOX_OFFSET].irq_en_set);
++	}
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++
++        return 0;
++}
++
++static void spacemit_chan_shutdown(struct mbox_chan *chan)
++{
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++	u32 msg, j;
++	mbox_msg_status_t mstatus;
++	unsigned long flags;
++
++	if (chan->cl->tx_prepare != NULL)
++		return;
++
++	spin_lock_irqsave(&mbox->lock, flags);
++
++	/* disable new msg irq */
++	j = readl((void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_clr);
++	j |= (1 << (chan_num * 2));
++	writel(j, (void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_en_clr);
++
++	/* flush the fifo */
++	while (1) {
++		mstatus.val = readl((void *)&mbox->regs->msg_status[chan_num]);
++		msg = readl((void *)&mbox->regs->mbox_msg[chan_num]);
++		if (mstatus.bits.num_msg == 0)
++			break;
++	}
++
++	/* clear pending */
++	j = readl((void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_status_clr);
++	j |= (1 << (chan_num * 2));
++	writel(j, (void *)&mbox->regs->mbox_irq[USER1_MBOX_OFFSET].irq_status_clr);
++
++	spin_unlock_irqrestore(&mbox->lock, flags);
++}
++
++static bool spacemit_chan_last_tx_done(struct mbox_chan *chan)
++{
++	/* TODO */
++	return true;
++}
++
++static bool spacemit_chan_peek_data(struct mbox_chan *chan)
++{
++	struct spacemit_mailbox *mbox = chan->con_priv;
++	u32 chan_num = chan - mbox->controller.chans;
++
++	return readl((void *)&mbox->regs->msg_status[chan_num]);
++}
++
++static const struct mbox_chan_ops spacemit_chan_ops = {
++	.send_data    = spacemit_chan_send_data,
++	.startup      = spacemit_chan_startup,
++	.shutdown     = spacemit_chan_shutdown,
++	.last_tx_done = spacemit_chan_last_tx_done,
++	.peek_data    = spacemit_chan_peek_data,
++};
++
++static int spacemit_mailbox_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct mbox_chan *chans;
++	struct spacemit_mailbox *mbox;
++	int i, ret;
++
++	mbox = devm_kzalloc(dev, sizeof(*mbox), GFP_KERNEL);
++	if (!mbox)
++		return -ENOMEM;
++
++	chans = devm_kcalloc(dev, SPACEMIT_NUM_CHANNELS, sizeof(*chans), GFP_KERNEL);
++	if (!chans)
++		return -ENOMEM;
++
++	for (i = 0; i < SPACEMIT_NUM_CHANNELS; ++i)
++		chans[i].con_priv = mbox;
++
++	mbox->regs = (mbox_reg_desc_t *)of_iomap(pdev->dev.of_node, 0);
++	if (IS_ERR(mbox->regs)) {
++		ret = PTR_ERR(mbox->regs);
++		dev_err(dev, "Failed to map MMIO resource: %d\n", ret);
++		return -EINVAL;
++	}
++
++	mbox->ap_communicate = of_property_read_bool(pdev->dev.of_node, "ap-communicate");
++	mbox->is_remote = (bool)(uintptr_t)of_device_get_match_data(dev);
++
++	/* request irq only for local mailbox */
++	if (!mbox->is_remote) {
++		ret = devm_request_irq(dev, platform_get_irq(pdev, 0),
++				       spacemit_mbox_irq, 0, dev_name(dev), mbox);
++		if (ret) {
++			dev_err(dev, "Failed to register IRQ handler: %d\n", ret);
++			return ret;
++		}
++	}
++
++	/* register the mailbox controller */
++	mbox->controller.dev = dev;
++	mbox->controller.ops = &spacemit_chan_ops;
++	mbox->controller.chans = chans;
++	mbox->controller.num_chans = SPACEMIT_NUM_CHANNELS;
++
++	if (mbox->is_remote) {
++		/* Remote mailbox: txdone IRQ fires on the remote CPU,
++		 * not locally. Use polling with last_tx_done() == true
++		 * to free the channel immediately.
++		 */
++		mbox->controller.txdone_irq = false;
++		mbox->controller.txdone_poll = true;
++		mbox->controller.txpoll_period = 1;
++	} else {
++		mbox->controller.txdone_irq = true;
++		mbox->controller.txdone_poll = false;
++		mbox->controller.txpoll_period = 5;
++	}
++
++	spin_lock_init(&mbox->lock);
++	platform_set_drvdata(pdev, mbox);
++
++	ret = mbox_controller_register(&mbox->controller);
++	if (ret) {
++		dev_err(dev, "Failed to register controller: %d\n", ret);
++		return ret;
++	}
++
++	return 0;
++}
++
++static void spacemit_mailbox_remove(struct platform_device *pdev)
++{
++	struct spacemit_mailbox *mbox = platform_get_drvdata(pdev);
++
++	mbox_controller_unregister(&mbox->controller);
++}
++
++static const struct of_device_id spacemit_mailbox_of_match[] = {
++	{ .compatible = "spacemit,k3-mailbox", .data = (void *)false },
++	{ .compatible = "spacemit,k3-rmailbox", .data = (void *)true },
++	{},
++};
++MODULE_DEVICE_TABLE(of, spacemit_mailbox_of_match);
++
++static struct platform_driver spacemit_mailbox_driver = {
++	.driver = {
++		.name = "spacemit-mailbox",
++		.of_match_table = spacemit_mailbox_of_match,
++	},
++	.probe  = spacemit_mailbox_probe,
++	.remove = spacemit_mailbox_remove,
++};
++module_platform_driver(spacemit_mailbox_driver);
++
++MODULE_DESCRIPTION("spacemit Message Box driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/mailbox/spacemit/k3_mailbox.h b/drivers/mailbox/spacemit/k3_mailbox.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9676da56bea811ef34cd9dbc65063abe4955ee73
+--- /dev/null
++++ b/drivers/mailbox/spacemit/k3_mailbox.h
+@@ -0,0 +1,155 @@
++#ifndef __SPACEMIT_MAILBOX_H__
++#define __SPACEMIT_MAILBOX_H__
++
++#include <linux/kernel.h>
++#include <linux/mailbox_controller.h>
++#include <linux/spinlock.h>
++
++#define SPACEMIT_NUM_CHANNELS	4
++
++/* mailbox register description */
++typedef union mbox_msg {
++	u32 val;
++	struct {
++		u32 msg:32;
++	} bits;
++} mbox_msg_t;
++
++typedef union mbox_fifo_status {
++	u32 val;
++	struct {
++		u32 is_full:1;
++		u32 is_empty:1;
++		u32 reserved0:26;
++		u32 writefull:1;
++		u32 readempty:1;
++		u32 reserved1:2;
++	} bits;
++} mbox_fifo_status_t;
++
++
++typedef union mbox_msg_status {
++	u32 val;
++	struct {
++		u32 num_msg:4;
++		u32 reserved0:24;
++		u32 writefull:1;
++		u32 readempty:1;
++		u32 reserved1:2;
++	} bits;
++} mbox_msg_status_t;
++
++typedef union mbox_irq_status {
++	u32 val;
++	struct {
++		u32 new_msg0_status:1;
++		u32 not_msg0_full:1;
++		u32 new_msg1_status:1;
++		u32 not_msg1_full:1;
++		u32 new_msg2_status:1;
++		u32 not_msg2_full:1;
++		u32 new_msg3_status:1;
++		u32 not_msg3_full:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_status_t;
++
++typedef union mbox_irq_status_clr {
++	u32 val;
++	struct {
++		u32 new_msg0_clr:1;
++		u32 not_msg0_full_clr:1;
++		u32 new_msg1_clr:1;
++		u32 not_msg1_full_clr:1;
++		u32 new_msg2_clr:1;
++		u32 not_msg2_full_clr:1;
++		u32 new_msg3_clr:1;
++		u32 not_msg3_full_clr:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_status_clr_t;
++
++typedef union mbox_irq_enable_set {
++	u32 val;
++	struct {
++		u32 new_msg0_irq_en:1;
++		u32 not_msg0_full_irq_en:1;
++		u32 new_msg1_irq_en:1;
++		u32 not_msg1_full_irq_en:1;
++		u32 new_msg2_irq_en:1;
++		u32 not_msg2_full_irq_en:1;
++		u32 new_msg3_irq_en:1;
++		u32 not_msg3_full_irq_en:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_enable_set_t;
++
++typedef union mbox_irq_enable_clr {
++	u32 val;
++	struct {
++		u32 new_msg0_irq_clr:1;
++		u32 not_msg0_full_irq_clr:1;
++		u32 new_msg1_irq_clr:1;
++		u32 not_msg1_full_irq_clr:1;
++		u32 new_msg2_irq_clr:1;
++		u32 not_msg2_full_irq_clr:1;
++		u32 new_msg3_irq_clr:1;
++		u32 not_msg3_full_irq_clr:1;
++		u32 reserved:24;
++	} bits;
++} mbox_irq_enable_clr_t;
++
++typedef struct mbox_irqthresh {
++	u32 val;
++	struct {
++		u32 mbox0_new_msg_thresh:4;
++		u32 mbox0_not_full_thresh:4;
++		u32 mbox1_new_msg_thresh:4;
++		u32 mbox1_not_full_thresh:4;
++		u32 mbox2_new_msg_thresh:4;
++		u32 mbox2_not_full_thresh:4;
++		u32 mbox3_new_msg_thresh:4;
++		u32 mbox3_not_full_thresh:4;
++	} bits;
++} mbox_irqthresh_t;
++
++typedef struct mbox_thresh {
++	mbox_irqthresh_t thresh0;
++	u32 reserved[3];
++} mbox_thresh_t;
++
++typedef struct mbox_irq {
++	mbox_irq_status_t irq_status;
++	mbox_irq_status_clr_t irq_status_clr;
++	mbox_irq_enable_set_t irq_en_set;
++	mbox_irq_enable_clr_t irq_en_clr;
++} mbox_irq_t;
++
++typedef struct mbox_reg_desc {
++	u32 mbox_version; /* 0x00 */
++	u32 reseved0[3]; /* 0x04 ~ 0x0c */
++	u32 mbox_sysconfig; /* 0x10 */
++	u32 reserved1[11]; /* 0x14 ~ 0x3c */
++	mbox_msg_t mbox_msg[4]; /* 0x40 ~ 0x4c */
++	u32 reserved2[12]; /* 0x50 ~ 0x7c */
++	mbox_fifo_status_t fifo_status[4]; /* 0x80 ~ 0x8c */
++	u32 reserved3[12]; /* 0x90 ~ 0xbc */
++	mbox_msg_status_t msg_status[4]; /* 0xc0 ~ 0xcc */
++	u32 reserved4[12]; /* 0xd0 ~ 0xfc */
++	mbox_irq_t mbox_irq[2]; /* 0x100 ~ 0x11c */
++	u32 reserved5[24]; /* 0x120 ~ 0x17c */
++	mbox_thresh_t mbox_thresh[2]; /* 0x180 */
++} mbox_reg_desc_t;
++
++struct spacemit_mailbox {
++	struct mbox_controller controller;
++	mbox_reg_desc_t *regs;
++	spinlock_t lock;
++	bool ap_communicate;
++	bool is_remote;
++};
++
++#define USER0_MBOX_OFFSET ((mbox->ap_communicate) ? 1 : 0)
++#define USER1_MBOX_OFFSET ((mbox->ap_communicate) ? 0 : 1)
++
++#endif /* __SPACEMIT_MAILBOX_H__ */
+diff --git a/drivers/mailbox/spacemit/mailbox-test.c b/drivers/mailbox/spacemit/mailbox-test.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a462327d0278fdd17f3a4cf9fa1546690b2c62b
+--- /dev/null
++++ b/drivers/mailbox/spacemit/mailbox-test.c
+@@ -0,0 +1,223 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Copyright (C) 2015 ST Microelectronics
++ *
++ * Author: Lee Jones <lee.jones@linaro.org>
++ */
++
++#include <linux/debugfs.h>
++#include <linux/err.h>
++#include <linux/fs.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/mailbox_client.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/poll.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/uaccess.h>
++#include <linux/sched/signal.h>
++#include <linux/freezer.h>
++#include <linux/kthread.h>
++#include <linux/completion.h>
++#include <linux/delay.h>
++
++struct mbox_test_device {
++	struct device		*dev;
++	/* system0 channels */
++	struct mbox_chan	*s0s_channel;
++	struct mbox_chan	*s0r_channel;
++	/* system1 channels */
++	struct mbox_chan	*s1s_channel;
++	struct mbox_chan	*s1r_channel;
++
++	struct task_struct	*s0r_thread;
++	struct task_struct	*s1r_thread;
++
++	/* system0 clint */
++	struct mbox_client	*s0r_clint;
++	/* system1 clint */
++	struct mbox_client	*s1r_clint;
++	struct completion	user0_comp;
++	struct completion	user1_comp;
++	bool			user0_thread_run;
++	bool			user1_thread_run;
++};
++
++static unsigned long long user0_count;
++static unsigned long long user1_count;
++
++static void user0_mbox_test_receive_message(struct mbox_client *client, void *message)
++{
++	struct mbox_test_device *tdev;
++
++	tdev = dev_get_drvdata(client->dev);
++
++	++user0_count;
++
++	if (user0_count != user1_count)
++		pr_err("testing wrong: asymmetric sending and receiving\n");
++
++	complete(&tdev->user0_comp);
++}
++
++static void user1_mbox_test_receive_message(struct mbox_client *client, void *message)
++{
++	struct mbox_test_device *tdev;
++
++	tdev = dev_get_drvdata(client->dev);
++
++	++user1_count;
++
++	complete(&tdev->user1_comp);
++}
++
++static int __user0_process_theread(void *arg)
++{
++	int ret;
++	char c = 'c';
++	struct mbox_client *cl = arg;
++	struct mbox_test_device *tdev = dev_get_drvdata(cl->dev);
++	struct sched_param param = {.sched_priority = 0 };
++
++	tdev->user0_thread_run = true;
++	ret = sched_setscheduler(current, SCHED_FIFO, &param);
++	set_freezable();
++
++	do {
++		try_to_freeze();
++		wait_for_completion(&tdev->user0_comp);
++		msleep(200);
++		/* send message again */
++		mbox_send_message(tdev->s0s_channel, &c);
++	} while (!kthread_should_stop());
++
++	tdev->user0_thread_run = true;
++
++	return 0;
++}
++
++static int __user1_process_theread(void *arg)
++{
++	int ret;
++	char c = 'c';
++	struct mbox_client *cl = arg;
++	struct mbox_test_device *tdev = dev_get_drvdata(cl->dev);
++	struct sched_param param = {.sched_priority = 0 };
++
++	tdev->user1_thread_run = true;
++	ret = sched_setscheduler(current, SCHED_FIFO, &param);
++	set_freezable();
++
++	do {
++		try_to_freeze();
++		wait_for_completion(&tdev->user1_comp);
++		msleep(200);
++		/* send message again */
++		mbox_send_message(tdev->s1s_channel, &c);
++	} while (!kthread_should_stop());
++
++	tdev->user0_thread_run = true;
++
++	return 0;
++}
++
++static struct mbox_chan *mbox_test_request_channel(struct platform_device *pdev, const char *name)
++{
++	struct mbox_client *client;
++	struct mbox_chan *channel;
++	struct mbox_test_device *tdev = platform_get_drvdata(pdev);
++
++	client = devm_kzalloc(&pdev->dev, sizeof(*client), GFP_KERNEL);
++	if (!client)
++		return ERR_PTR(-ENOMEM);
++
++	if (strcmp(name, "s0r") == 0) {
++		client->rx_callback	= user0_mbox_test_receive_message;
++		init_completion(&tdev->user0_comp);
++		tdev->s0r_clint = client;
++	} else if (strcmp(name, "s1r") == 0) {
++		client->rx_callback	= user1_mbox_test_receive_message;
++		init_completion(&tdev->user1_comp);
++		tdev->s1r_clint = client;
++	}
++
++	client->dev = &pdev->dev;
++	client->tx_block = true;
++
++	channel = mbox_request_channel_byname(client, name);
++	if (IS_ERR(channel)) {
++		dev_warn(&pdev->dev, "Failed to request %s channel\n", name);
++		return NULL;
++	}
++
++	return channel;
++}
++
++static int mbox_test_probe(struct platform_device *pdev)
++{
++	struct mbox_test_device *tdev;
++	char c = 'c';
++
++	tdev = devm_kzalloc(&pdev->dev, sizeof(*tdev), GFP_KERNEL);
++	if (!tdev)
++		return -ENOMEM;
++
++	tdev->dev = &pdev->dev;
++	platform_set_drvdata(pdev, tdev);
++
++	tdev->s0s_channel = mbox_test_request_channel(pdev, "s0s");
++	tdev->s0r_channel = mbox_test_request_channel(pdev, "s0r");
++	if (IS_ERR_OR_NULL(tdev->s0s_channel) && IS_ERR_OR_NULL(tdev->s0r_channel))
++		return -EPROBE_DEFER;
++
++	tdev->s1s_channel = mbox_test_request_channel(pdev, "s1s");
++	tdev->s1r_channel = mbox_test_request_channel(pdev, "s1r");
++	if (IS_ERR_OR_NULL(tdev->s1s_channel) && IS_ERR_OR_NULL(tdev->s1r_channel))
++		return -EPROBE_DEFER;
++
++
++	tdev->s0r_thread = kthread_run(__user0_process_theread, (void *)tdev->s0r_clint, "user0_test_thread"); 
++	tdev->s1r_thread = kthread_run(__user1_process_theread, (void *)tdev->s1r_clint, "user1_test_thread"); 
++
++	msleep(100);
++
++	/* trigger the test */
++	mbox_send_message(tdev->s0s_channel, &c);
++
++	dev_info(&pdev->dev, "Successfully registered\n");
++
++	return 0;
++}
++
++static void mbox_test_remove(struct platform_device *pdev)
++{
++	struct mbox_test_device *tdev = platform_get_drvdata(pdev);
++
++	mbox_free_channel(tdev->s0s_channel);
++	mbox_free_channel(tdev->s0r_channel);
++	mbox_free_channel(tdev->s1s_channel);
++	mbox_free_channel(tdev->s1r_channel);
++}
++
++static const struct of_device_id mbox_test_match[] = {
++	{ .compatible = "spacemit,mailbox_test" },
++	{},
++};
++MODULE_DEVICE_TABLE(of, mbox_test_match);
++
++static struct platform_driver mbox_test_driver = {
++	.driver = {
++		.name = "mailbox_test",
++		.of_match_table = mbox_test_match,
++	},
++	.probe  = mbox_test_probe,
++	.remove = mbox_test_remove,
++};
++module_platform_driver(mbox_test_driver);
++
++MODULE_DESCRIPTION("spacemit Message Box test driver");
++MODULE_LICENSE("GPL v2");

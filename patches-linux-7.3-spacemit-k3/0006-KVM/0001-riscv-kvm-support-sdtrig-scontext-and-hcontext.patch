@@ -1,0 +1,518 @@
+riscv: KVM: support Sdtrig, scontext and hcontext
+
+main.c also keeps KVM on the regular cores of HMP systems.
+
+---
+ arch/riscv/include/asm/kvm_host.h       |  14 +++++++
+ arch/riscv/include/asm/kvm_vcpu_debug.h |  24 ++++++++++++
+ arch/riscv/include/uapi/asm/kvm.h       |   9 +++++
+ arch/riscv/kvm/Makefile                 |   1 +
+ arch/riscv/kvm/isa.c                    |   1 +
+ arch/riscv/kvm/main.c                   |  22 +++++++++++
+ arch/riscv/kvm/vcpu.c                   |   5 +++
+ arch/riscv/kvm/vcpu_config.c            |   4 ++
+ arch/riscv/kvm/vcpu_debug.c             | 103 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/kvm/vcpu_onereg.c            |  62 ++++++++++++++++++++++++++++++-
+ arch/riscv/kvm/vm.c                     |   4 ++
+ 11 files changed, 247 insertions(+), 2 deletions(-)
+
+diff --git a/arch/riscv/include/asm/kvm_host.h b/arch/riscv/include/asm/kvm_host.h
+index a30600579231b92c92af9a540bc34d95c89ac05c..3b7e55bdccd0bebf20d6d846e9c47658574422c2 100644
+--- a/arch/riscv/include/asm/kvm_host.h
++++ b/arch/riscv/include/asm/kvm_host.h
+@@ -25,6 +25,7 @@
+ #include <asm/kvm_vcpu_sbi_fwft.h>
+ #include <asm/kvm_vcpu_timer.h>
+ #include <asm/kvm_vcpu_pmu.h>
++#include <asm/kvm_vcpu_debug.h>
+ 
+ #define KVM_MAX_VCPUS			1024
+ 
+@@ -96,6 +97,9 @@ struct kvm_arch {
+ 
+ 	/* KVM_CAP_RISCV_MP_STATE_RESET */
+ 	bool mp_state_reset;
++
++	/* hcontext ID for guest VM */
++	unsigned long hcontext;
+ };
+ 
+ struct kvm_cpu_trap {
+@@ -174,6 +178,10 @@ struct kvm_vcpu_reset_state {
+ 	unsigned long a1;
+ };
+ 
++struct kvm_vcpu_sdtrig_csr {
++	unsigned long scontext;
++};
++
+ struct kvm_vcpu_arch {
+ 	/* VCPU ran at least once */
+ 	bool ran_atleast_once;
+@@ -196,6 +204,9 @@ struct kvm_vcpu_arch {
+ 	unsigned long host_senvcfg;
+ 	unsigned long host_sstateen0;
+ 
++	/* SCONTEXT of Host */
++	unsigned long host_scontext;
++
+ 	/* CPU context of Host */
+ 	struct kvm_cpu_context host_context;
+ 
+@@ -211,6 +222,9 @@ struct kvm_vcpu_arch {
+ 	/* CPU Zicfiss CSR context of Guest VCPU */
+ 	struct kvm_vcpu_zicfiss_csr zicfiss_csr;
+ 
++	/* CPU Sdtrig CSR context of Guest VCPU */
++	struct kvm_vcpu_sdtrig_csr sdtrig_csr;
++
+ 	/* CPU reset state of Guest VCPU */
+ 	struct kvm_vcpu_reset_state reset_state;
+ 
+diff --git a/arch/riscv/include/asm/kvm_vcpu_debug.h b/arch/riscv/include/asm/kvm_vcpu_debug.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a025fc4e6dd2e9ac31efe7a333557a028033ce8
+--- /dev/null
++++ b/arch/riscv/include/asm/kvm_vcpu_debug.h
+@@ -0,0 +1,24 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Copyright (C) 2024 SiFive
++ *
++ * Authors:
++ *	Yong-Xuan Wang <yongxuan.wang@sifive.com>
++ */
++
++#ifndef __KVM_VCPU_RISCV_DEBUG_H
++#define __KVM_VCPU_RISCV_DEBUG_H
++
++#include <linux/types.h>
++
++DECLARE_STATIC_KEY_FALSE(use_hcontext);
++extern atomic_long_t hcontext_id_share;
++
++void kvm_riscv_debug_init(void);
++void kvm_riscv_debug_exit(void);
++void kvm_riscv_debug_get_hcontext_id(struct kvm *kvm);
++void kvm_riscv_debug_return_hcontext_id(struct kvm *kvm);
++void kvm_riscv_debug_vcpu_swap_in_guest_context(struct kvm_vcpu *vcpu);
++void kvm_riscv_debug_vcpu_swap_in_host_context(struct kvm_vcpu *vcpu);
++
++#endif
+diff --git a/arch/riscv/include/uapi/asm/kvm.h b/arch/riscv/include/uapi/asm/kvm.h
+index 20d9959ca44fc595dace0c5144e4bbe43e3151b3..4e9025005863651cf742f0c8457f4e452c6b407b 100644
+--- a/arch/riscv/include/uapi/asm/kvm.h
++++ b/arch/riscv/include/uapi/asm/kvm.h
+@@ -107,6 +107,11 @@ struct kvm_riscv_zicfiss_csr {
+ 	unsigned long ssp;
+ };
+ 
++/* Sdtrig CSR for KVM_GET_ONE_REG and KVM_SET_ONE_REG */
++struct kvm_riscv_sdtrig_csr {
++	unsigned long scontext;
++};
++
+ /* TIMER registers for KVM_GET_ONE_REG and KVM_SET_ONE_REG */
+ struct kvm_riscv_timer {
+ 	__u64 frequency;
+@@ -206,6 +211,7 @@ enum KVM_RISCV_ISA_EXT_ID {
+ 	KVM_RISCV_ISA_EXT_ZALASR,
+ 	KVM_RISCV_ISA_EXT_ZICFILP,
+ 	KVM_RISCV_ISA_EXT_ZICFISS,
++	KVM_RISCV_ISA_EXT_SDTRIG,
+ 	KVM_RISCV_ISA_EXT_MAX,
+ };
+ 
+@@ -274,6 +280,7 @@ struct kvm_riscv_sbi_fwft {
+ #define KVM_REG_RISCV_CSR_AIA		(0x1 << KVM_REG_RISCV_SUBTYPE_SHIFT)
+ #define KVM_REG_RISCV_CSR_SMSTATEEN	(0x2 << KVM_REG_RISCV_SUBTYPE_SHIFT)
+ #define KVM_REG_RISCV_CSR_ZICFISS	(0x3 << KVM_REG_RISCV_SUBTYPE_SHIFT)
++#define KVM_REG_RISCV_CSR_SDTRIG	(0x4 << KVM_REG_RISCV_SUBTYPE_SHIFT)
+ #define KVM_REG_RISCV_CSR_REG(name)	\
+ 		(offsetof(struct kvm_riscv_csr, name) / sizeof(unsigned long))
+ #define KVM_REG_RISCV_CSR_AIA_REG(name)	\
+@@ -282,6 +289,8 @@ struct kvm_riscv_sbi_fwft {
+ 	(offsetof(struct kvm_riscv_smstateen_csr, name) / sizeof(unsigned long))
+ #define KVM_REG_RISCV_CSR_ZICFISS_REG(name)  \
+ 	(offsetof(struct kvm_riscv_zicfiss_csr, name) / sizeof(unsigned long))
++#define KVM_REG_RISCV_CSR_SDTRIG_REG(name)  \
++	(offsetof(struct kvm_riscv_sdtrig_csr, name) / sizeof(unsigned long))
+ 
+ /* Timer registers are mapped as type 4 */
+ #define KVM_REG_RISCV_TIMER		(0x04 << KVM_REG_RISCV_TYPE_SHIFT)
+diff --git a/arch/riscv/kvm/Makefile b/arch/riscv/kvm/Makefile
+index 296c2ba05089ac6c9770f033e6ddc17b2147905e..541181ccc12b8dc3c28638dae78f831febe0f43d 100644
+--- a/arch/riscv/kvm/Makefile
++++ b/arch/riscv/kvm/Makefile
+@@ -22,6 +22,7 @@ kvm-y += nacl.o
+ kvm-y += tlb.o
+ kvm-y += vcpu.o
+ kvm-y += vcpu_config.o
++kvm-y += vcpu_debug.o
+ kvm-y += vcpu_exit.o
+ kvm-y += vcpu_fp.o
+ kvm-y += vcpu_insn.o
+diff --git a/arch/riscv/kvm/isa.c b/arch/riscv/kvm/isa.c
+index 971f44655100a99ad59540b332cd504f00b31da0..3e2fc535db302fc49922724ad65c83a882dc8f6e 100644
+--- a/arch/riscv/kvm/isa.c
++++ b/arch/riscv/kvm/isa.c
+@@ -26,6 +26,7 @@ static const unsigned long kvm_isa_ext_arr[] = {
+ 	KVM_ISA_EXT_ARR(M),
+ 	KVM_ISA_EXT_ARR(V),
+ 	/* Multi letter extensions (alphabetically sorted) */
++	KVM_ISA_EXT_ARR(SDTRIG),
+ 	KVM_ISA_EXT_ARR(SMNPM),
+ 	KVM_ISA_EXT_ARR(SMSTATEEN),
+ 	KVM_ISA_EXT_ARR(SSAIA),
+diff --git a/arch/riscv/kvm/main.c b/arch/riscv/kvm/main.c
+index 89568ccce01de5adbb7ca8d49bd8836f0e9099b9..d0002df49307224a031e8561e5238d1b47ca31ca 100644
+--- a/arch/riscv/kvm/main.c
++++ b/arch/riscv/kvm/main.c
+@@ -15,6 +15,7 @@
+ #include <asm/kvm_mmu.h>
+ #include <asm/kvm_nacl.h>
+ #include <asm/sbi.h>
++#include <linux/soc/spacemit/spacemit-hmp.h>
+ #include <asm/kvm_vcpu_vector.h>
+ 
+ static DEFINE_PER_CPU(bool, kvm_riscv_virtualization_enabled);
+@@ -69,6 +70,14 @@ static void kvm_riscv_csr_cleanup(void)
+ int kvm_arch_enable_virtualization_cpu(void)
+ {
+ 	int rc;
++#ifdef CONFIG_SPACEMIT_HMP
++	struct cpumask cpumask;
++
++	/* Only the regular harts have the hypervisor extension */
++	hmp_get_cpumask(&cpumask, HMP_REGULAR);
++	if (!cpumask_test_cpu(smp_processor_id(), &cpumask))
++		return 0;
++#endif
+ 
+ 	rc = kvm_riscv_nacl_enable();
+ 	if (rc)
+@@ -84,6 +93,15 @@ int kvm_arch_enable_virtualization_cpu(void)
+ 
+ void kvm_arch_disable_virtualization_cpu(void)
+ {
++#ifdef CONFIG_SPACEMIT_HMP
++	struct cpumask cpumask;
++
++	/* Only the regular harts have the hypervisor extension */
++	hmp_get_cpumask(&cpumask, HMP_REGULAR);
++	if (!cpumask_test_cpu(smp_processor_id(), &cpumask))
++		return;
++#endif
++
+ 	kvm_riscv_aia_disable();
+ 	kvm_riscv_csr_cleanup();
+ 	kvm_riscv_nacl_disable();
+@@ -247,6 +265,8 @@ static int __init riscv_kvm_init(void)
+ 		kvm_info("AIA available with %d guest external interrupts\n",
+ 			 atomic_read(&kvm_riscv_aia_nr_hgei));
+ 
++	kvm_riscv_debug_init();
++
+ 	return 0;
+ 
+ err_unregister_cpu_pm:
+@@ -260,6 +280,8 @@ module_init(riscv_kvm_init);
+ 
+ static void __exit riscv_kvm_exit(void)
+ {
++	kvm_riscv_debug_exit();
++
+ 	kvm_exit();
+ 
+ 	/* Unregister CPU PM notifier */
+diff --git a/arch/riscv/kvm/vcpu.c b/arch/riscv/kvm/vcpu.c
+index 7f1636c44d413c4d2efc86924876409a979ef65f..2ea00d93d279803cf79b1f19fad143f7060288c9 100644
+--- a/arch/riscv/kvm/vcpu.c
++++ b/arch/riscv/kvm/vcpu.c
+@@ -20,6 +20,7 @@
+ #include <asm/kvm_mmu.h>
+ #include <asm/kvm_nacl.h>
+ #include <asm/kvm_vcpu_vector.h>
++#include <asm/switch_to.h>
+ 
+ #define CREATE_TRACE_POINTS
+ #include "trace.h"
+@@ -777,6 +778,8 @@ static __always_inline void kvm_riscv_vcpu_swap_in_guest_state(struct kvm_vcpu *
+ 		vcpu->arch.host_sstateen0 = csr_swap(CSR_SSTATEEN0, smcsr->sstateen0);
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_ZICFISS))
+ 		csr_write(CSR_SSP, zicficsr->ssp);
++
++	kvm_riscv_debug_vcpu_swap_in_guest_context(vcpu);
+ }
+ 
+ static __always_inline void kvm_riscv_vcpu_swap_in_host_state(struct kvm_vcpu *vcpu)
+@@ -791,6 +794,8 @@ static __always_inline void kvm_riscv_vcpu_swap_in_host_state(struct kvm_vcpu *v
+ 		smcsr->sstateen0 = csr_swap(CSR_SSTATEEN0, vcpu->arch.host_sstateen0);
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_ZICFISS))
+ 		zicficsr->ssp = csr_swap(CSR_SSP, 0);
++
++	kvm_riscv_debug_vcpu_swap_in_host_context(vcpu);
+ }
+ 
+ /*
+diff --git a/arch/riscv/kvm/vcpu_config.c b/arch/riscv/kvm/vcpu_config.c
+index b68aa830aaf51ce052f1790c3b2e674c3e33329c..a3fadf9edfbd7dd3b291f1fef49d44003c4e7810 100644
+--- a/arch/riscv/kvm/vcpu_config.c
++++ b/arch/riscv/kvm/vcpu_config.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2026 Qualcomm Technologies, Inc.
+  */
+ 
++#include <asm/switch_to.h>
+ #include <linux/kvm_host.h>
+ #include <asm/kvm_nacl.h>
+ 
+@@ -65,6 +66,9 @@ void kvm_riscv_vcpu_config_ran_once(struct kvm_vcpu *vcpu)
+ 					  SMSTATEEN0_AIA_ISEL;
+ 		if (riscv_isa_extension_available(isa, SMSTATEEN))
+ 			cfg->hstateen0 |= SMSTATEEN0_SSTATEEN0;
++
++		if (has_scontext())
++			cfg->hstateen0 |= SMSTATEEN0_HSCONTEXT;
+ 	}
+ 
+ 	if (vcpu->guest_debug)
+diff --git a/arch/riscv/kvm/vcpu_debug.c b/arch/riscv/kvm/vcpu_debug.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c6433799fb401a6156a5bf64e28f6dd730308f6
+--- /dev/null
++++ b/arch/riscv/kvm/vcpu_debug.c
+@@ -0,0 +1,103 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2024 SiFive
++ */
++
++#include <linux/kvm_host.h>
++#include <asm/cpufeature.h>
++#include <asm/switch_to.h>
++
++DEFINE_SPINLOCK(hcontext_lock);
++unsigned long *hcontext_bitmap;
++unsigned long hcontext_bitmap_len;
++
++void kvm_riscv_debug_init(void)
++{
++	/*
++	 * As from riscv-debug-spec, Chapter 5.7.9:
++	 * If the H extension is implemented, it’s recommended to
++	 * implement no more than 7 bits on RV32 and 14 on RV64.
++	 * Allocating bit array according to spec size.
++	 */
++#if __riscv_xlen > 32
++	unsigned long tmp = atomic_long_read(&hcontext_id_share) & GENMASK(13, 0);
++#else
++	unsigned long tmp = atomic_long_read(&hcontext_id_share) & GENMASK(6, 0);
++#endif
++	if (riscv_has_hcontext()) {
++		while (tmp) {
++			kvm_info("hcontext: try to allocate 0x%lx-bit array\n", tmp);
++			hcontext_bitmap_len = tmp + 1;
++			hcontext_bitmap = bitmap_zalloc(tmp, 0);
++			if (hcontext_bitmap)
++				break;
++			tmp = tmp >> 1;
++		}
++
++		if (tmp == 0) {
++			/* We can't allocate any space for hcontext bitmap */
++			static_branch_disable(&use_hcontext);
++		} else {
++			/* ID 0 is hypervisor */
++			set_bit(0, hcontext_bitmap);
++		}
++	}
++}
++
++void kvm_riscv_debug_exit(void)
++{
++	if (riscv_has_hcontext()) {
++		static_branch_disable(&use_hcontext);
++		kfree(hcontext_bitmap);
++	}
++}
++
++void kvm_riscv_debug_get_hcontext_id(struct kvm *kvm)
++{
++	if (riscv_has_hcontext()) {
++		unsigned long free_id;
++
++		spin_lock(&hcontext_lock);
++		free_id = find_first_zero_bit(hcontext_bitmap, hcontext_bitmap_len);
++
++		/* share the maximum ID when we run out of the hcontext ID */
++		if (free_id <= hcontext_bitmap_len)
++			set_bit(free_id, hcontext_bitmap);
++		else
++			free_id -= 1;
++
++		kvm->arch.hcontext = free_id;
++		spin_unlock(&hcontext_lock);
++	}
++}
++
++void kvm_riscv_debug_return_hcontext_id(struct kvm *kvm)
++{
++	if (riscv_has_hcontext()) {
++		spin_lock(&hcontext_lock);
++		clear_bit(kvm->arch.hcontext, hcontext_bitmap);
++		spin_unlock(&hcontext_lock);
++	}
++}
++
++void kvm_riscv_debug_vcpu_swap_in_guest_context(struct kvm_vcpu *vcpu)
++{
++	struct kvm_vcpu_sdtrig_csr *csr = &vcpu->arch.sdtrig_csr;
++	unsigned long hcontext = vcpu->kvm->arch.hcontext;
++
++	if (riscv_has_hcontext())
++		csr_write(CSR_HCONTEXT, hcontext);
++	if (has_scontext())
++		vcpu->arch.host_scontext = csr_swap(CSR_SCONTEXT, csr->scontext);
++}
++
++void kvm_riscv_debug_vcpu_swap_in_host_context(struct kvm_vcpu *vcpu)
++{
++	struct kvm_vcpu_sdtrig_csr *csr = &vcpu->arch.sdtrig_csr;
++
++	/* Hypervisor uses the hcontext ID 0 */
++	if (riscv_has_hcontext())
++		csr_write(CSR_HCONTEXT, 0);
++	if (has_scontext())
++		csr->scontext = csr_swap(CSR_SCONTEXT, vcpu->arch.host_scontext);
++}
+diff --git a/arch/riscv/kvm/vcpu_onereg.c b/arch/riscv/kvm/vcpu_onereg.c
+index f16e25098af11878d22e98f38da8102b4e155777..3d6dbd467cd4177cde837d24b18e17fc58b6089f 100644
+--- a/arch/riscv/kvm/vcpu_onereg.c
++++ b/arch/riscv/kvm/vcpu_onereg.c
+@@ -383,6 +383,34 @@ static int kvm_riscv_vcpu_zicfiss_get_csr(struct kvm_vcpu *vcpu,
+ 	return 0;
+ }
+ 
++static inline int kvm_riscv_vcpu_sdtrig_set_csr(struct kvm_vcpu *vcpu,
++						unsigned long reg_num,
++						unsigned long reg_val)
++{
++	struct kvm_vcpu_sdtrig_csr *csr = &vcpu->arch.sdtrig_csr;
++
++	if (reg_num >= sizeof(struct kvm_riscv_sdtrig_csr) /
++		sizeof(unsigned long))
++		return -EINVAL;
++
++	((unsigned long *)csr)[reg_num] = reg_val;
++	return 0;
++}
++
++static int kvm_riscv_vcpu_sdtrig_get_csr(struct kvm_vcpu *vcpu,
++					 unsigned long reg_num,
++					 unsigned long *out_val)
++{
++	struct kvm_vcpu_sdtrig_csr *csr = &vcpu->arch.sdtrig_csr;
++
++	if (reg_num >= sizeof(struct kvm_riscv_sdtrig_csr) /
++		sizeof(unsigned long))
++		return -EINVAL;
++
++	*out_val = ((unsigned long *)csr)[reg_num];
++	return 0;
++}
++
+ static int kvm_riscv_vcpu_get_reg_csr(struct kvm_vcpu *vcpu,
+ 				      const struct kvm_one_reg *reg)
+ {
+@@ -412,6 +440,11 @@ static int kvm_riscv_vcpu_get_reg_csr(struct kvm_vcpu *vcpu,
+ 	case KVM_REG_RISCV_CSR_ZICFISS:
+ 		rc = kvm_riscv_vcpu_zicfiss_get_csr(vcpu, reg_num, &reg_val);
+ 		break;
++	case KVM_REG_RISCV_CSR_SDTRIG:
++		rc = -EINVAL;
++		if (riscv_has_extension_unlikely(RISCV_ISA_EXT_SDTRIG))
++			rc = kvm_riscv_vcpu_sdtrig_get_csr(vcpu, reg_num, &reg_val);
++		break;
+ 	default:
+ 		rc = -ENOENT;
+ 		break;
+@@ -457,6 +490,11 @@ static int kvm_riscv_vcpu_set_reg_csr(struct kvm_vcpu *vcpu,
+ 	case KVM_REG_RISCV_CSR_ZICFISS:
+ 		rc = kvm_riscv_vcpu_zicfiss_set_csr(vcpu, reg_num, reg_val);
+ 		break;
++	case KVM_REG_RISCV_CSR_SDTRIG:
++		rc = -EINVAL;
++		if (riscv_has_extension_unlikely(RISCV_ISA_EXT_SDTRIG))
++			rc = kvm_riscv_vcpu_sdtrig_set_csr(vcpu, reg_num, reg_val);
++		break;
+ 	default:
+ 		rc = -ENOENT;
+ 		break;
+@@ -702,6 +740,8 @@ static inline unsigned long num_csr_regs(const struct kvm_vcpu *vcpu)
+ 		n += sizeof(struct kvm_riscv_smstateen_csr) / sizeof(unsigned long);
+ 	if (riscv_isa_extension_available(vcpu->arch.isa, ZICFISS))
+ 		n += sizeof(struct kvm_riscv_zicfiss_csr) / sizeof(unsigned long);
++	if (riscv_isa_extension_available(vcpu->arch.isa, SDTRIG))
++		n += sizeof(struct kvm_riscv_sdtrig_csr) / sizeof(unsigned long);
+ 
+ 	return n;
+ }
+@@ -710,7 +750,7 @@ static int copy_csr_reg_indices(const struct kvm_vcpu *vcpu,
+ 				u64 __user *uindices)
+ {
+ 	int n1 = sizeof(struct kvm_riscv_csr) / sizeof(unsigned long);
+-	int n2 = 0, n3 = 0, n4 = 0;
++	int n2 = 0, n3 = 0, n4 = 0, n5 = 0;
+ 
+ 	/* copy general csr regs */
+ 	for (int i = 0; i < n1; i++) {
+@@ -780,7 +820,25 @@ static int copy_csr_reg_indices(const struct kvm_vcpu *vcpu,
+ 		}
+ 	}
+ 
+-	return n1 + n2 + n3 + n4;
++	/* copy Sdtrig csr regs */
++	if (riscv_isa_extension_available(vcpu->arch.isa, SDTRIG)) {
++		n5 = sizeof(struct kvm_riscv_sdtrig_csr) / sizeof(unsigned long);
++
++		for (int i = 0; i < n5; i++) {
++			u64 size = IS_ENABLED(CONFIG_32BIT) ?
++				   KVM_REG_SIZE_U32 : KVM_REG_SIZE_U64;
++			u64 reg = KVM_REG_RISCV | size | KVM_REG_RISCV_CSR |
++					  KVM_REG_RISCV_CSR_SDTRIG | i;
++
++			if (uindices) {
++				if (put_user(reg, uindices))
++					return -EFAULT;
++				uindices++;
++			}
++		}
++	}
++
++	return n1 + n2 + n3 + n4 + n5;
+ }
+ 
+ static inline unsigned long num_timer_regs(void)
+diff --git a/arch/riscv/kvm/vm.c b/arch/riscv/kvm/vm.c
+index a9f083feeb7671fe7f81ed861391664de73ad4b4..1610ced86afa85469db878866185447b19afc82f 100644
+--- a/arch/riscv/kvm/vm.c
++++ b/arch/riscv/kvm/vm.c
+@@ -46,6 +46,8 @@ int kvm_arch_init_vm(struct kvm *kvm, unsigned long type)
+ 
+ 	kvm_riscv_guest_timer_init(kvm);
+ 
++	kvm_riscv_debug_get_hcontext_id(kvm);
++
+ 	return 0;
+ }
+ 
+@@ -54,6 +56,8 @@ void kvm_arch_destroy_vm(struct kvm *kvm)
+ 	kvm_destroy_vcpus(kvm);
+ 
+ 	kvm_riscv_aia_destroy_vm(kvm);
++
++	kvm_riscv_debug_return_hcontext_id(kvm);
+ }
+ 
+ int kvm_vm_ioctl_irq_line(struct kvm *kvm, struct kvm_irq_level *irql,

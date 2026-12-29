@@ -1,0 +1,82 @@
+riscv: dts: spacemit: add PHY nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 58 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index ae81a8bf0f162d088ea2ed3f5ac547831eb8472f..c48888c35a8859957a8125725fcc3cf05a71dc5a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1373,6 +1373,13 @@
+ 			status = "okay";
+ 		};
+ 
++		usb2_host_u2phy: phy@c0a20000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0xc0a20000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
+ 		usb3_porta_u2phy: phy@cad20000 {
+ 			compatible = "spacemit,k3-usb2-phy";
+ 			reg = <0x0 0xcad20000 0x0 0x200>;
+@@ -1414,6 +1421,57 @@
+ 			status = "disabled";
+ 		};
+ 
++		usb3_portb_u2phy: phy@81500000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0x81500000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portb_u3phy: phy@81f00000{
++			compatible = "spacemit,k3-usb3-phy";
++			spacemit,syscon-apmu = <&syscon_apmu>;
++			spacemit,syscon-apb-spare = <&pll>;
++			reg = <0x0 0x81f00000 0x0 0x200>;
++			combo-usb-bit = <2>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portc_u2phy: phy@81800000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0x81800000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portc_u3phy: phy@82000000{
++			compatible = "spacemit,k3-usb3-phy";
++			spacemit,syscon-apmu = <&syscon_apmu>;
++			spacemit,syscon-apb-spare = <&pll>;
++			reg = <0x0 0x82000000 0x0 0x200>;
++			combo-usb-bit = <1>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portd_u2phy: phy@81b00000 {
++			compatible = "spacemit,k3-usb2-phy";
++			reg = <0x0 0x81b00000 0x0 0x200>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		usb3_portd_u3phy: phy@82100000{
++			compatible = "spacemit,k3-usb3-phy";
++			spacemit,syscon-apmu = <&syscon_apmu>;
++			spacemit,syscon-apb-spare = <&pll>;
++			reg = <0x0 0x82100000 0x0 0x200>;
++			combo-usb-bit = <0>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
+ 		gmac_axi_setup: stmmac-axi-config {
+ 			snps,wr_osr_lmt = <0xf>;
+ 			snps,rd_osr_lmt = <0xf>;

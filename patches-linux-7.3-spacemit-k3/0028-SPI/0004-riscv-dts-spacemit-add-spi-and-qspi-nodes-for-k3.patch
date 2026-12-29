@@ -1,0 +1,172 @@
+riscv: dts: spacemit: add SPI and QSPI nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi | 44 +++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3.dtsi         | 94 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 138 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+index c1ba38d29c232e8e9d1ea6c04626ef2c12534243..43e8f0d2371c666f7bda959704128bb768ca831c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-rdomain.dtsi
+@@ -153,4 +153,48 @@
+ 		};
+ 	};
+ 
++	rspi0: rspi0@c0885000 {
++		compatible = "spacemit,k3-spi";
++		reg = <0x0 0xc0885000 0x0 0x30>;
++		interrupt-parent = <&saplic>;
++		interrupts = <269 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_rcpu_spictrl  CLK_RCPU_SPICTRL_RSPI0>,
++			 <&syscon_rcpu_spictrl CLK_RCPU_SPICTRL_RSPI0_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_spictrl RESET_RCPU_SPICTRL_RSPI0>;
++		spi-max-frequency = <51200000>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		status = "disabled";
++	};
++
++	rspi1: rspi1@c0885100 {
++		compatible = "spacemit,k3-spi";
++		reg = <0x0 0xc0885100 0x0 0x30>;
++		interrupt-parent = <&saplic>;
++		interrupts = <270 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_rcpu_spictrl  CLK_RCPU_SPICTRL_RSPI1>,
++			 <&syscon_rcpu_spictrl CLK_RCPU_SPICTRL_RSPI1_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_spictrl RESET_RCPU_SPICTRL_RSPI1>;
++		spi-max-frequency = <51200000>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		status = "disabled";
++	};
++
++	rspi2: rspi2@c0885200 {
++		compatible = "spacemit,k3-spi";
++		reg = <0x0 0xc0885200 0x0 0x30>;
++		interrupt-parent = <&saplic>;
++		interrupts = <271 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&syscon_rcpu_spictrl  CLK_RCPU_SPICTRL_RSPI2>,
++			 <&syscon_rcpu_spictrl CLK_RCPU_SPICTRL_RSPI2_BUS>;
++		clock-names = "func", "bus";
++		resets = <&syscon_rcpu_spictrl RESET_RCPU_SPICTRL_RSPI2>;
++		spi-max-frequency = <51200000>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		status = "disabled";
++	};
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 212e0b4c52f6060e32ce89c47efb119b014f03b9..3c1bfd0746c0fc9749a264c3a5d198c6b087d505 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -34,6 +34,10 @@
+ 		i2c5 = &i2c5;
+ 		i2c6 = &i2c6;
+ 		i2c8 = &i2c8;
++		spi0 = &spi0;
++		spi1 = &spi1;
++		spi2 = &spi2;
++		spi3 = &spi3;
+ 	};
+ 
+ 	clocks {
+@@ -619,6 +623,96 @@
+ 			status = "disabled";
+ 		};
+ 
++		spi0: spi@d4040000 {
++			compatible = "spacemit,k3-spi";
++			reg = <0x0 0xd4040000 0x0 0x30>;
++			dmas = <&pdma DMA_SSP0_TX
++				&pdma DMA_SSP0_RX>;
++			dma-names = "tx", "rx";
++			interrupt-parent = <&saplic>;
++			interrupts = <283 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc  CLK_APBC_SPI0>,
++				<&syscon_apbc CLK_APBC_SPI0_BUS>;
++			clock-names = "core", "bus";
++			resets = <&syscon_apbc RESET_APBC_SPI0>;
++			spi-max-frequency = <51200000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		spi1: spi@d4040800 {
++			compatible = "spacemit,k3-spi";
++			reg = <0x0 0xd4040800 0x0 0x30>;
++			dmas = <&pdma DMA_SSP1_TX
++				&pdma DMA_SSP1_RX>;
++			dma-names = "tx", "rx";
++			interrupt-parent = <&saplic>;
++			interrupts = <282 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc  CLK_APBC_SPI1>,
++				<&syscon_apbc CLK_APBC_SPI1_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_SPI1>;
++			spi-max-frequency = <51200000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		spi2: spi@f0613000 {
++			compatible = "spacemit,k3-spi";
++			reg = <0x0 0xf0613000 0x0 0x30>;
++			// dmas = <&pdma 19
++			// 	&pdma 20>;
++			// dma-names = "rx", "tx";
++			interrupt-parent = <&saplic>;
++			interrupts = <54 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc2 CLK_APBC2_SEC_SPI2>,
++				 <&syscon_apbc2 CLK_APBC2_SEC_SPI2_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc2 RESET_APBC2_SEC_SPI2>;
++			spi-max-frequency = <51200000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		spi3: spi@d401c000 {
++			compatible = "spacemit,k3-spi";
++			reg = <0x0 0xd401c000 0x0 0x30>;
++			dmas = <&pdma DMA_SSP3_TX
++				&pdma DMA_SSP3_RX>;
++			dma-names = "tx", "rx";
++			interrupt-parent = <&saplic>;
++			interrupts = <55 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&syscon_apbc CLK_APBC_SPI3>,
++				<&syscon_apbc CLK_APBC_SPI3_BUS>;
++			clock-names = "func", "bus";
++			resets = <&syscon_apbc RESET_APBC_SPI3>;
++			spi-max-frequency = <51200000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		qspi: spi@d420c000 {
++			compatible = "spacemit,k3-qspi";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			reg = <0x0 0xd420c000 0x0 0x1000>,
++			      <0x0 0xb8000000 0x0 0xc00000>;
++			reg-names = "QuadSPI", "QuadSPI-memory";
++			clocks = <&syscon_apmu CLK_APMU_QSPI>,
++				 <&syscon_apmu CLK_APMU_QSPI_BUS>;
++			clock-names = "qspi", "qspi_en";
++			resets = <&syscon_apmu RESET_APMU_QSPI>,
++				 <&syscon_apmu RESET_APMU_QSPI_BUS>;
++			reset-names = "qspi_reset", "qspi_bus_reset";
++			interrupts = <117 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-parent = <&saplic>;
++			status = "disabled";
++		};
++
+ 		mailbox0: mailbox0@cac90000 {
+ 			compatible = "spacemit,k3-mailbox";
+ 			reg = <0x0 0xcac90000 0x0 0x400>;

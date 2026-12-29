@@ -1,0 +1,371 @@
+riscv: detect Sdtrig and switch the scontext CSR
+
+Also save and restore the Smstateen CSRs across suspend.
+
+---
+ arch/riscv/include/asm/cpufeature.h |   1 +
+ arch/riscv/include/asm/csr.h        |   6 +++
+ arch/riscv/include/asm/hwcap.h      |   1 +
+ arch/riscv/include/asm/suspend.h    |   7 +++
+ arch/riscv/include/asm/switch_to.h  |  15 ++++++
+ arch/riscv/kernel/cpufeature.c      | 161 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/kernel/suspend.c         |  24 +++++++++
+ 7 files changed, 215 insertions(+)
+
+diff --git a/arch/riscv/include/asm/cpufeature.h b/arch/riscv/include/asm/cpufeature.h
+index 5efa72823475fd87722d7b9c0796d0ca26d9837c..995c4c0bf4cccee0700ce25072c9d32b86dbe677 100644
+--- a/arch/riscv/include/asm/cpufeature.h
++++ b/arch/riscv/include/asm/cpufeature.h
+@@ -94,6 +94,7 @@ static inline bool misaligned_traps_can_delegate(void)
+ #endif
+ 
+ bool __init check_vector_unaligned_access_emulated_all_cpus(void);
++bool riscv_has_hcontext(void);
+ #if defined(CONFIG_RISCV_VECTOR_MISALIGNED)
+ void check_vector_unaligned_access_emulated(struct work_struct *work __always_unused);
+ DECLARE_PER_CPU(long, vector_misaligned_access);
+diff --git a/arch/riscv/include/asm/csr.h b/arch/riscv/include/asm/csr.h
+index 621f84d1898f43b0f0e95d2d4301251005909153..6489f31d39b54c265ae3340476862b0592348982 100644
+--- a/arch/riscv/include/asm/csr.h
++++ b/arch/riscv/include/asm/csr.h
+@@ -248,6 +248,8 @@
+ #define ENVCFG_FIOM			_AC(0x1, UL)
+ 
+ /* Smstateen bits */
++#define SMSTATEEN0_HSCONTEXT_SHIFT	57
++#define SMSTATEEN0_HSCONTEXT		(_ULL(1) << SMSTATEEN0_HSCONTEXT_SHIFT)
+ #define SMSTATEEN0_AIA_IMSIC_SHIFT	58
+ #define SMSTATEEN0_AIA_IMSIC		(_ULL(1) << SMSTATEEN0_AIA_IMSIC_SHIFT)
+ #define SMSTATEEN0_AIA_SHIFT		59
+@@ -531,6 +533,10 @@
+ #define VTYPE_VEDIV_THEAD_SHIFT	5
+ #define VTYPE_VEDIV_THEAD	(_AC(3, UL) << VTYPE_VEDIV_THEAD_SHIFT)
+ 
++/* riscv-debug-spec: Sdtrig extension */
++#define CSR_SCONTEXT		0x5a8
++#define CSR_HCONTEXT		0x6a8
++
+ /* Scalar Crypto Extension - Entropy */
+ #define CSR_SEED		0x015
+ #define SEED_OPST_MASK		_AC(0xC0000000, UL)
+diff --git a/arch/riscv/include/asm/hwcap.h b/arch/riscv/include/asm/hwcap.h
+index f8db798b2654bb90dd38f7545fc6946ddc2ef5eb..d6cac63ce9d9ba8ff9d41daa1e8345a1d9461a62 100644
+--- a/arch/riscv/include/asm/hwcap.h
++++ b/arch/riscv/include/asm/hwcap.h
+@@ -122,6 +122,7 @@
+ #define RISCV_ISA_EXT_ZICCAMOA		113
+ #define RISCV_ISA_EXT_ZICCIF		114
+ #define RISCV_ISA_EXT_ZA64RS		115
++#define RISCV_ISA_EXT_SDTRIG		116
+ 
+ #define RISCV_ISA_EXT_XLINUXENVCFG	127
+ 
+diff --git a/arch/riscv/include/asm/suspend.h b/arch/riscv/include/asm/suspend.h
+index dc5782b5fbad04d971b503166ba79a7a84420b86..53160891da88d83e39979279fff53a7324a6ba86 100644
+--- a/arch/riscv/include/asm/suspend.h
++++ b/arch/riscv/include/asm/suspend.h
+@@ -13,9 +13,16 @@ struct suspend_context {
+ 	/* Saved and restored by low-level functions */
+ 	struct pt_regs regs;
+ 	/* Saved and restored by high-level functions */
++	unsigned long scontext;
+ 	unsigned long envcfg;
+ 	unsigned long tvec;
+ 	unsigned long ie;
++#if __riscv_xlen < 64
++	unsigned long hstateen0h;
++#endif
++	unsigned long hstateen0;
++	unsigned long sstateen0;
++
+ #ifdef CONFIG_MMU
+ 	unsigned long satp;
+ 	unsigned long stimecmp;
+diff --git a/arch/riscv/include/asm/switch_to.h b/arch/riscv/include/asm/switch_to.h
+index 970f89935f0ee008b57e1a1395cc7a8c39830d2c..f9ffdad3892964f4af4f818281ef04550e95de60 100644
+--- a/arch/riscv/include/asm/switch_to.h
++++ b/arch/riscv/include/asm/switch_to.h
+@@ -8,6 +8,7 @@
+ 
+ #include <linux/jump_label.h>
+ #include <linux/sched/task_stack.h>
++#include <linux/pid.h>
+ #include <linux/mm_types.h>
+ #include <asm/vector.h>
+ #include <asm/cpufeature.h>
+@@ -89,6 +90,12 @@ static __always_inline bool has_fpu(void) { return false; }
+ #define __switch_to_fpu(__prev, __next) do { } while (0)
+ #endif
+ 
++DECLARE_STATIC_KEY_FALSE(use_scontext);
++static __always_inline bool has_scontext(void)
++{
++	return static_branch_likely(&use_scontext);
++}
++
+ static inline void envcfg_update_bits(struct task_struct *task,
+ 				      unsigned long mask, unsigned long val)
+ {
+@@ -107,6 +114,12 @@ static inline void __switch_to_envcfg(struct task_struct *next)
+ 			:: "r" (next->thread.envcfg) : "memory");
+ }
+ 
++static __always_inline void __switch_to_scontext(struct task_struct *__prev,
++						 struct task_struct *__next)
++{
++	csr_write(CSR_SCONTEXT, task_pid_nr(__next));
++}
++
+ extern struct task_struct *__switch_to(struct task_struct *,
+ 				       struct task_struct *);
+ 
+@@ -140,6 +153,8 @@ do {							\
+ 		__switch_to_vector(__prev, __next);	\
+ 	if (has_srmcfg())				\
+ 		__switch_to_srmcfg(__next);		\
++	if (has_scontext())				\
++		__switch_to_scontext(__prev, __next);	\
+ 	if (switch_to_should_flush_icache(__next))	\
+ 		local_flush_icache_all();		\
+ 	__switch_to_envcfg(__next);			\
+diff --git a/arch/riscv/kernel/cpufeature.c b/arch/riscv/kernel/cpufeature.c
+index 7329792978cc0f3ca3b9e1b791801908aba99e3d..ddac990271653f9db51dbc60b2f2fa816cb1c3e0 100644
+--- a/arch/riscv/kernel/cpufeature.c
++++ b/arch/riscv/kernel/cpufeature.c
+@@ -46,6 +46,25 @@ struct riscv_isainfo hart_isa[NR_CPUS];
+ 
+ u32 thead_vlenb_of;
+ 
++atomic_t hcontext_disable;
++atomic_t scontext_disable;
++
++DEFINE_STATIC_KEY_FALSE_RO(use_hcontext);
++EXPORT_SYMBOL(use_hcontext);
++
++noinline bool riscv_has_hcontext(void)
++{
++	return static_branch_likely(&use_hcontext);
++}
++EXPORT_SYMBOL_GPL(riscv_has_hcontext);
++
++DEFINE_STATIC_KEY_FALSE_RO(use_scontext);
++EXPORT_SYMBOL(use_scontext);
++
++/* Record the maximum number that the hcontext CSR allowed to hold */
++atomic_long_t hcontext_id_share;
++EXPORT_SYMBOL(hcontext_id_share);
++
+ /**
+  * riscv_isa_extension_base() - Get base extension word
+  *
+@@ -640,6 +659,7 @@ const struct riscv_isa_ext_data riscv_isa_ext[] = {
+ 	__RISCV_ISA_EXT_DATA(svpbmt, RISCV_ISA_EXT_SVPBMT),
+ 	__RISCV_ISA_EXT_DATA(svrsw60t59b, RISCV_ISA_EXT_SVRSW60T59B),
+ 	__RISCV_ISA_EXT_DATA(svvptc, RISCV_ISA_EXT_SVVPTC),
++	__RISCV_ISA_EXT_DATA(sdtrig, RISCV_ISA_EXT_SDTRIG),
+ };
+ 
+ const size_t riscv_isa_ext_count = ARRAY_SIZE(riscv_isa_ext);
+@@ -1216,6 +1236,147 @@ unsigned long riscv_get_elf_hwcap(void)
+ 	return hwcap;
+ }
+ 
++static void __init sdtrig_percpu_csrs_check(void *data)
++{
++	struct device_node *node;
++	struct device_node *debug_node;
++	struct device_node *trigger_module;
++
++	unsigned int cpu = smp_processor_id();
++
++	/*
++	 * Expect every cpu node has the [h/s]context-present property
++	 * otherwise, jump to sdtrig_csrs_disable_all to disable all access to
++	 * [h/s]context CSRs
++	 */
++	node = of_cpu_device_node_get(cpu);
++	if (!node)
++		goto sdtrig_csrs_disable_all;
++
++	debug_node = of_get_compatible_child(node, "riscv,debug-v1.0.0");
++	of_node_put(node);
++
++	if (!debug_node)
++		goto sdtrig_csrs_disable_all;
++
++	trigger_module = of_get_child_by_name(debug_node, "trigger-module");
++	of_node_put(debug_node);
++
++	if (!trigger_module)
++		goto sdtrig_csrs_disable_all;
++
++	if (!(IS_ENABLED(CONFIG_KVM) &&
++	      of_property_read_bool(trigger_module, "hcontext-present")))
++		atomic_inc(&hcontext_disable);
++
++	if (!of_property_read_bool(trigger_module, "scontext-present"))
++		atomic_inc(&scontext_disable);
++
++	of_node_put(trigger_module);
++
++	/*
++	 * Before access to hcontext/scontext CSRs, if the smstateen
++	 * extension is present, the accessibility will be controlled
++	 * by the hstateen0[H]/sstateen0 CSRs.
++	 */
++	if (__riscv_isa_extension_available(NULL, RISCV_ISA_EXT_SMSTATEEN)) {
++		u64 hstateen_bit;
++
++		if (__riscv_isa_extension_available(NULL, RISCV_ISA_EXT_H)) {
++#if __riscv_xlen > 32
++			csr_set(CSR_HSTATEEN0, SMSTATEEN0_HSCONTEXT);
++			hstateen_bit = csr_read(CSR_HSTATEEN0);
++#else
++			csr_set(CSR_HSTATEEN0H, SMSTATEEN0_HSCONTEXT >> 32);
++			hstateen_bit = csr_read(CSR_HSTATEEN0H) << 32;
++#endif
++			if (!(hstateen_bit & SMSTATEEN0_HSCONTEXT))
++				goto sdtrig_csrs_disable_all;
++
++		} else {
++			if (IS_ENABLED(CONFIG_KVM))
++				atomic_inc(&hcontext_disable);
++
++			/*
++			 * The smstateen extension doesn't provide
++			 * high 32 bits of sstateen0 CSR which represent
++			 * accessibility for scontext CSR;
++			 * The decision is left on whether the dts has the
++			 * property to access the scontext CSR.
++			 */
++		}
++	}
++
++	/*
++	 * The code can only access hcontext/scontext CSRs if:
++	 * The cpu dts node have [h/s]context-present;
++	 * If Smstateen extension is presented, then the accessibility bit
++	 * toward hcontext/scontext CSRs is enabled; Or the Smstateen extension
++	 * isn't available, thus the access won't be blocked by it.
++	 *
++	 * With writing 1 to the every bit of these CSRs, we retrieve the
++	 * maximum bits that is available on the CSRs. and decide
++	 * whether it's suit for its context recording operation.
++	 */
++	if (IS_ENABLED(CONFIG_KVM) &&
++	    !atomic_read(&hcontext_disable)) {
++		unsigned long hcontext_available_bits = 0;
++
++		csr_write(CSR_HCONTEXT, -1UL);
++		hcontext_available_bits = csr_swap(CSR_HCONTEXT, hcontext_available_bits);
++
++		/* hcontext CSR is required by at least 1 bit */
++		if (hcontext_available_bits)
++			atomic_long_and(hcontext_available_bits, &hcontext_id_share);
++		else
++			atomic_inc(&hcontext_disable);
++	}
++
++	if (!atomic_read(&scontext_disable)) {
++		unsigned long scontext_available_bits = 0;
++
++		csr_write(CSR_SCONTEXT, -1UL);
++		scontext_available_bits = csr_swap(CSR_SCONTEXT, scontext_available_bits);
++
++		/* scontext CSR is required by at least the sizeof pid_t */
++		if (scontext_available_bits < ((1UL << (sizeof(pid_t) << 3)) - 1))
++			atomic_inc(&scontext_disable);
++	}
++
++	return;
++
++sdtrig_csrs_disable_all:
++	if (IS_ENABLED(CONFIG_KVM))
++		atomic_inc(&hcontext_disable);
++
++	atomic_inc(&scontext_disable);
++}
++
++static int __init sdtrig_enable_csrs_fill(void)
++{
++	if (__riscv_isa_extension_available(NULL, RISCV_ISA_EXT_SDTRIG)) {
++		atomic_long_set(&hcontext_id_share, -1UL);
++
++		/* check every CPUs sdtrig extension optional CSRs */
++		sdtrig_percpu_csrs_check(NULL);
++		smp_call_function(sdtrig_percpu_csrs_check, NULL, 1);
++
++		if (IS_ENABLED(CONFIG_KVM) &&
++		    !atomic_read(&hcontext_disable)) {
++			pr_info("riscv-sdtrig: Writing 'GuestOS ID' to hcontext CSR is enabled\n");
++			static_branch_enable(&use_hcontext);
++		}
++
++		if (!atomic_read(&scontext_disable)) {
++			pr_info("riscv-sdtrig: Writing 'PID' to scontext CSR is enabled\n");
++			static_branch_enable(&use_scontext);
++		}
++	}
++	return 0;
++}
++
++arch_initcall(sdtrig_enable_csrs_fill);
++
+ void __init riscv_user_isa_enable(void)
+ {
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_ZICBOZ))
+diff --git a/arch/riscv/kernel/suspend.c b/arch/riscv/kernel/suspend.c
+index db220966f782728d811ad0d6c314769f5c348781..9a2ee94c558beff9d39e94d24749925386be91a9 100644
+--- a/arch/riscv/kernel/suspend.c
++++ b/arch/riscv/kernel/suspend.c
+@@ -11,13 +11,26 @@
+ #include <asm/csr.h>
+ #include <asm/sbi.h>
+ #include <asm/suspend.h>
++#include <asm/switch_to.h>
+ 
+ void suspend_save_csrs(struct suspend_context *context)
+ {
++	if (has_scontext())
++		context->scontext = csr_read(CSR_SCONTEXT);
++
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_XLINUXENVCFG))
+ 		context->envcfg = csr_read(CSR_ENVCFG);
+ 	context->tvec = csr_read(CSR_TVEC);
+ 	context->ie = csr_read(CSR_IE);
++	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_SMSTATEEN)) {
++		if (riscv_has_extension_unlikely(RISCV_ISA_EXT_H)) {
++#if __riscv_xlen < 64
++			context->hstateen0h = csr_read(CSR_HSTATEEN0H);
++#endif
++			context->hstateen0 = csr_read(CSR_HSTATEEN0);
++		}
++		context->sstateen0 = csr_read(CSR_SSTATEEN0);
++	}
+ 
+ 	/*
+ 	 * No need to save/restore IP CSR (i.e. MIP or SIP) because:
+@@ -44,12 +57,23 @@ void suspend_save_csrs(struct suspend_context *context)
+ void suspend_restore_csrs(struct suspend_context *context)
+ {
+ 	riscv_clear_hypervisor_csr();
++	if (has_scontext())
++		csr_write(CSR_SCONTEXT, context->scontext);
+ 
+ 	csr_write(CSR_SCRATCH, 0);
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_XLINUXENVCFG))
+ 		csr_write(CSR_ENVCFG, context->envcfg);
+ 	csr_write(CSR_TVEC, context->tvec);
+ 	csr_write(CSR_IE, context->ie);
++	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_SMSTATEEN)) {
++		if (riscv_has_extension_unlikely(RISCV_ISA_EXT_H)) {
++#if __riscv_xlen < 64
++			csr_write(CSR_HSTATEEN0H, context->hstateen0h);
++#endif
++			csr_write(CSR_HSTATEEN0, context->hstateen0);
++		}
++		csr_write(CSR_SSTATEEN0, context->sstateen0);
++	}
+ 
+ #ifdef CONFIG_MMU
+ 	if (riscv_has_extension_unlikely(RISCV_ISA_EXT_SSTC)) {

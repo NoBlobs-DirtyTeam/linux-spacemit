@@ -1,0 +1,68 @@
+riscv: configs: enable PCIe on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 2 ++
+ arch/riscv/configs/k3_defconfig           | 2 ++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 2 ++
+ 3 files changed, 6 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 882bcf62d7686b88ce80d2fbf281b01353ba2df1..9cc2c292212d0bc166ca93ac71e89da694fa0da1 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -646,6 +646,7 @@ CONFIG_PAGE_POOL_STATS=y
+ CONFIG_FAILOVER=y
+ CONFIG_PCI=y
+ CONFIG_PCIEPORTBUS=y
++CONFIG_PCIE_SPACEMIT_EP=y
+ CONFIG_PCI_ENDPOINT=y
+ CONFIG_PCI_ENDPOINT_CONFIGFS=y
+ CONFIG_PCI_EPF_TEST=y
+@@ -666,6 +667,7 @@ CONFIG_MTD_UBI=m
+ CONFIG_BLK_DEV_LOOP=y
+ CONFIG_VIRTIO_BLK=m
+ CONFIG_BLK_DEV_NVME=y
++CONFIG_RT7451_RETIMER=y
+ CONFIG_NTSYNC=y
+ CONFIG_EEPROM_AT24=y
+ CONFIG_BLK_DEV_SD=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 97d353a796f55dc76f8252de0b9bd33a27ab1111..3d8284fc9956609f472068ae8cf2274161c0f412 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -82,6 +82,7 @@ CONFIG_RFKILL=y
+ CONFIG_RFKILL_GPIO=y
+ CONFIG_PCI=y
+ CONFIG_PCIEPORTBUS=y
++CONFIG_PCIE_SPACEMIT_EP=y
+ CONFIG_PCI_ENDPOINT=y
+ CONFIG_PCI_ENDPOINT_CONFIGFS=y
+ CONFIG_PCI_EPF_TEST=y
+@@ -95,6 +96,7 @@ CONFIG_MTD_PARTITIONED_MASTER=y
+ CONFIG_MTD_SPI_NOR=y
+ CONFIG_BLK_DEV_NVME=y
+ CONFIG_RPMB=y
++CONFIG_RT7451_RETIMER=y
+ CONFIG_NTSYNC=y
+ CONFIG_BLK_DEV_SD=y
+ CONFIG_ATA=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index 89819ca30ad6e8d66612b880d2958104aedd2d3d..a7b882968c836649abf9bc9949c284b5bd8e49c2 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -594,6 +594,7 @@ CONFIG_NET_IFE=m
+ CONFIG_PAGE_POOL_STATS=y
+ CONFIG_FAILOVER=y
+ CONFIG_PCI=y
++CONFIG_PCIE_SPACEMIT_EP=y
+ CONFIG_PCI_ENDPOINT=y
+ CONFIG_PCI_ENDPOINT_CONFIGFS=y
+ CONFIG_PCI_EPF_TEST=y
+@@ -613,6 +614,7 @@ CONFIG_MTD_SPI_NOR=y
+ CONFIG_BLK_DEV_LOOP=y
+ CONFIG_VIRTIO_BLK=m
+ CONFIG_BLK_DEV_NVME=y
++CONFIG_RT7451_RETIMER=y
+ CONFIG_EEPROM_AT24=y
+ CONFIG_BLK_DEV_SD=y
+ CONFIG_ATA=y

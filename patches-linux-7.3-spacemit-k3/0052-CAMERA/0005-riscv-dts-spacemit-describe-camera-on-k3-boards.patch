@@ -1,0 +1,657 @@
+riscv: dts: spacemit: describe camera on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi | 28 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dts              | 53 ++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi             | 69 ++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts          | 54 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts         | 54 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts           | 28 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                 | 97 +++++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts              | 51 +++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts              | 51 +++++++++++++++++++
+ 9 files changed, 485 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi b/arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi
+index 21b5295ad2784486326933d06d07d52a06eb8e28..e0d6e9623978e2f85fcbdabab71c3b92d8a3a4f6 100755
+--- a/arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-camera-sensor-fpga.dtsi
+@@ -4,3 +4,31 @@
+  */
+ #include <dt-bindings/gpio/gpio.h>
+ 
++&soc {
++	sensor0: cam_sensor@0 {
++		cell-index = <0>;
++		compatible = "spacemit,vcam-sensor";
++		clocks = <&syscon_apmu CLK_APMU_ISIM_VCLK2>;
++		clock-names = "cam_mclk0";
++		reg = <0x0 0x0 0x0 0x0>;
++		dphy-entries = <5>;
++		dphy-settings = <0x00000001 0xa2848888 0x00001500 0x000000ff 0x1001>;
++		pwdn-gpios = <&gpio 0 7 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&gpio 0 6 GPIO_ACTIVE_HIGH>;
++		dptc-gpios = <&gpio 0 8 GPIO_ACTIVE_HIGH>;
++		status = "disabled";
++	};
++	sensor1: cam_sensor@1 {
++		cell-index = <1>;
++		compatible = "spacemit,vcam-sensor";
++		clocks = <&syscon_apmu CLK_APMU_ISIM_VCLK2>;
++		clock-names = "cam_mclk1";
++		reg = <0x0 0x1 0x0 0x0>;
++		dphy-entries = <5>;
++		dphy-settings = <0x00000001 0xa2848888 0x00001500 0x000000ff 0x1001>;
++		pwdn-gpios = <&gpio 0 3 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&gpio 0 2 GPIO_ACTIVE_HIGH>;
++		dptc-gpios = <&gpio 0 4 GPIO_ACTIVE_HIGH>;
++		status = "disabled";
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dts b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+index 87a895af3b18d755f0cf02dd961f2ad12d591072..738a426eb400df2ce65ccd6d4e95153d044c3568 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+@@ -132,3 +132,56 @@
+ 	status = "okay";
+ };
+ 
++&imx219_out {
++	remote-endpoint = <&ccic0_in>;
++};
++
++&ov5647_out {
++	remote-endpoint = <&ccic2_in>;
++};
++
++&ov5640_gmsl_out {
++	remote-endpoint = <&ccic0_in_alt>;
++};
++
++&ccic0_in {
++	remote-endpoint = <&imx219_out>;
++	spacemit,dt-filter = <0x2b>;
++};
++
++&ccic2_in {
++	remote-endpoint = <&ov5647_out>;
++};
++
++&ccic0_in_alt {
++	remote-endpoint = <&ov5640_gmsl_out>;
++};
++
++&ccic0 {
++	status = "okay";
++};
++
++&ccic1 {
++	status = "disabled";
++};
++
++&ccic2 {
++	status = "okay";
++};
++
++&ccic3 {
++	status = "disabled";
++};
++
++&csiphy0 {
++	status = "okay";
++};
++
++&csiphy1 {
++	status = "disabled";
++};
++
++&csiphy2 {
++	spacemit,bifmode-enable = <0>;
++	status = "okay";
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 707aea5e0b26117701455692912bbf7769e1eac9..8731e53146d0e95df63adb85d4e717d473df95c9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -996,6 +996,75 @@
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c5_2_cfg>;
+ 
++	imx219@10 {
++		compatible = "sony,imx219";
++		reg = <0x10>;
++		csi-id = <0>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 13 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++
++		port {
++			imx219_out: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <456000000>;
++			};
++		};
++	};
++
++	ov5647@36 {
++		compatible = "ovti,ov5647";
++		reg = <0x36>;
++		csi-id = <2>;
++		vdd-supply = <&aldo3>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mux_cfg>;
++		i2c-mux-gpios = <&gpio 3 7 GPIO_ACTIVE_HIGH>;
++		pwdn-gpios = <&gpio 1 12 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++
++		port {
++			ov5647_out: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <204167000>;
++			};
++		};
++	};
++
++	ov5640@3c {
++		compatible = "spacemit,ov5640-max96724-max9295";
++		reg = <0x3c>;
++		csi-id = <0>;
++		vdd-supply = <&aldo3>;
++		clock-names = "xclk";
++		clocks = <&syscon_apmu CLK_APMU_ISIM_VCLK0>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam0_2_cfg>;
++		pwdn-gpios = <&gpio 1 12 GPIO_ACTIVE_HIGH>;
++		deserializer-addr = <0x27>;
++		serializer-base-addr = <0x41>;
++		status = "okay";
++
++		port {
++			ov5640_gmsl_out: endpoint {
++				data-lanes = <1 2 3 4>;
++				link-frequencies = /bits/ 64 <600000000>;
++				spacemit,vc = <0 1 2 3>;
++			};
++		};
++	};
++
++	imx415@37 {
++		compatible = "sony,imx415";
++		reg = <0x37>;
++		csi-id = <2>;
++		vdd-supply = <&aldo3>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mux_cfg>;
++		i2c-mux-gpios = <&gpio 3 7 GPIO_ACTIVE_HIGH>;
++		pwdn-gpios = <&gpio 1 12 GPIO_ACTIVE_HIGH>;
++		status = "disabled";
++	};
+ };
+ 
+ &dpu_crtc0 {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+index 59586d58598b19da10491ac11528522b823be63f..5979f0f580f4d1ce81885d57e3a01414df249857 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -123,6 +123,31 @@
+ 	};
+ };
+ 
++&imx219_out {
++	remote-endpoint = <&ccic1_in>;
++};
++
++&ov5640_gmsl_out {
++	remote-endpoint = <&ccic1_in_alt>;
++};
++
++&ov5647_out {
++	remote-endpoint = <&ccic2_in>;
++};
++
++&ccic1_in {
++	remote-endpoint = <&imx219_out>;
++	spacemit,dt-filter = <0x2b>;
++};
++
++&ccic1_in_alt {
++	remote-endpoint = <&ov5640_gmsl_out>;
++};
++
++&ccic2_in {
++	remote-endpoint = <&ov5647_out>;
++};
++
+ &flexcan2 {
+ 	clock-frequency = <80000000>;
+ 	pinctrl-names = "default";
+@@ -130,6 +155,35 @@
+ 	status = "okay";
+ };
+ 
++&ccic0 {
++	status = "disabled";
++};
++
++&ccic1 {
++	status = "okay";
++};
++
++&ccic2 {
++	status = "okay";
++};
++
++&ccic3 {
++	status = "disabled";
++};
++
++&csiphy0 {
++	status = "disabled";
++};
++
++&csiphy1 {
++	status = "okay";
++};
++
++&csiphy2 {
++	spacemit,bifmode-enable = <0>;
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	edcdc2: edcdc2 {
+ 		regulator-max-microvolt = <1100000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index 763a9abbb51a296a35e37068d4894b62d7dc8a37..3c630b8cacbd3d4c80b397d3edd4074abb280497 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -166,6 +166,31 @@
+ 	};
+ };
+ 
++&imx219_out {
++	remote-endpoint = <&ccic1_in>;
++};
++
++&ov5640_gmsl_out {
++	remote-endpoint = <&ccic1_in_alt>;
++};
++
++&ov5647_out {
++	remote-endpoint = <&ccic2_in>;
++};
++
++&ccic1_in {
++	remote-endpoint = <&imx219_out>;
++	spacemit,dt-filter = <0x2b>;
++};
++
++&ccic1_in_alt {
++	remote-endpoint = <&ov5640_gmsl_out>;
++};
++
++&ccic2_in {
++	remote-endpoint = <&ov5647_out>;
++};
++
+ &flexcan0 {
+ 	clock-frequency = <80000000>;
+ 	pinctrl-names = "default";
+@@ -208,6 +233,35 @@
+ 	status = "okay";
+ };
+ 
++&ccic0 {
++	status = "disabled";
++};
++
++&ccic1 {
++	status = "okay";
++};
++
++&ccic2 {
++	status = "okay";
++};
++
++&ccic3 {
++	status = "disabled";
++};
++
++&csiphy0 {
++	status = "disabled";
++};
++
++&csiphy1 {
++	status = "okay";
++};
++
++&csiphy2 {
++	spacemit,bifmode-enable = <0>;
++	status = "okay";
++};
++
+ &rpmi_regulator {
+ 	edcdc2: edcdc2 {
+ 		regulator-max-microvolt = <1100000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+index fabbd4ea3dfff0bc6b0bc31da2e71bac869b7153..f7c03e9c78a31811201c75ecc8417a2fcee9194a 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -191,3 +191,31 @@
+ 	status = "okay";
+ };
+ 
++&ccic0 {
++	status = "okay";
++};
++
++&ccic1 {
++	status = "okay";
++};
++
++&ccic2 {
++	status = "okay";
++};
++
++&ccic3 {
++	status = "disabled";
++};
++
++&csiphy0 {
++	status = "okay";
++};
++
++&csiphy1 {
++	status = "okay";
++};
++
++&csiphy2 {
++	spacemit,bifmode-enable = <0>;
++	status = "okay";
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index 7cdcdd05aad207f97baed68d37787e7dcad54ae2..7f4d38a484d12d784c05a93d6b38240f2fa28731 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -1251,6 +1251,21 @@
+ 	pinctrl-0 = <&i2c0_2_cfg>;
+ 	status = "okay";
+ 
++	ov5647@36 {
++		compatible = "ovti,ov5647";
++		reg = <0x36>;
++		csi-id = <0>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 18 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++
++		port {
++			ov5647_0_out: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <204167000>;
++			};
++		};
++	};
+ };
+ 
+ 
+@@ -1259,6 +1274,21 @@
+ 	pinctrl-0 = <&i2c1_1_cfg>;
+ 	status = "okay";
+ 
++	ov5647@36 {
++		compatible = "ovti,ov5647";
++		reg = <0x36>;
++		csi-id = <1>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 10 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++
++		port {
++			ov5647_1_out: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <204167000>;
++			};
++		};
++	};
+ };
+ 
+ &i2c2 {
+@@ -1266,6 +1296,21 @@
+ 	pinctrl-0 = <&i2c2_1_cfg>;
+ 	status = "okay";
+ 
++	imx219@10 {
++		compatible = "sony,imx219";
++		reg = <0x10>;
++		csi-id = <2>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 13 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++
++		port {
++			imx219_out: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <456000000>;
++			};
++		};
++	};
+ };
+ 
+ &i2c6 {
+@@ -1506,3 +1551,55 @@
+ 	};
+ };
+ 
++&ccic0 {
++	status = "okay";
++};
++
++&ccic1 {
++	status = "okay";
++};
++
++&ccic2 {
++	status = "okay";
++};
++
++&ccic3 {
++	status = "okay";
++};
++
++&csiphy0 {
++	status = "okay";
++};
++
++&csiphy1 {
++	status = "okay";
++};
++
++&csiphy2 {
++	status = "okay";
++};
++
++&ov5647_0_out {
++	remote-endpoint = <&ccic0_in>;
++};
++
++&ov5647_1_out {
++	remote-endpoint = <&ccic1_in>;
++};
++
++&imx219_out {
++	remote-endpoint = <&ccic2_in>;
++};
++
++&ccic0_in {
++	remote-endpoint = <&ov5647_0_out>;
++};
++
++&ccic1_in {
++	remote-endpoint = <&ov5647_1_out>;
++};
++
++&ccic2_in {
++	remote-endpoint = <&imx219_out>;
++	spacemit,dt-filter = <0x2b>;
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 81c5bb96a2ecd94f1ab588a7c50994a108246093..cfaeb2d69e11a29be8ca3a327798c09810dd4806 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -1223,6 +1223,14 @@
+ 	pinctrl-0 = <&i2c0_2_cfg>;
+ 	status = "okay";
+ 
++	ov5647@36 {
++		compatible = "ovti,ov5647";
++		reg = <0x36>;
++		csi-id = <0>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 18 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++	};
+ };
+ 
+ 
+@@ -1231,6 +1239,14 @@
+ 	pinctrl-0 = <&i2c1_1_cfg>;
+ 	status = "okay";
+ 
++	ov5647@36 {
++		compatible = "ovti,ov5647";
++		reg = <0x36>;
++		csi-id = <1>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 10 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++	};
+ };
+ 
+ &i2c2 {
+@@ -1238,6 +1254,14 @@
+ 	pinctrl-0 = <&i2c2_1_cfg>;
+ 	status = "okay";
+ 
++	imx219@10 {
++		compatible = "sony,imx219";
++		reg = <0x10>;
++		csi-id = <2>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 13 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++	};
+ };
+ 
+ &i2c6 {
+@@ -1478,3 +1502,30 @@
+ 	};
+ };
+ 
++&ccic0 {
++	status = "okay";
++};
++
++&ccic1 {
++	status = "okay";
++};
++
++&ccic2 {
++	status = "okay";
++};
++
++&ccic3 {
++	status = "okay";
++};
++
++&csiphy0 {
++	status = "okay";
++};
++
++&csiphy1 {
++	status = "okay";
++};
++
++&csiphy2 {
++	status = "okay";
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 8f7e9668609b000552af70407e131f9d5091f226..4949dced3dd0a77eef5ca7fc80ea826fdcf8ab63 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -1223,6 +1223,14 @@
+ 	pinctrl-0 = <&i2c0_2_cfg>;
+ 	status = "okay";
+ 
++	ov5647@36 {
++		compatible = "ovti,ov5647";
++		reg = <0x36>;
++		csi-id = <0>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 18 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++	};
+ };
+ 
+ 
+@@ -1231,6 +1239,14 @@
+ 	pinctrl-0 = <&i2c1_1_cfg>;
+ 	status = "okay";
+ 
++	ov5647@36 {
++		compatible = "ovti,ov5647";
++		reg = <0x36>;
++		csi-id = <1>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 10 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++	};
+ };
+ 
+ &i2c2 {
+@@ -1238,6 +1254,14 @@
+ 	pinctrl-0 = <&i2c2_1_cfg>;
+ 	status = "okay";
+ 
++	imx219@10 {
++		compatible = "sony,imx219";
++		reg = <0x10>;
++		csi-id = <2>;
++		vdd-supply = <&aldo3>;
++		pwdn-gpios = <&gpio 1 13 GPIO_ACTIVE_HIGH>;
++		status = "okay";
++	};
+ };
+ 
+ &i2c6 {
+@@ -1478,3 +1502,30 @@
+ 	};
+ };
+ 
++&ccic0 {
++	status = "okay";
++};
++
++&ccic1 {
++	status = "okay";
++};
++
++&ccic2 {
++	status = "okay";
++};
++
++&ccic3 {
++	status = "okay";
++};
++
++&csiphy0 {
++	status = "okay";
++};
++
++&csiphy1 {
++	status = "okay";
++};
++
++&csiphy2 {
++	status = "okay";
++};

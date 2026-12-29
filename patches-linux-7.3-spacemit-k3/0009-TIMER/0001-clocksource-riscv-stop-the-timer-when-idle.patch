@@ -1,0 +1,18 @@
+clocksource: riscv: stop the timer when idle
+
+---
+ drivers/clocksource/timer-riscv.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/clocksource/timer-riscv.c b/drivers/clocksource/timer-riscv.c
+index b310e6721fac774adf45f6e1aee00e490e66fb7a..ba597d56cc434380506a4d554bacc69a1d24d8df 100644
+--- a/drivers/clocksource/timer-riscv.c
++++ b/drivers/clocksource/timer-riscv.c
+@@ -75,6 +75,7 @@ static DEFINE_PER_CPU(struct clock_event_device, riscv_clock_event) = {
+ 	.rating			= 100,
+ 	.set_next_event		= riscv_clock_next_event,
+ 	.set_state_shutdown	= riscv_clock_shutdown,
++	.set_state_oneshot_stopped = riscv_clock_shutdown,
+ };
+ 
+ /*

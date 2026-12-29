@@ -1,0 +1,60 @@
+riscv: configs: enable PMIC and RTC on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 2 ++
+ arch/riscv/configs/k3_defconfig           | 2 ++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 1 +
+ 3 files changed, 5 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 8c816c479d8b916530eed4cd206d00db26073763..1041b2df54104e448455d511c28a6fd85647371c 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -771,6 +771,7 @@ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+ # CONFIG_REGULATOR_SPACEMIT_P1 is not set
++# CONFIG_REGULATOR_SPACEMIT_MPQ8655 is not set
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DECODERS=y
+ CONFIG_IR_NEC_DECODER=y
+@@ -885,6 +886,7 @@ CONFIG_LEDS_CLASS=y
+ CONFIG_LEDS_TRIGGER_NETDEV=y
+ CONFIG_RTC_CLASS=y
+ CONFIG_RTC_DRV_CROS_EC=y
++CONFIG_RTC_DRV_RPMI=y
+ CONFIG_DMADEVICES=y
+ CONFIG_SPACEMIT_HDMA=y
+ CONFIG_USERSPACE_DMA=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index 15ade25e7b4d2a7e6bfcb4ad518f43b2c64bb1fd..6222ab514d327b87a9971c5fb2b17fccb9cf5830 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -159,6 +159,7 @@ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+ # CONFIG_REGULATOR_SPACEMIT_P1 is not set
++# CONFIG_REGULATOR_SPACEMIT_MPQ8655 is not set
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DECODERS=y
+ CONFIG_IR_NEC_DECODER=y
+@@ -412,6 +413,7 @@ CONFIG_LEDS_TRIGGERS=y
+ CONFIG_LEDS_TRIGGER_NETDEV=y
+ CONFIG_RTC_CLASS=y
+ CONFIG_RTC_DRV_CROS_EC=y
++CONFIG_RTC_DRV_RPMI=y
+ CONFIG_DMADEVICES=y
+ CONFIG_SPACEMIT_HDMA=y
+ CONFIG_USERSPACE_DMA=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index 6437f7757fa016d8519619cebb62305ea41914aa..f2bc65318227503bf314f0f510256dd143ff8c58 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -711,6 +711,7 @@ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+ # CONFIG_REGULATOR_SPACEMIT_P1 is not set
++# CONFIG_REGULATOR_SPACEMIT_MPQ8655 is not set
+ CONFIG_RC_CORE=y
+ CONFIG_RC_DECODERS=y
+ CONFIG_IR_NEC_DECODER=y

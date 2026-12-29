@@ -1,0 +1,69 @@
+riscv: dts: spacemit: add MMC nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 45 +++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 45 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index a99159aef2521bcfc2a2bf8116f61b13b062d8c9..81b85685e1b2a449bd9266cb89b818d4a2d81189 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -43,6 +43,9 @@
+ 		serial14 = &r_uart3;
+ 		serial15 = &r_uart4;
+ 		serial16 = &r_uart5;
++		mmc0 = &sdcard;
++		mmc1 = &sdio;
++		mmc2 = &emmc;
+ 		i2c0 = &i2c0;
+ 		i2c1 = &i2c1;
+ 		i2c2 = &i2c2;
+@@ -1447,6 +1450,48 @@
+ 			};
+ 		};
+ 
++		sdcard: mmc@d4280000 {
++			compatible = "spacemit,k3-sdhci";
++			reg = <0x0 0xd4280000 0x0 0x200>;
++			clocks = <&syscon_apmu CLK_APMU_SDH_AXI>,
++				 <&syscon_apmu CLK_APMU_SDH0>;
++			clock-names = "core", "io";
++			interrupt-parent = <&saplic>;
++			interrupts = <99 IRQ_TYPE_LEVEL_HIGH>;
++			resets = <&syscon_apmu RESET_APMU_SDH_AXI>,
++				 <&syscon_apmu RESET_APMU_SDH0>;
++			reset-names = "sdh_axi", "sdh0";
++			status = "disabled";
++		};
++
++		sdio: mmc@d4280800 {
++			compatible = "spacemit,k3-sdhci";
++			reg = <0x0 0xd4280800 0x0 0x200>;
++			clocks = <&syscon_apmu CLK_APMU_SDH_AXI>,
++				 <&syscon_apmu CLK_APMU_SDH1>;
++			clock-names = "core", "io";
++			interrupt-parent = <&saplic>;
++			interrupts = <100 IRQ_TYPE_LEVEL_HIGH>;
++			resets = <&syscon_apmu RESET_APMU_SDH_AXI>,
++				 <&syscon_apmu RESET_APMU_SDH1>;
++			reset-names = "sdh_axi", "sdh1";
++			status = "disabled";
++		};
++
++		emmc: mmc@d4281000 {
++			compatible = "spacemit,k3-sdhci";
++			reg = <0x0 0xd4281000 0x0 0x200>;
++			clocks = <&syscon_apmu CLK_APMU_SDH_AXI>,
++				 <&syscon_apmu CLK_APMU_SDH2>;
++			clock-names = "core", "io";
++			interrupt-parent = <&saplic>;
++			interrupts = <101 IRQ_TYPE_LEVEL_HIGH>;
++			resets = <&syscon_apmu RESET_APMU_SDH_AXI>,
++				 <&syscon_apmu RESET_APMU_SDH2>;
++			reset-names = "sdh_axi", "sdh2";
++			status = "disabled";
++		};
++
+ 		i2s0: i2s0@d4026000 {
+ 			compatible = "spacemit,k1-i2s";
+ 			#sound-dai-cells = <0>;

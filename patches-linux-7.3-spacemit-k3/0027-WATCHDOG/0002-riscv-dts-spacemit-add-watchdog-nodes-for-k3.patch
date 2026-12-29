@@ -1,0 +1,32 @@
+riscv: dts: spacemit: add watchdog nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 2cf07faa0340738dc5ead717ec300ed4dcfb216a..212e0b4c52f6060e32ce89c47efb119b014f03b9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -1526,6 +1526,21 @@
+ 			status = "disabled";
+ 		};
+ 
++		watchdog: watchdog@d4014000 {
++			compatible = "spacemit-k1,wdt";
++			clocks = <&syscon_apbc CLK_APBC_TIMERS0>,
++				 <&syscon_apbc CLK_APBC_TIMERS0_BUS>;
++			clock-names = "clk", "clk-bus";
++			resets = <&syscon_apbc RESET_APBC_TIMERS0>;
++			reg = <0x0 0xd4014000 0x0 0xff>,
++			      <0x0 0xd4050000 0x0 0x1024>;
++			interrupts = <35 4>;
++			interrupt-parent = <&saplic>;
++			spa,wdt-disabled;
++			spa,wdt-enable-restart-handler;
++			status = "okay";
++		};
++
+ 		efuse: fuse@f0702800 {
+ 			compatible = "simple-mfd";
+ 			#address-cells = <1>;

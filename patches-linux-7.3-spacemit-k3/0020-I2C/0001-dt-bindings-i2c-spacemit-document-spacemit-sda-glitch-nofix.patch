@@ -1,0 +1,26 @@
+dt-bindings: i2c: spacemit: document spacemit,sda-glitch-nofix
+
+---
+ Documentation/devicetree/bindings/i2c/spacemit,k1-i2c.yaml | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/i2c/spacemit,k1-i2c.yaml b/Documentation/devicetree/bindings/i2c/spacemit,k1-i2c.yaml
+index 8c04c675b25eced88effd6bd0799bc589cec4740..c9eaa4589af8ec93778d620a636fa90a6fc9ddb7 100644
+--- a/Documentation/devicetree/bindings/i2c/spacemit,k1-i2c.yaml
++++ b/Documentation/devicetree/bindings/i2c/spacemit,k1-i2c.yaml
+@@ -48,6 +48,15 @@ properties:
+   resets:
+     maxItems: 1
+ 
++  spacemit,sda-glitch-nofix:
++    $ref: /schemas/types.yaml#/definitions/flag
++    description: |
++      Bypass the controller's SDA glitch fix logic.
++
++      The glitch fix may suppress short SDA pulses, but can introduce a
++      small delay on repeated-start signals. If this property is present,
++      the controller will bypass the glitch fix.
++
+ required:
+   - compatible
+   - reg

@@ -1,0 +1,57 @@
+riscv: configs: enable thermal and fan on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 2 ++
+ arch/riscv/configs/k3_defconfig           | 2 ++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 2 ++
+ 3 files changed, 6 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index 4caa19e534b33e244d91036f782d07aff1068def..0675f59964f9002f065183118e101751371c7a7e 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -765,9 +765,11 @@ CONFIG_GPIO_CROS_EC=y
+ CONFIG_BATTERY_SBS=y
+ CONFIG_CHARGER_CROS_USBPD=m
+ # CONFIG_CHARGER_CROS_PCHG is not set
++CONFIG_SENSORS_CTF2301=y
+ CONFIG_SENSORS_PWM_FAN=y
+ CONFIG_CPU_THERMAL=y
+ CONFIG_DEVFREQ_THERMAL=y
++CONFIG_K3_THERMAL=y
+ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index fb4f9fad2a4618d511a68e08f0021e31fbeb19b8..5fbce8e2490f5193b5d2059068ba514d93367499 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -153,9 +153,11 @@ CONFIG_GPIOLIB=y
+ CONFIG_GPIO_SYSFS=y
+ CONFIG_GPIO_SPACEMIT_K1=y
+ CONFIG_GPIO_CROS_EC=y
++CONFIG_SENSORS_CTF2301=y
+ CONFIG_SENSORS_PWM_FAN=y
+ CONFIG_CPU_THERMAL=y
+ CONFIG_DEVFREQ_THERMAL=y
++CONFIG_K3_THERMAL=y
+ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index adce13d8c2e6909f745de59cccf8992dff071e6e..9cd06ba34a32d04a2a96ff01bfb232af8beb88d8 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -704,10 +704,12 @@ CONFIG_POWER_SUPPLY=y
+ CONFIG_BATTERY_SBS=y
+ CONFIG_CHARGER_CROS_USBPD=m
+ # CONFIG_CHARGER_CROS_PCHG is not set
++CONFIG_SENSORS_CTF2301=y
+ CONFIG_SENSORS_PWM_FAN=y
+ CONFIG_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+ CONFIG_DEVFREQ_THERMAL=y
++CONFIG_K3_THERMAL=y
+ CONFIG_WATCHDOG=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y

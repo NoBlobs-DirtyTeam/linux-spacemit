@@ -1,0 +1,74 @@
+net: ethercat: hook the master into Kbuild
+
+---
+ drivers/net/Kconfig           |  2 ++
+ drivers/net/Makefile          |  1 +
+ drivers/net/ethercat/Kconfig  | 20 ++++++++++++++++++++
+ drivers/net/ethercat/Makefile |  8 ++++++++
+ 4 files changed, 31 insertions(+)
+
+diff --git a/drivers/net/Kconfig b/drivers/net/Kconfig
+index ff79c466712df78a5f4b0a2c1a9b388e2e7edc14..627b07d8851d5fd5bc1eda18c6ad5cf482ae6e6b 100644
+--- a/drivers/net/Kconfig
++++ b/drivers/net/Kconfig
+@@ -507,6 +507,8 @@ source "drivers/net/dsa/Kconfig"
+ 
+ source "drivers/net/ethernet/Kconfig"
+ 
++source "drivers/net/ethercat/Kconfig"
++
+ source "drivers/net/fddi/Kconfig"
+ 
+ source "drivers/net/ipa/Kconfig"
+diff --git a/drivers/net/Makefile b/drivers/net/Makefile
+index 88e4c485d6b2ff6aba20617ad3b5d1a3be1ec9cc..80fddefa2d0115abb58903f7c221944203b39765 100644
+--- a/drivers/net/Makefile
++++ b/drivers/net/Makefile
+@@ -52,6 +52,7 @@ ifdef CONFIG_NET_DSA
+ obj-y += dsa/
+ endif
+ obj-$(CONFIG_ETHERNET) += ethernet/
++obj-$(CONFIG_ETHERCAT) += ethercat/
+ obj-$(CONFIG_FDDI) += fddi/
+ obj-$(CONFIG_QCOM_IPA) += ipa/
+ obj-$(CONFIG_PLIP) += plip/
+diff --git a/drivers/net/ethercat/Kconfig b/drivers/net/ethercat/Kconfig
+new file mode 100644
+index 0000000000000000000000000000000000000000..485dfa1f01a32127e76d8a2bfe552755dfa224e1
+--- /dev/null
++++ b/drivers/net/ethercat/Kconfig
+@@ -0,0 +1,20 @@
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# EtherCAT support
++#
++
++menuconfig ETHERCAT
++	bool "EtherCAT support"
++	depends on NET && NETDEVICES && ETHERNET
++	help
++	  EtherCAT is an industrial real-time fieldbus protocol that runs over
++	  Ethernet frames (Layer 2). Selecting this option enables the EtherCAT
++	  master subsystem and the corresponding network device interfaces.
++
++if ETHERCAT
++
++source "drivers/net/ethercat/master/Kconfig"
++source "drivers/net/ethercat/device/Kconfig"
++
++endif # ETHERCAT
++
+diff --git a/drivers/net/ethercat/Makefile b/drivers/net/ethercat/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b0844580eeb0c40cc5e490ee3b377105ec06d2d
+--- /dev/null
++++ b/drivers/net/ethercat/Makefile
+@@ -0,0 +1,8 @@
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# EtherCAT core and device interfaces
++#
++
++obj-$(CONFIG_ETHERCAT) += master/
++obj-$(CONFIG_ETHERCAT) += device/
++

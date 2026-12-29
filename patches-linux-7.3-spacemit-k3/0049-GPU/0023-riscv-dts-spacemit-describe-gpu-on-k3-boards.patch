@@ -1,0 +1,206 @@
+riscv: dts: spacemit: describe GPU on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts         | 14 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi | 14 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi           | 14 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi         | 14 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts  |  7 +++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts             | 14 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts          | 14 ++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts          | 14 ++++++++++++++
+ 8 files changed, 105 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 7b1742a1f948b87083c695a7226cbeec286de035..69f47fb20c828c49fbcd2d866156130983ba0014 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -712,6 +712,20 @@
+ 		};
+ 
+ 		cooling-maps {
++			map0 {
++				trip = <&gpu_alert0>;
++				cooling-device = <&imggpu 0 1>;
++			};
++
++			map1 {
++				trip = <&gpu_alert1>;
++				cooling-device = <&imggpu 2 3>;
++			};
++
++			map2 {
++				trip = <&gpu_alert2>;
++				cooling-device = <&imggpu 4 5>;
++			};
+ 		};
+ 	};
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+index 93a7361d522e4632e2816443d6f4af71b0d7b46a..9687d9e543870ee2f22172ae0f21ce3e1725e34c 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-common.dtsi
+@@ -308,6 +308,20 @@
+ 		};
+ 
+ 		cooling-maps {
++			map0 {
++				trip = <&gpu_alert0>;
++				cooling-device = <&imggpu 0 1>;
++			};
++
++			map1 {
++				trip = <&gpu_alert1>;
++				cooling-device = <&imggpu 2 3>;
++			};
++
++			map2 {
++				trip = <&gpu_alert2>;
++				cooling-device = <&imggpu 4 5>;
++			};
+ 		};
+ 	};
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index dfa7fdb4bc5e6e6a4522bc31b2a50afa568541b0..0d8b9793d4d1250c7942a916c3c618f99de637c7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -784,6 +784,20 @@
+ 		};
+ 
+ 		cooling-maps {
++			map0 {
++				trip = <&gpu_alert0>;
++				cooling-device = <&imggpu 0 1>;
++			};
++
++			map1 {
++				trip = <&gpu_alert1>;
++				cooling-device = <&imggpu 2 3>;
++			};
++
++			map2 {
++				trip = <&gpu_alert2>;
++				cooling-device = <&imggpu 4 5>;
++			};
+ 		};
+ 	};
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 80fe1143c74af3e9d9e4d9fb8c5522c34a388a35..707aea5e0b26117701455692912bbf7769e1eac9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -683,6 +683,20 @@
+ 		};
+ 
+ 		cooling-maps {
++			map0 {
++				trip = <&gpu_alert0>;
++				cooling-device = <&imggpu 0 1>;
++			};
++
++			map1 {
++				trip = <&gpu_alert1>;
++				cooling-device = <&imggpu 2 3>;
++			};
++
++			map2 {
++				trip = <&gpu_alert2>;
++				cooling-device = <&imggpu 4 5>;
++			};
+ 		};
+ 	};
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 61fbf6ad79e675e706a4438527b71eff24dd9d79..3a2b4a888f6e893b1be673262136d471448952a1 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -149,6 +149,13 @@
+ &thermal_zones {
+ 	thermal_gpu {
+ 		cooling-maps {
++			map1 {
++				cooling-device = <&imggpu 1 2>;
++			};
++
++			map2 {
++				cooling-device = <&imggpu 2 3>;
++			};
+ 		};
+ 	};
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index 4330b939a08d01dfe25b714ca962a8956e25f07e..7cdcdd05aad207f97baed68d37787e7dcad54ae2 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -890,6 +890,20 @@
+ 		};
+ 
+ 		cooling-maps {
++			map0 {
++				trip = <&gpu_alert0>;
++				cooling-device = <&imggpu 0 1>;
++			};
++
++			map1 {
++				trip = <&gpu_alert1>;
++				cooling-device = <&imggpu 1 2>;
++			};
++
++			map2 {
++				trip = <&gpu_alert2>;
++				cooling-device = <&imggpu 2 3>;
++			};
+ 		};
+ 	};
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 4a16c26187379c687580b18463c80a2127f74cf4..81c5bb96a2ecd94f1ab588a7c50994a108246093 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -862,6 +862,20 @@
+ 		};
+ 
+ 		cooling-maps {
++			map0 {
++				trip = <&gpu_alert0>;
++				cooling-device = <&imggpu 0 1>;
++			};
++
++			map1 {
++				trip = <&gpu_alert1>;
++				cooling-device = <&imggpu 1 2>;
++			};
++
++			map2 {
++				trip = <&gpu_alert2>;
++				cooling-device = <&imggpu 2 3>;
++			};
+ 		};
+ 	};
+ 
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 7d6e38f3f5ded2e6135c921c44f875900bca8be3..8f7e9668609b000552af70407e131f9d5091f226 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -862,6 +862,20 @@
+ 		};
+ 
+ 		cooling-maps {
++			map0 {
++				trip = <&gpu_alert0>;
++				cooling-device = <&imggpu 0 1>;
++			};
++
++			map1 {
++				trip = <&gpu_alert1>;
++				cooling-device = <&imggpu 1 2>;
++			};
++
++			map2 {
++				trip = <&gpu_alert2>;
++				cooling-device = <&imggpu 2 3>;
++			};
+ 		};
+ 	};
+ 

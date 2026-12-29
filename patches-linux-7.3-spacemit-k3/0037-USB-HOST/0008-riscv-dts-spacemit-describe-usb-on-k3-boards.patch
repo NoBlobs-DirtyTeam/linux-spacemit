@@ -1,0 +1,921 @@
+riscv: dts: spacemit: describe USB on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts                | 46 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 37 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      | 37 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico-itx.dts               | 10 ++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi                  | 44 ++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts               |  9 +++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dts                 | 24 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                | 15 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts             | 24 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts            | 29 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts          | 24 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts         | 29 +++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260_tq.dts              | 24 ++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    | 18 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 | 17 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 | 17 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts               |  8 ++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              | 45 +++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              | 45 +++++++++++++++++++++++++++++++++
+ 19 files changed, 502 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 24644e4d75545638d773dea026f583487b8aae64..0bb28ae62e0da87d7d2ee05cce698c682fc3f613 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -323,6 +323,27 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	#address-cells = <1>;
++	#size-cells = <0>;
++	reset-on-resume;
++	pinctrl-names = "default";
++	pinctrl-0 = <&hub_reset_cfg>,<&bt_reset_cfg>;
++	status = "okay";
++
++	/* Ensure no deferred probe cause USB disconnect */
++	/* For BT, FG, CAM */
++	hub@1 {
++		/* FE1.1S USB2.0 hub (4 ports) */
++		compatible = "usb1a40,101";
++		reg = <1>;
++		reset-gpios = <&gpio 0 4 GPIO_ACTIVE_LOW>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++	};
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -331,6 +352,15 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta {
++	/* TypeC (USB3/Power) (with ANX7447 chip) */
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "host";
++	reset-on-resume;
++	status = "okay";
++};
++
+ &usb3_portb_u2phy {
+ 	status = "okay";
+ };
+@@ -339,6 +369,11 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portb {
++	/* TypeC (USB3/Power) (with ANX7447 chip) */
++	status = "okay";
++};
++
+ &usb3_portc_u2phy {
+ 	status = "okay";
+ };
+@@ -347,6 +382,12 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portc {
++	/* TypeA */
++	reset-on-resume;
++	status = "okay";
++};
++
+ &usb3_portd_u2phy {
+ 	status = "okay";
+ };
+@@ -355,6 +396,11 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portd {
++	/* TypeA */
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index ca2b0240350e2eb13fffc449b87390993a9ebfa7..7d6241bdb69d1d7d9cc2bb8447813b9b627d252e 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -374,6 +374,27 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	#address-cells = <1>;
++	#size-cells = <0>;
++	reset-on-resume;
++	pinctrl-names = "default";
++	pinctrl-0 = <&bt_reset_cfg>;
++	status = "okay";
++
++	/* Ensure no deferred probe cause USB disconnect */
++	/* For BT, FG, CAM */
++	hub@1 {
++		/* FE1.1S USB2.0 hub (4 ports) */
++		compatible = "usb5e3,608";
++		reg = <1>;
++		vdd-supply = <&aux_vcc5v0>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++	};
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -413,6 +434,11 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portb {
++	/* TypeC */
++	status = "okay";
++};
++
+ &usb3_portc_u2phy {
+ 	status = "okay";
+ };
+@@ -421,6 +447,12 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portc {
++	/* TypeC */
++	reset-on-resume;
++	status = "okay";
++};
++
+ &usb3_portd_u2phy {
+ 	status = "okay";
+ };
+@@ -429,6 +461,11 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portd {
++	/* TypeC */
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index ed9b269cfd40be77e11b621b5bbaea33884f9305..3a2453c734e216379133dbe2f985aa58183aef73 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -275,7 +275,11 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portd {
++	status = "okay";
++};
+ #endif
++
+ #ifdef FF_GMAC1
+ #endif
+ &i2c0 {
+@@ -355,7 +359,12 @@
+ 	status = "okay";
+ };
+ 
++// USB2.0 TYPE-A
++&usb2_host {
++	status = "okay";
++};
+ #endif
++
+ #ifdef FF_TYPE_C
+ &usb3_porta_u2phy {
+ 	status = "okay";
+@@ -407,6 +416,10 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portc {
++	status = "okay";
++};
++
+ //host1
+ &usb3_portb_u2phy {
+ 	status = "okay";
+@@ -416,7 +429,31 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portb {
++	status = "okay";
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	/* VL817 USB2.0 hub (4 ports) */
++	hub_2_0: hub@1 {
++		compatible = "usb2109,2817";
++		reg = <1>;
++		peer-hub = <&hub_3_0>;
++		/* GPIO53(MIPI_CSI3_PWDN) reserved for HUB 3V3 RST,
++		 * now reset will be done by HW */
++	};
++
++	/* VL817 USB3.0 hub (4 ports) */
++	hub_3_0: hub@2 {
++		compatible = "usb2109,817";
++		reg = <2>;
++		peer-hub = <&hub_2_0>;
++		/* GPIO53(MIPI_CSI3_PWDN) reserved for HUB 3V3 RST,
++		 * now reset will be done by HW */
++	};
++};
+ #endif
++
+ #ifdef FF_FAN
+ &i2c6 {
+ 	pinctrl-names = "default";
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts b/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
+index 6c29d5d1f5b7e6c5b295707b2d0b9cc5c1e0c16f..6d8628e63b58e35366c45ecf10e3d82ad47a3828 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-pico-itx.dts
+@@ -42,6 +42,16 @@
+ 	};
+ };
+ 
++&usb2_host {
++	/* Ensure no defered probe cause USB disconnect */
++	function-supply = <&hub_vbus>;
++
++	hub@1 {
++		vdd-supply = <&hub_vbus>;
++		always-powered-in-suspend;
++	};
++};
++
+ &i2c8 {
+ 	status = "okay";
+ 	spacemit,sda-glitch-nofix;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index 06d58d5a98324008835d094887931f357e07f440..06cee0bc3558ef2156039ce866ad4ca628c31f4f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -423,6 +423,18 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	#address-cells = <1>;
++	#size-cells = <0>;
++	status = "okay";
++
++	hub@1 {
++		/* FE1.1S USB2.0 hub (4 ports) */
++		compatible = "usb1a40,101";
++		reg = <1>;
++	};
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -458,6 +470,17 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portb {
++	/* M2.B Socket, only enable USB2 phy */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	reset-on-resume;
++	phys = <&usb3_portb_u2phy>;
++	phy-names = "usb2-phy";
++	status = "okay";
++};
++
+ &usb3_portc_u2phy {
+ 	status = "okay";
+ };
+@@ -466,6 +489,22 @@
+ 	status = "disabled";
+ };
+ 
++&usb3_portc {
++	/* Bluetooth, only enable USB2 phy */
++	#address-cells = <1>;
++	#size-cells = <0>;
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	reset-on-resume;
++	phys = <&usb3_portc_u2phy>;
++	phy-names = "usb2-phy";
++	pinctrl-names = "default";
++	pinctrl-0 = <&bt_reset_cfg>;
++	status = "okay";
++
++};
++
+ &usb3_portd_u2phy {
+ 	status = "okay";
+ };
+@@ -474,6 +513,11 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portd {
++	/* TypeC (USB3/DP/Power) (with ANX7447 chip) */
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+index 238401b218bb559ea2dd0033d660995a3f21b866..3920de4a92cdd46c91ade52e617fadc0a581de40 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_BS01DCMA.dts
+@@ -222,6 +222,15 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta {
++	dr_mode = "otg";
++	/* Bringup stage, only enable USB2 phy */
++	maximum-speed = "high-speed";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	status = "okay";
++};
++
+ &phy0{
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dts b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+index 024603dd606c99e4a0486d24811c17f1fc7b0500..457c3672eb633c4b4cf6be310d1d8a7e2008ec01 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dts
+@@ -53,6 +53,30 @@
+ 	};
+ };
+ 
++&usb3_porta {
++	reset-on-resume;
++};
++
++&usb3_portb {
++	reset-on-resume;
++	/* wakeup-source; */
++
++	/* VL817 USB2.0 hub (4 ports) */
++	hub_2_0: hub@1 {
++		compatible = "usb2109,2817";
++		reg = <1>;
++		peer-hub = <&hub_3_0>;
++		vdd-supply = <&hub_reset>;
++	};
++
++	/* VL817 USB3.0 hub (4 ports) */
++	hub_3_0: hub@2 {
++		compatible = "usb2109,817";
++		reg = <2>;
++		peer-hub = <&hub_2_0>;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index a7515bb806c412ea7f7e26006f506d186e04b5ae..43489a278bfec6d8235b9cb16e267812a90a1cde 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -315,6 +315,16 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	/* M2 BT */
++	#address-cells = <1>;
++	#size-cells = <0>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&bt_reset_cfg>;
++	status = "okay";
++
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -357,6 +367,11 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portb {
++	status = "okay";
++	#address-cells = <1>;
++	#size-cells = <0>;
++};
+ &ufshc {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+index 7c9b7cc578f5fa3ab8e628bdde9cd8ecc48590d4..bdcf15aa80fd9c3cf02239d3df7b96b1b79b3adb 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx.dts
+@@ -40,6 +40,30 @@
+ 	lfps-iset-lvl = <3>;
+ };
+ 
++&usb3_porta {
++	reset-on-resume;
++};
++
++&usb3_portb {
++	reset-on-resume;
++	/* wakeup-source; */
++
++	/* VL817 USB2.0 hub (4 ports) */
++	hub_2_0: hub@1 {
++		compatible = "usb2109,2817";
++		reg = <1>;
++		peer-hub = <&hub_3_0>;
++		vdd-supply = <&hub_reset>;
++	};
++
++	/* VL817 USB3.0 hub (4 ports) */
++	hub_3_0: hub@2 {
++		compatible = "usb2109,817";
++		reg = <2>;
++		peer-hub = <&hub_2_0>;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+index ab438a0f07bb57fd3d419b96d948e5bccc8e170f..c43d34827d092c4577f4b753dc483ff5761e4c59 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx2.dts
+@@ -83,6 +83,30 @@
+ 	lfps-iset-lvl = <3>;
+ };
+ 
++&usb3_porta {
++	reset-on-resume;
++};
++
++&usb3_portb {
++	reset-on-resume;
++	/* wakeup-source; */
++
++	/* VL817 USB2.0 hub (4 ports) */
++	hub_2_0: hub@1 {
++		compatible = "usb2109,2817";
++		reg = <1>;
++		peer-hub = <&hub_3_0>;
++		vdd-supply = <&hub_reset>;
++	};
++
++	/* VL817 USB3.0 hub (4 ports) */
++	hub_3_0: hub@2 {
++		compatible = "usb2109,817";
++		reg = <2>;
++		peer-hub = <&hub_2_0>;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+@@ -110,3 +134,8 @@
+ 	};
+ };
+ 
++&usb2_host {
++	bluetooth@1 {
++		reset-gpios = <&gpio 1 28 GPIO_ACTIVE_HIGH>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+index 3162af857953dd0988c9953d58bdfcf6d1750d06..f195d4699653780d9fbf6c91b06402adfce28174 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_ifx_tq.dts
+@@ -96,6 +96,30 @@
+ 	vpcie3v3-supply = <&pcie0_pwr_en>;
+ };
+ 
++&usb3_porta {
++	reset-on-resume;
++};
++
++&usb3_portb {
++	reset-on-resume;
++	/* wakeup-source; */
++
++	/* VL817 USB2.0 hub (4 ports) */
++	hub_2_0: hub@1 {
++		compatible = "usb2109,2817";
++		reg = <1>;
++		peer-hub = <&hub_3_0>;
++		vdd-supply = <&hub_reset>;
++	};
++
++	/* VL817 USB3.0 hub (4 ports) */
++	hub_3_0: hub@2 {
++		compatible = "usb2109,817";
++		reg = <2>;
++		peer-hub = <&hub_2_0>;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+index 9326dfc2b4205f530233d42d724ac7e931432bc9..227f84b3a45a4eda63be0571ae4369512d67bc25 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_kit_v02.dts
+@@ -90,6 +90,30 @@
+ 	spacemit,qspi-rx-dma = <0>;
+ };
+ 
++&usb3_porta {
++	/delete-property/ monitor-vbus;
++};
++
++&usb3_portb {
++	/* VL817 USB2.0 hub (4 ports) */
++	hub_2_0: hub@1 {
++		compatible = "usb2109,2817";
++		reg = <1>;
++		peer-hub = <&hub_3_0>;
++		/* GPIO53(MIPI_CSI3_PWDN) reserved for HUB 3V3 RST,
++		 * now reset will be done by HW */
++	};
++
++	/* VL817 USB3.0 hub (4 ports) */
++	hub_3_0: hub@2 {
++		compatible = "usb2109,817";
++		reg = <2>;
++		peer-hub = <&hub_2_0>;
++		/* GPIO53(MIPI_CSI3_PWDN) reserved for HUB 3V3 RST,
++		 * now reset will be done by HW */
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		wakeup-source;
+@@ -109,3 +133,8 @@
+ 	};
+ };
+ 
++&usb2_host {
++	bluetooth@1 {
++		reset-gpios = <&gpio 1 28 GPIO_ACTIVE_HIGH>;
++	};
++};
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+index 0b19cbeecb13f71cd2c7da4a530aa8264bc2f7af..8878dc8854b69c29d7edf92d019b770bf2ce34ed 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_com260_tq.dts
+@@ -112,6 +112,30 @@
+ 	vpcie3v3-supply = <&pcie0_pwr_en>;
+ };
+ 
++&usb3_porta {
++	reset-on-resume;
++};
++
++&usb3_portb {
++	reset-on-resume;
++	/* wakeup-source; */
++
++	/* VL817 USB2.0 hub (4 ports) */
++	hub_2_0: hub@1 {
++		compatible = "usb2109,2817";
++		reg = <1>;
++		peer-hub = <&hub_3_0>;
++		vdd-supply = <&hub_reset>;
++	};
++
++	/* VL817 USB3.0 hub (4 ports) */
++	hub_3_0: hub@2 {
++		compatible = "usb2109,817";
++		reg = <2>;
++		peer-hub = <&hub_2_0>;
++	};
++};
++
+ &i2c0 {
+ 	tcpc@25 {
+ 		suspend-vbus-off;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index ec8b59601643904588e7c6daf3d02159ac2bd3d5..c2dd5a1521add353e958e80f2779fb1fbab1bd3d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -452,6 +452,13 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	pinctrl-names = "default";
++	reset-on-resume;
++	pinctrl-0 = <&usb20_host_drv_3_cfg>; /* GPIO103 */
++	status = "okay";
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -464,6 +471,17 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta {
++	dr_mode = "otg";
++	/* Bringup stage, only enable USB2 phy */
++	maximum-speed = "high-speed";
++	reset-on-resume;
++	// wakeup-source;
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 1d2eff3d700d9b3adb60f182cdb3341e9686c8b9..d0756a7da4ecbc12eba939a925641192713e9fe9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -411,6 +411,12 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb20_host_drv_3_cfg>; /* GPIO103 */
++	status = "okay";
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -423,6 +429,17 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta {
++	dr_mode = "otg";
++	/* Bringup stage, only enable USB2 phy */
++	maximum-speed = "high-speed";
++	reset-on-resume;
++	// wakeup-source;
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 70efc6814c013f9f058aa5a9e1f73d6b019a151a..d400039ceb5a4c953beca48fd76432bd4b87f85d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -411,6 +411,12 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb20_host_drv_3_cfg>; /* GPIO103 */
++	status = "okay";
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -423,6 +429,17 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta {
++	dr_mode = "otg";
++	/* Bringup stage, only enable USB2 phy */
++	maximum-speed = "high-speed";
++	reset-on-resume;
++	// wakeup-source;
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index 2581537cf7cc8a37859e72e0c4508c21baa94620..8929cd131b58b6c428df31da374d116a84b15879 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -103,6 +103,14 @@
+ 	status = "disabled";
+ };
+ 
++&usb3_porta {
++	status = "disabled";
++	maximum-speed = "high-speed";
++	dr_mode = "peripheral";
++	/delete-property/ phy_type;
++	phy_type = "utmi_wide";
++};
++
+ &sdcard {
+ 	bus-width = <4>;
+ 	broken-cd;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index 181d5eff9ca46bf8fb491ba6b0dc22bce7a51c1a..6a4f47de27bbc8097609b0a121560b4b8c469c47 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -284,6 +284,12 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb20_host_drv_3_cfg>; /* GPIO103 */
++	status = "okay";
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -296,6 +302,15 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta {
++	dr_mode = "otg";
++	/* Bringup stage, only enable USB2 phy */
++	maximum-speed = "high-speed";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	status = "okay";
++};
++
+ &usb3_portb_u2phy {
+ 	status = "okay";
+ };
+@@ -304,6 +319,16 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portb {
++	/* Bringup stage, only enable USB2 phy */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	phys = <&usb3_portb_u2phy>;
++	phy-names = "usb2-phy";
++	status = "okay";
++};
++
+ &usb3_portc_u2phy {
+ 	status = "okay";
+ };
+@@ -312,6 +337,16 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portc {
++	/* Bringup stage, only enable USB2 phy */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	phys = <&usb3_portc_u2phy>;
++	phy-names = "usb2-phy";
++	status = "okay";
++};
++
+ &usb3_portd_u2phy {
+ 	status = "okay";
+ };
+@@ -320,6 +355,16 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portd {
++	/* Bringup stage, only enable USB2 phy */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	phys = <&usb3_portd_u2phy>;
++	phy-names = "usb2-phy";
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index 9a711c26b65fb9d804fde97617c955aca9face19..5a46d398d1e51315beda0e1ea30f2fec0a9ba188 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -182,6 +182,12 @@
+ 	status = "okay";
+ };
+ 
++&usb2_host {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb20_host_drv_3_cfg>; /* GPIO103 */
++	status = "okay";
++};
++
+ &usb3_porta_u2phy {
+ 	status = "okay";
+ };
+@@ -194,6 +200,15 @@
+ 	status = "okay";
+ };
+ 
++&usb3_porta {
++	dr_mode = "otg";
++	/* Bringup stage, only enable USB2 phy */
++	maximum-speed = "high-speed";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++	status = "okay";
++};
++
+ &usb3_portb_u2phy {
+ 	status = "okay";
+ };
+@@ -202,6 +217,16 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portb {
++	/* Bringup stage, only enable USB2 phy */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	phys = <&usb3_portb_u2phy>;
++	phy-names = "usb2-phy";
++	status = "okay";
++};
++
+ &usb3_portc_u2phy {
+ 	status = "okay";
+ };
+@@ -210,6 +235,16 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portc {
++	/* Bringup stage, only enable USB2 phy */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	phys = <&usb3_portc_u2phy>;
++	phy-names = "usb2-phy";
++	status = "okay";
++};
++
+ &usb3_portd_u2phy {
+ 	status = "okay";
+ };
+@@ -218,6 +253,16 @@
+ 	status = "okay";
+ };
+ 
++&usb3_portd {
++	/* Bringup stage, only enable USB2 phy */
++	/delete-property/ phys;
++	/delete-property/ phy-names;
++	maximum-speed = "high-speed";
++	phys = <&usb3_portd_u2phy>;
++	phy-names = "usb2-phy";
++	status = "okay";
++};
++
+ &ufshc {
+ 	status = "okay";
+ };

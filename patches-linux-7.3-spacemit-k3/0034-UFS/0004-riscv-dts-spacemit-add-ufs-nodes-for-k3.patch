@@ -1,0 +1,35 @@
+riscv: dts: spacemit: add UFS nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3.dtsi | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3.dtsi b/arch/riscv/boot/dts/spacemit/k3.dtsi
+index 81b85685e1b2a449bd9266cb89b818d4a2d81189..ae81a8bf0f162d088ea2ed3f5ac547831eb8472f 100644
+--- a/arch/riscv/boot/dts/spacemit/k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3.dtsi
+@@ -2046,6 +2046,24 @@
+ 			status = "disabled";
+ 		};
+ 
++		ufshc: ufshc@0xc0e00000 {
++			#address-cells = <2>;
++			#size-cells = <2>;
++			compatible = "spacemit,k3-ufshcd";
++			reg = <0x0 0xc0e00000 0x0 0x40000>;
++			interrupt-parent = <&saplic>;
++			interrupts = <135 0x4>;
++			clocks = <&syscon_apmu CLK_APMU_UFS_ACLK>,
++				 <&syscon_apmu CLK_APMU_UFS_REFCLK>;
++			clock-names = "ufs-aclk", "ref_clk";
++			resets = <&syscon_apmu RESET_APMU_UFS_ACLK>;
++			reset-names = "ufs-aclk-rst";
++			clock-freq = <491520000>;
++			freq-table-hz = <491520000 491520000 19200000 19200000>;
++			lanes-per-direction = <2>;
++			status = "disabled";
++		};
++
+ 		espi0: espi@cac8c000 {
+ 			compatible = "spacemit,k3-espi";
+ 			reg = <0x0 0xcac8c000 0x0 0x1000>;

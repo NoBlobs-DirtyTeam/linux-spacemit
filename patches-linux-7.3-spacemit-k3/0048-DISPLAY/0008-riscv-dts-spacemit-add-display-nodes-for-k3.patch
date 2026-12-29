@@ -1,0 +1,62 @@
+riscv: dts: spacemit: add display nodes for K3
+
+---
+ arch/riscv/boot/dts/spacemit/k3-dp0.dtsi  | 7 +++++++
+ arch/riscv/boot/dts/spacemit/k3-dp1.dtsi  | 7 +++++++
+ arch/riscv/boot/dts/spacemit/k3-edp0.dtsi | 7 +++++++
+ 3 files changed, 21 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-dp0.dtsi b/arch/riscv/boot/dts/spacemit/k3-dp0.dtsi
+index 90ddc3e2fb4e31875d426e75c7d3ee1747be9139..7b0225a1c2300e3d18fd5ead22b86f7d9ee17833 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-dp0.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-dp0.dtsi
+@@ -2,6 +2,13 @@
+ /* Copyright (c) 2025 Spacemit, Inc */
+ 
+ &soc {
++	display-subsystem-dp0 {
++		compatible = "spacemit,saturn-hee";
++		reg = <0 0xc0340000 0 0x54000>;
++		hw_ver = <2>;
++		ports = <&dpu0_crtc0>;
++	};
++
+ 	dpu0_crtc0: dpu0_crtc0 {
+ 		compatible = "spacemit,dpu-saturn";
+ 		interrupt-parent = <&saplic>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-dp1.dtsi b/arch/riscv/boot/dts/spacemit/k3-dp1.dtsi
+index ccafa8e455571395e87cd757168bb5c1999f3498..9f880b169ffed1c22681d698670a4e5b108bcf38 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-dp1.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-dp1.dtsi
+@@ -2,6 +2,13 @@
+ /* Copyright (c) 2025 Spacemit, Inc */
+ 
+ &soc {
++	display-subsystem-dp1 {
++		compatible = "spacemit,saturn-edp";
++		reg = <0 0xc0440000 0 0x54000>;
++		hw_ver = <2>;
++		ports = <&dpu1_crtc0>;
++	};
++
+ 	dpu1_crtc0: dpu1_crtc0 {
+ 		compatible = "spacemit,dpu-saturn";
+ 		interrupt-parent = <&saplic>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-edp0.dtsi b/arch/riscv/boot/dts/spacemit/k3-edp0.dtsi
+index f023ea1af06b948dcfbcf51d0a2f285649ce60fd..f2ccdef951dc552f40e2ce046e20b4e5627701d6 100755
+--- a/arch/riscv/boot/dts/spacemit/k3-edp0.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-edp0.dtsi
+@@ -2,6 +2,13 @@
+ /* Copyright (c) 2025 Spacemit, Inc */
+ 
+ &soc {
++	display-subsystem-edp0 {
++		compatible = "spacemit,saturn-hee";
++		reg = <0 0xc0340000 0 0x54000>;
++		hw_ver = <2>;
++		ports = <&dpu0_crtc0>;
++	};
++
+ 	dpu0_crtc0: dpu0_crtc0 {
+ 		compatible = "spacemit,dpu-saturn";
+ 		interrupt-parent = <&saplic>;

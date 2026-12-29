@@ -1,0 +1,262 @@
+misc: add RT7451 retimer driver
+
+---
+ drivers/misc/Kconfig  |   8 +++
+ drivers/misc/Makefile |   1 +
+ drivers/misc/rt7451.c | 217 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 226 insertions(+)
+
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index 7364931dad3a1f2bb2ba5aa86dc9917239f45aa7..13f23f988a6102c4ff5804f80d1490bc72d1ea56 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -143,6 +143,14 @@ config ICS932S401
+ 	  This driver can also be built as a module. If so, the module
+ 	  will be called ics932s401.
+ 
++config RT7451_RETIMER
++	tristate "Enable RT7451 Retimer driver"
++	depends on I2C
++	help
++	  Enable support for RT7451 retimer device. The driver performs
++	  initialization sequence during probe to configure the retimer
++	  for proper operation.
++
+ config ATMEL_SSC
+ 	tristate "Device driver for Atmel SSC peripheral"
+ 	depends on HAS_IOMEM && (ARCH_AT91 || COMPILE_TEST)
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index e8d8d5d88c0df1201652bf31dd82667080d9be69..1c29442488e3df3dec9d16f1ca7b135801d0ddd6 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -10,6 +10,7 @@ obj-$(CONFIG_AD525X_DPOT_SPI)	+= ad525x_dpot-spi.o
+ obj-$(CONFIG_ATMEL_SSC)		+= atmel-ssc.o
+ obj-$(CONFIG_DUMMY_IRQ)		+= dummy-irq.o
+ obj-$(CONFIG_ICS932S401)	+= ics932s401.o
++obj-$(CONFIG_RT7451_RETIMER)	+= rt7451.o
+ obj-$(CONFIG_LKDTM)		+= lkdtm/
+ obj-$(CONFIG_TI_FPC202)		+= ti_fpc202.o
+ obj-$(CONFIG_TIFM_CORE)       	+= tifm_core.o
+diff --git a/drivers/misc/rt7451.c b/drivers/misc/rt7451.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..1bb0da351ce08185045a0b0a5c21f6f5206ac5be
+--- /dev/null
++++ b/drivers/misc/rt7451.c
+@@ -0,0 +1,217 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * RT7451 retimer driver
++ *
++ * Copyright (C) 2025 SPACEMIT Micro Limited
++ */
++
++#include <linux/of.h>
++#include <linux/delay.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/property.h>
++
++#define RT7451_PRIMARY_ADDR_DEFAULT	0x13
++#define RT7451_SECONDARY_ADDR_DEFAULT	0x29
++
++#define RT7451_REG_CONFIG1		0xf8
++#define RT7451_REG_CONFIG2		0xa4
++
++#define RT7451_CONFIG1_INIT_VAL		0x16
++#define RT7451_CONFIG2_INIT_VAL		0x28
++
++struct rt7451_data {
++	u8 primary_addr;
++	u8 secondary_addr;
++};
++
++static int rt7451_write_reg(struct i2c_adapter *adap, u8 chip_addr, u8 reg, u8 val)
++{
++	struct i2c_msg msg;
++	u8 buf[2] = { reg, val };
++	int ret;
++
++	msg.addr = chip_addr;
++	msg.flags = 0;
++	msg.len = sizeof(buf);
++	msg.buf = buf;
++
++	ret = i2c_transfer(adap, &msg, 1);
++	if (ret < 0)
++		return ret;
++	if (ret != 1)
++		return -EIO;
++
++	return 0;
++}
++
++static int rt7451_read_reg(struct i2c_adapter *adap, u8 chip_addr, u8 reg, u8 *val)
++{
++	struct i2c_msg msgs[2];
++	u8 reg_buf = reg;
++	int ret;
++
++	msgs[0].addr = chip_addr;
++	msgs[0].flags = 0;
++	msgs[0].len = 1;
++	msgs[0].buf = &reg_buf;
++
++	msgs[1].addr = chip_addr;
++	msgs[1].flags = I2C_M_RD;
++	msgs[1].len = 1;
++	msgs[1].buf = val;
++
++	ret = i2c_transfer(adap, msgs, ARRAY_SIZE(msgs));
++	if (ret < 0)
++		return ret;
++	if (ret != ARRAY_SIZE(msgs))
++		return -EIO;
++
++	return 0;
++}
++
++static int rt7451_write_and_verify(struct device *dev, struct i2c_adapter *adap,
++				   u8 chip_addr, u8 reg, u8 val)
++{
++	u8 readback;
++	int ret;
++
++	ret = rt7451_write_reg(adap, chip_addr, reg, val);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "failed to write chip 0x%02x reg 0x%02x\n",
++				     chip_addr, reg);
++
++	usleep_range(100, 200);
++
++	ret = rt7451_read_reg(adap, chip_addr, reg, &readback);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "failed to verify chip 0x%02x reg 0x%02x\n",
++				     chip_addr, reg);
++
++	if (readback != val) {
++		dev_err(dev,
++			"verify failed for chip 0x%02x reg 0x%02x: wrote 0x%02x, read 0x%02x\n",
++			chip_addr, reg, val, readback);
++		return -EIO;
++	}
++
++	return 0;
++}
++
++static int rt7451_reg_matches(struct device *dev, struct i2c_adapter *adap,
++			      u8 chip_addr, u8 reg, u8 expected, bool *matches)
++{
++	u8 val;
++	int ret;
++
++	ret = rt7451_read_reg(adap, chip_addr, reg, &val);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "failed to read chip 0x%02x reg 0x%02x\n",
++				     chip_addr, reg);
++
++	*matches = val == expected;
++	if (!*matches)
++		dev_dbg(dev,
++			"chip 0x%02x reg 0x%02x is 0x%02x, expected 0x%02x\n",
++			chip_addr, reg, val, expected);
++
++	return 0;
++}
++
++static int rt7451_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct i2c_adapter *adap = client->adapter;
++	struct rt7451_data *data;
++	u32 prop;
++	bool primary_ok;
++	bool secondary_ok;
++	bool wrote_primary = false;
++	int ret;
++
++	if (!i2c_check_functionality(adap, I2C_FUNC_I2C))
++		return dev_err_probe(dev, -EOPNOTSUPP, "I2C transfers are not supported\n");
++
++	data = devm_kzalloc(dev, sizeof(*data), GFP_KERNEL);
++	if (!data)
++		return -ENOMEM;
++
++	data->primary_addr = client->addr;
++	if (!device_property_read_u32(dev, "primary-addr", &prop))
++		data->primary_addr = prop;
++
++	data->secondary_addr = RT7451_SECONDARY_ADDR_DEFAULT;
++	if (!device_property_read_u32(dev, "secondary-addr", &prop))
++		data->secondary_addr = prop;
++
++	i2c_set_clientdata(client, data);
++
++	ret = rt7451_reg_matches(dev, adap, data->primary_addr, RT7451_REG_CONFIG1,
++				 RT7451_CONFIG1_INIT_VAL, &primary_ok);
++	if (ret)
++		return ret;
++
++	if (!primary_ok) {
++		ret = rt7451_write_and_verify(dev, adap, data->primary_addr,
++					      RT7451_REG_CONFIG1,
++					      RT7451_CONFIG1_INIT_VAL);
++		if (ret)
++			return ret;
++		wrote_primary = true;
++	}
++
++	ret = rt7451_reg_matches(dev, adap, data->secondary_addr, RT7451_REG_CONFIG2,
++				 RT7451_CONFIG2_INIT_VAL, &secondary_ok);
++	if (ret)
++		return ret;
++
++	if (primary_ok && secondary_ok) {
++		dev_info(dev, "already initialized by firmware\n");
++		return 0;
++	}
++
++	if (!secondary_ok) {
++		if (wrote_primary)
++			usleep_range(1000, 2000);
++
++		ret = rt7451_write_and_verify(dev, adap, data->secondary_addr,
++					      RT7451_REG_CONFIG2,
++					      RT7451_CONFIG2_INIT_VAL);
++		if (ret)
++			return ret;
++	}
++
++	dev_info(dev, "initialized\n");
++
++	return 0;
++}
++
++static const struct of_device_id rt7451_of_match[] = {
++	{ .compatible = "retimer,rt7451" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, rt7451_of_match);
++
++static const struct i2c_device_id rt7451_i2c_id[] = {
++	{ "rt7451" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, rt7451_i2c_id);
++
++static struct i2c_driver rt7451_driver = {
++	.probe = rt7451_probe,
++	.driver = {
++		.name = "rt7451",
++		.of_match_table = rt7451_of_match,
++	},
++	.id_table = rt7451_i2c_id,
++};
++
++module_i2c_driver(rt7451_driver);
++
++MODULE_AUTHOR("SPACEMIT");
++MODULE_DESCRIPTION("RT7451 retimer driver");
++MODULE_LICENSE("GPL");

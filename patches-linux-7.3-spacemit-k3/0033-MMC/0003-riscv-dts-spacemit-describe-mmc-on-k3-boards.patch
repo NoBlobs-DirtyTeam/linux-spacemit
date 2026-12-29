@@ -1,0 +1,385 @@
+riscv: dts: spacemit: describe MMC on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts | 27 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi      | 16 ++++++++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi                | 17 +++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts                    | 53 ++++++++++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts                 | 42 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts                 | 42 +++++++++++++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts               | 20 +++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts              | 27 +++++++++++++++++
+ arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts              | 27 +++++++++++++++++
+ 9 files changed, 271 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+index 8ffedac35e88b07eeede8ee7fdfd807f8f82df74..492e38762dae5e53d88b0f98dda5b29b00f32854 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-deepcomputing-fml13v05.dts
+@@ -343,6 +343,33 @@
+ 	};
+ };
+ 
++&sdcard {
++	pinctrl-names = "default","uhs";
++	pinctrl-0 = <&mmc1_cfg &mmc1_cd_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg &mmc1_cd_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 2 24 GPIO_ACTIVE_LOW>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	clock-frequency = <375000000>;
++	status = "okay";
++};
++
+ &phy0 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index dcc211748f39bfb3dd4cf2f06bc5a1c800ed9589..18a67d27b2ab5a29eba08f195815d9a4a285f796 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -228,7 +228,23 @@
+ #endif
+ 
+ #ifdef FF_SDCARD
++&sdcard {
++	pinctrl-names = "default","uhs";
++	pinctrl-0 = <&mmc1_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 0 4 GPIO_ACTIVE_HIGH>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
+ #endif
++
+ #ifdef FF_PCIE
+ &phy0 {
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index a404dfec5d10210fa3764b60ed1d23f2cdab0c6c..ec9f620d44ff2e30a6fe58154672a204edc73522 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -294,6 +294,23 @@
+ 	};
+ };
+ 
++&sdcard {
++	pinctrl-names = "default","uhs","debug";
++	pinctrl-0 = <&mmc1_cfg &mmc1_cd_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg &mmc1_cd_cfg>;
++	pinctrl-2 = <&mmc1_jtag_cfg &mmc1_cd_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 0 4 GPIO_ACTIVE_HIGH>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
++
+ &phy0 {
+ 	status = "okay";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index dc5efee6451fa5ec13b196efbed983ed32a784fb..a19c93ad0e07b6cde66e1d8339a9270fb3e86798 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -395,6 +395,59 @@
+ 	status = "disabled";
+ };
+ 
++&sdcard {
++	pinctrl-names = "default","uhs","debug";
++	pinctrl-0 = <&mmc1_cfg &mmc1_cd_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg &mmc1_cd_cfg>;
++	pinctrl-2 = <&mmc1_debug_cfg &mmc1_cd_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 2 22 GPIO_ACTIVE_LOW>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
++
++&sdio {
++	pinctrl-names = "default";
++	pinctrl-0 = <&mmc2_cfg>;
++	bus-width = <4>;
++	non-removable;
++	vmmc-supply = <&vmmc_sdio>;
++	vqmmc-supply = <&p1v8>;
++	mmc-pwrseq = <&sdio_pwrseq>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	clock-frequency = <375000000>;
++	#address-cells = <1>;
++	#size-cells = <0>;
++	status = "disabled";
++
++	wifi@1 {
++		reg = <1>;
++		compatible = "realtek,rtl8852bs";
++		pinctrl-names = "default";
++		pinctrl-0 = <&wifi_hostwake_cfg>;
++		interrupts-extended = <&pinctrl 101 IRQ_TYPE_EDGE_FALLING>;
++	};
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	clock-frequency = <375000000>;
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index 0406c1fafb5433ed5b0f833ec3af38bb7d7b5dfd..3e44a6f0add30db3f49f2bca42282293abefb367 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -365,6 +365,48 @@
+ 	status = "disabled";
+ };
+ 
++&sdcard {
++	pinctrl-names = "default","uhs";
++	pinctrl-0 = <&mmc1_cfg &mmc1_cd_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg &mmc1_cd_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 2 22 GPIO_ACTIVE_LOW>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
++
++&sdio {
++	pinctrl-names = "default";
++	pinctrl-0 = <&mmc2_cfg>;
++	bus-width = <4>;
++	non-removable;
++	vmmc-supply = <&vmmc_sdio>;
++	vqmmc-supply = <&p1v8>;
++	mmc-pwrseq = <&sdio_pwrseq>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	clock-frequency = <375000000>;
++	status = "disabled";
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	clock-frequency = <375000000>;
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index e811c4945bce6e2dcc39986cd015660a6547fdf9..0970ae7385e76cd75b3b9e10f07bb9cca9759555 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -365,6 +365,48 @@
+ 	status = "disabled";
+ };
+ 
++&sdcard {
++	pinctrl-names = "default","uhs";
++	pinctrl-0 = <&mmc1_cfg &mmc1_cd_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg &mmc1_cd_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 2 22 GPIO_ACTIVE_LOW>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
++
++&sdio {
++	pinctrl-names = "default";
++	pinctrl-0 = <&mmc2_cfg>;
++	bus-width = <4>;
++	non-removable;
++	vmmc-supply = <&vmmc_sdio>;
++	vqmmc-supply = <&p1v8>;
++	mmc-pwrseq = <&sdio_pwrseq>;
++	no-mmc;
++	no-sd;
++	keep-power-in-suspend;
++	clock-frequency = <375000000>;
++	status = "disabled";
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	clock-frequency = <375000000>;
++	status = "okay";
++};
++
+ /* For USB verify, Must disable PCIe phy2/3/4 and related controllers first
+ 
+ &usb3_portb_u2phy {
+diff --git a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+index 48fae5f518cced1f5a66e66d2fbcaf4ffc3a5a14..2581537cf7cc8a37859e72e0c4508c21baa94620 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_fpga_1x1.dts
+@@ -103,6 +103,26 @@
+ 	status = "disabled";
+ };
+ 
++&sdcard {
++	bus-width = <4>;
++	broken-cd;
++	cap-sd-highspeed;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <10000000>;
++	status = "disabled";
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	cap-mmc-highspeed;
++	no-sd;
++	no-sdio;
++	clock-frequency = <10000000>;
++	status = "disabled";
++};
++
+ &rpmi_regulator {
+ 	status = "disabled";
+ /*
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+index a2f7f83ae8f7e829281d99c0253a531263eeca2e..59c8a8dffd93781aa2455206600ff18486aa9716 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c0.dts
+@@ -253,6 +253,33 @@
+ 	status = "disabled";
+ };
+ 
++&sdcard {
++	pinctrl-names = "default","uhs";
++	pinctrl-0 = <&mmc1_cfg &mmc1_cd_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg &mmc1_cd_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 2 22 GPIO_ACTIVE_LOW>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	clock-frequency = <375000000>;
++	status = "okay";
++};
++
+ &phy0{
+ 	status = "disabled";
+ };
+diff --git a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+index 29d14aa7ee2037b9c4816b71ca63db096a398c06..69e01b1645e5c9df2c8ba3cad3c39732b6db3ae7 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_gemini_c1.dts
+@@ -151,6 +151,33 @@
+ 	status = "disabled";
+ };
+ 
++&sdcard {
++	pinctrl-names = "default","uhs";
++	pinctrl-0 = <&mmc1_cfg &mmc1_cd_cfg>;
++	pinctrl-1 = <&mmc1_uhs_cfg &mmc1_cd_cfg>;
++	bus-width = <4>;
++	wp-inverted;
++	cd-gpios = <&gpio 2 22 GPIO_ACTIVE_LOW>;
++	vmmc-supply = <&p3v3>;
++	vqmmc-supply = <&aldo1>;
++	no-mmc;
++	no-sdio;
++	clock-frequency = <204800000>;
++	spacemit,tx_delaycode = <0x1f>;
++	status = "okay";
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	mmc-hs400-1_8v;
++	mmc-hs400-enhanced-strobe;
++	no-sd;
++	no-sdio;
++	clock-frequency = <375000000>;
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;

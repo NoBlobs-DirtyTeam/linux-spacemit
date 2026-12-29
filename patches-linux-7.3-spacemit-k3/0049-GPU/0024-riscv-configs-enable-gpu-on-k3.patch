@@ -1,0 +1,60 @@
+riscv: configs: enable GPU on K3
+
+---
+ arch/riscv/configs/k3_bianbu_defconfig    | 8 ++++++++
+ arch/riscv/configs/k3_defconfig           | 7 +++++++
+ arch/riscv/configs/k3_rt_bianbu_defconfig | 4 ++++
+ 3 files changed, 19 insertions(+)
+
+diff --git a/arch/riscv/configs/k3_bianbu_defconfig b/arch/riscv/configs/k3_bianbu_defconfig
+index fe99c82bb4a97db5a41d66fe9f85a3ffb7da41a9..917d4d832aa8f01e82e8978e8649f36f850941b3 100644
+--- a/arch/riscv/configs/k3_bianbu_defconfig
++++ b/arch/riscv/configs/k3_bianbu_defconfig
+@@ -799,6 +799,14 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_DRM=y
++CONFIG_DRM_RADEON=m
++CONFIG_DRM_AMDGPU=m
++CONFIG_DRM_AMDGPU_SI=y
++CONFIG_DRM_AMDGPU_CIK=y
++CONFIG_POWERVR_ROGUE=y
++CONFIG_POWERVR_DISABLE_APM=y
++CONFIG_POWERVR_DVFS=y
++CONFIG_POWERVR_THERMAL=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_INNO_DP=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y
+diff --git a/arch/riscv/configs/k3_defconfig b/arch/riscv/configs/k3_defconfig
+index d2eb0bbd0230052c8e5632963a855fe73413c457..4f2a335365e07108452ded51ccd1a7384687870c 100644
+--- a/arch/riscv/configs/k3_defconfig
++++ b/arch/riscv/configs/k3_defconfig
+@@ -328,6 +328,13 @@ CONFIG_USB_VIDEO_CLASS=y
+ # CONFIG_DVB_CXD2099 is not set
+ # CONFIG_DVB_SP2 is not set
+ CONFIG_DRM=y
++CONFIG_DRM_RADEON=m
++CONFIG_DRM_AMDGPU=m
++CONFIG_DRM_AMDGPU_SI=y
++CONFIG_DRM_AMDGPU_CIK=y
++CONFIG_POWERVR_ROGUE=y
++CONFIG_POWERVR_DVFS=y
++CONFIG_POWERVR_THERMAL=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_INNO_DP=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y
+diff --git a/arch/riscv/configs/k3_rt_bianbu_defconfig b/arch/riscv/configs/k3_rt_bianbu_defconfig
+index f3070c12c932265865064bb16deb692a7e65d3fe..2fcef66b403cf5c05dae91f89bab10ccd8840216 100644
+--- a/arch/riscv/configs/k3_rt_bianbu_defconfig
++++ b/arch/riscv/configs/k3_rt_bianbu_defconfig
+@@ -734,6 +734,10 @@ CONFIG_MEDIA_SUPPORT=y
+ CONFIG_MEDIA_USB_SUPPORT=y
+ CONFIG_USB_VIDEO_CLASS=y
+ CONFIG_DRM=y
++CONFIG_POWERVR_ROGUE=y
++CONFIG_POWERVR_DVFS=y
++CONFIG_POWERVR_THERMAL=y
++CONFIG_POWERVR_DISABLE_APM=y
+ CONFIG_DRM_SPACEMIT=y
+ CONFIG_SPACEMIT_INNO_DP=y
+ CONFIG_SPACEMIT_MIPI_PANEL=y

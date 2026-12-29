@@ -1,0 +1,66 @@
+regulator: spacemit-p1: adapt to the K3 power tree
+
+---
+ drivers/regulator/spacemit-p1.c | 32 +++++++++++++++++---------------
+ 1 file changed, 17 insertions(+), 15 deletions(-)
+
+diff --git a/drivers/regulator/spacemit-p1.c b/drivers/regulator/spacemit-p1.c
+index 57e6e00a73fa416fd6e557eb5bcada7dc69df444..d2b326f054a7dbc4859e51ef1331109317eb9001 100644
+--- a/drivers/regulator/spacemit-p1.c
++++ b/drivers/regulator/spacemit-p1.c
+@@ -58,7 +58,7 @@ static const struct linear_range p1_buck_ranges[] = {
+ 
+ /* Selector value 0 can be used for suspend */
+ static const struct linear_range p1_ldo_ranges[] = {
+-	REGULATOR_LINEAR_RANGE(500000, 11, 127, 25000),
++	REGULATOR_LINEAR_RANGE(225000, 0, 127, 25000),
+ };
+ 
+ /* These define the voltage selector field for buck and LDO regulators */
+@@ -87,16 +87,18 @@ static const struct linear_range p1_ldo_ranges[] = {
+ 	}
+ 
+ #define P1_BUCK_DESC(_n) \
+-	P1_REG_DESC(BUCK, buck, _n, "vin" #_n, 0x47, BUCK_MASK, 255, p1_buck_ranges)
++	P1_REG_DESC(BUCK, buck, _n, "vin", 0x47, BUCK_MASK, 255, p1_buck_ranges)
+ 
+ #define P1_ALDO_DESC(_n) \
+-	P1_REG_DESC(ALDO, aldo, _n, "aldoin", 0x5b, LDO_MASK, 128, p1_ldo_ranges)
++	P1_REG_DESC(ALDO, aldo, _n, "vcc", 0x5b, LDO_MASK, 128, p1_ldo_ranges)
+ 
+-#define P1_DLDO1_DESC(_n) \
+-	P1_REG_DESC(DLDO, dldo, _n, "dldoin1", 0x67, LDO_MASK, 128, p1_ldo_ranges)
+-
+-#define P1_DLDO2_DESC(_n) \
+-	P1_REG_DESC(DLDO, dldo, _n, "dldoin2", 0x67, LDO_MASK, 128, p1_ldo_ranges)
++#ifdef CONFIG_SOC_SPACEMIT_K3
++#define P1_DLDO_DESC(_n) \
++	P1_REG_DESC(DLDO, dldo, _n, "buck4", 0x67, LDO_MASK, 128, p1_ldo_ranges)
++#else
++#define P1_DLDO_DESC(_n) \
++	P1_REG_DESC(DLDO, dldo, _n, "buck5", 0x67, LDO_MASK, 128, p1_ldo_ranges)
++#endif
+ 
+ static const struct regulator_desc p1_regulator_desc[] = {
+ 	P1_BUCK_DESC(1),
+@@ -111,13 +113,13 @@ static const struct regulator_desc p1_regulator_desc[] = {
+ 	P1_ALDO_DESC(3),
+ 	P1_ALDO_DESC(4),
+ 
+-	P1_DLDO1_DESC(1),
+-	P1_DLDO1_DESC(2),
+-	P1_DLDO1_DESC(3),
+-	P1_DLDO1_DESC(4),
+-	P1_DLDO2_DESC(5),
+-	P1_DLDO2_DESC(6),
+-	P1_DLDO2_DESC(7),
++	P1_DLDO_DESC(1),
++	P1_DLDO_DESC(2),
++	P1_DLDO_DESC(3),
++	P1_DLDO_DESC(4),
++	P1_DLDO_DESC(5),
++	P1_DLDO_DESC(6),
++	P1_DLDO_DESC(7),
+ };
+ 
+ static int p1_regulator_probe(struct platform_device *pdev)

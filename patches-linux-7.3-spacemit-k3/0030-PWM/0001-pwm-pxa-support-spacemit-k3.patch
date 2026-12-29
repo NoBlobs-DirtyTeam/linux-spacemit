@@ -1,0 +1,193 @@
+pwm: pxa: support SpacemiT K3
+
+Second clock, power management and a 100% duty cycle workaround.
+
+---
+ drivers/pwm/pwm-pxa.c | 111 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 102 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/pwm/pwm-pxa.c b/drivers/pwm/pwm-pxa.c
+index 5f06088f82d4619863f7e64bed04da8b91567178..2774e8f27bc9a6dec1fc133a4ecec872d7269e01 100644
+--- a/drivers/pwm/pwm-pxa.c
++++ b/drivers/pwm/pwm-pxa.c
+@@ -52,7 +52,11 @@ struct pxa_pwm_chip {
+ 	struct device	*dev;
+ 
+ 	struct clk	*clk;
++	struct clk	*bus_clk;
++	struct reset_control	*reset;
+ 	void __iomem	*mmio_base;
++	bool dcr_fd_disabled;
++	bool rcpu_pwm;
+ };
+ 
+ static inline struct pxa_pwm_chip *to_pxa_pwm_chip(struct pwm_chip *chip)
+@@ -87,10 +91,19 @@ static int pxa_pwm_config(struct pwm_chip *chip, struct pwm_device *pwm,
+ 	if (prescale > 63)
+ 		return -EINVAL;
+ 
+-	if (duty_ns == period_ns)
+-		dc = PWMDCR_FD;
+-	else
++	if (duty_ns == period_ns) {
++		if (pc->dcr_fd_disabled) {
++			dc = (pv + 1) * duty_ns / period_ns;
++			if (dc >= PWMDCR_FD) {
++				dc = PWMDCR_FD - 1;
++				pv = dc - 1;
++			}
++		} else {
++			dc = PWMDCR_FD;
++		}
++	} else {
+ 		dc = mul_u64_u64_div_u64(pv + 1, duty_ns, period_ns);
++	}
+ 
+ 	writel(prescale | PWMCR_SD, pc->mmio_base + offset + PWMCR);
+ 	writel(dc, pc->mmio_base + offset + PWMDCR);
+@@ -106,28 +119,52 @@ static int pxa_pwm_apply(struct pwm_chip *chip, struct pwm_device *pwm,
+ 	u64 duty_cycle;
+ 	int err;
+ 
++	if (state->duty_cycle > state->period)
++		return -EINVAL;
++
+ 	if (state->polarity != PWM_POLARITY_NORMAL)
+ 		return -EINVAL;
+ 
++	/* Enable bus clock first if available */
++	if (pc->bus_clk) {
++		err = clk_prepare_enable(pc->bus_clk);
++		if (err)
++			return err;
++	}
++
++	/* Enable functional clock */
+ 	err = clk_prepare_enable(pc->clk);
+-	if (err)
++	if (err) {
++		if (pc->bus_clk)
++			clk_disable_unprepare(pc->bus_clk);
+ 		return err;
++	}
+ 
+ 	duty_cycle = state->enabled ? state->duty_cycle : 0;
+ 
+ 	err = pxa_pwm_config(chip, pwm, duty_cycle, state->period);
+ 	if (err) {
+ 		clk_disable_unprepare(pc->clk);
++		if (pc->bus_clk)
++			clk_disable_unprepare(pc->bus_clk);
+ 		return err;
+ 	}
+ 
+ 	if (state->enabled && !pwm->state.enabled)
+ 		return 0;
+ 
++	/* Disable functional clock first */
+ 	clk_disable_unprepare(pc->clk);
++	/* Then disable bus clock if available */
++	if (pc->bus_clk)
++		clk_disable_unprepare(pc->bus_clk);
+ 
+-	if (!state->enabled && pwm->state.enabled)
++	if (!state->enabled && pwm->state.enabled) {
++		/* Need to disable clocks one more time */
+ 		clk_disable_unprepare(pc->clk);
++		if (pc->bus_clk)
++			clk_disable_unprepare(pc->bus_clk);
++	}
+ 
+ 	return 0;
+ }
+@@ -158,7 +195,6 @@ static int pwm_probe(struct platform_device *pdev)
+ 	struct pxa_pwm_chip *pc;
+ 	struct clk *bus_clk;
+ 	struct device *dev = &pdev->dev;
+-	struct reset_control *rst;
+ 	int ret = 0;
+ 
+ 	if (id == NULL)
+@@ -182,9 +218,38 @@ static int pwm_probe(struct platform_device *pdev)
+ 	if (IS_ERR(pc->clk))
+ 		return dev_err_probe(dev, PTR_ERR(pc->clk), "Failed to get clock\n");
+ 
+-	rst = devm_reset_control_get_optional_exclusive_deasserted(dev, NULL);
+-	if (IS_ERR(rst))
+-		return PTR_ERR(rst);
++	if (pdev->dev.of_node)
++		pc->dcr_fd_disabled = of_property_read_bool(pdev->dev.of_node,
++							    "k1,pwm-disable-fd");
++
++	/* Get functional clock */
++	pc->clk = devm_clk_get(&pdev->dev, "func");
++	if (IS_ERR(pc->clk)) {
++		/* Fallback to unnamed clock for backward compatibility */
++		pc->clk = devm_clk_get(&pdev->dev, NULL);
++		if (IS_ERR(pc->clk))
++			return PTR_ERR(pc->clk);
++	}
++
++	/* Get bus clock (optional for new DT binding) */
++	pc->bus_clk = devm_clk_get(&pdev->dev, "bus");
++	if (IS_ERR(pc->bus_clk)) {
++		/* Bus clock is optional, set to NULL if not found */
++		pc->bus_clk = NULL;
++	}
++
++	pc->reset = devm_reset_control_get_optional_exclusive(&pdev->dev, NULL);
++	if (IS_ERR(pc->reset))
++		return dev_err_probe(&pdev->dev, PTR_ERR(pc->reset),
++				     "failed to get reset control\n");
++
++	/* Check if PWM is in RCPU domain */
++	if (pdev->dev.of_node)
++		pc->rcpu_pwm = of_property_read_bool(pdev->dev.of_node, "rcpu-pwm");
++
++	/* Deassert reset */
++	if (pc->reset)
++		reset_control_deassert(pc->reset);
+ 
+ 	chip->ops = &pxa_pwm_ops;
+ 	chip->of_xlate = of_pwm_single_xlate;
+@@ -197,12 +262,40 @@ static int pwm_probe(struct platform_device *pdev)
+ 	if (ret < 0)
+ 		return dev_err_probe(dev, ret, "pwmchip_add() failed\n");
+ 
++	platform_set_drvdata(pdev, pc);
++
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_PM_SLEEP
++static int pxa_pwm_suspend_noirq(struct device *dev)
++{
++	return 0;
++}
++
++static int pxa_pwm_resume_noirq(struct device *dev)
++{
++	struct pxa_pwm_chip *pc = dev_get_drvdata(dev);
++
++	/* if pwm in rcpu domain, deassert reset first before apply the old state */
++	if (pc->rcpu_pwm && pc->reset)
++		reset_control_deassert(pc->reset);
++
++	return 0;
++}
++#endif
++
++static const struct dev_pm_ops pxa_pwm_pm_ops = {
++	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(pxa_pwm_suspend_noirq,
++			pxa_pwm_resume_noirq)
++};
++
+ static struct platform_driver pwm_driver = {
+ 	.driver		= {
+ 		.name	= "pxa25x-pwm",
++#ifdef CONFIG_PM_SLEEP
++		.pm	= &pxa_pwm_pm_ops,
++#endif
+ 		.of_match_table = pwm_of_match,
+ 	},
+ 	.probe		= pwm_probe,

@@ -1,0 +1,54 @@
+dt-bindings: riscv: add Sdtrig and its optional CSRs
+
+---
+ Documentation/devicetree/bindings/riscv/cpus.yaml       | 18 ++++++++++++++++++
+ Documentation/devicetree/bindings/riscv/extensions.yaml |  7 +++++++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/riscv/cpus.yaml b/Documentation/devicetree/bindings/riscv/cpus.yaml
+index 0da219ae6769767a9b7f41f179a3559ae7160d69..e275c8ad4a624c84ce7cb98327b1fb94047bf7b4 100644
+--- a/Documentation/devicetree/bindings/riscv/cpus.yaml
++++ b/Documentation/devicetree/bindings/riscv/cpus.yaml
+@@ -144,6 +144,24 @@ properties:
+       DMIPS/MHz, relative to highest capacity-dmips-mhz
+       in the system.
+ 
++  debug:
++    type: object
++    properties:
++      compatible:
++        const: riscv,debug-v1.0.0
++      trigger-module:
++        type: object
++        description: |
++          An indication set of optional CSR existence from
++          riscv-debug-spec Sdtrig extension
++        properties:
++          mcontext-present:
++            type: boolean
++          hcontext-present:
++            type: boolean
++          scontext-present:
++            type: boolean
++
+ anyOf:
+   - required:
+       - riscv,isa
+diff --git a/Documentation/devicetree/bindings/riscv/extensions.yaml b/Documentation/devicetree/bindings/riscv/extensions.yaml
+index 577d7ae5576b00c9d2266aaa73b6b3ca171cd6f5..f5fb71afcfdb057b6968afbd670eef2ce4354b8b 100644
+--- a/Documentation/devicetree/bindings/riscv/extensions.yaml
++++ b/Documentation/devicetree/bindings/riscv/extensions.yaml
+@@ -123,6 +123,13 @@ properties:
+             Document Version 20211203.
+ 
+         # multi-letter extensions, sorted alphanumerically
++        - const: sdtrig
++          description: |
++            The standard Sdtrig extension for introduce trigger CSRs for
++            cause a breakpoint exception, entry into Debug Mode,
++            or trace action as frozen at commit 359bedc ("Freeze Candidate")
++            of riscv-debug-spec
++
+         - const: sha
+           description: |
+             The standard Sha extension for augmented hypervisor extension as

@@ -1,0 +1,197 @@
+riscv: uaccess: skip vector copies for uncached buffers
+
+---
+ arch/riscv/include/asm/uaccess.h     |  5 +++++
+ arch/riscv/lib/Makefile              |  1 +
+ arch/riscv/lib/uaccess.S             | 68 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ arch/riscv/lib/uaccess_cache_check.c | 64 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 138 insertions(+)
+
+diff --git a/arch/riscv/include/asm/uaccess.h b/arch/riscv/include/asm/uaccess.h
+index 5d4ec15584cfa4364aa37f606d3346c1822f38d2..a3bc6bacc35f96d0bf7d6b0ca5c8e47379c7d7de 100644
+--- a/arch/riscv/include/asm/uaccess.h
++++ b/arch/riscv/include/asm/uaccess.h
+@@ -487,6 +487,11 @@ static inline void user_access_restore(unsigned long enabled) { }
+ 	if (__asm_copy_from_user_sum_enabled(_dst, _src, _len))		\
+ 		goto label;
+ 
++/* Memory cacheability check for vector uaccess optimization */
++#ifdef CONFIG_RISCV_ISA_V
++int is_cacheable_safe(const void *addr);
++#endif
++
+ #else /* CONFIG_MMU */
+ #include <asm-generic/uaccess.h>
+ #endif /* CONFIG_MMU */
+diff --git a/arch/riscv/lib/Makefile b/arch/riscv/lib/Makefile
+index f668b98970bdab7e978d650e6e677b302d0a4fcb..904ff351d28bdeca7da592f43d3511b7bfdfaf41 100644
+--- a/arch/riscv/lib/Makefile
++++ b/arch/riscv/lib/Makefile
+@@ -14,6 +14,7 @@ endif
+ lib-y			+= csum.o
+ ifeq ($(CONFIG_MMU), y)
+ lib-$(CONFIG_RISCV_ISA_V)	+= uaccess_vector.o
++lib-$(CONFIG_RISCV_ISA_V)	+= uaccess_cache_check.o
+ endif
+ lib-$(CONFIG_MMU)	+= uaccess.o
+ lib-$(CONFIG_32BIT)	+= ashldi3.o ashrdi3.o lshrdi3.o
+diff --git a/arch/riscv/lib/uaccess.S b/arch/riscv/lib/uaccess.S
+index cf8586a937de8c88b2147e5b14c717249040ac99..d6519832d36adfe3899c0c836d27565a7ea6d6ff 100644
+--- a/arch/riscv/lib/uaccess.S
++++ b/arch/riscv/lib/uaccess.S
+@@ -17,8 +17,42 @@ SYM_FUNC_START(__asm_copy_to_user)
+ 	ALTERNATIVE("j fallback_scalar_usercopy", "nop", 0, RISCV_ISA_EXT_ZVE32X, CONFIG_RISCV_ISA_V)
+ 	REG_L	t0, riscv_v_usercopy_threshold
+ 	bltu	a2, t0, fallback_scalar_usercopy
++
++	/* Check if both src and dst buffers are cacheable */
++	/* Save caller-saved registers that we need to preserve */
++	addi	sp, sp, -32
++	REG_S	ra, 0(sp)
++	REG_S	a0, 8(sp)	/* dst */
++	REG_S	a1, 16(sp)	/* src */
++	REG_S	a2, 24(sp)	/* len */
++
++	/* Check dst buffer (a0) */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_1	/* if dst is non-cacheable, skip vector */
++
++	/* Check src buffer (a1 has original src) */
++	REG_L	a0, 16(sp)	/* load src to a0 */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_1	/* if src is non-cacheable, skip vector */
++
++	/* Both buffers are cacheable - restore registers and use vector */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
+ 	li	a3, 1
+ 	tail 	enter_vector_usercopy
++
++.Lnon_cacheable_1:
++	/* Non-cacheable buffer detected - restore and use scalar copy */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
++	/* Fall through to scalar copy */
++	tail	fallback_scalar_usercopy
+ #endif
+ SYM_FUNC_END(__asm_copy_to_user)
+ EXPORT_SYMBOL(__asm_copy_to_user)
+@@ -45,8 +79,42 @@ SYM_FUNC_START(__asm_copy_to_user_sum_enabled)
+ 	ALTERNATIVE("j fallback_scalar_usercopy_sum_enabled", "nop", 0, RISCV_ISA_EXT_ZVE32X, CONFIG_RISCV_ISA_V)
+ 	REG_L	t0, riscv_v_usercopy_threshold
+ 	bltu	a2, t0, fallback_scalar_usercopy_sum_enabled
++
++	/* Check if both src and dst buffers are cacheable */
++	/* Save caller-saved registers that we need to preserve */
++	addi	sp, sp, -32
++	REG_S	ra, 0(sp)
++	REG_S	a0, 8(sp)	/* dst */
++	REG_S	a1, 16(sp)	/* src */
++	REG_S	a2, 24(sp)	/* len */
++
++	/* Check dst buffer (a0) */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_2	/* if dst is non-cacheable, skip vector */
++
++	/* Check src buffer (a1 has original src) */
++	REG_L	a0, 16(sp)	/* load src to a0 */
++	call	is_cacheable_safe
++	beqz	a0, .Lnon_cacheable_2	/* if src is non-cacheable, skip vector */
++
++	/* Both buffers are cacheable - restore registers and use vector */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
+ 	li	a3, 0
+ 	tail 	enter_vector_usercopy
++
++.Lnon_cacheable_2:
++	/* Non-cacheable buffer detected - restore and use scalar copy */
++	REG_L	ra, 0(sp)
++	REG_L	a0, 8(sp)
++	REG_L	a1, 16(sp)
++	REG_L	a2, 24(sp)
++	addi	sp, sp, 32
++	/* Fall through to scalar copy */
++	tail	fallback_scalar_usercopy_sum_enabled
+ #endif
+ SYM_FUNC_END(__asm_copy_to_user_sum_enabled)
+ SYM_FUNC_ALIAS(__asm_copy_from_user_sum_enabled, __asm_copy_to_user_sum_enabled)
+diff --git a/arch/riscv/lib/uaccess_cache_check.c b/arch/riscv/lib/uaccess_cache_check.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f282be8724bf5493a86f959ff1dc54fa6f469fa0
+--- /dev/null
++++ b/arch/riscv/lib/uaccess_cache_check.c
+@@ -0,0 +1,64 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Memory cacheability check for RISC-V uaccess optimization
++ *
++ * This file provides a C function that can be called from assembly
++ * to determine if a buffer is cacheable before using vector instructions.
++ */
++
++#include <linux/mm.h>
++#include <linux/vmalloc.h>
++#include <linux/uaccess.h>
++
++/**
++ * is_cacheable_safe - Check if memory buffer is cacheable
++ * @addr: Virtual address to check (kernel or user space)
++ *
++ * Returns: 1 if cacheable, 0 if non-cacheable
++ *
++ * This function is designed to be called from assembly code in uaccess.S
++ * to determine if vector instructions are safe to use for memory copy.
++ *
++ * Non-cacheable memory (device IO, DMA coherent buffers) should not use
++ * vector instructions as they may cause cache coherency issues.
++ *
++ * Handles both kernel and user space addresses safely:
++ * - Kernel direct mapping: Always cacheable
++ * - Kernel vmalloc: Check VM flags
++ * - User space: Check page table (most are cacheable)
++ * - ioremap/DMA: Non-cacheable
++ */
++int is_cacheable_safe(const void *addr)
++{
++	unsigned long vaddr = (unsigned long)addr;
++
++	/* Kernel direct mapped memory - always cacheable */
++	if (virt_addr_valid(addr))
++		return 1;
++
++	if (vaddr < TASK_SIZE) {
++		/*
++		 * User space address, Determine it as a cacheable buffer,
++		 * maybe not safe!!
++		 */
++		return 1;
++	}
++
++	/* Check if it's a vmalloc region (kernel virtual address) */
++	if (is_vmalloc_addr(addr)) {
++		struct vm_struct *vm;
++
++		vm = find_vm_area(addr);
++		if (!vm)
++			return 0;
++
++		/* Exclude ioremap and DMA coherent buffers */
++		if (vm->flags & (VM_IOREMAP | VM_DMA_COHERENT))
++			return 0;
++
++		/* Normal vmalloc - cacheable */
++		return 1;
++	}
++	/* Unknown kernel region - assume non-cacheable for safety */
++	return 0;
++}

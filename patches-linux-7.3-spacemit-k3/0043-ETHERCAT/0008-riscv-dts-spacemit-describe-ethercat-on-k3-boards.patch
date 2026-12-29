@@ -1,0 +1,125 @@
+riscv: dts: spacemit: describe EtherCAT on K3 boards
+
+---
+ arch/riscv/boot/dts/spacemit/k3-ai-book.dts           | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi | 8 ++++++++
+ arch/riscv/boot/dts/spacemit/k3-pico.dtsi             | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_com260.dtsi           | 8 ++++++++
+ arch/riscv/boot/dts/spacemit/k3_evb.dts               | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-1.dts            | 4 ++++
+ arch/riscv/boot/dts/spacemit/k3_evb2-2.dts            | 4 ++++
+ 7 files changed, 36 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+index 0bb28ae62e0da87d7d2ee05cce698c682fc3f613..d1f48e060d4bf140ead59eeb82c19f86dcadcbd9 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
++++ b/arch/riscv/boot/dts/spacemit/k3-ai-book.dts
+@@ -610,6 +610,10 @@
+ 	};
+ };
+ 
++&ec_master {
++	status = "okay";
++};
++
+ &thermal_zones {
+ 	thermal_top {
+ 		polling-delay = <1000>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+index 466bd318cce52bd0d0de36a0c12ad37bced24a67..6ca3ec2e6b47d187532ca791c69fec68f0d12ff6 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-firefly-aibox-k3.dtsi
+@@ -281,6 +281,14 @@
+ #endif
+ 
+ #ifdef FF_GMAC1
++&ec_master {
++	status = "okay";
++
++        master0 {
++		main-device = <&eth1>;
++        };
++};
++
+ &eth1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&gmac1_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+index b3efe2a5b04fb0f5f6ebc472e93e9c2818801ff4..ea32e3a41c18a406b74a4a296ce099a4cdf9a347 100644
+--- a/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3-pico.dtsi
+@@ -616,6 +616,10 @@
+ 	};
+ };
+ 
++&ec_master {
++	status = "okay";
++};
++
+ &eth0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&gmac0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+index 16c60849280906a41b2e26af2f4b5425b33231cb..ba571276af2ba81158f18e5290a207ef01b8e69b 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
++++ b/arch/riscv/boot/dts/spacemit/k3_com260.dtsi
+@@ -420,6 +420,14 @@
+ 	status = "okay";
+ };
+ 
++&ec_master {
++	status = "okay";
++
++	master0 {
++		main-device = <&eth1>;
++	};
++};
++
+ &eth1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&gmac1_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb.dts b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+index d8ad10dc34d5141c1d86bd2c67de112fb8b29c0d..8b5d211a423758a4286669c470659d126e7fbc64 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb.dts
+@@ -531,6 +531,10 @@
+ 	status = "okay";
+ };
+ 
++&ec_master {
++	status = "okay";
++};
++
+ &eth0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&gmac0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+index ae1b3e68acfe3002f8adc4b04ff291b6b62774ae..f499a93d9cc305163124009ba2d177aa0f43cd9d 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-1.dts
+@@ -489,6 +489,10 @@
+ 	status = "okay";
+ };
+ 
++&ec_master {
++	status = "okay";
++};
++
+ &eth0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&gmac0_cfg>;
+diff --git a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+index 32f526bc8b90e1745870c89d6231e0aba223abe0..8be9492ca9994db8ccfc5a19877a28376d7ca584 100644
+--- a/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
++++ b/arch/riscv/boot/dts/spacemit/k3_evb2-2.dts
+@@ -489,6 +489,10 @@
+ 	status = "okay";
+ };
+ 
++&ec_master {
++	status = "okay";
++};
++
+ &eth0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&gmac0_cfg>;
